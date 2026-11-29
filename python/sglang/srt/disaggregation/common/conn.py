@@ -138,6 +138,7 @@ class PrefillServerInfo:
 class PrefillRankInfo:
     rank_ip: str
     rank_port: int
+    context_transfer_version: int = 0
 
     def __post_init__(self):
         self.rank_ip = str(self.rank_ip)
@@ -1150,6 +1151,7 @@ class CommonKVManager(BaseKVManager):
             "system_dp_rank": self.system_dp_rank,
             "rank_ip": self.local_ip,
             "rank_port": self.rank_port,
+            "context_transfer_version": getattr(self, "context_transfer_version", 0),
             "page_size": self.kv_args.page_size,
             "kv_cache_dtype": self.kv_cache_dtype_str,
             "dsv41_spec_layout": self.dsv41_spec_layout,
@@ -1634,6 +1636,8 @@ class CommonKVSender(BaseKVSender):
         self,
         kv_indices: npt.NDArray[np.int32],
         state_indices: Optional[List] = None,
+        *,
+        advance: bool = True,
     ) -> Tuple[npt.NDArray[np.int32], slice, bool, bool]:
         """Common pre-processing for send(): index tracking and CP-rank handling.
 
@@ -1642,8 +1646,9 @@ class CommonKVSender(BaseKVSender):
             If should_skip is True, the caller should return immediately.
         """
         index_slice = slice(self.curr_idx, self.curr_idx + len(kv_indices))
-        self.curr_idx += len(kv_indices)
-        is_last_chunk = self.curr_idx == self.num_kv_indices
+        if advance:
+            self.curr_idx = index_slice.stop
+        is_last_chunk = index_slice.stop == self.num_kv_indices
 
         if (
             self.kv_mgr.enable_all_cp_ranks_for_transfer
@@ -2213,6 +2218,7 @@ class CommonKVBootstrapServer(BaseKVBootstrapServer):
             tp_group_table[pp_rank] = PrefillRankInfo(
                 rank_ip=rank_ip,
                 rank_port=rank_port,
+                context_transfer_version=int(data.get("context_transfer_version", 0)),
             )
 
             self._registered_count += 1

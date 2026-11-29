@@ -934,6 +934,9 @@ class ContextPrefillCompletion:
     repositioned_cached: torch.Tensor
     query_count: int
     completed: bool = False
+    transfer_progress: object = None
+    transfer_end: int = 0
+    transfer_state: object = None
 
     def __post_init__(self):
         # Retraction may be prepared before this overlapped result is consumed.
@@ -951,6 +954,8 @@ class ContextPrefillCompletion:
             initial_match=self.initial_match,
         )
         free_context_slots(allocator, self.retired_slots)
+        if self.transfer_progress is not None:
+            self.transfer_progress.complete(self.transfer_end, self.transfer_state)
         self.completed = True
 
 

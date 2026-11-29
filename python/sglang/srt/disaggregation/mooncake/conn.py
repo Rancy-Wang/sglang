@@ -99,6 +99,7 @@ class TransferInfo:
     decode_prefix_len: Optional[int] = None
     dst_device_kv_indices: Optional[npt.NDArray[np.int32]] = None
     context_reuse_mask: Optional[npt.NDArray[np.bool_]] = None
+    context_header: Optional[Tuple[int, ...]] = None
     # Note: always put the optional staging field at the final (it will be set through 'STAGING_RSP' pkg when needed)
     staging: Optional[StagingTransferInfo] = None
 
@@ -131,6 +132,7 @@ class TransferInfo:
             required_dst_info_num=int(msg[7].decode("ascii")),
             is_dummy=is_dummy,
             context_reuse_mask=reuse_mask,
+            context_header=(tuple(struct.unpack("<5i", msg[11])) if len(msg) > 11 and msg[11] else None),
             decode_prefix_len=(
                 int(msg[8].decode("ascii")) if len(msg) > 8 and msg[8] != b"" else None
             ),
@@ -228,6 +230,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
     supports_role_switch = True
     # Bootstrap thread defers the ABORT ack until the transfer worker drains.
     supports_deferred_decode_kv_release = True
+    context_transfer_version = 3
 
     def __init__(
         self,
@@ -806,6 +809,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
         dst_layer_ids: Optional[List[int]] = None,
         dst_device_data_indices: Optional[npt.NDArray[np.int32]] = None,
         dst_device_data_ptrs: Optional[set[int]] = None,
+        payload_bytes: Optional[List[int]] = None,
     ) -> int:
         """
         Generic KV cache transfer supporting both MHA and MLA architectures.
@@ -902,6 +906,8 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                 for layer_id in range(layers_current_pp_stage)
             ]
         assert layers_params is not None
+        if payload_bytes is not None:
+            payload_bytes[0] = len(prefill_data_indices) * sum(row[2] for row in layers_params)
 
         def set_transfer_blocks(
             src_ptr: int, dst_ptr: int, item_len: int
@@ -1088,6 +1094,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
         dst_device_kv_indices: Optional[npt.NDArray[np.int32]] = None,
         dst_kv_item_len: Optional[int] = None,
         dst_attn_tp_size: Optional[int] = None,
+        payload_bytes: Optional[List[int]] = None,
     ):
         self._validate_envelope_kv_layout(
             dst_kv_ptrs, dst_kv_item_len, dst_attn_tp_size
@@ -1116,6 +1123,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
             dst_layer_ids=dst_layer_ids,
             dst_device_data_indices=dst_device_kv_indices,
             dst_device_data_ptrs=dst_device_kv_ptrs,
+            payload_bytes=payload_bytes,
         )
 
     def send_kvcache_dcp(
@@ -1379,6 +1387,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
         dst_kv_item_len: int,
         executor: concurrent.futures.ThreadPoolExecutor,
         dst_layer_ids: Optional[List[int]] = None,
+        payload_bytes: Optional[List[int]] = None,
     ):
         """
         Sends KV cache slices from this Prefill rank to a target Decode rank,
@@ -1464,6 +1473,9 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                 f"target token slot size ({dst_kv_item_len // page_size})"
             )
             return -1
+
+        if payload_bytes is not None:
+            payload_bytes[0] = len(prefill_kv_indices) * page_size * heads_bytes_per_token_to_send * len(layer_ptr_pairs)
 
         prefill_page_indices = prefill_kv_indices.reshape(-1, 1).astype(np.int64)
         decode_page_indices = dst_kv_indices.reshape(-1, 1).astype(np.int64)
@@ -2259,6 +2271,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                         skip_kv, skip_state = self._get_dsa_cache_transfer_skip_flags(
                             target_rank_registration_info
                         )
+                        payload_bytes = [0] if kv_chunk.context_payload_counts is not None else None
                         source_indices = kv_chunk.prefill_kv_indices
                         if req.context_reuse_mask is not None:
                             if is_dcp_transfer or self.enable_staging or chunked_dst_device_kv_indice is not None:
@@ -2321,6 +2334,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                                 dst_device_kv_indices=chunked_dst_device_kv_indice,
                                 dst_kv_item_len=target_rank_registration_info.dst_kv_item_len,
                                 dst_attn_tp_size=target_rank_registration_info.dst_attn_tp_size,
+                                payload_bytes=payload_bytes,
                             )
                         elif (
                             self.enable_staging
@@ -2355,6 +2369,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                                 target_rank_registration_info.dst_kv_item_len,
                                 executor,
                                 target_rank_registration_info.dst_kv_layer_ids,
+                                payload_bytes=payload_bytes,
                             )
                         if ret != 0:
                             with self.session_lock:
@@ -2373,6 +2388,11 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                                 ),
                             )
                             break
+
+                        if payload_bytes is not None:
+                            counts = kv_chunk.context_payload_counts.setdefault(req.mooncake_session_id, [0, 0])
+                            counts[0] += len(source_indices) if payload_bytes[0] else 0
+                            counts[1] += payload_bytes[0]
 
                         if kv_chunk.is_last_chunk:
                             if kv_chunk.state_indices and not skip_state:
@@ -2609,9 +2629,15 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                     if room not in self.transfer_infos:
                         self.transfer_infos[room] = {}
 
-                    self.transfer_infos[room][mooncake_session_id] = (
-                        TransferInfo.from_zmq(waiting_req_bytes)
-                    )
+                    try:
+                        info = TransferInfo.from_zmq(waiting_req_bytes)
+                    except (ValueError, struct.error) as exc:
+                        self.conclude_failure(
+                            bootstrap_room=room, failure_reason=f"Invalid KV transfer metadata: {exc}",
+                            targets=[(waiting_req_bytes[1].decode("ascii"), int(waiting_req_bytes[2]))],
+                        )
+                        continue
+                    self.transfer_infos[room][mooncake_session_id] = info
                     # NOTE: after bootstrapping we can mark the req as waiting for input
                     if len(self.transfer_infos[room]) == required_dst_info_num:
                         self.resolve_kv_replica_factor(self.transfer_infos[room])
@@ -2705,6 +2731,7 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
         state_indices: Optional[List] = None,
         num_kv_tokens: Optional[int] = None,
         trace_ctx: Optional[Union[TraceReqContext, TraceNullContext]] = None,
+        context_payload_counts: Optional[dict] = None,
     ):
         assert self.disaggregation_mode == DisaggregationMode.PREFILL
         assert not is_last_chunk or (is_last_chunk and aux_index is not None)
@@ -2716,13 +2743,13 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
             logger.debug(
                 "Request with bootstrap_room=%s already failed", bootstrap_room
             )
-            return
+            return False
 
         if bootstrap_room not in self.transfer_infos:
             # This means that the current rank is a dummy rank for this request,
             # and it has already been marked as success, so there is no need to
             # add further chunks into the transfer queue.
-            return
+            return False
 
         # NOTE(shangming): sharding according to the dst_infos to make sure
         # requests with the same dst_sessions will be added into the same
@@ -2744,8 +2771,10 @@ class MooncakeKVManager(StagingManagerMixin, CommonKVManager):
                 state_indices=state_indices,
                 num_kv_tokens=num_kv_tokens,
                 trace_ctx=trace_ctx,
+                context_payload_counts=context_payload_counts,
             )
         )
+        return True
 
     def get_session_id(self):
         return self.engine.get_session_id()
@@ -2837,6 +2866,35 @@ class MooncakeKVSender(MooncakeFailureExceptionMixin, CommonKVSender):
         self.init_time = time.time()
         self._init_trace_ctx()
 
+    def init(self, num_kv_indices, aux_index=None, *, context_header=None):
+        super().init(num_kv_indices, aux_index)
+        self.context_header = context_header
+        self.context_payload_counts = {} if context_header is not None else None
+        # Validate the peer's order and program before submitting any KV writes.
+        # A legacy D has no header; a legacy P is rejected by D at discovery.
+        for peer in self.kv_mgr.transfer_infos.get(self.bootstrap_room, {}).values():
+            if peer.context_header != context_header or (
+                peer.context_reuse_mask is not None and context_header is None
+            ):
+                self.kv_mgr.conclude_failure(
+                    bootstrap_room=self.bootstrap_room, failure_reason="Context PD protocol/order/program mismatch",
+                )
+                return
+            if context_header is not None and not peer.is_dummy:
+                if len(peer.dst_kv_indices) != num_kv_indices:
+                    self.kv_mgr.conclude_failure(bootstrap_room=self.bootstrap_room, failure_reason="Context PD destination length mismatch")
+                    return
+
+    def get_transfer_metric(self):
+        metric = super().get_transfer_metric()
+        counts = getattr(self, "context_payload_counts", None)
+        if counts is not None:
+            # Coverage includes D cache hits. Count only successfully sent KV
+            # bytes, separately for every peer, plus native state payload bytes.
+            metric.transfer_total_bytes = sum(value[1] for value in counts.values())
+            metric.transfer_total_bytes += self._transfer_num_state_indices * self.kv_mgr.state_item_lens_sum
+        return metric
+
     @mooncake_trace_func(MooncakeRequestStage.MOONCAKE_SEND)
     def send(
         self,
@@ -2844,35 +2902,37 @@ class MooncakeKVSender(MooncakeFailureExceptionMixin, CommonKVSender):
         state_indices: Optional[List] = None,
         num_kv_tokens: Optional[int] = None,
     ):
-        kv_indices, index_slice, is_last_chunk, should_skip = (
-            self._prepare_send_indices(kv_indices, state_indices)
+        context = getattr(self, "context_header", None) is not None
+        next_cursor = self.curr_idx + len(kv_indices)
+        if context and next_cursor > self.num_kv_indices:
+            raise ValueError("Context send exceeds final KV coverage")
+        kv_indices, index_slice, is_last_chunk, should_skip = self._prepare_send_indices(
+            kv_indices, state_indices, advance=not context,
         )
         if should_skip:
-            return
-
-        if not is_last_chunk:
-            self.kv_mgr.add_transfer_request(
-                self.bootstrap_room,
-                kv_indices,
-                index_slice,
-                False,
-                num_kv_tokens=num_kv_tokens,
-                trace_ctx=self.trace_ctx.copy_for_thread(),
-            )
-        else:
-            self.kv_mgr.add_transfer_request(
-                self.bootstrap_room,
-                kv_indices,
-                index_slice,
-                True,
-                aux_index=self.aux_index,
-                state_indices=state_indices,
-                num_kv_tokens=num_kv_tokens,
-                trace_ctx=self.trace_ctx.copy_for_thread(),
-            )
-        self._record_transfer_indices(kv_indices, state_indices)
+            accepted = self.kv_mgr.check_status(self.bootstrap_room) != KVPoll.Failed
+            if context and accepted:
+                self.curr_idx = next_cursor
+            return accepted
+        accepted = self.kv_mgr.add_transfer_request(
+            self.bootstrap_room, kv_indices, index_slice, is_last_chunk,
+            aux_index=self.aux_index if is_last_chunk else None,
+            state_indices=state_indices if is_last_chunk else None,
+            num_kv_tokens=num_kv_tokens,
+            trace_ctx=self.trace_ctx.copy_for_thread(),
+            context_payload_counts=self.context_payload_counts if context else None,
+        )
+        if accepted:
+            if context:
+                self.curr_idx = next_cursor
+            self._record_transfer_indices(kv_indices, state_indices)
+        return accepted
 
     def poll(self) -> KVPoll:
+        if (getattr(self, "context_header", None) is not None
+                and self.kv_mgr._staging_outstanding.get(self.bootstrap_room, 0) > 0):
+            # Failed is not a source-lifetime fence while RDMA still reads KV.
+            return KVPoll.Transferring
         if self.conclude_state is None:
             status = self.kv_mgr.check_status(self.bootstrap_room)
             # Hold Success until all staging chunks transferred: a deferred
@@ -3028,6 +3088,7 @@ class MooncakeKVReceiver(MooncakeFailureExceptionMixin, CommonKVReceiver):
         decode_prefix_len: Optional[int] = None,
         device_kv_indices: Optional[npt.NDArray[np.int32]] = None,
         context_reuse_mask: Optional[npt.NDArray[np.bool_]] = None,
+        context_header: Optional[Tuple[int, ...]] = None,
     ):
         if self.bootstrap_infos is None:
             self.kv_mgr.record_failure(
@@ -3035,6 +3096,15 @@ class MooncakeKVReceiver(MooncakeFailureExceptionMixin, CommonKVReceiver):
                 f"Could not fetch prefill parallel info from bootstrap_addr: {self.bootstrap_addr}",
             )
             self.kv_mgr.update_status(self.bootstrap_room, KVPoll.Failed)
+            return
+
+        if context_header is not None and any(
+            info.get("context_transfer_version", 0) != context_header[0]
+            for info in self.bootstrap_infos
+        ):
+            self.kv_mgr.record_failure(self.bootstrap_room, "Prefill does not support this Context PD protocol")
+            self.kv_mgr.update_status(self.bootstrap_room, KVPoll.Failed)
+            self.conclude_state = KVPoll.Failed
             return
 
         self.chunk_staging_infos = []
@@ -3076,6 +3146,7 @@ class MooncakeKVReceiver(MooncakeFailureExceptionMixin, CommonKVReceiver):
                                 if not is_dummy and context_reuse_mask is not None
                                 else b""
                             ),
+                            struct.pack("<5i", *context_header) if context_header is not None else b"",
                         ]
                     )
             except zmq.ZMQError:

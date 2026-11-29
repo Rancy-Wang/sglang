@@ -7,7 +7,7 @@ contain only final active versions. No decode output KV is sent back to P.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import torch
@@ -16,85 +16,157 @@ from sglang.srt.context_system.occurrence import ContextDecodeLayout, Occurrence
 from sglang.srt.context_system.usage import ContextUsage, ContextUsageSnapshot
 
 
+CONTEXT_TRANSFER_VERSION = 3  # execution-ordered final survivors
+
+
 @dataclass(frozen=True)
 class ContextTransferPlan:
     decode: ContextDecodeLayout
     signature: tuple[int, int]
+    program: object
+    raw_indices: np.ndarray
+    logical_indices: np.ndarray
+    device_indices: torch.Tensor
+    positions: np.ndarray
+    ready_after: np.ndarray
 
     @classmethod
     def build(cls, program, device):
+        layout = program.layout
         digest = hashlib.blake2b(digest_size=8)
-        if program.layout.cache_policy:
-            digest.update(b"cache-policy" + bytes([program.layout.cache_policy]))
-            digest.update(program.layout.next_position.to_bytes(4, "little"))
-        # Include the full event identity, not just final token text/positions.
-        for value in (
-            program.layout.records,
-            program.layout.keep_mask,
-            program.visible_until,
-        ):
+        digest.update(bytes([layout.cache_policy]))
+        digest.update(layout.next_position.to_bytes(4, "little"))
+        # Transport identity includes the program and final view. It does not
+        # change the Radix key or put final positions in Insert records.
+        for value in (layout.records, layout.keep_mask, program.visible_until,
+                      layout.logical_order, layout.positions):
             digest.update(value.numpy().tobytes())
         signature = tuple(int(x) for x in np.frombuffer(digest.digest(), dtype="<i4"))
-        return cls(ContextDecodeLayout.from_layout(program.layout, device), signature)
+        decode = ContextDecodeLayout.from_layout(layout, device)
+        raw = np.flatnonzero(layout.keep_mask.numpy()).astype(np.int32)
+        inverse = np.empty(len(layout.positions), dtype=np.int32)
+        inverse[decode.raw_indices] = np.arange(len(raw), dtype=np.int32)
+        # One O(N + transitions) compilation; chunks never sort KV or rescan
+        # already submitted pages. Equal final positions still need the last R.
+        ready = np.arange(1, len(layout.positions) + 1, dtype=np.int32)
+        offsets = layout.transition_offsets.numpy()
+        bounds = np.searchsorted(layout.birth_stages.numpy(), np.arange(len(offsets)))
+        changed = layout.transition_raw_tokens.numpy()
+        for stage in range(1, len(offsets)):
+            ids = changed[offsets[stage - 1]:offsets[stage]]
+            ready[ids] = np.maximum(ready[ids], bounds[stage])
+        return cls(decode, signature, program, raw, inverse[raw],
+                   torch.from_numpy(raw).to(device=device, non_blocking=True),
+                   layout.positions.numpy()[raw], np.maximum.accumulate(ready[raw]))
 
     @property
     def active_count(self):
-        return len(self.decode.raw_indices)
+        return len(self.raw_indices)
 
     def swa_start(self, window):
-        # The first D query is at next_position. Native SWA includes keys at
-        # query_position - window, so preserve that boundary token too.
-        return int(
-            np.searchsorted(self.decode.positions, self.decode.next_position - window)
-        )
+        return int(np.searchsorted(self.decode.positions, self.decode.next_position - window))
 
     def slots(self, req, pool, *, window=None):
-        start = self.swa_start(window) if window is not None else 0
-        return request_row(pool, req.kv.req_pool_idx)[
-            self.decode.device_indices[start : self.active_count]
-        ]
+        if window is not None:
+            # Retained for native state-tail callers; Context PD requires the
+            # shared Full/SWA pool and uses execution order for the full payload.
+            indices = self.decode.device_indices[self.swa_start(window):self.active_count]
+        else:
+            indices = self.device_indices
+        return request_row(pool, req.kv.req_pool_idx)[indices]
 
-    def full_chunk(self, raw_start, raw_end, *, last_chunk, terminal_rows=None, owned=None):
-        """Map a completed raw prefix into consecutive final-version pages.
+    def full_chunk(self, cursor, completed_end, *, last_chunk, terminal_rows=None,
+                   owned=None, positions=None):
+        """Return a contiguous interval of the final send vector, not raw depth.
 
-        Keep one page for the final send: native transports infer completion
-        from the cumulative page count, when the metadata/SWA payload is ready.
-        Returned raw cursor never advances past a withheld page.
+        Hold one page until the terminal metadata is ready. Borrowed pages may
+        stream early under a tree lease; private pages wait for inflight retirement.
         """
-        begin, end = np.searchsorted(self.decode.raw_indices, (raw_start, raw_end))
-        if terminal_rows is not None:
-            raw = self.decode.raw_indices[begin:end]
-            rows = terminal_rows.numpy()[raw]
-            ready = rows >= 0
-            if last_chunk:
-                if not ready.all():
-                    raise ValueError("Context final transfer has missing terminal KV")
-            else:
-                # Private copies may be deduplicated by a later publication.
-                # Only stable cache owners can outlive an asynchronous send;
-                # the final send is protected by native inflight retirement.
-                if owned is not None:
-                    ready[ready] = ~owned.numpy()[rows[ready]]
-                missing = np.flatnonzero(~ready)
-                if len(missing):
-                    end = int(begin) + int(missing[0])
+        if not 0 <= cursor <= self.active_count:
+            raise ValueError("Context send cursor is outside the final KV vector")
+        end = int(np.searchsorted(self.raw_indices, completed_end))
+        if last_chunk and end != self.active_count:
+            raise ValueError("Context final transfer precedes completed prefill")
         if not last_chunk:
-            end = min(int(end), max(0, self.active_count - 1))
-        cursor = raw_end
-        if end < self.active_count:
-            cursor = min(cursor, int(self.decode.raw_indices[end]))
-        return int(begin), int(end), cursor
+            end = min(end, int(np.searchsorted(self.ready_after, completed_end, side="right")),
+                      max(0, self.active_count - 1))
+        end = max(cursor, end)
+        if not last_chunk and cursor < end and terminal_rows is not None:
+            first = int(self.raw_indices[cursor])
+            row = int(terminal_rows[first]) if first < len(terminal_rows) else -1
+            if row < 0 or (owned is not None and bool(owned[row])):
+                return cursor, cursor, cursor
+        raw = self.raw_indices[cursor:end]
+        ready = self.ready_after[cursor:end] <= completed_end
+        if terminal_rows is not None:
+            present = raw < len(terminal_rows)
+            rows = np.full(len(raw), -1, dtype=np.int64)
+            rows[present] = terminal_rows.numpy()[raw[present]]
+            ready &= rows >= 0
+            if not last_chunk and owned is not None:
+                ready[ready] &= ~owned.numpy()[rows[ready]]
+        if positions is not None:
+            present = raw < len(positions)
+            ready &= present
+            ready[present] &= positions.numpy()[raw[present]] == self.positions[cursor:end][present]
+        missing = np.flatnonzero(~ready)
+        if len(missing):
+            if last_chunk:
+                raise ValueError("Context final transfer has missing terminal KV or unfinished versions")
+            end = cursor + int(missing[0])
+        return cursor, end, end
 
     def header(self):
-        return (2, self.active_count, self.decode.next_position, *self.signature)
+        return (CONTEXT_TRANSFER_VERSION, self.active_count, self.decode.next_position, *self.signature)
+
+
+@dataclass
+class ContextTransferProgress:
+    plan: ContextTransferPlan
+    completed_end: int = 0
+    completed_state: object = None
+    cursor: int = 0
+    leases: dict = field(default_factory=dict)
+    published_states: dict = field(default_factory=dict)
+
+    def complete(self, end, state):
+        # Publication can run before an overlapped receipt is consumed. Follow
+        # its replacement owners instead of retaining freed private slot IDs.
+        while id(state) in self.published_states:
+            state = self.published_states.pop(id(state))
+        if end >= self.completed_end:
+            self.completed_end = end
+            self.completed_state = state
+
+    def rebind(self, old, new):
+        if self.completed_state is old:
+            self.completed_state = new
+        else:
+            self.published_states[id(old)] = new
+
+    def pin(self, tree, req):
+        # Early sends use immutable cache owners. Keep their branch leases even
+        # if later publication moves the request's normal lease to another path.
+        for node in (req.last_node, req.context_source_lease[0] if req.context_source_lease else None):
+            if node is not None and node not in self.leases:
+                self.leases[node] = tree.inc_lock_ref(node).to_dec_params()
+
+    def release(self, tree):
+        for node, receipt in self.leases.items():
+            tree.dec_lock_ref(node, receipt)
+        self.leases.clear()
 
 
 def transfer_plan(req, device):
     program = req.context_recompute_program or req.context_program
     current = getattr(req, "context_transfer_plan", None)
-    if current is None or current.decode.prompt_length != len(program.layout.positions):
+    if current is None or current.program is not program:
+        progress = getattr(req, "context_transfer_progress", None)
+        if progress is not None and (progress.cursor or progress.leases):
+            raise ValueError("Context program changed during an active KV transfer")
         current = ContextTransferPlan.build(program, device)
         req.context_transfer_plan = current
+        req.context_transfer_progress = ContextTransferProgress(current)
     return current
 
 
@@ -239,7 +311,7 @@ def allocate_context_destination(req, allocator, pool, *, window=None):
             # A received or rotated page is private even below a matched raw
             # boundary. Only insertion can adopt or free these destinations.
             req.context_exact_prefix_len = min(
-                req.context_exact_prefix_len, int(private_raw[0])
+                req.context_exact_prefix_len, int(private_raw.min())
             )
         slots = torch.empty(count, dtype=torch.int64, device=allocator.device)
         slots[owned.to(device=allocator.device)] = allocated

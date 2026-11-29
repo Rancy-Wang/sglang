@@ -406,7 +406,13 @@ class PrefillBootstrapQueue:
         # Base of the staging chunk grid (suffix-relative send coordinates).
         req.disagg_decode_prefix_len = decode_prefix_len
         num_pages = self._num_pages_to_send(req, decode_prefix_len)
-        req.disagg_kv_sender.init(num_pages, req.metadata_buffer_index)
+        if req.context_program is not None:
+            req.disagg_kv_sender.init(
+                num_pages, req.metadata_buffer_index,
+                context_header=req.context_transfer_plan.header(),
+            )
+        else:
+            req.disagg_kv_sender.init(num_pages, req.metadata_buffer_index)
         req.pending_bootstrap = False
         return True
 
@@ -1218,6 +1224,13 @@ class SchedulerDisaggregationPrefillMixin:
                 # still be released or the next idle invariant check will fail.
                 logger.exception("Failed to notify KV sender of abort for %s", req.rid)
 
+        if req.context_program is not None and sender is not None:
+            # Let the inflight poll retire pages after any accepted sends drain.
+            req.pending_bootstrap = False
+            if req not in self.disagg_prefill_inflight_queue:
+                self.disagg_prefill_inflight_queue.append(req)
+            return False
+
         if req.to_finish is not None and not req.finished():
             req.update_finish_state()
         maybe_release_metadata_buffer(req, self.req_to_metadata_buffer_idx_allocator)
@@ -1448,20 +1461,28 @@ class SchedulerDisaggregationPrefillMixin:
 
         context_chunk = None
         if context_plan is not None:
-            context_start, context_end, end_idx = context_plan.full_chunk(
-                start_idx, end_idx, last_chunk=last_chunk,
+            progress = req.context_transfer_progress
+            # CPU allocation may already describe an overlapped future forward.
+            # Only a completed state snapshot can authorize an early send.
+            if not last_chunk and progress.completed_state is not req.context_state:
+                return
+            completed_end = min(end_idx, progress.completed_end)
+            if last_chunk and completed_end < context_plan.decode.prompt_length:
+                raise ValueError("Context final transfer precedes the GPU completion fence")
+            context_start, context_end, _ = context_plan.full_chunk(
+                progress.cursor, completed_end, last_chunk=last_chunk,
                 terminal_rows=req.context_state.terminal_rows,
                 owned=req.context_state.owned,
+                positions=req.context_state.canonical_positions,
             )
             if context_start == context_end and not last_chunk:
-                req.start_send_idx = end_idx
                 return
             # Only materialized, stable terminal versions enter this send.
             # They remain locked by the request through native transfer completion;
             # future queries write birth pages and never mutate these versions.
-            context_chunk = context_plan.decode.device_indices[
-                context_start:context_end
-            ]
+            context_chunk = context_plan.device_indices[context_start:context_end]
+            if not last_chunk:
+                progress.pin(self.tree_cache, req)
 
         state_indices: Optional[List] = None
         if last_chunk:
@@ -1616,14 +1637,21 @@ class SchedulerDisaggregationPrefillMixin:
             if not req.disagg_kv_sender.should_send_kv_chunk(
                 len(page_indices), segment_is_last
             ):
+                if context_plan is not None:
+                    break
                 continue
             send_state_indices = state_indices if segment_is_last else None
-            req.disagg_kv_sender.send(
+            accepted = req.disagg_kv_sender.send(
                 page_indices,
                 send_state_indices,
                 num_kv_tokens=seg_end - seg_start,
             )
-        req.start_send_idx = end_idx
+            if context_plan is not None:
+                if not accepted:
+                    break
+                progress.cursor += seg_end - seg_start
+        if context_plan is None:
+            req.start_send_idx = end_idx
         # A last chunk needs no entry: every `last_chunk=True` call site has
         # already put the request on `disagg_prefill_inflight_queue`.
         if last_chunk:

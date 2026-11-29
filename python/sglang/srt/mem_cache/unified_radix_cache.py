@@ -1016,6 +1016,9 @@ class UnifiedRadixCache(BasePrefixCache):
         leases = [(req.last_node, getattr(req, "_context_admission_receipt", None) or req.lock_receipt)]
         if req.context_source_lease is not None:
             leases.append(req.context_source_lease)
+        progress = getattr(req, "context_transfer_progress", None)
+        if progress is not None:
+            leases.extend(progress.leases.items())
         seen, count = set(), 0
         for node_id, receipt in leases:
             if (
@@ -1092,6 +1095,10 @@ class UnifiedRadixCache(BasePrefixCache):
             req.context_state = None
             req.context_decode_layout = None
             req.context_decode_reuse = None
+            progress = getattr(req, "context_transfer_progress", None)
+            if progress is not None:
+                progress.release(self)
+            req.context_transfer_progress = None
             req.context_transfer_plan = None
             req.context_recompute_program = None
             req.context_recovery_plan = None
@@ -1320,6 +1327,9 @@ class UnifiedRadixCache(BasePrefixCache):
                 # Recomputed sources need no old branch; same-position COW
                 # reads have already moved to their target owners.
                 self._release_context_source_lease(req)
+            progress = getattr(req, "context_transfer_progress", None)
+            if progress is not None and getattr(req, "disagg_kv_sender", None) is not None:
+                progress.rebind(state, req.context_state)
 
     def _configure_context_drop_eviction(self, req):
         """After completed publication, drop only proven-unused borrowed owners."""

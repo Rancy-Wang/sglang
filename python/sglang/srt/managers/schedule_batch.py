@@ -1080,6 +1080,7 @@ class Req(ReqDllmMixin):
         self.context_decode_layout = None
         self.context_decode_reuse = None
         self.context_transfer_plan = None
+        self.context_transfer_progress = None
         self.context_window_plan = None
         self.context_usage = None
         self.context_cache_published = False
@@ -2202,6 +2203,8 @@ class Req(ReqDllmMixin):
         # since we are tracking the total number of retractions for each request.
         self.retraction_count += 1
         if self.context_program is not None:
+            self.context_transfer_plan = None
+            self.context_transfer_progress = None
             self.context_decode_reuse = None
             self.context_source_positions = None
             self.context_exact_prefix_len = 0
@@ -3343,9 +3346,15 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
             sources.append(step.copy_source_slots)
             destinations.append(step.copy_destination_slots)
             positions.append(step.copy_position_pairs)
+            if req.disagg_kv_sender is not None:
+                from sglang.srt.disaggregation.context_transfer import transfer_plan
+
+                transfer_plan(req, self.device)
             completions.append(ContextPrefillCompletion(
                 step.retired_slots, req.context_usage, plan.read_cached,
                 plan.repositioned_cached, length,
+                transfer_progress=req.context_transfer_progress,
+                transfer_end=req.extend_range.end, transfer_state=step.state,
             ))
         self.context_prefill_input = ContextPrefillInput(
             ContextAttentionPlan.merge(sequences), torch.cat(slots),

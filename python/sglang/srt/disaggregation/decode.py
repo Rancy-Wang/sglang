@@ -1788,7 +1788,9 @@ class DecodePreallocQueue(DecodeHiCachePreallocMixin):
             metadata_kwargs = {"decode_prefix_len": total_prefix_len}
             reuse = getattr(decode_req.req, "context_decode_reuse", None)
             if reuse is not None:
-                metadata_kwargs["context_reuse_mask"] = reuse.reusable
+                metadata_kwargs["context_reuse_mask"] = reuse.reusable[context_plan.logical_indices]
+            if context_plan is not None:
+                metadata_kwargs["context_header"] = context_plan.header()
             if device_page_indices is not None:
                 metadata_kwargs["device_kv_indices"] = device_page_indices
             self._send_kv_metadata(
