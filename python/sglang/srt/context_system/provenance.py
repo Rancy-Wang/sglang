@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from jinja2 import nodes
+from jinja2 import Environment, nodes
 from jinja2.visitor import NodeTransformer
 from transformers.utils.chat_template_utils import _compile_jinja_template
 
@@ -49,6 +49,50 @@ _MINIMAX_VISIBLE_TEXT = """
 {% endmacro %}
 """
 
+
+# Qwen3.8 trims and inspects this temporary string. Trace the enclosing
+# message output, not the macro, so markers cannot change native formatting.
+_QWEN_RENDER_CONTENT = """
+{%- macro render_content(content, do_vision_count, is_system_content=false) %}
+    {%- if content is string %}
+        {{- content }}
+    {%- elif content is iterable and content is not mapping %}
+        {%- for item in content %}
+            {%- if 'image' in item or 'image_url' in item or item.type == 'image' %}
+                {%- if is_system_content %}
+                    {{- raise_exception('System message cannot contain images.') }}
+                {%- endif %}
+                {%- if do_vision_count %}
+                    {%- set image_count.value = image_count.value + 1 %}
+                {%- endif %}
+                {%- if add_vision_id %}
+                    {{- 'Picture ' ~ image_count.value ~ ': ' }}
+                {%- endif %}
+                {{- '<|vision_start|><|image_pad|><|vision_end|>' }}
+            {%- elif 'video' in item or item.type == 'video' %}
+                {%- if is_system_content %}
+                    {{- raise_exception('System message cannot contain videos.') }}
+                {%- endif %}
+                {%- if do_vision_count %}
+                    {%- set video_count.value = video_count.value + 1 %}
+                {%- endif %}
+                {%- if add_vision_id %}
+                    {{- 'Video ' ~ video_count.value ~ ': ' }}
+                {%- endif %}
+                {{- '<|vision_start|><|video_pad|><|vision_end|>' }}
+            {%- elif 'text' in item %}
+                {{- item.text }}
+            {%- else %}
+                {{- raise_exception('Unexpected item type in content.') }}
+            {%- endif %}
+        {%- endfor %}
+    {%- elif content is none or content is undefined %}
+        {{- '' }}
+    {%- else %}
+        {{- raise_exception('Unexpected content type.') }}
+    {%- endif %}
+{%- endmacro %}
+"""
 
 def _macro_structure(node):
     """Ignore formatting-only whitespace, never expressions or literal content."""
@@ -84,11 +128,14 @@ class _TraceTemplateOutputs(NodeTransformer):
 
     def visit_Macro(self, node: nodes.Macro, *args, **kwargs):
         if self._minimax and node.name == "visible_text":
-            from jinja2 import Environment
-
             expected = next(Environment().parse(_MINIMAX_VISIBLE_TEXT).find_all(nodes.Macro))
             if _macro_structure(node) != _macro_structure(expected):
                 raise ValueError("Unrecognized MiniMax visible_text macro")
+            return node
+        if node.name == "render_content":
+            expected = next(Environment().parse(_QWEN_RENDER_CONTENT).find_all(nodes.Macro))
+            if _macro_structure(node) != _macro_structure(expected):
+                raise ValueError("Unrecognized Qwen render_content macro")
             return node
         return self.generic_visit(node, *args, **kwargs)
 
