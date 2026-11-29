@@ -84,6 +84,36 @@ def test_full_registry_does_not_reach_linear_backend():
     assert wrapper.full_attn_backend.context_decode_registry is None
 
 
+@pytest.mark.parametrize("thinking", [None, False, True])
+@pytest.mark.parametrize("effort", [None, "low", "medium", "xhigh"])
+def test_native_whitespace_and_parallel_tool_results(frontend, thinking, effort):
+    tokenizer, provenance = frontend
+    messages = [
+        {"role": "system", "content": "  SYSTEM\n"},
+        {"role": "user", "content": "  QUESTION 中文🙂\n"},
+        {"role": "assistant", "content": "", "reasoning_content": " THINKING ",
+         "tool_calls": [{"type": "function", "id": str(i), "function": {
+             "name": "search", "arguments": {"query": "中文"}}} for i in range(2)]},
+        {"role": "tool", "tool_call_id": "0", "content": "  FIRST_RESULT\n"},
+        {"role": "tool", "tool_call_id": "1", "content": "\n SECOND_RESULT  "},
+    ]
+    original = copy.deepcopy(messages)
+    kwargs = {key: value for key, value in {
+        "enable_thinking": thinking, "reasoning_effort": effort,
+    }.items() if value is not None}
+    actual = provenance.build_template_token_provenance(
+        tokenizer, messages, tools=None, add_generation_prompt=True,
+        enable_thinking=None, template_kwargs=kwargs)
+    native = tokenizer.apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True, **kwargs)
+    assert actual.rendered_text == native
+    assert actual.input_ids == tokenizer(native, add_special_tokens=False)["input_ids"]
+    for sentinel, owner in [("FIRST_RESULT", 3), ("SECOND_RESULT", 4)]:
+        start = native.index(sentinel)
+        assert set(actual.char_owners[start:start + len(sentinel)]) == {owner}
+    assert messages == original
+
+
 def test_binding_selects_full_layers_and_partial_rope():
     from sglang.srt.layers.attention.context_backend import ContextModelBinding
     from torch import nn
