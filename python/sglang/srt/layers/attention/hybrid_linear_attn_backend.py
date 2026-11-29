@@ -1185,6 +1185,11 @@ class HybridLinearAttnBackend(AttentionBackend):
         # Context changes Full KV reads only. GDN keeps its native state slots.
         self.full_attn_backend.context_decode_registry = registry
 
+    def context_decode_fits_graph(self, batch_size):
+        # The caller still applies the native hybrid graph constraints. Context
+        # adds only a capacity check for the Full backend's logical KV reads.
+        return self.full_attn_backend.context_decode_fits_graph(batch_size)
+
     @property
     def data_type(self):
         # KV-cache dtype readers (e.g. the trtllm_mla fused-rope check) reach the
