@@ -40,13 +40,142 @@ pub use factory::RouterFactory;
 pub use http::{pd_router, pd_types, router};
 
 /// Keep SRT extensions beside the upstream schema, retaining its validation.
-/// Unknown fields remain ignored, as in the original OpenAI protocol extractor.
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
+/// Only explicit message indices are retained; message content has one owner.
+#[derive(Clone)]
 pub struct ExtendedChatRequest {
-    #[serde(flatten)]
     pub request: ChatCompletionRequest,
-    #[serde(flatten)]
     pub extensions: serde_json::Map<String, serde_json::Value>,
+    pub message_indices: Vec<(usize, serde_json::Value)>,
+}
+
+impl ExtendedChatRequest {
+    pub fn has_extensions(&self) -> bool {
+        !self.extensions.is_empty() || !self.message_indices.is_empty()
+    }
+
+    fn has_context(&self) -> bool {
+        !self.message_indices.is_empty()
+            || self.extensions.keys().any(|key| {
+                matches!(
+                    key.as_str(),
+                    "drop_message" | "drop_rule" | "reposition" | "insert"
+                )
+            })
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ExtendedChatRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        struct Fields {
+            #[serde(flatten)]
+            request: ChatCompletionRequest,
+            #[serde(flatten)]
+            extensions: serde_json::Map<String, serde_json::Value>,
+        }
+
+        // Intercept only messages, then move their values into the original
+        // protocol deserializer. Other fields keep the native streaming path.
+        struct Capture<'a, M> {
+            inner: M,
+            indices: &'a mut Vec<(usize, serde_json::Value)>,
+            messages: bool,
+        }
+        impl<'de, M: serde::de::MapAccess<'de>> serde::de::MapAccess<'de> for Capture<'_, M> {
+            type Error = M::Error;
+
+            fn next_key_seed<K: serde::de::DeserializeSeed<'de>>(
+                &mut self,
+                seed: K,
+            ) -> Result<Option<K::Value>, Self::Error> {
+                use serde::de::IntoDeserializer;
+                let Some(key) = self.inner.next_key::<String>()? else {
+                    return Ok(None);
+                };
+                self.messages = key == "messages";
+                seed.deserialize(key.into_deserializer()).map(Some)
+            }
+
+            fn next_value_seed<V: serde::de::DeserializeSeed<'de>>(
+                &mut self,
+                seed: V,
+            ) -> Result<V::Value, Self::Error> {
+                if !self.messages {
+                    return self.inner.next_value_seed(seed);
+                }
+                let mut value = self.inner.next_value::<serde_json::Value>()?;
+                if let Some(messages) = value.as_array_mut() {
+                    for (offset, message) in messages.iter_mut().enumerate() {
+                        if let Some(index) = message.as_object_mut().and_then(|m| m.remove("index"))
+                        {
+                            // Preserve even invalid values for SRT's format validator.
+                            self.indices.push((offset, index));
+                        }
+                    }
+                }
+                seed.deserialize(value).map_err(serde::de::Error::custom)
+            }
+        }
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = ExtendedChatRequest;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a chat completion request")
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                map: M,
+            ) -> Result<Self::Value, M::Error> {
+                let mut message_indices = Vec::new();
+                let fields = <Fields as serde::Deserialize>::deserialize(
+                    serde::de::value::MapAccessDeserializer::new(Capture {
+                        inner: map,
+                        indices: &mut message_indices,
+                        messages: false,
+                    }),
+                )?;
+                Ok(ExtendedChatRequest {
+                    request: fields.request,
+                    extensions: fields.extensions,
+                    message_indices,
+                })
+            }
+        }
+        deserializer.deserialize_map(Visitor)
+    }
+}
+
+impl serde::Serialize for ExtendedChatRequest {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Fields<'a> {
+            #[serde(flatten)]
+            request: &'a ChatCompletionRequest,
+            #[serde(flatten)]
+            extensions: &'a serde_json::Map<String, serde_json::Value>,
+        }
+        let fields = Fields {
+            request: &self.request,
+            extensions: &self.extensions,
+        };
+        if self.message_indices.is_empty() {
+            return serde::Serialize::serialize(&fields, serializer);
+        }
+        let mut value = serde_json::to_value(fields).map_err(serde::ser::Error::custom)?;
+        let messages = value["messages"]
+            .as_array_mut()
+            .ok_or_else(|| serde::ser::Error::custom("chat messages must be an array"))?;
+        for (offset, index) in &self.message_indices {
+            let message = messages
+                .get_mut(*offset)
+                .and_then(serde_json::Value::as_object_mut)
+                .ok_or_else(|| {
+                    serde::ser::Error::custom("message index metadata is out of bounds")
+                })?;
+            message.insert("index".into(), index.clone());
+        }
+        serde::Serialize::serialize(&value, serializer)
+    }
 }
 
 impl crate::protocols::validated::Normalizable for ExtendedChatRequest {
@@ -55,7 +184,7 @@ impl crate::protocols::validated::Normalizable for ExtendedChatRequest {
         self.extensions.retain(|key, _| {
             matches!(
                 key.as_str(),
-                "drop_message" | "drop_rule" | "reposition" | "return_meta_info"
+                "drop_message" | "drop_rule" | "reposition" | "insert" | "return_meta_info"
             )
         });
     }
@@ -146,14 +275,10 @@ pub trait RouterTrait: Send + Sync + Debug {
         body: &ExtendedChatRequest,
         model_id: Option<&str>,
     ) -> Response {
-        if body
-            .extensions
-            .keys()
-            .any(|key| matches!(key.as_str(), "drop_message" | "drop_rule" | "reposition"))
-        {
+        if body.has_context() {
             return error::bad_request(
                 "unsupported_context",
-                "This router does not support Drop/Reposition requests",
+                "This router does not support Context operations or message indices",
             );
         }
         self.route_chat(headers, &body.request, model_id).await

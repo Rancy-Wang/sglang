@@ -185,7 +185,7 @@ async fn v1_chat_completions(
     headers: http::HeaderMap,
     ValidatedJson(body): ValidatedJson<crate::routers::ExtendedChatRequest>,
 ) -> Response {
-    if body.extensions.is_empty() {
+    if !body.has_extensions() {
         state
             .router
             .route_chat(Some(&headers), &body.request, Some(&body.request.model))
