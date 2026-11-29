@@ -448,6 +448,11 @@ class PrefillBootstrapQueue:
             self.add(req, num_kv_heads)
 
     def _check_if_req_exceed_kv_capacity(self, req: Req) -> bool:
+        if req.context_program is not None:
+            # Execution history includes dropped KV and can exceed the pool.
+            # Matching and occurrence admission check the actual resident pages
+            # and recovery queries; the raw length is not a capacity bound.
+            return False
         if len(req.origin_input_ids) > self.max_total_num_tokens:
             message = f"Request {req.rid} exceeds the maximum number of tokens: {len(req.origin_input_ids)} > {self.max_total_num_tokens}"
             logger.error(message)
