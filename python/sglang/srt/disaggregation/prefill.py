@@ -1462,10 +1462,11 @@ class SchedulerDisaggregationPrefillMixin:
         context_chunk = None
         if context_plan is not None:
             progress = req.context_transfer_progress
-            # CPU allocation may already describe an overlapped future forward.
-            # Only a completed state snapshot can authorize an early send.
-            if not last_chunk and progress.completed_state is not req.context_state:
-                return
+            # Under overlap the CPU may already have prepared the next state.
+            # Its borrowed rows are immutable cache owners; full_chunk checks
+            # their final positions and version readiness against the completed
+            # GPU frontier. Private rows still wait for the final send. Requiring
+            # state identity here would suppress every overlapped early send.
             completed_end = min(end_idx, progress.completed_end)
             if last_chunk and completed_end < context_plan.decode.prompt_length:
                 raise ValueError("Context final transfer precedes the GPU completion fence")
