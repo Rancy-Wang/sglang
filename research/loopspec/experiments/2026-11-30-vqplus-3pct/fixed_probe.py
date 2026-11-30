@@ -16,7 +16,7 @@ bootstrap()
 sys.path.insert(0, str(OLD))
 import diagnose_paged as reference
 from sglang.kernels.ops.loopvq.residual_attention import ResidualAttention
-from topology_source import prepare
+from topology_source import prepare as prepare_topology
 
 
 def exact(a, b):
@@ -34,6 +34,8 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume"], default=["topology"])
+    p.add_argument("--original-book", type=Path)
     p.add_argument("--length", type=int)
     p.add_argument("--layer", type=int, default=23)
     p.add_argument("--repeats", type=int, default=30)
@@ -69,18 +71,48 @@ def main():
         tables[kind] = reference.build_coupled_codebook(blob["codebooks"], 48, 4, 4, 4, 16, 128)[a.layer, h0:h0+8].contiguous()
         del blob
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
-    extensions = {f"topology{t}": prepare(torch.device("cuda"), threads=t) for t in a.threads}
+    extensions = {}
+    for mode in a.modes:
+        if mode == "consume":
+            from consume_source import prepare as prepare_mode
+        else:
+            prepare_mode = prepare_topology
+        for t in a.threads:
+            extensions[f"{mode}{t}"] = prepare_mode(torch.device("cuda"), threads=t)
+    original_tables, original_hashes = {}, {}
+    if a.original_book:
+        from sglang.kernels.ops.loopvq.official_attention import OfficialAttention
+        for kind, name in (("k", "codebook.pt"), ("v", "vq_v_codebook.pt")):
+            path = a.original_book/name
+            original_hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            blob = torch.load(path, map_location="cpu", weights_only=True)
+            original_tables[kind] = reference.build_coupled_codebook(blob["codebooks"], 48, 4, 4, 4, 16, 128)[a.layer, h0:h0+8].contiguous()
+            del blob
     result = dict(source_sha=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   gpu=torch.cuda.get_device_name(), torch=torch.__version__, cuda=torch.version.cuda,
                   manifest=manifest, length=n, unique_requests=unique, repeated_requests=a.repeat_requests,
                   layer=a.layer, loc_bits=a.loc_bits, capacities={k:v[1] for k,v in extensions.items()},
                   timing="rotating/reversed paired CUDA graphs; 30 samples by default; 32 launches/graph; setup excluded; hot-cache single-layer replay",
+                  original_book=str(a.original_book), original_book_hashes=original_hashes,
                   cases=[], passed=False)
     a.output.parent.mkdir(parents=True, exist_ok=True)
     for b in a.batches:
         pool, raw, queries, ptr, loc = reference.make_pool(rows[:b], tables)
         page, _, _, _, _ = reference.make_pool(rows[:b], tables, paged=2)
         loc = loc.long() if a.loc_bits == 64 else loc
+        official = None
+        if a.original_book:
+            plain_pool, _, _, _, _ = reference.make_pool(rows[:b], original_tables)
+            plain_pool.layer_num, plain_pool.hp_prefix_tokens, plain_pool.hp_recent_tokens = 192, 8, 64
+            for kind in ("k", "v"):
+                enc = original_tables[kind].cuda()
+                getattr(plain_pool, kind+"_book").cb16 = torch.stack([enc[...,u::4] for u in range(4)]).half().contiguous()
+            plain_pool.get_hp_key_buffer = lambda slot: plain_pool.hp_k[slot//48]
+            plain_pool.get_hp_value_buffer = lambda slot: plain_pool.hp_v[slot//48]
+            official = OfficialAttention(plain_pool, max_batch=b, max_context_len=n)
+            official.k_books = [plain_pool.k_book.cb16[slot//48] for slot in range(192)]
+            official.v_books = [plain_pool.v_book.cb16[slot//48] for slot in range(192)]
+            official.metadata.update(ptr, loc, b)
         readers = {name: ResidualAttention(page, max_batch=b, max_context_len=32768,
                                            global_table=True, layout=2, adaptive=False)
                    for name in ["control", *extensions]}
@@ -122,12 +154,21 @@ def main():
             original_native = reference.NativeAttention(original_k, original_v, q, ptr, loc, max_splits=8, dynamic=True)
             torch.testing.assert_close(original_native(), original_expected, atol=.002, rtol=.01)
             calls["bf16_original"] = original_native
+            if official:
+                # Actual slot23 does not include once-per-forward metadata work;
+                # the service benchmark includes all192slots and that overhead.
+                plain_fn = lambda: official.forward(q, a.layer+loop*48, ptr, loc, rope, 128**-.5)
+                plain_got = plain_fn()
+                assert torch.isfinite(plain_got).all()
+                calls["original_vq"] = plain_fn
+                checks["original_vq"] = {"finite": True, "reference": "unchanged official production reader; distinct codec/numerical contract",
+                                          "quality_vs_raw_bf16": reference.metrics(plain_got, original_expected)}
             timing = reference.paired(calls, a.repeats, 32)
             record = dict(batch=b, loop=loop, correctness=checks, timing=timing)
             result["cases"].append(record)
             a.output.write_text(json.dumps(result, indent=2)+"\n")
             print(json.dumps(dict(batch=b, loop=loop, checks=checks, timing_us={key:value["median_ms"]*1000 for key,value in timing.items()})), flush=True)
-        del readers, pool, raw, queries, page
+        del readers, pool, raw, queries, page, official
     result["passed"] = True
     result["bitwise_control_passed"] = all(v["mismatched_elements"] == 0 for c in result["cases"] for name in extensions for v in c["correctness"][name]["exact_control"].values())
     a.output.write_text(json.dumps(result, indent=2)+"\n")
