@@ -1,0 +1,132 @@
+{
+  "source": "9d2ac32b4d4927138aaa653e0dac7008913dd8fa",
+  "host": "A12",
+  "gpu": 2,
+  "monitor_probes": 178,
+  "exit": 0,
+  "contaminated": false,
+  "decisions": {
+    "F25": "rejected_all_variants_regress",
+    "F26": "not_promoted_no_repeatable_gain"
+  },
+  "cases": [
+    {
+      "loc_bits": 64,
+      "loop": 0,
+      "timing_us": {
+        "scale_vector": 111.90399527549744,
+        "centroid_qk": 119.76320147514343,
+        "centroid_pv": 143.50560307502747,
+        "centroid_both": 147.62240052223208,
+        "heads8": 111.91680431365967,
+        "original_vq": 101.14560127258301
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 64,
+      "loop": 1,
+      "timing_us": {
+        "scale_vector": 111.90399527549744,
+        "centroid_qk": 120.04480361938477,
+        "centroid_pv": 143.62719655036926,
+        "centroid_both": 148.0015993118286,
+        "heads8": 111.90400123596191,
+        "original_vq": 101.16640329360962
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 64,
+      "loop": 2,
+      "timing_us": {
+        "scale_vector": 111.93119883537292,
+        "centroid_qk": 119.96479630470276,
+        "centroid_pv": 143.44639778137207,
+        "centroid_both": 147.84480333328247,
+        "heads8": 111.86400055885315,
+        "original_vq": 100.91040134429932
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 64,
+      "loop": 3,
+      "timing_us": {
+        "scale_vector": 111.7743968963623,
+        "centroid_qk": 120.01279592514038,
+        "centroid_pv": 143.47519874572754,
+        "centroid_both": 147.83520102500916,
+        "heads8": 111.84960007667542,
+        "original_vq": 101.1680006980896
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 0,
+      "timing_us": {
+        "scale_vector": 111.43519878387451,
+        "centroid_qk": 119.91199851036072,
+        "centroid_pv": 143.48320364952087,
+        "centroid_both": 147.98240065574646,
+        "heads8": 111.86559796333313,
+        "original_vq": 100.97759962081909
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 1,
+      "timing_us": {
+        "scale_vector": 111.50720119476318,
+        "centroid_qk": 119.86719965934753,
+        "centroid_pv": 143.56319904327393,
+        "centroid_both": 147.73439764976504,
+        "heads8": 111.84639930725098,
+        "original_vq": 101.05279684066772
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 2,
+      "timing_us": {
+        "scale_vector": 111.46079897880554,
+        "centroid_qk": 119.90079879760742,
+        "centroid_pv": 143.24159622192383,
+        "centroid_both": 147.73439764976504,
+        "heads8": 111.82080507278442,
+        "original_vq": 100.9168028831482
+      },
+      "all_exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 3,
+      "timing_us": {
+        "scale_vector": 111.38719916343689,
+        "centroid_qk": 119.90079879760742,
+        "centroid_pv": 143.37440133094788,
+        "centroid_both": 147.9151964187622,
+        "heads8": 111.84960007667542,
+        "original_vq": 100.98720192909241
+      },
+      "all_exact": true
+    }
+  ],
+  "static_cache_checks": [
+    {
+      "loc_bits": 64,
+      "additional_bytes": 8388608,
+      "revalidations": 9,
+      "finite_patterns": 65280
+    },
+    {
+      "loc_bits": 32,
+      "additional_bytes": 8388608,
+      "revalidations": 9,
+      "finite_patterns": 65280
+    }
+  ]
+}

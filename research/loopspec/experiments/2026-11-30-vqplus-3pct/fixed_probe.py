@@ -34,7 +34,7 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64", "heads8", "centroid"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64", "heads8", "centroid", "residual_word", "bank_base", "grid_order"], default=["topology"])
     p.add_argument("--prefetch-variants", nargs="+", default=["centers_L1", "centers_L2", "all_L2"])
     p.add_argument("--combined-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
@@ -82,6 +82,19 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "residual_word":
+            from residual_word_source import prepare as prepare_word
+            extensions["residual_word"] = prepare_word(torch.device("cuda"))
+            continue
+        if mode == "bank_base":
+            from bank_base_source import prepare as prepare_bank_base
+            extensions["bank_base"] = prepare_bank_base(torch.device("cuda"))
+            continue
+        if mode == "grid_order":
+            from grid_order_source import prepare as prepare_grid_order, VARIANTS
+            for variant in VARIANTS:
+                extensions[f"grid_order_{variant}"] = prepare_grid_order(torch.device("cuda"), variant)
+            continue
         if mode == "centroid":
             from centroid_source import prepare as prepare_centroid, VARIANTS
             for variant in VARIANTS:

@@ -1,0 +1,3403 @@
+{
+  "passed": true,
+  "status": "complete",
+  "source_sha": "3dd6b09e0324377980bd6f855518c17ee23c39bb",
+  "script_sha256": "0d9aa9920d88e54d62651bc3ad69de5fe44312ddba159c24f2f64fd1b10e04c3",
+  "arguments": {
+    "output": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f22-a12-memcheck.json",
+    "rope": null,
+    "fixtures": 1,
+    "repeats": 5,
+    "wall_seconds": 900,
+    "skip_downstream": false
+  },
+  "scope": "standalone F22; no service hook, no core-kernel timing, no production source edits",
+  "environment": {
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "gpu": "NVIDIA A100-SXM4-80GB",
+    "sm": [
+      8,
+      0
+    ],
+    "allocator_cap_bytes": 8589934592
+  },
+  "rope": {
+    "source": "synthetic FP32 NeoX coefficients; no model-quality claim",
+    "shape": [
+      40960,
+      128
+    ]
+  },
+  "extension": {
+    "source_hashes": {
+      "kernels/jit/csrc/elementwise/rope.cuh": "46780a3c1b3339a5f925f463f9589b39b95cc1f6689c3b7e3384eccc0b35ac73",
+      "kernels/ops/attention/rope.py": "079a4d99dadbad673159bdb7ec9231467a4ff6c4aa63a40850022e61995a70f9",
+      "kernels/ops/loopvq/encode.py": "fcc33c0f849179b6f9b30c32023847d634ab17248c8942d1e1dfed2fff857df6",
+      "kernels/jit/utils/arch.py": "dc9789c480cbbcde565be8d93af765aaf3ae318789964b99e590ddf9409a8dab",
+      "kernels/jit/utils/compile/loader.py": "2a48d429aa1068e0b2084e271ee2c08e7dca8388aee73edd3a5e5824cf950b02",
+      "prelude_source.py": "5544839510bb731c9b2a758848afd0a5f698ad98c9469d03c22e5ad809a8bf75",
+      "prelude_f22.cuh": "adadf86170d8c8d99058279800c2946e44d5dc6599069d4c8b15e5153970d852"
+    },
+    "cuda_flags": [
+      "-DSGL_CUDA_ARCH=800",
+      "-std=c++20",
+      "-O3",
+      "--expt-relaxed-constexpr"
+    ],
+    "extra_cuda_flags": [],
+    "cuda_home": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected",
+    "nvcc": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/bin/nvcc",
+    "query_helper": "production rope_rotate_head<bf16_t,true,128,2>",
+    "service_activated": false,
+    "intended_service_batch": 16,
+    "module_path": "not_exposed"
+  },
+  "stage": "complete",
+  "elapsed_seconds": 27.338375848717988,
+  "peak_allocated_bytes": 62229504,
+  "exact_cases": [
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 0,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 1,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 2,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 4,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 8,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 16,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 32,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "packed_padded",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int32",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int32",
+      "mode": "boundary",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "valid",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "mixed",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "padding",
+      "bit_exact": true
+    },
+    {
+      "batch": 64,
+      "layout": "separate",
+      "position_dtype": "torch.int64",
+      "location_dtype": "torch.int64",
+      "mode": "boundary",
+      "bit_exact": true
+    }
+  ],
+  "host_rejections": [
+    {
+      "case": "q_raw_k_alias",
+      "rejected": true,
+      "exception_type": "RuntimeError"
+    },
+    {
+      "case": "hp_k_v_alias",
+      "rejected": true,
+      "exception_type": "RuntimeError"
+    },
+    {
+      "case": "fp16_query",
+      "rejected": true,
+      "exception_type": "RuntimeError"
+    },
+    {
+      "case": "fp32_positions",
+      "rejected": true,
+      "exception_type": "RuntimeError"
+    },
+    {
+      "case": "wrong_head_dimension",
+      "rejected": true,
+      "exception_type": "RuntimeError"
+    }
+  ],
+  "graph": {
+    "changing_inputs": [
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 0,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 1,
+        "active": 0,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 2,
+        "active": 1,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 3,
+        "active": 3,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 4,
+        "active": 5,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 5,
+        "active": 15,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int32",
+        "phase": 6,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 0,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 1,
+        "active": 0,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 2,
+        "active": 1,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 3,
+        "active": 3,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 4,
+        "active": 5,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 5,
+        "active": 15,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int32",
+        "location_dtype": "torch.int64",
+        "phase": 6,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 0,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 1,
+        "active": 0,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 2,
+        "active": 1,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 3,
+        "active": 3,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 4,
+        "active": 5,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 5,
+        "active": 15,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int32",
+        "phase": 6,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 0,
+        "active": 16,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 1,
+        "active": 0,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 2,
+        "active": 1,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 3,
+        "active": 3,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 4,
+        "active": 5,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 5,
+        "active": 15,
+        "bit_exact": true
+      },
+      {
+        "position_dtype": "torch.int64",
+        "location_dtype": "torch.int64",
+        "phase": 6,
+        "active": 16,
+        "bit_exact": true
+      }
+    ],
+    "independent_stream_pairs": 2,
+    "passed": true
+  },
+  "downstream": {
+    "passed": true,
+    "parent": "F18 vector",
+    "actual_capacity": 648,
+    "logical_policy_capacity": 324,
+    "batch": 16,
+    "context": 128,
+    "history": "synthetic mixed quantized+HP, valid signed INT4 sidecars",
+    "output_partial_lse": "bit_exact",
+    "timed": false
+  },
+  "timing": {
+    "scope": "prelude only: actual Q+scratchK RoPE and write_hp versus fused query/rawHP",
+    "fixtures_per_graph": 1,
+    "warmup_pairs": 5,
+    "repeats": 5,
+    "samples_us_per_prelude": {
+      "baseline": [
+        1371.135950088501,
+        1432.5759410858154,
+        1376.255989074707,
+        1383.4240436553955,
+        1530.8799743652344
+      ],
+      "candidate": [
+        731.1360239982605,
+        726.0159850120544,
+        735.2319955825806,
+        732.1599721908569,
+        735.2319955825806
+      ]
+    },
+    "median_us_per_prelude": {
+      "baseline": 1383.4240436553955,
+      "candidate": 732.1599721908569
+    },
+    "candidate_over_baseline": 0.5292375649741379,
+    "core_attention_timed": false,
+    "service_throughput_measured": false,
+    "reset": "all independent QKV fixtures reset outside events before each graph replay"
+  }
+}

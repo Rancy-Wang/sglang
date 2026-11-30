@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "tool": "Compute Sanitizer2026.3.0.0 build38855100",
+  "source": "3dd6b09e0324377980bd6f855518c17ee23c39bb",
+  "default_unfiltered": true,
+  "error_summary": 0,
+  "child_exit": 0,
+  "exact_cases": 384,
+  "graph_passed": true,
+  "downstream_passed": true,
+  "monitor_probes": 16,
+  "contaminated": false,
+  "sanitized_timings_not_performance": true
+}
