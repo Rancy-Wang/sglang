@@ -6,7 +6,7 @@ source "$repo/research/loopspec/experiments/2026-11-23-loopvq-reproduction/a10_t
 export PYTHONPATH="$repo/python" CC=/usr/bin/gcc-13 CXX=/usr/bin/g++-13
 export MAX_JOBS=2 TORCH_CUDA_ARCH_LIST=8.0 TORCH_EXTENSIONS_DIR="$root/extensions"
 kind="$1"; gpus="$2"; port="$3"
-trap 'echo $? > "$root/serve-$kind-r3.exit"' EXIT
+trap 'echo $? > "$root/serve-$kind-r4.exit"' EXIT
 [[ -n "${TMUX:-}" ]]
 cd "$repo"
 book=()
@@ -15,4 +15,4 @@ if [[ "$kind" == vq ]]; then
 elif [[ "$kind" == vqplus ]]; then
     book=(--book /homes/ruoxi07/experiments/loopvq/2026-11-26-residual/artifacts/residual-ft)
 fi
-"$LOOPVQ_PYTHON" -u research/loopspec/experiments/2026-11-30-specvq/check_serving.py --root "$root" --model "$LOOPVQ_MODEL" --kind "$kind" --gpus "$gpus" --port "$port" "${book[@]}" > "$root/serve-$kind-r3.log" 2>&1
+"$LOOPVQ_PYTHON" -u research/loopspec/experiments/2026-11-30-specvq/check_serving.py --root "$root" --model "$LOOPVQ_MODEL" --kind "$kind" --gpus "$gpus" --port "$port" "${book[@]}" > "$root/serve-$kind-r4.log" 2>&1

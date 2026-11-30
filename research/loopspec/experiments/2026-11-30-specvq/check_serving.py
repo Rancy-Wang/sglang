@@ -34,11 +34,11 @@ def command(a,spec):
     cmd=[sys.executable,'-m','sglang.launch_server','--model-path',str(a.model),'--trust-remote-code',
          '--host','127.0.0.1','--port',str(a.port),'--tp-size','2','--dtype','bfloat16',
          '--attention-backend','triton','--sampling-backend','pytorch','--page-size','1',
-         '--context-length','40960','--max-total-tokens','4096','--max-running-requests','2',
+         '--context-length','40960','--max-total-tokens','4096','--max-running-requests','8',
          '--max-prefill-tokens','2048','--mem-fraction-static','.85','--disable-radix-cache',
          '--chunked-prefill-size','-1','--disable-overlap-schedule','--ouro-decode-profile','optimized',
          '--triton-attention-num-kv-splits','8' if a.kind=='bf16' else '48',
-         '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode','1','2','4','8',
+         '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode','8',
          '--cuda-graph-backend-prefill','disabled','--decode-log-interval','10','--random-seed','0']
     if a.book:cmd+=['--loopvq-codebook-dir',str(a.book),'--loopvq-prefix-tokens','64','--loopvq-recent-tokens','256']
     if a.kind=='vqplus':cmd+=['--loopvq-residual-bits','4','--loopvq-residual-codebook','global','--loopvq-residual-layout','token']
@@ -51,7 +51,7 @@ def main():
     ap.add_argument('--model',type=Path,required=True);ap.add_argument('--book',type=Path)
     ap.add_argument('--kind',choices=['bf16','vq','vqplus'],required=True)
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
-    ap.add_argument('--attempt',default='r3')
+    ap.add_argument('--attempt',default='r4')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
     root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)
@@ -94,16 +94,16 @@ def main():
             info=request(url,'/get_server_info');(root/(name+'-info.json')).write_text(json.dumps(info,default=str))
             results[name]={}
             for label,inputs,count in fixtures:
-                data=request(url,'/generate',dict(input_ids=inputs,sampling_params=dict(temperature=0,max_new_tokens=count),return_logprob=True,logprob_start_len=-1))
+                data=request(url,'/generate',dict(input_ids=inputs,sampling_params=dict(temperature=0,max_new_tokens=count),return_logprob=True,logprob_start_len=-1,top_logprobs_num=5))
                 (root/(name+'-'+label+'.json')).write_text(json.dumps(data))
                 rows=data if isinstance(data,list) else [data]
                 results[name][label]=[r.get('output_ids') or [x[1] for x in r['meta_info']['output_token_logprobs']] for r in rows]
                 assert all(0<len(x)<=count for x in results[name][label])
                 print(a.kind,name,label,[len(x) for x in results[name][label]],flush=True)
             stop(server);server=None
-            deadline=time.monotonic()+120
-            while subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-compute-apps=pid','--format=csv,noheader'],text=True).strip():
-                assert time.monotonic()<deadline;time.sleep(2)
+            # The terminated server's process group is ours; a subsequent GPU
+            # occupant may belong to another task. The next start rechecks GPUs.
+            time.sleep(2)
         comparison={}
         for label,_,_ in fixtures:
             comparison[label]=results['ar'][label]==results['spec'][label]

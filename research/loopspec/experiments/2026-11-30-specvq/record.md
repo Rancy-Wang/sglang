@@ -42,3 +42,13 @@
 - 修改 Ouro mixed core：SpecVQ 单个混合深度 group 使用 Ouro 原有层 forward，保留共享投影、MLP 与 layer norms，raw K 按行 depth 进入紧凑缓存，RoPE cache 传入 reader。
 - harness socket 设置 SO_REUSEADDR，attempt 显式命名；换空闲 GPU6/7 验证纯 VQ，不干扰 GPU2 作业。
 - 继续原先验收，不放宽精度或生成长度要求。
+
+### 第 3 轮结果
+- 767d72653：三组 AR/spec 服务均启动并完成四个 fixture 的生成，无 SpecVQ 缓存/回收报错。
+- 严格 token 对照失败：short 一致，boundary/reuse/uneven 不一致。BF16 也在 long fixture 第26个输出 token 分歧（1120 vs963）。同一个普通 BF16 AR，在 BS1 和 BS2 下该位置也不同；需区分数值拓扑与算法错误，不能仅凭能生成判定通过。
+- BF16 harness 在最终已结束的 server 后等待全卡对空闲，被另一任务占用卡对触发 timeout；原始全部响应已保存，可独立对照。未干预另一个任务。
+
+## 候选 4/10（数值诊断）
+- 不改生成模型、量化目标或成功标准。测试服务器统一单个8-row decode graph桶（max_running_requests=8；实际请求仍1/2），消除 AR B1 与 speculative 多lane 的 core GEMM形状差异。此配置仅诊断，不作吞吐基线。
+- 保存 top5 token logprobs 定位 greedy边界；清理只等待自己的服务进程，不等待随后占卡的其他作业。
+- 服务仍在 A10 空闲卡对；GPU0/1和2已有其他作业，避开。
