@@ -23,3 +23,12 @@
 - 远端 repo /homes/ruoxi07/repo/sglang-vqplus-kernel；模型 /homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking。
 - 环境 /homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python。
 - 日志计划 /homes/ruoxi07/experiments/loopvq/2026-11-30-specvq；CUDA/服务验证：未执行。
+
+### 第 1 轮结果
+- 内核源码 8242d9bef；计划内服务 harness 5d938c1c9。AST、bash -n、diff --check 均 exit 0。
+- A10 kernel-r1.exit=0，14 个 case，长度 1/320/321/328/329/2048/32769，R4 depth 混合，纯 VQ/INT4，max_abs <=1.90735e-6，graph=eager exact。compressed HP 映射置零且 sink 为 NaN，结果仍有限正确。
+- 服务 VQ/VQ+ 启动失败：model_executor/pool_configurator.py 仍拒绝 page1；BF16 启动成功但客户端健康检查错误地解析空 body，尚未生成验证样本。不是算法正确性通过。
+
+## 候选 2/10
+- 范围：pool_configurator 计入 SpecVQ 固定 HP workspace、per-token 映射，允许 page1；修复 harness 空 HTTP body；验证输出按 attempt 分目录，保留首轮证据。
+- 内核不改；继续同机 TP2 AR/spec 配对验收，成功标准不变。

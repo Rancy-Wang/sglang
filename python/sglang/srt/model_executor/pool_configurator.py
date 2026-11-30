@@ -235,10 +235,16 @@ class LoopVQPoolConfigurator(MemoryPoolConfigurator):
         prefix = get_model().loopvq_prefix_tokens
         recent = get_model().loopvq_recent_tokens
         hp_slots = 8 + 2 * request_slots * prefix + request_slots * (recent + 8)
+        self.timeline_vq = kvc.page_size == 1
+        if self.timeline_vq:
+            hp_slots = 1 + 4096 + request_slots * (prefix + recent + 32)
         self._cell_size = (layers // 4) * heads * (dimension // 4) * 2
         if getattr(get_model(), "loopvq_residual_bits", 0):
             # K/V, each recurrent slot: packed INT4 plus one FP16 scale per32 channels.
             self._cell_size += layers * heads * (dimension // 2 + dimension // 32 * 2) * 2
+        if self.timeline_vq:
+            # HP indirection plus four Timeline logical-depth maps (int64).
+            self._cell_size += 8 * 5
         hp_bytes = hp_slots * layers * heads * dimension * 2 * 2
         # K/V, encode/decode layouts, base-layer/head/group/centroid/G16, FP16.
         codebook_bytes = 4 * (layers // 4) * heads * (dimension // 4) * 256 * 16 * 2
@@ -251,22 +257,22 @@ class LoopVQPoolConfigurator(MemoryPoolConfigurator):
         )
 
     def calculate_pool_sizes(self, available_bytes: int, page_size: int) -> MemoryPoolConfig:
-        if page_size != 8:
-            raise ValueError("LoopVQ requires page-size=8.")
+        if page_size != (1 if self.timeline_vq else 8):
+            raise ValueError("LoopVQ page size does not match the pool contract.")
         tokens = (available_bytes - self._fixed_bytes) // self._cell_size
         if tokens < 8:
             raise ValueError(
                 "Insufficient memory for LoopVQ's fixed HP windows and codebooks; "
                 "reduce max-running-requests or increase the memory budget."
             )
-        return MemoryPoolConfig(max_total_num_tokens=tokens // 8 * 8)
+        return MemoryPoolConfig(max_total_num_tokens=tokens // page_size * page_size)
 
     def calculate_pool_sizes_from_max_tokens(
         self, max_total_num_tokens: int, page_size: int
     ) -> MemoryPoolConfig:
-        if page_size != 8:
-            raise ValueError("LoopVQ requires page-size=8.")
-        return MemoryPoolConfig(max_total_num_tokens=max_total_num_tokens // 8 * 8)
+        if page_size != (1 if self.timeline_vq else 8):
+            raise ValueError("LoopVQ page size does not match the pool contract.")
+        return MemoryPoolConfig(max_total_num_tokens=max_total_num_tokens // page_size * page_size)
 
 
 class DefaultPoolConfigurator(MemoryPoolConfigurator):

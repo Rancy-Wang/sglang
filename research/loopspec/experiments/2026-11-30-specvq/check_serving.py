@@ -17,7 +17,9 @@ REPO=HERE.parents[3]
 def request(url, path, payload=None, timeout=1800):
     req=Request(url+path, data=None if payload is None else json.dumps(payload).encode(),
                 headers={'Content-Type':'application/json'})
-    with urlopen(req, timeout=timeout) as r:return json.load(r)
+    with urlopen(req, timeout=timeout) as r:
+        body=r.read()
+        return json.loads(body) if body else None
 
 
 def stop(server):
@@ -49,9 +51,10 @@ def main():
     ap.add_argument('--model',type=Path,required=True);ap.add_argument('--book',type=Path)
     ap.add_argument('--kind',choices=['bf16','vq','vqplus'],required=True)
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
+    ap.add_argument('--attempt',default='r2')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
-    root=a.root/a.kind;root.mkdir(parents=True,exist_ok=False)
+    root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)
     assert json.loads((a.root/'kernel-r1.json').read_text())['passed']
     from transformers import AutoTokenizer
     tokenizer=AutoTokenizer.from_pretrained(a.model,trust_remote_code=True)
