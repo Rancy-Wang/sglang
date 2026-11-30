@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 8/10，诊断最终logits舍入；已完成候选结果见下文。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 9/10，隔离GEMM形状相关归约；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -115,3 +115,14 @@
 6. 验证：A10 GPU4/5、6/7与A12 GPU0/1，tmux natural-r8；结果与r7并列保留。通过后才沿同样配置跑正式AIME25，记录实际速度而不预设开销。
 
 - A12在r8启动前被其他作业占满（每卡10–14GiB）。资源检查阻止本任务启动server；不干预他人作业，纯VQ验证改到A10空闲GPU0/1，attempt natural-r8-a10；BF16/残差仍A10 GPU4/5、6/7。此为资源迁移，不新增代码候选轮次。
+
+### 第8轮结果
+- 9b8af54a4，三组FP32 logits自然桶仍未全部exact：BF16 boundary/reuse/batch4/batch16；VQ boundary/reuse/uneven/batch8；VQ+仅uneven失败。原第26/55 BF16并列问题消失，但首次分歧移到第31或39token，top2真实分差约0.02–0.05。因此“仅最终BF16舍入”假设不成立；正式benchmark gate仍未签发。
+
+## 候选9/10
+1. 目的：隔离GEMM本身的batch形状相关归约差异，区分它与KV读写/验证错误。
+2. 步骤：先用独立BF16线性矩阵检查模型各投影形状，逐项比较cuBLAS允许/禁止reduced-precision reduction，输入首行完全相同，B1对B2/4/8/16/32/64；根据证据选择是否将全FP32归约配置用于服务验证。
+3. 范围：新增check_gemm/run_gemm；若有证据支持，在Ouro optimized初始化设置BF16 GEMM不允许低精度中间归约（所有方法统一）。attention、prompt、训练权重和KV不改。
+4. 标准：不能把probe的误差降低称为端到端通过；仍要求全部既有自然桶服务fixture对照，并保留真实首次分歧。
+5. 风险：禁用低精度归约不能保证不同cuBLAS算法FP32求和顺序相同；若独立probe反证则不无依据消耗完整serve；后续需明确batch-invariant GEMM诊断与正常性能路径的区别。
+6. 验证：A10空闲单卡tmux进行60个shape/设置组合，不跑他人的卡；之后在原卡对进行同口径服务对照。当前已用9/10，未授权第11轮。
