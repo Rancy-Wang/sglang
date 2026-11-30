@@ -203,3 +203,9 @@
 4. 标准：各cell恰BS个唯一ID0..BS-1、正常EOS/新增32768、TP2、decode graph；回退或共同decode起点实际并发不足不报有效率。
 5. 风险：单批仍可能容量回退；不能用30题平均替代单批数字，不能将被中断的后续批混入。保留旧数据证据。
 6. 验证：本地AST/bash/已有计时测试及复用防误配检查；Git同步专用clone，检查原卡对无残留/端口空闲；tmux启动single模式，首批复用无重复生成，检查graph/退出码。仍原native门槛、source60b1a27ba，新增harness_source记录本轮SHA。
+
+### 第12轮同步与单批切换
+- 6b443af46，AST/bash/计时单测exit0，已push/pull专用clone，生产python目录与60b1a27ba无差异。旧30题tmux队列Ctrl-C停止，未删除原数据。
+- 新throughput-single严格校验旧首批输入、command、源提交、同host/GPU UUID、decode graph日志与SSE重算计时；起点必须BS个活跃请求。BS4、BS8已有BF16/LoopSpec首批通过复用。先前30题中的容量回退发生在后续批次，不影响无回退首批；单批表不使用30题平均。
+- 发现A12 GPU5/7其他用户tinaw进程3695785/3695786自06:31:55 UTC存在，与旧BS2 LoopSpec首批06:32后重叠，故该方法完整目录移至excluded-bs2-loopspec-shared-gpu保留exclusion.json，不采纳性能，待空闲重测。旧BF16 BS2整30题末尾也有重叠风险，撤回38.33作为可信完整基线；本次采用更早、未共享的首批34.8211。
+- A13 GPU4/5/6/7其他用户作业07:24:03 UTC开始，晚于保留首批结束。新single-bs4与single-bs8-16在tmux自动waiting_gpu，避免抢占；BS16跟在BS8后，同卡对。A12 GPU1/3空闲，GPU5/7忙。跟进automation已切换为单批口径、12/13，不再跑旧30题。
