@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Capture-safe depth-aware metadata and optimized SpecVQ attention."""
+import os
 import torch
 import triton
 import triton.language as tl
@@ -61,6 +62,7 @@ def _locations(PTR, LOC, MAP, QPTR, HPTR, QLEN, FULL, DEPTH, QLOC, HLOC, MIXED,
 class SpecVQAttention:
     def __init__(self, pool, *, max_batch, max_context_len):
         self.pool, self.max_batch, self.context = pool, max_batch, max_context_len
+        self.invariant_math = os.environ.get("SPECVQ_INVARIANT_MATH") == "1"
         device = pool.hp_k.device
         self.sm_count = torch.cuda.get_device_properties(device).multi_processor_count
         self.ext = prepare(device, residual=bool(pool.residual_bits), context=max_context_len)
@@ -84,7 +86,7 @@ class SpecVQAttention:
         p = self.pool
         _lengths[(1,)](ptr, loc, self.qptr, self.hptr, self.qlen, self.full, self.depth, self.qsplits,
             batch, triton.next_power_of_2(batch), p.logical_size, p.hp_prefix_tokens,
-            p.hp_recent_tokens, self.context, max(1, 2*self.sm_count//(batch*p.head_num)),
+            p.hp_recent_tokens, self.context, max(1, 2*self.sm_count//((1 if self.invariant_math else batch)*p.head_num)),
             num_warps=1, debug=True)
         _locations[(batch, triton.cdiv(self.context, 512))](ptr, loc, p.hp_map,
             self.qptr, self.hptr, self.qlen, self.full, self.depth, self.qloc, self.hloc, self.mixed,
@@ -98,9 +100,9 @@ class SpecVQAttention:
             self.update(ptr, loc, batch)
         partial, lse = self.partial[:batch], self.lse[:batch]
         if p.residual_bits:
-            use_payload = self.payload and 4 <= batch <= 16
+            use_payload = self.payload and not self.invariant_math and 4 <= batch <= 16
             extension = self.ext['payload' if use_payload else 'residual']
-            target = -324 if use_payload else max(1, triton.cdiv(2*self.sm_count, batch*p.head_num))
+            target = 0 if self.invariant_math else (-324 if use_payload else max(1, triton.cdiv(2*self.sm_count, batch*p.head_num)))
             extension.residual_cuda(q, p.k_indices[base], p.v_indices[base],
                 p.k_book.cb16[base:], p.v_book.cb16[base:], p.k_residual[base:], p.v_residual[base:],
                 p.k_residual_scale[base:], p.v_residual_scale[base:], p.hp_k[base], p.hp_v[base],

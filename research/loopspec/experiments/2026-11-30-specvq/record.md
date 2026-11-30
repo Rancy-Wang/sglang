@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 9/10，隔离GEMM形状相关归约；已完成候选结果见下文。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 10/10，固定GEMM与attention归约的最后隔离验证；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -131,3 +131,17 @@
 
 - 实际Ouro TP2尺寸探针exit0：MLP down [2048,2816]在B64相对B1从808/2048个BF16输出不同降到2/2048；其他投影仍有少数舍入差异。按第9轮计划加入完整服务对照，不宣称全模型已修复。
 - 用任务专属hook和SPECVQ_GEMM_FULL_PRECISION=1设置，避免改变其他Ouro任务默认配置。仅本任务server和其TP子进程生效，日志打印已禁用；所有对照方法相同。natural-r9保持FP32 logits，增加full-reduce，不改变测试样本。
+
+
+### 第9轮结果
+- 0109df145，A10自然桶BF16仍失败（boundary/reuse/batch4/8/16）；同一AR服务自身在batch改变时第31/39token分歧，证明不涉及推测也能触发。三组完整结果继续保留natural-r9。
+
+## 候选10/10
+1. 目的：用batch不变的算术隔离剩余生成分歧，检验lane/KV语义；这是本预算最后候选，不把低精度归约关闭当作充分证明。
+2. 步骤：任务hook仅覆盖CUDA aten mm/addmm/mm.dtype，用现有persistent Triton GEMM并保留转置权重stride，避免每次复制权重。量化reader在显式环境开关下使用不依赖batch的partition，residual统一R1/32 splits，纯VQ按本行长度与固定OCC选择splits。
+3. 范围：任务hooks、服务/benchmark配置、独立GEMM探针；specvq_attention.py添加默认关闭的数值审计模式。BF16 static split8、模型权重、R4、EOS、prompt不变。
+4. 标准：GEMM实际模型尺寸B1..64逐bit不变；全部既有服务fixtures自然graph逐token/停止位置一致；不得删除失败fixture或以固定pad8替代自然桶验收。
+5. 风险：persistent GEMM和固定attention splits可能降低速度；结果如通过也只适用于明示的batch-invariant配置，不能冒充默认cuBLAS性能。prefill/TP通信可能还存在其他数值差异。若失败停止改代码并报告，不开启第11轮。
+6. 验证：本地AST/bash/CPU timing，Git同步独立clone；A10空闲单卡GEMM以及3个TP2配对服务在tmux运行，保留退出码和首分歧。正式AIME25仍要求验收通过。
+
+- 第9轮最终：BF16 2/7 fixture通过，VQ 2/7通过，VQ+ 6/7通过，三组exit1；独立GEMM归约误差降低并不等于完整生成相同。三组失败证据保留。
