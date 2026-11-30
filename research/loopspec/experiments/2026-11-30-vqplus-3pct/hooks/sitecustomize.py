@@ -4,7 +4,7 @@ import sys
 
 
 _CANDIDATE = os.environ.get("VQ3_FIXED_CANDIDATE")
-if _CANDIDATE in ("consume256", "combined_pv_b16"):
+if _CANDIDATE in ("consume256", "combined_pv_b16", "scale_vector_b16"):
     import functools
     import hashlib
     import importlib.abc
@@ -27,9 +27,11 @@ if _CANDIDATE in ("consume256", "combined_pv_b16"):
                  "topology_source.py": _TASK / "topology_source.py",
                  "residual_attention_payload_cuda.py": payload / "residual_attention_payload_cuda.py",
                  "residual_context.py": payload / "residual_context.py"}
-        if _CANDIDATE == "combined_pv_b16":
+        if _CANDIDATE in ("combined_pv_b16", "scale_vector_b16"):
             paths.update({name: _TASK / name for name in (
                 "combined_source.py", "metadata_source.py", "bfround_source.py")})
+        if _CANDIDATE == "scale_vector_b16":
+            paths["scale_source.py"] = _TASK / "scale_source.py"
         return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
 
     def _receipt(**values):
@@ -58,16 +60,20 @@ if _CANDIDATE in ("consume256", "combined_pv_b16"):
         def prepare(device, max_context_len=32768):
             # Deferred until the normal caller prepares the already imported module.
             metadata = {}
-            if _CANDIDATE == "combined_pv_b16":
-                from combined_source import prepare as combined_prepare
-
-                extension, actual_capacity = combined_prepare(
-                    device, variant="pv", max_context_len=max_context_len)
+            if _CANDIDATE in ("combined_pv_b16", "scale_vector_b16"):
+                if _CANDIDATE == "scale_vector_b16":
+                    from scale_source import prepare as candidate_prepare
+                    variant = "vector"
+                else:
+                    from combined_source import prepare as candidate_prepare
+                    variant = "pv"
+                extension, actual_capacity = candidate_prepare(
+                    device, variant=variant, max_context_len=max_context_len)
                 # Invoke the captured function, never the now-wrapped module.prepare.
                 baseline, baseline_capacity = original(
                     device, max_context_len=max_context_len)
                 if baseline_capacity != 324:
-                    raise RuntimeError("F15 requires the frozen payload policy capacity 324")
+                    raise RuntimeError("B16 candidate requires the frozen payload policy capacity 324")
                 result = _B16PayloadProxy(extension, baseline)
                 metadata = dict(
                     optimized_batches=[16], fallback="original512",

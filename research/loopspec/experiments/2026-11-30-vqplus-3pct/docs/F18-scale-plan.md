@@ -82,3 +82,21 @@ each shuffle group is entirely active or entirely absent. Row/layer alignment
 and final-row bounds were checked against the actual contiguous four-scale
 layout. Python syntax and `git diff --check` passed. GPU compilation, actual
 SASS/resource changes, numerical execution and speed remain unmeasured.
+
+## Service integration follow-up (same F18 candidate, before edits)
+
+1. Purpose: validate measured `vector` (112.21–112.28 us, four exact loops on
+   A800) against the full-service current reference and original VQ baseline.
+2. Steps: extend the existing opt-in B16 hook to `scale_vector_b16`, preserving
+   original512 fallback and logical policy324; include scale_source in hashes.
+3. Scope: task-local hook/service harness only. No default, codec or evaluator
+   changes. The B16/N2048 qualification remains explicit; short-context
+   performance is not certified by this integration.
+4. Success: both TP receipts with matching source hashes, exact lifecycle/wide
+   token IDs, three matched decode repetitions; report kernel and service gaps
+   separately, and require all numerical/memory gates before promotion.
+5. Risks: candidate occupancy may differ from F12 (record the queried value,
+   do not hardcode648 for F18); capture-static B16 includes padded requests.
+6. Validation: local syntax/deferred import/branch review, frozen Git source on
+   BUS2, current reference from the same model/book/GPU pair. Full original VQ
+   book hashes must match before the original arm can be run.

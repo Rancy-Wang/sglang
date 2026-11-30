@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE.parent / "2026-11-27-sglang-accuracy"))
 from worker import server_command, serving_env, stop
 
 
-CANDIDATES = ("consume256", "combined_pv_b16")
+CANDIDATES = ("consume256", "combined_pv_b16", "scale_vector_b16")
 
 
 def candidate_hashes(candidate):
@@ -28,9 +28,11 @@ def candidate_hashes(candidate):
              "topology_source.py": HERE / "topology_source.py",
              "residual_attention_payload_cuda.py": payload / "residual_attention_payload_cuda.py",
              "residual_context.py": payload / "residual_context.py"}
-    if candidate == "combined_pv_b16":
+    if candidate in ("combined_pv_b16", "scale_vector_b16"):
         paths.update({name: HERE / name for name in (
             "combined_source.py", "metadata_source.py", "bfround_source.py")})
+    if candidate == "scale_vector_b16":
+        paths["scale_source.py"] = HERE / "scale_source.py"
     return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
 
 
@@ -47,8 +49,9 @@ def verify_hook(logpath, expected, candidate):
             assert item["physical_threads"] == 256 and item["logical_threads"] == 512
             assert item["policy_capacity"] == 324 and item["actual_capacity"] > 0
             assert item["source_hashes"] == expected, "Candidate hook/source hash mismatch"
-            if candidate == "combined_pv_b16":
-                assert item["actual_capacity"] == 648
+            if candidate in ("combined_pv_b16", "scale_vector_b16"):
+                if candidate == "combined_pv_b16":
+                    assert item["actual_capacity"] == 648
                 assert item["optimized_batches"] == [16]
                 assert item["qualified_workload"] == "B16/N2048 measured; short-context performance regression observed"
                 assert item["fallback"] == "original512"
