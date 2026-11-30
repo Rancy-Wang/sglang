@@ -237,17 +237,16 @@ class OuroModel(nn.Module):
             forward_context,
         )
 
-        if getattr(get_token_to_kv_pool(), "specvq_enabled", False):
-            # CDB folds per-row depth into Timeline ids. The inherited Llama
-            # prepare helper rotates K eagerly and omits the VQ RoPE operand;
-            # use Ouro's raw-K path while preserving one shared row GEMM.
-            if len(groups) != 1:
-                raise ValueError("SpecVQ requires the mixed Timeline core view")
+        if len(groups) == 1:
             depth, start, end, batch, backend = groups[0]
-            if start != 0 or end != len(hidden):
-                raise ValueError("SpecVQ mixed core must cover every row")
-            with forward_context(ForwardContext(backend)):
-                return self.advance_loop(hidden, positions, batch, depth)
+            if start == 0 and end == len(hidden):
+                # Timeline folds per-row depth into KV ids. Reuse the native
+                # Ouro path for both BF16 and VQ: decode RoPE and the MLP must
+                # see the same optimized profile and ForwardBatch as AR.
+                with forward_context(ForwardContext(backend)):
+                    return self.advance_loop(hidden, positions, batch, depth)
+        if getattr(get_token_to_kv_pool(), "specvq_enabled", False):
+            raise ValueError("SpecVQ requires one full mixed Timeline core view")
         for layer in self.layers:
             normalized = layer.input_layernorm(hidden)
             q, k, v = layer.self_attn.forward_prepare_native(positions, normalized)

@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 6/10，数值诊断中；已完成候选结果见下文。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 7/10，统一优化服务路径；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -86,3 +86,13 @@
 - 计划内第二层服务验证已参数化：--graph-profile natural，恢复1/2/4/8/16 graph桶，新增4/8/16请求的异长fixture，BF16 AR切回原生page8；fixed8诊断仍原样保留。此阶段必须重新检查输出，不能用固定批形状通过代替自然lane形状通过。
 
 - CUDA adapter独立对照完成：49e7d5f6a，A12 GPU6，adapter-r6.exit=0，28项全部逐bit一致且graph exact，最长40960，最大B64，R4 depth混合。后续同代码memcheck和TP2模型服务仍待完成。
+
+
+### 第6轮补充结果与第7轮计划
+- adapter-memcheck-r6：同28项CUDA oracle，ERROR SUMMARY:0 errors；纯VQ固定core8 TP2服务四fixture逐token一致，serve-vq-r6.exit=0。自然graph桶与VQ+服务结果仍在收集。
+1. 目的：统一原生BF16与LoopSpec的optimized语义，避免把额外RoPE/MLP收益归因于压缩KV。
+2. 源码证据：OuroModel.advance_batch 的非SpecVQ分支调用继承自Llama的forward_prepare_native，经OuroRotaryEmbedding.forward落到native RoPE；并调用layer.mlp(x)未传forward_batch，使OuroMLP.optimized条件不满足。原生BF16和SpecVQ则使用fused decode RoPE/SiLU。
+3. 修改：单个覆盖全部行的CDB group统一调用advance_loop；仍由Timeline编码各行depth，权重和KV平面语义不变。多group旧接口保留，不对无关执行路径扩展假设。
+4. 范围：models/ouro.py的advance_batch；本目录轮次记录。既有CUDA kernel、量化参数、模型、EOS均不变。
+5. 风险：BF16旧CDB舍入与optimized路径不同，既有固定8结果不能沿用作新BF16正确性证明；新source必须重测，不能混用测试中间pull后的程序。
+6. 验证：等待第6轮已启动的服务全部退出再pull；第7轮BF16原生page8 AR对LoopSpec、SpecVQ和SpecVQ+各自AR对Spec，自然graph1/2/4/8/16并含异长。记录首次分歧和top5，严格通过后才签发benchmark gate。
