@@ -51,7 +51,7 @@ def main():
     ap.add_argument('--model',type=Path,required=True);ap.add_argument('--book',type=Path)
     ap.add_argument('--kind',choices=['bf16','vq','vqplus'],required=True)
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
-    ap.add_argument('--attempt',default='r4')
+    ap.add_argument('--attempt',default='r5')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
     root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)

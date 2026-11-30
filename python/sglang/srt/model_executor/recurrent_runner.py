@@ -134,7 +134,8 @@ class RecurrentRunner:
     @span("recurrent.finish")
     def finish(self, batch, state, depths, *, token_rows=None):
         """Full target readout; keep native logprob/hidden-state semantics."""
-        graph = self.finish_graphs.get(batch.batch_size)
+        graph = next((graph for rows, graph in sorted(self.finish_graphs.items())
+                      if rows >= batch.batch_size), None)
         if (graph is not None and batch.forward_mode.is_decode()
                 and batch.capture_hidden_mode == CaptureHiddenMode.NULL):
             return graph.replay(batch, state, depths)

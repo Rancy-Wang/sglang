@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 1/10，尚未验证。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 5/10，数值诊断中；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -52,3 +52,13 @@
 - 不改生成模型、量化目标或成功标准。测试服务器统一单个8-row decode graph桶（max_running_requests=8；实际请求仍1/2），消除 AR B1 与 speculative 多lane 的 core GEMM形状差异。此配置仅诊断，不作吞吐基线。
 - 保存 top5 token logprobs 定位 greedy边界；清理只等待自己的服务进程，不等待随后占卡的其他作业。
 - 服务仍在 A10 空闲卡对；GPU0/1和2已有其他作业，避开。
+
+### 第4轮结果
+- 6f062c9de；A10 固定core8诊断：纯VQ short/boundary/reuse/uneven 全部 token exact，涵盖5条完整输出序列；r3的首个第26token分歧消失。
+- BF16 short/boundary/reuse exact；uneven中长输入第55token分歧，top2 AR logprob -0.6824/-0.8074，spec两个候选均-0.7402（BF16 logit舍入后并列）。finish()仅匹配exact row bucket，诊断8桶下AR2/readout1..4均退到不同shape eager LM head，需进一步排查。
+- A11 所有GPU有2.1–2.4GiB进程占用，未使用。A12 GPU0/1/2/3/6/7空闲；GPU4/5另有作业；RAM约1.9TiB可用。A12经X5 master /tmp/specvq-a12.sock，session68112；共享repo/evidence已现场核实。
+
+## 候选5/10
+- RecurrentRunner.finish 选择最小可容纳endpoint数的graph，并按实际token数切片（复用现有replay裁剪），避免仅exact bucket覆盖导致未捕获readout和不同GEMM shape。
+- 继续固定core8诊断，用同bucket finish排除readout拓扑；不改变FP32/BF16设定、prompt或greedy。
+- A12空闲卡对分别做BF16、纯VQ、VQ+ AR/spec；模型/环境/源码路径共享已核实，验收结果不跨机器拼接性能。
