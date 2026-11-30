@@ -1,0 +1,370 @@
+{
+  "status": "verified_complete_service_run",
+  "run": "f22-service-a12-pair02-fused",
+  "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "gpu_pair": "0,2",
+  "arm_order": [
+    "vqplus",
+    "loopvq",
+    "bf16"
+  ],
+  "candidate": "scale_vector_b16",
+  "prelude": "qrope_rawhp_b16",
+  "arms": {
+    "vqplus": {
+      "raw": [
+        {
+          "repeat": 0,
+          "events": 2048,
+          "events_sha256": "3068878007624ed78c70f97c95111a1d2d01ae597251ff017fc7f5683b190808",
+          "start_seconds": 6.157329056877643,
+          "end_seconds": 11.0845036059618,
+          "tokens_s": 409.1594442041283,
+          "raw_summary_exact": true
+        },
+        {
+          "repeat": 1,
+          "events": 2048,
+          "events_sha256": "51e826bc485f169e4057f2e01d4debc6b26eac0d9fa8a9a5a6db316ef3176f38",
+          "start_seconds": 6.157443066127598,
+          "end_seconds": 11.085084725171328,
+          "tokens_s": 409.12065841882463,
+          "raw_summary_exact": true
+        },
+        {
+          "repeat": 2,
+          "events": 2048,
+          "events_sha256": "254b492ac4d3099940fcd1f50eee3d8a643164d579646ebc33258cf48dccabfa",
+          "start_seconds": 6.156813559122384,
+          "end_seconds": 11.083775170147419,
+          "tokens_s": 409.1771276416702,
+          "raw_summary_exact": true
+        }
+      ],
+      "rates_tokens_s": [
+        409.1594442041283,
+        409.12065841882463,
+        409.1771276416702
+      ],
+      "median_tokens_s": 409.1594442041283,
+      "runtime_artifact": "f22-service-a12-pair02-fused-vqplus-runtime.json",
+      "runtime_pids": [
+        "3725439",
+        "3725445"
+      ],
+      "runtime_captured_at": "2026-11-30T06:55:15.614596+00:00",
+      "book_hashes": {
+        "codebook.pt": "bb20d06b1c187bfaf7f03456ce2536fb505429fe365a4a2ee7a1cedf7e97a2a7",
+        "vq_v_codebook.pt": "c5becdb3b882ee8584cb8cf163ca96a928fb838c459ba417270a6ccb295b06db"
+      },
+      "decode_records_per_repeat": 127,
+      "all_decode_graph_true": true
+    },
+    "loopvq": {
+      "raw": [
+        {
+          "repeat": 0,
+          "events": 2048,
+          "events_sha256": "c56be1258f1f4859cd8ecf62f7a2ad3dcb7ae02dca68f616b40abea3a11e9d47",
+          "start_seconds": 5.859836175106466,
+          "end_seconds": 10.73343234276399,
+          "tokens_s": 413.65758069548525,
+          "raw_summary_exact": true
+        },
+        {
+          "repeat": 1,
+          "events": 2048,
+          "events_sha256": "6001288d8a32bc85030ce6107fd8d78cc1e0a83e85a375a871ae2fdb347726d6",
+          "start_seconds": 5.863355576992035,
+          "end_seconds": 10.732213763985783,
+          "tokens_s": 414.06011893822875,
+          "raw_summary_exact": true
+        },
+        {
+          "repeat": 2,
+          "events": 2048,
+          "events_sha256": "46d4b20c146c6cfa30e3490b6f45db518b9610bb39d225e579639b7ddf31d037",
+          "start_seconds": 5.855809045024216,
+          "end_seconds": 10.728424127679318,
+          "tokens_s": 413.7408692872731,
+          "raw_summary_exact": true
+        }
+      ],
+      "rates_tokens_s": [
+        413.65758069548525,
+        414.06011893822875,
+        413.7408692872731
+      ],
+      "median_tokens_s": 413.7408692872731,
+      "runtime_artifact": "f22-service-a12-pair02-fused-loopvq-runtime.json",
+      "runtime_pids": [
+        "3731324",
+        "3731335"
+      ],
+      "runtime_captured_at": "2026-11-30T06:57:53.936734+00:00",
+      "book_hashes": {
+        "codebook.pt": "01082911f0f352058aaffa8589f2a641e8bd6fd257ace7082beb7236653277f0",
+        "vq_v_codebook.pt": "49641d553b891cc87ac571134111a3629891d8f8bdb7f54e0fb4a51d0cfdcfd4"
+      },
+      "decode_records_per_repeat": 127,
+      "all_decode_graph_true": true
+    },
+    "bf16": {
+      "raw": [
+        {
+          "repeat": 0,
+          "events": 2048,
+          "events_sha256": "4ddec543f6c8ed0fe66b9ecc7a34dae2ca1258b18e100d8019c8ec73c8fe47e6",
+          "start_seconds": 5.595860302913934,
+          "end_seconds": 10.478907702956349,
+          "tokens_s": 412.856938472989,
+          "raw_summary_exact": true
+        },
+        {
+          "repeat": 1,
+          "events": 2048,
+          "events_sha256": "128a49a6dbf4b02b61549fbab3eaccaa12877eb505a186816d9a6cb6ad564933",
+          "start_seconds": 5.597007658332586,
+          "end_seconds": 10.464088801294565,
+          "tokens_s": 414.2112984730546,
+          "raw_summary_exact": true
+        },
+        {
+          "repeat": 2,
+          "events": 2048,
+          "events_sha256": "019a0bd2a7235a3f5e93518e7955af0e109785e08becdcd2fd14bd8ef606ff20",
+          "start_seconds": 5.593786239624023,
+          "end_seconds": 10.475224474910647,
+          "tokens_s": 412.99303664786135,
+          "raw_summary_exact": true
+        }
+      ],
+      "rates_tokens_s": [
+        412.856938472989,
+        414.2112984730546,
+        412.99303664786135
+      ],
+      "median_tokens_s": 412.99303664786135,
+      "runtime_artifact": "f22-service-a12-pair02-fused-bf16-runtime.json",
+      "runtime_pids": [
+        "3735627",
+        "3735643"
+      ],
+      "runtime_captured_at": "2026-11-30T07:00:28.232079+00:00",
+      "book_hashes": null,
+      "decode_records_per_repeat": 127,
+      "all_decode_graph_true": true
+    }
+  },
+  "raw_events_checked": 18432,
+  "timing_windows_utc": [
+    {
+      "arm": "vqplus",
+      "repeat": 0,
+      "start": "2026-11-30 06:56:12",
+      "end": "2026-11-30 06:56:24"
+    },
+    {
+      "arm": "vqplus",
+      "repeat": 1,
+      "start": "2026-11-30 06:56:24",
+      "end": "2026-11-30 06:56:35"
+    },
+    {
+      "arm": "vqplus",
+      "repeat": 2,
+      "start": "2026-11-30 06:56:35",
+      "end": "2026-11-30 06:56:46"
+    },
+    {
+      "arm": "loopvq",
+      "repeat": 0,
+      "start": "2026-11-30 06:58:57",
+      "end": "2026-11-30 06:59:08"
+    },
+    {
+      "arm": "loopvq",
+      "repeat": 1,
+      "start": "2026-11-30 06:59:08",
+      "end": "2026-11-30 06:59:18"
+    },
+    {
+      "arm": "loopvq",
+      "repeat": 2,
+      "start": "2026-11-30 06:59:19",
+      "end": "2026-11-30 06:59:29"
+    },
+    {
+      "arm": "bf16",
+      "repeat": 0,
+      "start": "2026-11-30 07:01:27",
+      "end": "2026-11-30 07:01:37"
+    },
+    {
+      "arm": "bf16",
+      "repeat": 1,
+      "start": "2026-11-30 07:01:38",
+      "end": "2026-11-30 07:01:48"
+    },
+    {
+      "arm": "bf16",
+      "repeat": 2,
+      "start": "2026-11-30 07:01:48",
+      "end": "2026-11-30 07:01:59"
+    }
+  ],
+  "same_timing_inputs": {
+    "vqplus": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "loopvq": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "bf16": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0"
+  },
+  "vqplus_reference": "f22-service-a12-pair02-f18/vqplus",
+  "token_checks": [
+    {
+      "suite": "lifecycle",
+      "label": "before",
+      "requests": 1,
+      "tokens": 128,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "after",
+      "requests": 1,
+      "tokens": 128,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad3",
+      "requests": 3,
+      "tokens": 144,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad5",
+      "requests": 5,
+      "tokens": 240,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad15",
+      "requests": 15,
+      "tokens": 720,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad16",
+      "requests": 16,
+      "tokens": 768,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b32-n1024",
+      "requests": 32,
+      "tokens": 4096,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b64-n512",
+      "requests": 64,
+      "tokens": 8192,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b32-uneven",
+      "requests": 32,
+      "tokens": 4096,
+      "output_ids_and_stop_exact": true
+    }
+  ],
+  "tokens_checked": 18512,
+  "core_source_hashes_verified": {
+    "sitecustomize.py": "37b46edcc59724c5c13dc67b7b1a2500b911c59e6c5d48258ac285e320eff073",
+    "consume_source.py": "383eb10f755ed245254af01abc23612d9e6254c12395a7bfd688179eebb16d9d",
+    "topology_source.py": "8c57e0137448ef85239c3a04e1c643e885e6e495a24f788457ff3a4094873ea4",
+    "residual_attention_payload_cuda.py": "a8eb2e7fca49b84a31abbe3773a99c87fb58ce5d631db45e29f3d7f89f8821f4",
+    "residual_context.py": "47c07c114cd32edb8b50168cd0b834142af368a40071f7313bcca2aa50d2e496",
+    "combined_source.py": "2c1d10f7b5db390913c4c78bb5eb18174f0e137a699055949655e37a2a6d3419",
+    "metadata_source.py": "5c09e3449e103e15f13c6d20d68ae7ca5fce03f2fc43a7b3d3c42f4257a825a5",
+    "bfround_source.py": "2547186607315815a47dcdb16b196fcd7c63309f6f1b99e1a6ddccfc5bf3616d",
+    "scale_source.py": "6ddb4bc2b0052124939cafc134d5f6eaeb0d28294048a66a7bacefb211cbc404"
+  },
+  "prelude_source_hashes_verified": {
+    "kernels/jit/csrc/elementwise/rope.cuh": "46780a3c1b3339a5f925f463f9589b39b95cc1f6689c3b7e3384eccc0b35ac73",
+    "kernels/ops/attention/rope.py": "079a4d99dadbad673159bdb7ec9231467a4ff6c4aa63a40850022e61995a70f9",
+    "kernels/ops/loopvq/encode.py": "fcc33c0f849179b6f9b30c32023847d634ab17248c8942d1e1dfed2fff857df6",
+    "kernels/jit/utils/arch.py": "dc9789c480cbbcde565be8d93af765aaf3ae318789964b99e590ddf9409a8dab",
+    "kernels/jit/utils/compile/loader.py": "2a48d429aa1068e0b2084e271ee2c08e7dca8388aee73edd3a5e5824cf950b02",
+    "prelude_source.py": "5544839510bb731c9b2a758848afd0a5f698ad98c9469d03c22e5ad809a8bf75",
+    "prelude_f22.cuh": "adadf86170d8c8d99058279800c2946e44d5dc6599069d4c8b15e5153970d852",
+    "prelude_hooks/sitecustomize.py": "2cf37ab49ab50e7d588ab37311a93c22e2e182aee690cfeb71f6e6852dc710f8",
+    "srt/models/ouro.py": "70f324ee347537b65b67ac703a46f90d49ef9de3594d397de8800bd4f7e2f4d3",
+    "srt/layers/attention/triton_backend.py": "7bfe96abc914de7dc99e4a84e5cc8ccc76cd45adeb3230e78c5127768f11c9ac",
+    "srt/layers/radix_attention.py": "7f901f3581d8bc50d9334989edf22a9f6dd07c4b6337f0fafa68d9767a1deaaf",
+    "srt/layers/attention/loopvq_backend.py": "8a65e2aeb193d128c6a5012bf4d5b21210be16689b7942edaa4044adec0a9e2e",
+    "srt/mem_cache/loopvq_pool.py": "a53ced18821a98d00aaacd621821a051d50565e93f7dd5539f01bbe3b3aa0072",
+    "srt/model_executor/forward_context.py": "63900e43eaf683bcc50991e56dac6d194566b9fcef2ed452ff8e5818e503d2d0"
+  },
+  "evaluator_hashes_verified": {
+    "research/loopspec/experiments/2026-11-26-vqplus-residual/check_serving.py": "2edb2d448854b9ce99520accf3646ecaefeafbd26650f158240b11685ecf1ad7",
+    "research/loopspec/experiments/2026-11-23-loopvq-reproduction/decode_sweep.py": "54e15c203aae6d37d5b9c48336f125b95e628e9a181494581c088b11a585fc71",
+    "research/loopspec/experiments/2026-11-27-residualquant-profile/wide_greedy.py": "56d51eeb13dceaa95907f6dc8f69e90d6d19881f4718cbbfdf577ba0a6c8ac4d"
+  },
+  "dual_tp_prepared_and_capture_selected": true,
+  "comparison": {
+    "vqplus_median_vs_original_deficit_pct": 1.1073175079457154,
+    "worst_observed_pair_deficit_pct": 1.1929331740690996,
+    "best_observed_pair_deficit_pct": 1.0831308944663887,
+    "passes_one_pct_service_gate": false,
+    "passes_three_pct_service_gate": true,
+    "vqplus_vs_same_pair_f18_median_gain_pct": 1.1480408903889128,
+    "note": "One source and physical GPU pair. Per-run medians and all raw repeats retained; no cross-machine or GPU 2/6 timing pooling."
+  },
+  "ownership": {
+    "completed": true,
+    "read_only": true,
+    "probes": 290,
+    "foreign_pids": [],
+    "unknown_pids": [],
+    "errors": [],
+    "started_at": "2026-11-30T06:53:28.232743+00:00",
+    "finished_at": "2026-11-30T07:02:07.705746+00:00",
+    "per_gpu": {
+      "0": {
+        "probes": 145,
+        "first": "2026-11-30T06:53:28.525003+00:00",
+        "last": "2026-11-30T07:02:04.412325+00:00",
+        "first_empty": true,
+        "last_empty": true,
+        "uuid": "GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e"
+      },
+      "2": {
+        "probes": 145,
+        "first": "2026-11-30T06:53:28.811459+00:00",
+        "last": "2026-11-30T07:02:04.688547+00:00",
+        "first_empty": true,
+        "last_empty": true,
+        "uuid": "GPU-70859fd0-1839-71a2-2ad4-76f495f0d055"
+      }
+    },
+    "full_timing_windows_covered": true
+  },
+  "limits": [
+    "Ownership is sampled rather than continuous reservation.",
+    "Live CUDA13 and common system12.8 runtime libraries coexist; candidate extensions are the corrected builds.",
+    "Capture selection receipts prove the selected host branch during capture, not per-replay tracing.",
+    "This is complete decode-service timing; it does not turn prelude gains into main-attention kernel gains."
+  ],
+  "wrapper_complete_records": [
+    "vqplus",
+    "loopvq",
+    "bf16"
+  ]
+}

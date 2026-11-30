@@ -30,3 +30,7 @@ Pending the ongoing source cross-review. High-value unanswered areas include exa
 ## Host selection
 
 Fresh checks: A10 and A11 all GPUs occupied; A12 GPUs2/6 free, A13 GPUs2/3 free. Select A12 per priority and rebuild matched controls on that host. The read-only A12 check completed but its daemon socket did not survive the exec handle; create a persistent A12 terminal using `/tmp/vq1-20261130-a12-live.sock` and reuse X5 master; remote Git forward39446 points at the existing local Git daemon39443. Old interactive-shell write tool was policy-rejected; scoped commands through the already authenticated ControlMaster succeeded. No new X5 login or security-policy change was used.
+
+## Execution closure
+
+F21–F30 and both service orders are complete. The operator1%gate fails atF18 +10.302–10.861%latency; F18+F22 service fails1% at1.1073%/1.0667%deficit in forward/reverseorder, with allrequiredsameformatnumericalandownershipchecks passed. NoF31 or productionpromotion. See [final continuation result](continuation-1pct-results.md) and [machine summary](../evidence/continuation-1pct-summary.json). Deliver the requested [C08 explanation](C08-explained.md); no newcodecimplementation is part of this closure.

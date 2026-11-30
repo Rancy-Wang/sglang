@@ -1,0 +1,206 @@
+{
+  "status": "verified_f18_control",
+  "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "gpu_pair": "0,2",
+  "candidate": "scale_vector_b16",
+  "prelude": null,
+  "rates_tokens_s": [
+    404.63003270110846,
+    404.49906681004535,
+    404.51544152745583
+  ],
+  "median_tokens_s": 404.51544152745583,
+  "raw_timing": [
+    {
+      "repeat": 0,
+      "events": 2048,
+      "events_sha256": "1a6c6982b8700de2b224e691e029b659105b58f9a36dfdce64b08f2ee1fe350a",
+      "start_seconds": 6.168822055216879,
+      "end_seconds": 11.151151188183576,
+      "rate_tokens_s": 404.63003270110846,
+      "exact_summary_match": true
+    },
+    {
+      "repeat": 1,
+      "events": 2048,
+      "events_sha256": "d167b120a7c0fc11197d79dc325af29995888ea828bd8266b092ef82ffae5fa6",
+      "start_seconds": 6.160129787866026,
+      "end_seconds": 11.144072064664215,
+      "rate_tokens_s": 404.49906681004535,
+      "exact_summary_match": true
+    },
+    {
+      "repeat": 2,
+      "events": 2048,
+      "events_sha256": "2d9fa08011dca22576be14b17d49475cf21026e6bd3135ca948f88b08fb67414",
+      "start_seconds": 6.162759208120406,
+      "end_seconds": 11.146499735768884,
+      "rate_tokens_s": 404.51544152745583,
+      "exact_summary_match": true
+    }
+  ],
+  "timing_windows": [
+    {
+      "repeat": 0,
+      "server_log_start": "2026-11-30 06:48:14",
+      "server_log_end": "2026-11-30 06:48:25"
+    },
+    {
+      "repeat": 1,
+      "server_log_start": "2026-11-30 06:48:25",
+      "server_log_end": "2026-11-30 06:48:36"
+    },
+    {
+      "repeat": 2,
+      "server_log_start": "2026-11-30 06:48:36",
+      "server_log_end": "2026-11-30 06:48:48"
+    }
+  ],
+  "same_input_fixtures_as_reference": {
+    "lifecycle/input.json": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "timing/input.json": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "wide-greedy/inputs.json": "66932d458566d91990ae14682e0614bbf34dd882d2f034abddeb7dd363822bdd"
+  },
+  "reference": "f22-service-a12-f18/vqplus (GPU 2/6 token IDs only; no timing pooling)",
+  "token_checks": [
+    {
+      "suite": "lifecycle",
+      "label": "before",
+      "requests": 1,
+      "tokens": 128,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "after",
+      "requests": 1,
+      "tokens": 128,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad3",
+      "requests": 3,
+      "tokens": 144,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad5",
+      "requests": 5,
+      "tokens": 240,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad15",
+      "requests": 15,
+      "tokens": 720,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad16",
+      "requests": 16,
+      "tokens": 768,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b32-n1024",
+      "requests": 32,
+      "tokens": 4096,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b64-n512",
+      "requests": 64,
+      "tokens": 8192,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b32-uneven",
+      "requests": 32,
+      "tokens": 4096,
+      "output_ids_and_stop_exact": true
+    }
+  ],
+  "token_count_checked": 18512,
+  "abort_and_reuse_exact": true,
+  "source_hashes_verified": {
+    "sitecustomize.py": "37b46edcc59724c5c13dc67b7b1a2500b911c59e6c5d48258ac285e320eff073",
+    "consume_source.py": "383eb10f755ed245254af01abc23612d9e6254c12395a7bfd688179eebb16d9d",
+    "topology_source.py": "8c57e0137448ef85239c3a04e1c643e885e6e495a24f788457ff3a4094873ea4",
+    "residual_attention_payload_cuda.py": "a8eb2e7fca49b84a31abbe3773a99c87fb58ce5d631db45e29f3d7f89f8821f4",
+    "residual_context.py": "47c07c114cd32edb8b50168cd0b834142af368a40071f7313bcca2aa50d2e496",
+    "combined_source.py": "2c1d10f7b5db390913c4c78bb5eb18174f0e137a699055949655e37a2a6d3419",
+    "metadata_source.py": "5c09e3449e103e15f13c6d20d68ae7ca5fce03f2fc43a7b3d3c42f4257a825a5",
+    "bfround_source.py": "2547186607315815a47dcdb16b196fcd7c63309f6f1b99e1a6ddccfc5bf3616d",
+    "scale_source.py": "6ddb4bc2b0052124939cafc134d5f6eaeb0d28294048a66a7bacefb211cbc404"
+  },
+  "evaluator_hashes_verified": {
+    "research/loopspec/experiments/2026-11-26-vqplus-residual/check_serving.py": "2edb2d448854b9ce99520accf3646ecaefeafbd26650f158240b11685ecf1ad7",
+    "research/loopspec/experiments/2026-11-23-loopvq-reproduction/decode_sweep.py": "54e15c203aae6d37d5b9c48336f125b95e628e9a181494581c088b11a585fc71",
+    "research/loopspec/experiments/2026-11-27-residualquant-profile/wide_greedy.py": "56d51eeb13dceaa95907f6dc8f69e90d6d19881f4718cbbfdf577ba0a6c8ac4d"
+  },
+  "book_hashes": {
+    "codebook.pt": "bb20d06b1c187bfaf7f03456ce2536fb505429fe365a4a2ee7a1cedf7e97a2a7",
+    "vq_v_codebook.pt": "c5becdb3b882ee8584cb8cf163ca96a928fb838c459ba417270a6ccb295b06db"
+  },
+  "dual_tp_receipts": [
+    {
+      "pid": 3714903,
+      "device": "cuda:1",
+      "actual_capacity": 648,
+      "policy_capacity": 324
+    },
+    {
+      "pid": 3714893,
+      "device": "cuda:0",
+      "actual_capacity": 648,
+      "policy_capacity": 324
+    }
+  ],
+  "runtime_artifact": "f22-service-a12-pair02-f18-runtime.json",
+  "runtime_limits": "Both TP processes load the corrected F18 extension; CUDA 13 and system libcudart 12.8.90 coexist. This is a live sampled maps record, not a claim of a single CUDA runtime.",
+  "ownership": {
+    "completed": true,
+    "read_only": true,
+    "probes": 114,
+    "foreign_pids": [],
+    "unknown_pids": [],
+    "errors": [],
+    "started_at": "2026-11-30T06:45:33.076103+00:00",
+    "finished_at": "2026-11-30T06:48:56.645767+00:00",
+    "first_server_log": "2026-11-30 06:45:49",
+    "last_server_log": "2026-11-30 06:48:55",
+    "per_gpu": {
+      "0": {
+        "probes": 57,
+        "first": "2026-11-30T06:45:33.357218+00:00",
+        "last": "2026-11-30T06:48:53.362965+00:00",
+        "first_empty": true,
+        "last_empty": true,
+        "uuid": "GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e"
+      },
+      "2": {
+        "probes": 57,
+        "first": "2026-11-30T06:45:33.634335+00:00",
+        "last": "2026-11-30T06:48:53.636782+00:00",
+        "first_empty": true,
+        "last_empty": true,
+        "uuid": "GPU-70859fd0-1839-71a2-2ad4-76f495f0d055"
+      }
+    },
+    "timing_windows_covered": true,
+    "limit": "Sampled process ownership; no continuous reservation or child exit-code assertion from this observer."
+  },
+  "scope": "F18 control on A12 physical GPUs 0/2. No F22 fused arm or original-VQ comparison is present in this run.",
+  "wrapper_complete_record": {
+    "arm": "vqplus",
+    "status": "complete"
+  },
+  "wrapper_log": "f22-service-a12-pair02-f18.log"
+}

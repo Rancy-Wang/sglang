@@ -1,0 +1,645 @@
+{
+  "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "gpu_pair": "0,2",
+  "candidate": "scale_vector_b16",
+  "prelude": "qrope_rawhp_b16",
+  "arms": {
+    "vqplus": [
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 6.157329056877643,
+        "end_seconds": 11.0845036059618,
+        "decode_seconds": 4.927174549084157,
+        "decode_tokens_s": 409.1594442041283,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.927174549084157,
+            "tokens_s": 409.1594442041283
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "3068878007624ed78c70f97c95111a1d2d01ae597251ff017fc7f5683b190808",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 06:54:23 TP1] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.72 s, mem usage=0.25 GB, avail mem=55.61 GB.",
+            "byte_offset": 45162
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r0"
+      },
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 6.157443066127598,
+        "end_seconds": 11.085084725171328,
+        "decode_seconds": 4.927641659043729,
+        "decode_tokens_s": 409.12065841882463,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.927641659043729,
+            "tokens_s": 409.12065841882463
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "51e826bc485f169e4057f2e01d4debc6b26eac0d9fa8a9a5a6db316ef3176f38",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 06:54:23 TP1] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.72 s, mem usage=0.25 GB, avail mem=55.61 GB.",
+            "byte_offset": 45162
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r1"
+      },
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 6.156813559122384,
+        "end_seconds": 11.083775170147419,
+        "decode_seconds": 4.926961611025035,
+        "decode_tokens_s": 409.1771276416702,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.926961611025035,
+            "tokens_s": 409.1771276416702
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "254b492ac4d3099940fcd1f50eee3d8a643164d579646ebc33258cf48dccabfa",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 06:54:23 TP1] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.72 s, mem usage=0.25 GB, avail mem=55.61 GB.",
+            "byte_offset": 45162
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r2"
+      }
+    ],
+    "loopvq": [
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 5.859836175106466,
+        "end_seconds": 10.73343234276399,
+        "decode_seconds": 4.873596167657524,
+        "decode_tokens_s": 413.65758069548525,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.873596167657524,
+            "tokens_s": 413.65758069548525
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "c56be1258f1f4859cd8ecf62f7a2ad3dcb7ae02dca68f616b40abea3a11e9d47",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 06:57:51 TP0] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=6.38 s, mem usage=0.27 GB, avail mem=69.09 GB.",
+            "byte_offset": 27072
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r0"
+      },
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 5.863355576992035,
+        "end_seconds": 10.732213763985783,
+        "decode_seconds": 4.868858186993748,
+        "decode_tokens_s": 414.06011893822875,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.868858186993748,
+            "tokens_s": 414.06011893822875
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "6001288d8a32bc85030ce6107fd8d78cc1e0a83e85a375a871ae2fdb347726d6",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 06:57:51 TP0] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=6.38 s, mem usage=0.27 GB, avail mem=69.09 GB.",
+            "byte_offset": 27072
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r1"
+      },
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 5.855809045024216,
+        "end_seconds": 10.728424127679318,
+        "decode_seconds": 4.872615082655102,
+        "decode_tokens_s": 413.7408692872731,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.872615082655102,
+            "tokens_s": 413.7408692872731
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "46d4b20c146c6cfa30e3490b6f45db518b9610bb39d225e579639b7ddf31d037",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 06:57:51 TP0] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=6.38 s, mem usage=0.27 GB, avail mem=69.09 GB.",
+            "byte_offset": 27072
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r2"
+      }
+    ],
+    "bf16": [
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 5.595860302913934,
+        "end_seconds": 10.478907702956349,
+        "decode_seconds": 4.883047400042415,
+        "decode_tokens_s": 412.856938472989,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.883047400042415,
+            "tokens_s": 412.856938472989
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "4ddec543f6c8ed0fe66b9ecc7a34dae2ca1258b18e100d8019c8ec73c8fe47e6",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 07:00:27 TP0] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.49 s, mem usage=0.25 GB, avail mem=26.47 GB.",
+            "byte_offset": 26239
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r0"
+      },
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 5.597007658332586,
+        "end_seconds": 10.464088801294565,
+        "decode_seconds": 4.867081142961979,
+        "decode_tokens_s": 414.2112984730546,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.867081142961979,
+            "tokens_s": 414.2112984730546
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "128a49a6dbf4b02b61549fbab3eaccaa12877eb505a186816d9a6cb6ad564933",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 07:00:27 TP0] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.49 s, mem usage=0.25 GB, avail mem=26.47 GB.",
+            "byte_offset": 26239
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r1"
+      },
+      {
+        "metric": "full_batch_client_decode_tokens_s",
+        "start_completion_count": 2,
+        "end_completion_count": 128,
+        "decode_tokens": 2016,
+        "start_seconds": 5.593786239624023,
+        "end_seconds": 10.475224474910647,
+        "decode_seconds": 4.881438235286623,
+        "decode_tokens_s": 412.99303664786135,
+        "windows": [
+          {
+            "from_completion_count": 2,
+            "to_completion_count": 128,
+            "tokens": 2016,
+            "seconds": 4.881438235286623,
+            "tokens_s": 412.99303664786135
+          }
+        ],
+        "definition": "Max first-arrival timestamp across requests at each common token-count barrier; prefill and first decode excluded",
+        "events_sha256": "019a0bd2a7235a3f5e93518e7955af0e109785e08becdcd2fd14bd8ef606ff20",
+        "batch": 16,
+        "input_length": 2048,
+        "output_length": 128,
+        "decode_evidence": {
+          "verified": true,
+          "reasons": [],
+          "source": "scheduler report_decode_stats: len(batch.reqs), ordinary AR, decode_log_interval=1",
+          "decode_records": 127,
+          "active_batch_counts": {
+            "16": 127
+          },
+          "target_batch_fraction": 1.0,
+          "longest_target_batch_streak": 127,
+          "cuda_graph_true_records": 127,
+          "cuda_graph_unknown_records": 0,
+          "graph_padding_at_target_bs": 0,
+          "decode_graph_backend": "full",
+          "canonical_capture_bs": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ],
+          "actual_capture_evidence": {
+            "capture_bs": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ],
+            "source": "target decode runner.capture_bs startup log",
+            "line": "[2026-11-30 07:00:27 TP0] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.49 s, mem usage=0.25 GB, avail mem=26.47 GB.",
+            "byte_offset": 26239
+          },
+          "retraction_log_lines": [],
+          "criteria": {
+            "min_target_fraction": 0.9,
+            "min_target_streak": 8,
+            "min_decode_records": 126
+          }
+        },
+        "profile": false,
+        "label": "b16-r2"
+      }
+    ]
+  },
+  "passed": true
+}

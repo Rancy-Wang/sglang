@@ -1,0 +1,163 @@
+{
+  "status": "authorized_bounded_investigation_finished_target_not_met",
+  "fixed_format_rounds": "F01-F30; additional authorization F21-F30 exhausted",
+  "next_candidate_authorized": false,
+  "comparator": "actual original-trained VQ without residuals",
+  "tested_source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "hardware": "A12 NVIDIA A100-SXM4-80GB SM80; core GPU2; service GPU0/2 TP2",
+  "core": {
+    "scope": "B16/N2048/layer23/fourloops/LOC32+64; stage1 plus unchanged merge; hot-cache",
+    "best_qualified": "F18 scale_vector",
+    "latency_limit_ratio": 1.01,
+    "passed": false,
+    "cases": [
+      {
+        "loc_bits": 64,
+        "loop": 0,
+        "f18_us": 111.97919845581055,
+        "original_vq_us": 101.1247992515564,
+        "overhead_pct": 10.733666998193915
+      },
+      {
+        "loc_bits": 64,
+        "loop": 1,
+        "f18_us": 111.9599997997284,
+        "original_vq_us": 101.29920244216919,
+        "overhead_pct": 10.524068403840946
+      },
+      {
+        "loc_bits": 64,
+        "loop": 2,
+        "f18_us": 111.9983971118927,
+        "original_vq_us": 101.0255992412567,
+        "overhead_pct": 10.861403399778059
+      },
+      {
+        "loc_bits": 64,
+        "loop": 3,
+        "f18_us": 111.84960007667542,
+        "original_vq_us": 101.17120146751404,
+        "overhead_pct": 10.554780860826485
+      },
+      {
+        "loc_bits": 32,
+        "loop": 0,
+        "f18_us": 111.47199869155884,
+        "original_vq_us": 100.9503960609436,
+        "overhead_pct": 10.42254715302291
+      },
+      {
+        "loc_bits": 32,
+        "loop": 1,
+        "f18_us": 111.56319975852966,
+        "original_vq_us": 101.03679895401001,
+        "overhead_pct": 10.418383117334384
+      },
+      {
+        "loc_bits": 32,
+        "loop": 2,
+        "f18_us": 111.50879859924316,
+        "original_vq_us": 100.89919567108154,
+        "overhead_pct": 10.515052035446914
+      },
+      {
+        "loc_bits": 32,
+        "loop": 3,
+        "f18_us": 111.43360137939453,
+        "original_vq_us": 101.0255992412567,
+        "overhead_pct": 10.302341402878245
+      }
+    ]
+  },
+  "service": {
+    "scope": "TP2/R4/B16/input2048/output128; common-token-count decode window excluding prefill and first decode",
+    "best_qualified_experimental": "F18 scale_vector_b16 plus F22 qrope_rawhp_b16",
+    "throughput_floor_ratio": 0.99,
+    "passed": false,
+    "runs": [
+      {
+        "run": "f22-service-a12-pair02-fused",
+        "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+        "gpu_pair": "0,2",
+        "rates_tokens_s": {
+          "vqplus": [
+            409.1594442041283,
+            409.12065841882463,
+            409.1771276416702
+          ],
+          "loopvq": [
+            413.65758069548525,
+            414.06011893822875,
+            413.7408692872731
+          ],
+          "bf16": [
+            412.856938472989,
+            414.2112984730546,
+            412.99303664786135
+          ]
+        },
+        "medians_tokens_s": {
+          "vqplus": 409.1594442041283,
+          "loopvq": 413.7408692872731,
+          "bf16": 412.99303664786135
+        },
+        "original_vq_deficit_pct": 1.1073175079457154,
+        "one_percent_pass": false,
+        "three_percent_pass": true,
+        "audit": "f22-service-a12-pair02-fused-audit.json"
+      },
+      {
+        "run": "f22-service-a12-pair02-reverse",
+        "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+        "gpu_pair": "0,2",
+        "rates_tokens_s": {
+          "loopvq": [
+            413.4862445659433,
+            413.66318382111075,
+            413.7038160129083
+          ],
+          "vqplus": [
+            409.25961705904393,
+            409.25048308003767,
+            409.21482636553657
+          ]
+        },
+        "medians_tokens_s": {
+          "loopvq": 413.66318382111075,
+          "vqplus": 409.25048308003767
+        },
+        "original_vq_deficit_pct": 1.0667376052932331,
+        "one_percent_pass": false,
+        "three_percent_pass": true,
+        "audit": "f22-service-a12-pair02-reverse-audit.json"
+      }
+    ],
+    "combined_audit": "f22-service-a12-pair02-combined-audit.json"
+  },
+  "correctness": {
+    "fixed_codec_unchanged": true,
+    "f22_standalone_exact_cases": 384,
+    "f22_default_memcheck_errors": 0,
+    "f22_same_format_tokens_checked_per_run": 18512,
+    "all_service_lifecycle_and_wide_pass": true,
+    "production_promoted": false
+  },
+  "codesign": {
+    "recommendation": "C08 conditional child4/G4 with precomposed BF16 tables",
+    "detailed_method": "../docs/C08-explained.md",
+    "historical_evidence": "final-summary.json",
+    "current_int4_fidelity_preserved": false,
+    "full_model_quality_validated": false,
+    "online_encoder_implemented": false
+  },
+  "final_remote_state": {
+    "checkout": "/dev/shm/ruoxi07-vq1-f21-a12",
+    "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+    "source_tree_clean": true,
+    "gpu0_gpu2_compute_apps_empty": true,
+    "port30667_free": true,
+    "persistent_session_retained": true
+  },
+  "report": "../docs/continuation-1pct-results.md",
+  "plan": "../docs/continuation-1pct-plan.md"
+}

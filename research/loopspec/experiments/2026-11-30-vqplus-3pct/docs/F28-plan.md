@@ -1,4 +1,4 @@
-# F28 proposal: explicit common base for PV bank addresses
+# F28: explicit common base for PV bank addresses
 
 Status: parent reviewed the six-part plan and authorized implementation before
 editing. This is F28 within F21–F30. F29/F30 remain for integration/verification
@@ -6,6 +6,10 @@ or repairs. Keep the rejected F21 result intact. Parent source is F18 vector,
 independently of F23/F24/F25/F26/F27. This subagent owns only the new
 `bank_base_source.py` and this plan; no CUDA compilation/GPU run or commit is
 authorized to it. Root owns the mandatory SASS gate and subsequent measurements.
+Final gate: **FAIL**, rejected before attention execution. Actual32K/40K,
+INT32/INT64 SASS still uses92 PV address-preparation instructions, equal to
+F21; see [the compiled gate report](F28-sass-gate.md). No attention latency or
+output test was run for F28 after this rejection.
 
 ## 1. Purpose and observed evidence
 
@@ -133,4 +137,5 @@ all128 writer/reader coordinates exactly equal F21; all16 scratch-row bounds;
 eight distinct writer banks and32 distinct reader banks. Generated source
 SHA256:32K `b966b6ed89113f09d659af859357462da42d0ab0a433ea91ff83380f30caa7fd`;
 40K `40966e790e9c800dafe5437efa4241044402f0f2d7a86b1b15910aee29d34e4a`.
-The mandatory actual-SASS reduction gate and all GPU results remain pending.
+The parent completed compilation and the inherited BF16 checker. The mandatory
+actual-SASS reduction gate then failed; attention execution remains unrun.

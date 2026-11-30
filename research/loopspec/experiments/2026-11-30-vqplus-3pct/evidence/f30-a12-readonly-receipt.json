@@ -1,0 +1,57 @@
+{
+  "remote_current_head": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "remote_status": "",
+  "other_f30_files": [
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12-prepare.json",
+      591
+    ],
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12-2k-i32.json",
+      52831
+    ],
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12-2k-i64.json",
+      52798
+    ],
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12.log",
+      14015
+    ],
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12-prepare.log",
+      1082
+    ],
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12-prepare-ownership.json",
+      57450
+    ],
+    [
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f30-a12-ownership.json",
+      47657
+    ]
+  ],
+  "source_sha256": {
+    "fixed_probe.py": "156b3e3062f2b19b664a2a3df4f5997be292083870561c84608dcf8bd6c93139",
+    "empty_source.py": "ce5392fc3bce9dfccae8525f100ca46eff0a05fddbc5fad6c19a0296fc9ba9d2",
+    "scale_source.py": "6ddb4bc2b0052124939cafc134d5f6eaeb0d28294048a66a7bacefb211cbc404",
+    "combined_source.py": "2c1d10f7b5db390913c4c78bb5eb18174f0e137a699055949655e37a2a6d3419",
+    "metadata_source.py": "5c09e3449e103e15f13c6d20d68ae7ca5fce03f2fc43a7b3d3c42f4257a825a5",
+    "bfround_source.py": "2547186607315815a47dcdb16b196fcd7c63309f6f1b99e1a6ddccfc5bf3616d",
+    "consume_source.py": "383eb10f755ed245254af01abc23612d9e6254c12395a7bfd688179eebb16d9d",
+    "topology_source.py": "8c57e0137448ef85239c3a04e1c643e885e6e495a24f788457ff3a4094873ea4",
+    "monitored_gpu.py": "a238b5260a5c30bb422e6efd4cc44462fa6ba8733a5a0bffa8b63665f2354b75"
+  },
+  "post_benchmark_f30_cache": [
+    {
+      "context": 32768,
+      "elf_sha256": "a4703a22f8297aacb27b32b72553c2b7dba0676338ae9ff21ea1752fa12d44ce",
+      "cuda_source_sha256": "c18a103e232033e89b4d2dfc3b4a43fa5ac1cf3de27999737cde5e9cb989b1ca"
+    },
+    {
+      "context": 40960,
+      "elf_sha256": "5d2ca87824b457bd7f45766810c0db9ae50d696cffd56de37945ce71e65763a5",
+      "cuda_source_sha256": "d92c82dd78323db2acdbb850f8722279d563752264201d474c9edd9fb039cf31"
+    }
+  ]
+}

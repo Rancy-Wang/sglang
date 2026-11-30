@@ -1,0 +1,64 @@
+{
+  "status": "both_orders_verified",
+  "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "gpu_pair": "0,2",
+  "runs": [
+    {
+      "audit": "f22-service-a12-pair02-fused-audit.json",
+      "audit_sha256": "132b8d630b440aac6c7a3000f8f7a4ecb6769ca0af5327c0710624340ef4cb1f",
+      "order": [
+        "vqplus",
+        "loopvq",
+        "bf16"
+      ],
+      "median_deficit_pct": 1.1073175079457154,
+      "passes_one_pct": false,
+      "ownership_probes": 290
+    },
+    {
+      "audit": "f22-service-a12-pair02-reverse-audit.json",
+      "audit_sha256": "60dcb35e4a710c7ad1d1c3a53fb2b4dd75e993ce796110cc8fe3b32d943902c6",
+      "order": [
+        "loopvq",
+        "vqplus"
+      ],
+      "median_deficit_pct": 1.0667376052932331,
+      "passes_one_pct": false,
+      "ownership_probes": 200
+    }
+  ],
+  "all_vqplus_rates_tokens_s": [
+    409.1594442041283,
+    409.12065841882463,
+    409.1771276416702,
+    409.25961705904393,
+    409.25048308003767,
+    409.21482636553657
+  ],
+  "all_original_vq_rates_tokens_s": [
+    413.65758069548525,
+    414.06011893822875,
+    413.7408692872731,
+    413.4862445659433,
+    413.66318382111075,
+    413.7038160129083
+  ],
+  "descriptive_six_sample_medians": {
+    "vqplus": 409.1959770036034,
+    "original_vq": 413.6834999170095,
+    "deficit_pct": 1.0847720332830213
+  },
+  "all_observed_cross_sample_deficit_pct": {
+    "best": 1.022193014264905,
+    "worst": 1.1929331740690996
+  },
+  "decision": "The fixed-format F18+F22 service meets the original 3% target on this workload, but does not meet the tightened 1% target in either execution order. No sample is removed; the observed range is not a statistical confidence interval.",
+  "unchanged_command_except_port": true,
+  "control_audit": "f22-service-a12-pair02-f18-audit.json",
+  "limits": [
+    "Full service decode measurement B16/N2048/output128, TP2, A12 physical GPUs0/2.",
+    "F22 is a prelude optimization; main attention kernel latency is a separate acceptance metric.",
+    "All runtime captures and token comparisons remain in the per-run audits.",
+    "The pooled median is descriptive only; both per-run medians are retained as primary order controls."
+  ]
+}

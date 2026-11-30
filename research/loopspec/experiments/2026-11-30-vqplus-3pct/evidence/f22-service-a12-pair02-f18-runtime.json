@@ -1,0 +1,72 @@
+{
+  "status": "captured_live",
+  "captured_at": "2026-11-30T06:46:33.859824+00:00",
+  "captured_unix": 1796021193.8598642,
+  "source": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "candidate": "scale_vector_b16",
+  "prelude": null,
+  "arm": "vqplus",
+  "requested_physical_pair": [
+    0,
+    2
+  ],
+  "identity_path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f22-service-a12-pair02-f18/vqplus/identity.json",
+  "pids": {
+    "3714893": {
+      "device": "cuda:0",
+      "libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_activation_bf16_t_false/build-ab3509c29cf2f23c/deps-e6596c123e09b421/sgl_kernel_jit_activation_bf16_t_false.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_clamp_position_int64_t/build-771c493ac5be629f/deps-c60c836654cf91c5/sgl_kernel_jit_clamp_position_int64_t.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_communicator/build-cf6ac7c76568e571/deps-529dd433271ece6f/sgl_kernel_jit_communicator.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_cuda_ipc/build-0bcb88f425ac69e0/deps-390d8d14c5050db8/sgl_kernel_jit_cuda_ipc.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_custom_all_reduce_bf16_t_2_false/build-a1692361783d3e03/deps-9793d08908a0c20b/sgl_kernel_jit_custom_all_reduce_bf16_t_2_false.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_fused_rope_true_128_false_bf16_t_bf16_t/build-d1d2d218f471239a/deps-39fef2abbb875375/sgl_kernel_jit_fused_rope_true_128_false_bf16_t_bf16_t.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_rmsnorm_hf_2048_false_bf16_t/build-ed8209595198feac/deps-1112f102c49dfa03/sgl_kernel_jit_rmsnorm_hf_2048_false_bf16_t.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/sgl_kernel/sm100/common_ops.abi3.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torchvision.libs/libcudart.faf08d9a.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f18_scale_t256_vector/vq3_f18_scale_t256_vector.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ],
+      "selected_environment": {
+        "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/cv2/../../lib64:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+        "CUDA_VISIBLE_DEVICES": "0,2",
+        "VQ3_FIXED_CANDIDATE": "scale_vector_b16",
+        "CUDA_HOME": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected",
+        "PYTHONPATH": "/dev/shm/ruoxi07-vq1-f21-a12/research/loopspec/experiments/2026-11-30-vqplus-3pct/hooks:/dev/shm/ruoxi07-vq1-f21-a12/research/loopspec/experiments/2026-11-30-vqplus-3pct:/dev/shm/ruoxi07-vq1-f21-a12/python"
+      },
+      "exe": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cpython-3.12.15-linux-x86_64-gnu/bin/python3.12"
+    },
+    "3714903": {
+      "device": "cuda:1",
+      "libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_activation_bf16_t_false/build-ab3509c29cf2f23c/deps-e6596c123e09b421/sgl_kernel_jit_activation_bf16_t_false.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_clamp_position_int64_t/build-771c493ac5be629f/deps-c60c836654cf91c5/sgl_kernel_jit_clamp_position_int64_t.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_communicator/build-cf6ac7c76568e571/deps-529dd433271ece6f/sgl_kernel_jit_communicator.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_cuda_ipc/build-0bcb88f425ac69e0/deps-390d8d14c5050db8/sgl_kernel_jit_cuda_ipc.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_custom_all_reduce_bf16_t_2_false/build-a1692361783d3e03/deps-9793d08908a0c20b/sgl_kernel_jit_custom_all_reduce_bf16_t_2_false.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_fused_rope_true_128_false_bf16_t_bf16_t/build-d1d2d218f471239a/deps-39fef2abbb875375/sgl_kernel_jit_fused_rope_true_128_false_bf16_t_bf16_t.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/sglang-jit/sm80/sgl_kernel_jit_rmsnorm_hf_2048_false_bf16_t/build-ed8209595198feac/deps-1112f102c49dfa03/sgl_kernel_jit_rmsnorm_hf_2048_false_bf16_t.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/sgl_kernel/sm100/common_ops.abi3.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torchvision.libs/libcudart.faf08d9a.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f18_scale_t256_vector/vq3_f18_scale_t256_vector.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ],
+      "selected_environment": {
+        "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/cv2/../../lib64:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+        "CUDA_VISIBLE_DEVICES": "0,2",
+        "VQ3_FIXED_CANDIDATE": "scale_vector_b16",
+        "CUDA_HOME": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected",
+        "PYTHONPATH": "/dev/shm/ruoxi07-vq1-f21-a12/research/loopspec/experiments/2026-11-30-vqplus-3pct/hooks:/dev/shm/ruoxi07-vq1-f21-a12/research/loopspec/experiments/2026-11-30-vqplus-3pct:/dev/shm/ruoxi07-vq1-f21-a12/python"
+      },
+      "exe": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cpython-3.12.15-linux-x86_64-gnu/bin/python3.12"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "read_only_postrun_git_head": "0f57ffca1a9d80230a2e559996efd381faf77909",
+  "source_hashes": {
+    "fixed_probe.py": "156b3e3062f2b19b664a2a3df4f5997be292083870561c84608dcf8bd6c93139",
+    "residual_word_source.py": "1006a3dee5d9253c4025f31795a0b2eca0d640762c9d2963983017f083f87424",
+    "grid_order_source.py": "2b8b09eca45782505ca83293b91628efe8e324b0212a570cd39d5527409c7113",
+    "scale_source.py": "6ddb4bc2b0052124939cafc134d5f6eaeb0d28294048a66a7bacefb211cbc404",
+    "combined_source.py": "2c1d10f7b5db390913c4c78bb5eb18174f0e137a699055949655e37a2a6d3419",
+    "bfround_source.py": "2547186607315815a47dcdb16b196fcd7c63309f6f1b99e1a6ddccfc5bf3616d",
+    "metadata_source.py": "5c09e3449e103e15f13c6d20d68ae7ca5fce03f2fc43a7b3d3c42f4257a825a5",
+    "consume_source.py": "383eb10f755ed245254af01abc23612d9e6254c12395a7bfd688179eebb16d9d",
+    "topology_source.py": "8c57e0137448ef85239c3a04e1c643e885e6e495a24f788457ff3a4094873ea4"
+  },
+  "extensions": {
+    "vq3_f27_residual_word_t256": {
+      "build.ninja": {
+        "size": 2868,
+        "sha256": "40e4ccbf1e85db670fcbac869ee4a1ce1745f4858831f901134d5ff442d370b3"
+      },
+      "main.cpp": {
+        "size": 1047,
+        "sha256": "167fbcd3b7bfe6a0a265e7ad16c3871bf1f6281d7ac0e4464bfdf799dd8f490b"
+      },
+      "cuda.cu": {
+        "size": 25376,
+        "sha256": "dab66c5f996beca3009ab4d17e61aa05ec0ea258e0cd72c76b1b88424ca36845"
+      },
+      "vq3_f27_residual_word_t256.so": {
+        "size": 1966376,
+        "sha256": "bef66d104dc42b40c6616182bde00a7242d569019f2f3f8d12515e6171db8b9c"
+      }
+    },
+    "vq3_f29_grid_order_t256_head_fast": {
+      "vq3_f29_grid_order_t256_head_fast.so": {
+        "size": 1886632,
+        "sha256": "f913823f5477a444e8f9e6baa161865f384f5117083a642c2a4f0725f60b7ba7"
+      },
+      "build.ninja": {
+        "size": 2910,
+        "sha256": "cae38f31fdaac6eec766c1b3237b93389607e6ff79609230a655075442ac8f01"
+      },
+      "main.cpp": {
+        "size": 852,
+        "sha256": "12c88c099e18b4220b2314aeeb1c9b9c40807f709d1c25079eb6f4e100bd08d6"
+      },
+      "cuda.cu": {
+        "size": 20397,
+        "sha256": "4fb34df181a41fa23066eeaddc4b9f1438c6ee89664ab2c385e6bd2fe1bc1d80"
+      }
+    },
+    "vq3_f29_grid_order_t256_head_outer": {
+      "build.ninja": {
+        "size": 2916,
+        "sha256": "e15942bc6d3c58b187ce3671375cec624752664ddc13864a4d245b3d4569f312"
+      },
+      "main.cpp": {
+        "size": 852,
+        "sha256": "12c88c099e18b4220b2314aeeb1c9b9c40807f709d1c25079eb6f4e100bd08d6"
+      },
+      "cuda.cu": {
+        "size": 20397,
+        "sha256": "dbf98e24707b2bb1ea9a2897352487fbcbada0666750dbec6244a2444e12d863"
+      },
+      "vq3_f29_grid_order_t256_head_outer.so": {
+        "size": 1886640,
+        "sha256": "ca5b7651396de5f4dfe1a06a2343b7f100c7ff6a413ec6ff1ca3383c61454250"
+      }
+    }
+  },
+  "logs": [
+    {
+      "name": "f27-f29-a12.log",
+      "bytes": 20923
+    }
+  ]
+}
