@@ -82,6 +82,7 @@ def main():
     url=f'http://127.0.0.1:{a.port}';server=None;results={}
     try:
         for spec in (False,True):
+            subprocess.run(['git','diff','--exit-code',source_sha,'HEAD','--','python'],cwd=REPO,check=True)
             name='spec' if spec else 'ar'
             # Never evict another job to make room.
             assert not subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-compute-apps=pid','--format=csv,noheader'],text=True).strip()

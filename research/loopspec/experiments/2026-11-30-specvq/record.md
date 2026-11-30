@@ -96,3 +96,6 @@
 4. 范围：models/ouro.py的advance_batch；本目录轮次记录。既有CUDA kernel、量化参数、模型、EOS均不变。
 5. 风险：BF16旧CDB舍入与optimized路径不同，既有固定8结果不能沿用作新BF16正确性证明；新source必须重测，不能混用测试中间pull后的程序。
 6. 验证：等待第6轮已启动的服务全部退出再pull；第7轮BF16原生page8 AR对LoopSpec、SpecVQ和SpecVQ+各自AR对Spec，自然graph1/2/4/8/16并含异长。记录首次分歧和top5，严格通过后才签发benchmark gate。
+
+- 第6轮VQ+固定8服务也全部exact，exit0。自然桶BF16失败（short/batch8通过，其余存在token差异），保留comparison.json；源码RoPE/MLP路径差异已纳入第7轮修复。
+- 发现并行另一项实验也频繁pull共享checkout。第7轮开始使用独立远端clone /homes/ruoxi07/repo/sglang-specvq（同一fork、同一loopspec-test分支、只由Git同步），避免两项作业在AR/spec启动之间改变源码。旧checkout和其他作业保留；脚本、PYTHONPATH和sglang.__file__必须指向新clone。每次启动检查python源码仍与该验证起始SHA一致。

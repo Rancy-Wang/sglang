@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-repo=/homes/ruoxi07/repo/sglang-vqplus-kernel
+repo=/homes/ruoxi07/repo/sglang-specvq
 root=/homes/ruoxi07/experiments/loopvq/2026-11-30-specvq
 source "$repo/research/loopspec/experiments/2026-11-23-loopvq-reproduction/a10_target_env.sh"
 export PYTHONPATH="$repo/python" CC=/usr/bin/gcc-13 CXX=/usr/bin/g++-13
