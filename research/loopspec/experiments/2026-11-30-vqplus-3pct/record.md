@@ -89,3 +89,21 @@ F08 historical audit: R14 previously tried compact physicalgrid on the512thread 
 F03 exit0, allvariantsbitexact; b4~158us,b5~172us,b7/b8~183us vsF02/b6~118.1us, restrictb6indistinguishable. Reject otherbounds/restrict. F04 exit0GPU3, allbitexact; F02~117.8us,globalLUT127.3–128.0us,sharedLUT118.6–119.8us. Reject LUTforspeed. F05 exit0GPU2, allbitexact; LOC-only115.66–115.86us vsF02118.17–118.39us; QKunroll120.30–120.39us,combined119.63–119.75us. RetainLOC-onlyforbroadercheck, rejectunroll.
 
 C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincreasing, legacyfallbackbitexact. Yetboth-LUT attentionoutputBF16RMSE/INT4=1.32743,.99595,.76098,.88224 andloop0KL1.07759; rejectfullK/Vqualityclaim. V-onlyratios=.99411,.98548,.97617,.90327, promisinglimitedqualitybenefitbutnotfullmodel/speedvalidated. Source0e47ffe04; JSON evidence/c03-lut-layer23.json. OriginaltrainedVQqualitycontrol remains tobeaddedinC04.
+
+## F09/20 — packed BF16 rounding with original FP32 math (pre-edit)
+
+1. Purpose: reduce conversion instruction cost in F02 QK/PV while preserving each scalar BF16 rounding result. F07's perturbed residence cycles showQK~84361,softmax~4862,PV/store~50241; these guide stage focus but are not additive device latency.
+2. Steps: deriveF02consume256; predeclareqk/pv/both variants. QK computes the same two FP32RoPE expressions, rounds them together withcvt.rn.bf16x2.f32, then expands to the same two FP32 values before unchangeddot. PV groups adjacentj only for conversion, retaining eachj's original independent FMA/accumulator order. HP unchangedunlesspairrounding is explicitly exact. No BF16 arithmetic.
+3. Scope: new bfround_source.py and fixed_probe dispatch. No residualformat, encoder, partition, productiondefault changes.
+4. Success: CUDA microcheck of scalar-vs-packed rounding for signedzero/subnormal/ties/largefinite plus realvalues; bitexact output/partial/LSE, independentoracle and pairedgainoverF02. Any winner stillneedsbroaderchecks.
+5. Risks: compiler may already packscalarconversions; pairingmayraise liveness; packedoperandorder matters. NVIDIA PTX specifies firstoperand upperhalf, secondlowerhalf; useexplicitorder and test. No unmeasuredspeedclaim.
+6. Validation: sourceauditand32K40Kchecks; SM80CUDA13compile, dedicatedroundingcheck andfourloopB16/N2K30pairedsamples. Rejectmismatch/regression. Source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html (cvt, bf16x2), verified2026-11-30; targetcompiler remainsactualCUDA13.
+
+## F10/20 — guarded 32-bit payload address arithmetic (pre-edit)
+
+1. Purpose: test whether narrower address intermediates reduce integer instruction/register costs in the unchanged payload reader.
+2. Steps: deriveF02consume256, predeclare row32/rope32/both. Only pair8_dot/pv16 page-row and HP-row expressions change long→int; all element offsets remain exact under an explicithost bound on relevanttensor.numel<=INT_MAX. Ropeoffset(start+n)*128+g*4 is bounded by40960*128 and can useint independently. Pointervalues remain64bit; codeindices/residual/scale data and math unchanged.
+3. Scope: task-local address_source.py and fixed_probe.py. Candidate C++entry rejects oversized KI/VI/KR/VR/KS/VS/HK/HV tensors. It is experimental; promotion would require a transparent retained64bitfallback for oversizedpools, never a narrowed publiccontract.
+4. Success: static bounds/sourceaudit, bitexactoutput/partial/LSE and independentoracle; pairedgain overF02. Actual SASS/resources should determine whether thecompiler changed instructions.
+5. Risks: compiler may already lower efficientwideMAD; signedoverflow must be excluded, includingHP andallstrideproducts. Sourcepreconditions do not prove speed. Negative invalidlocations remainoutsideexistingcontract.
+6. Validation: generatedsource andboundschecks at32K40K, CUDA13sameSM80/int64locations/fourloopsB16/N2K30pairedsamples, explicitoversizeguard audit. Broaderchecks andfallback requiredbeforeanypromotion.
