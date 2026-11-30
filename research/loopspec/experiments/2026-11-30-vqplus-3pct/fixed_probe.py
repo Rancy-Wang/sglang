@@ -34,7 +34,7 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale"], default=["topology"])
     p.add_argument("--prefetch-variants", nargs="+", default=["centers_L1", "centers_L2", "all_L2"])
     p.add_argument("--combined-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
@@ -82,6 +82,11 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "scale":
+            from scale_source import prepare as prepare_scale
+            for variant in ("vector", "broadcast"):
+                extensions[f"scale_{variant}"] = prepare_scale(torch.device("cuda"), variant=variant)
+            continue
         if mode == "gated":
             from gated_source import prepare as prepare_gated
             extensions["gated"] = prepare_gated(torch.device("cuda"))
