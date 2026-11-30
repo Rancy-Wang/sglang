@@ -134,3 +134,12 @@ C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincre
 4. Success: exact-control partial/LSE/output, oracle and meaningfulpairedgain. Allhints mustreference validallocations and respect currentHP/codebounds.
 5. Risks: extraindexreads/addressinstructions and cachepollution can outweigh overlap; prefetchbeforecurrentwork maystall onindices. Compiler/live-range effects mustbemeasured, notclaimedaway.
 6. Validation: source/mapping/bounds and32K40Kaudit; SM80CUDA13compile,fourloopsB16/N2K30pairedsamples andactualresources. Rejectnegativevariants; anywinnerneedsbroadergates.
+
+## F14/20 — cross-shape validation and dispatch selection (pre-execution)
+
+1. Purpose: prevent promoting the B16 winner into underfilled small-batch regimes, and test longer contexts before serving integration.
+2. Steps: reuseunmodifiedfixed_probe on the independently captured1024/2048/4096/8192 snapshots (all16unique requests/layers0,23,47 andsamebookhashes). Compare currentcontrol,consume256/512,F05loc andF12combinations/originalVQ atB4/8/16, loops0and3,int64; confirm selectedvariants withint32 andlayers0/47. Runexistingboundary/Graph/40K checks for the eventualcandidate andmemcheck withmatchingreference.
+3. Scope: evidence and task-localdispatch selection only, no newcodec or silently broadenedproductiondefault. Any newdispatch implementation belongs to a subsequent numberedround.
+4. Success: alloracle/exactgates, no unexplainedcontext/index/layer failures; identify measuredsafeB/Nregimes andrejectregressingones. Fullservice remainsseparate.
+5. Risks: B16's256threads mayunderfill atB4, phasebalance shifts atlongN, andposthocpercasebest timings overfit. Prefer a smallstaticdispatch supported by multiplecontexts, do not fit lookupsto individualinputvalues.
+6. Validation:30rotatingpairedgraphs, samecardperrun, hashverified distinctcapturedrequests (no duplicationneeded). Saveallcases/rawsamples, reportregressions; preservefrozencontrols. AtleasttargetB16/allfourloopsalreadycovered separately.
