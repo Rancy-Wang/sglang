@@ -177,6 +177,13 @@ class LoopSpecWorker(BaseSpecWorker):
     def _prepare_rows(self, rows):
         if len(rows) > self.max_rows:
             raise RuntimeError("LoopSpec exceeded admitted branch capacity")
+        pool = self.model_runner.token_to_kv_pool
+        if getattr(pool, "specvq_enabled", False):
+            positions = {}
+            for context, lane in rows:
+                positions.setdefault(context, []).append(len(lane.prefix))
+            for context, values in positions.items():
+                pool.prepare_history(context.req.rid, context.committed_slots, min(values), max(values))
         new = [(context, lane) for context, lane in rows if lane.slot is None]
         if new:
             allocated = self.token_to_kv_pool_allocator.alloc(len(new))

@@ -161,6 +161,13 @@ class RecurrentScheduler:
                 torch.arange(len(batch.reqs), device=self.runner.device),
                 work.forward.extend_seq_lens, output_size=len(work.forward.input_ids),
             )
+        pool = self.runner.token_to_kv_pool
+        if getattr(pool, "specvq_enabled", False) and batch.forward_mode.is_decode():
+            rows = work.forward.req_pool_indices.tolist()
+            lengths = work.forward.seq_lens.tolist()
+            for req, row, length in zip(batch.reqs, rows, lengths, strict=True):
+                committed = self.runner.req_to_token_pool.req_to_token[row, :length-1].tolist()
+                pool.prepare_history(req.rid, committed, length-1, length-1)
         work.state = self.executor.prepare(work.forward, token_rows=work.token_rows)
 
     @span("recurrent.core", before=lambda self, works: {

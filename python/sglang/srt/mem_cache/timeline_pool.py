@@ -243,10 +243,20 @@ class TimelineTokenAllocator(TokenToKVPoolAllocator):
     def clear(self):
         super().clear()
         self._kvcache.timeline.clear()
+        if getattr(self._kvcache, "specvq_enabled", False):
+            self._kvcache.reset_hp()
+
+    def alloc(self, need_size):
+        ids = super().alloc(need_size)
+        if ids is not None and getattr(self._kvcache, "specvq_enabled", False):
+            self._kvcache.reserve_hp(ids)
+        return ids
 
     def free(self, free_index):
         # Deferred scheduler frees release physical ownership only at group_end.
         if self.free_group is None:
+            if getattr(self._kvcache, "specvq_enabled", False):
+                self._kvcache.release_hp(free_index)
             self._kvcache.timeline.release(free_index)
         super().free(free_index)
 

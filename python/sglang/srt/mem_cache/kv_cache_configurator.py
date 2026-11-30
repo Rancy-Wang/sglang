@@ -1636,7 +1636,13 @@ class KVCacheConfigurator:
             if self.kv_cache_dtype != torch.bfloat16 or self.model_dtype != torch.bfloat16:
                 raise ValueError("LoopVQ requires BF16 model and HP cache storage.")
             bundle = Path(get_model().loopvq_codebook_dir)
-            return LoopVQKVPool(
+            pool_cls, extra = LoopVQKVPool, {}
+            if self.page_size == 1:
+                from sglang.srt.mem_cache.specvq_pool import SpecVQPool
+                pool_cls = SpecVQPool
+                extra = {"recurrent_config": self.model_config.hf_config, "enable_memory_saver": False}
+            return pool_cls(
+                **extra,
                 size=sizes.max_total_num_tokens,
                 page_size=self.page_size,
                 dtype=self.kv_cache_dtype,

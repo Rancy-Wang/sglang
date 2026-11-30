@@ -45,7 +45,7 @@ def handle_loopvq_compatibility(server_args: Any) -> None:
             raise ValueError("The optimized Ouro decode profile requires an Ouro model.")
         if cfg.dtype not in ("auto", "bf16", "bfloat16") or cfg.kv_cache_dtype not in ("auto", "bf16", "bfloat16"):
             raise ValueError("The optimized Ouro decode profile requires BF16 model and KV.")
-        if set(attention_backends_of(cfg)) != {"triton"} or cfg.speculative_algorithm is not None:
+        if set(attention_backends_of(cfg)) != {"triton"} or cfg.speculative_algorithm not in (None, "LOOPSPEC"):
             raise ValueError("The optimized Ouro decode profile requires Triton without speculative decoding.")
         expected_splits = 48 if cfg.loopvq_codebook_dir else 8
         if cfg.triton_attention_num_kv_splits != expected_splits:
@@ -68,7 +68,7 @@ def handle_loopvq_compatibility(server_args: Any) -> None:
         raise ValueError("VQ+ requires a LoopVQ codebook and optimized Ouro decode.")
     if residual_bits:
         context = cfg.context_length or getattr(model_config_of(cfg).hf_config, "max_position_embeddings", None)
-        limit = 40960 if residual_layout == "page-head" and page_kernel == "cuda" else 32768
+        limit = 40960 if cfg.page_size == 1 or (residual_layout == "page-head" and page_kernel == "cuda") else 32768
         if context is None or not 1 <= context <= limit:
             raise ValueError(f"VQ+ residual decode requires context_length <= {limit}.")
     if not cfg.loopvq_codebook_dir:
@@ -84,12 +84,17 @@ def handle_loopvq_compatibility(server_args: Any) -> None:
         )
     ):
         raise ValueError("LoopVQ currently requires TP in {1,2} and PP/DP/CP/DCP=1.")
-    if cfg.speculative_algorithm is not None:
-        raise ValueError("LoopVQ cannot be combined with speculative decoding.")
+    if cfg.speculative_algorithm not in (None, "LOOPSPEC"):
+        raise ValueError("LoopVQ supports only AR or LOOPSPEC.")
     if set(attention_backends_of(cfg)) != {"triton"}:
         raise ValueError("LoopVQ requires Triton for both prefill and decode.")
-    if cfg.page_size != 8:
-        raise ValueError("LoopVQ requires --page-size=8.")
+    if cfg.page_size not in (1, 8):
+        raise ValueError("LoopVQ requires page8 standalone or page1 timeline.")
+    if cfg.page_size == 1:
+        if not cfg.disable_overlap_schedule:
+            raise ValueError("SpecVQ currently requires --disable-overlap-schedule for HP ownership.")
+        if residual_layout != "token":
+            raise ValueError("SpecVQ currently requires --loopvq-residual-layout token.")
     if cfg.max_running_requests is None or cfg.max_running_requests < 1:
         raise ValueError("LoopVQ requires an explicit positive --max-running-requests.")
     if cfg.kv_cache_dtype not in ("auto", "bf16", "bfloat16"):

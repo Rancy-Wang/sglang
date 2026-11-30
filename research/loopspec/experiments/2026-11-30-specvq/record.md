@@ -1,0 +1,25 @@
+# SpecVQ / SpecVQ+ 接入与 AIME25 吞吐
+
+## 身份与预算
+- 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
+- 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 1/10，尚未验证。
+- 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
+
+## 修改前六项计划
+1. 目的：共享四轮联合压缩的已提交历史，减少多 lane 历史 KV 读取；独立保留未验证的 BF16 KV。
+2. 步骤：接入逻辑槽与紧凑 HP 物理槽、联合编码/残差/回收；实现按行 depth 的直接读取 kernel；验证 AR 对照、分支回滚和 graph；再真实服务配对测速。
+3. 范围：新增 specvq_pool / specvq attention，修改 kv_cache_hook/configurator、Ouro、Triton dispatch、recurrent scheduler 与 LoopSpec worker；新增本目录验证和 benchmark 工具。
+4. 成功标准：编码仅覆盖完整四轮提交 KV；每个 query 使用由位置决定的窗口，与调度无关；释放不破坏任何 lane；混合 depth 对显式重建 reference 误差受控；greedy speculative 对相同量化 AR target 检查 token ID/停止位置；graph/eager 一致。报告四方法实测，速度提升不是预设通过条件。
+5. 风险：浅 depth 错配码本；跨窗口调度导致 target 漂移；回滚悬垂引用；CUDA stream 生命周期；混合读取重建开销；BS16 BF16 容量不足。先验证明确的单 stream 调度，再根据证据扩展。
+6. 验证：本地 AST/CPU 单测；A10 经 X5，当前 8 张 A100-SXM4-80GB 空闲；tmux 执行 kernel CUDA 对照和 TP2 短 serve；完整验证后同机同卡对 AIME25。主表 pure decode（服务 token 时间戳剔除 prefill），独立保存 TTFT/E2E、实际 token、实际并发、接受率、峰值显存和错误；容量不足不偷偷降低 BS。各方法同配置/同 prompt IDs/相同 EOS。
+
+## 候选 1/10
+- 假设：逻辑 slot 保持稳定，depth 编码仍复用 Timeline；额外 HP indirection 可使历史压缩后释放 BF16，且不改 lane.prefix。
+- 量化边界：对绝对 query position p，量化 [64, max(64, floor((p-256)/8)*8))；按最前 lane 预编码、按最后 lane 释放 HP，避免由全局提交时机决定数值。
+- 首版动态 depth Triton reader 作为可验证接入实现；尚不能把性能称为已优化 CUDA reader 的性能。
+- 初始实验要求 disable_overlap_schedule；不假装已验证跨 stream 回收。
+- 目标主机 A10；账户 ruoxi07；X5 master /tmp/vqacc-status-x5.sock -> A10 /tmp/specvq-a10.sock；交互 session 26159。
+- 远端 repo /homes/ruoxi07/repo/sglang-vqplus-kernel；模型 /homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking。
+- 环境 /homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python。
+- 日志计划 /homes/ruoxi07/experiments/loopvq/2026-11-30-specvq；CUDA/服务验证：未执行。

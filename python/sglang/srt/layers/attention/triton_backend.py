@@ -1645,7 +1645,7 @@ class TritonAttnBackend(AttentionBackend):
         aux_tensors=None,
         cos_sin_cache=None,
     ):
-        if getattr(self.token_to_kv_pool, "loopvq_enabled", False):
+        if getattr(self.token_to_kv_pool, "loopvq_enabled", False) or getattr(self.token_to_kv_pool, "specvq_enabled", False):
             from sglang.srt.layers.attention.loopvq_backend import forward_extend
 
             if any(value is not None for value in (sinks, score_mod, aux_tensors)):
@@ -2290,6 +2290,17 @@ class TritonAttnBackend(AttentionBackend):
         aux_tensors=None,
         cos_sin_cache=None,
     ):
+        if getattr(self.token_to_kv_pool, "specvq_enabled", False):
+            from sglang.kernels.ops.loopvq.specvq import attention
+            pool = self.token_to_kv_pool
+            if save_kv_cache:
+                pool.set_kv_buffer(layer, forward_batch.out_cache_loc, k, v)
+            if cos_sin_cache is None or any(x is not None for x in (sinks, score_mod, aux_tensors)):
+                raise ValueError("SpecVQ requires RoPE and ordinary attention")
+            return attention(q.reshape(-1, layer.tp_q_head_num, layer.qk_head_dim),
+                pool, layer.layer_id, self.forward_metadata.kv_indptr,
+                self.forward_metadata.kv_indices, cos_sin_cache, layer.scaling).reshape(
+                    -1, layer.tp_q_head_num * layer.v_head_dim)
         if getattr(self.token_to_kv_pool, "loopvq_enabled", False):
             from sglang.srt.layers.attention.loopvq_backend import forward_decode
 

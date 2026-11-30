@@ -38,6 +38,7 @@ class RequestContext:
         self.params = req.sampling_params
         self.depths, self.total = worker.depths, worker.total
         self.committed_length = len(prefix)
+        self.committed_slots = list(prefix)
         self.owned, self.materialized, self.logits = set(), {}, {}
         self.decisions = {}
         self.accepted, self.proposed = [0, 0], [0, 0]
@@ -108,6 +109,7 @@ class RequestContext:
         if lane.depth != self.total or lane.slot not in self.owned:
             raise RuntimeError("LoopSpec committed a slot without full target KV")
         self.worker.req_to_token_pool.req_to_token[self.row, self.committed_length] = lane.slot
+        self.committed_slots.append(lane.slot)
         self.committed_length += 1
         self.req.kv.kv_allocated_len = self.committed_length
         self.owned.remove(lane.slot)

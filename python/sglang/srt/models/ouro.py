@@ -114,7 +114,7 @@ class OuroAttention(LlamaAttention):
 
     def forward(self, positions, hidden_states, forward_batch, depth):
         pool = get_token_to_kv_pool()
-        vq = getattr(pool, "loopvq_enabled", False)
+        vq = getattr(pool, "loopvq_enabled", False) or getattr(pool, "specvq_enabled", False)
         decode = forward_batch.forward_mode.is_decode_or_idle()
         qkv, _ = self.qkv_proj(hidden_states)
         q, k, v = qkv.split([self.q_size, self.kv_size, self.kv_size], dim=-1)
