@@ -34,7 +34,7 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64", "heads8", "centroid"], default=["topology"])
     p.add_argument("--prefetch-variants", nargs="+", default=["centers_L1", "centers_L2", "all_L2"])
     p.add_argument("--combined-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
@@ -82,6 +82,15 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "centroid":
+            from centroid_source import prepare as prepare_centroid, VARIANTS
+            for variant in VARIANTS:
+                extensions[f"centroid_{variant}"] = prepare_centroid(torch.device("cuda"), variant)
+            continue
+        if mode == "heads8":
+            from heads_source import prepare as prepare_heads
+            extensions["heads8"] = prepare_heads(torch.device("cuda"))
+            continue
         if mode == "producer_max":
             from max_source import prepare as prepare_max
             extensions["producer_max"] = prepare_max(torch.device("cuda"))
@@ -198,8 +207,18 @@ def main():
                                            global_table=True, layout=2, adaptive=False)
                    for name in ["control", *extensions]}
         assert readers["control"].use_payload(b)
+        centroid_cache = None
+        if any(name.startswith("centroid_") for name in extensions):
+            from centroid_source import CentroidCache
+            # This fixture's selected real layer is represented by four loop slots.
+            centroid_cache = CentroidCache(page, a.loops, kinds=("k", "v"))
+            centroid_cache.assert_unchanged()
+            result.setdefault("static_centroid_caches", []).append(
+                {"batch": b, "cache": centroid_cache.receipt})
         for name, (ext, capacity) in extensions.items():
-            readers[name].payload_extension = ext
+            readers[name].payload_extension = (
+                centroid_cache.wrap(ext, name.removeprefix("centroid_"))
+                if name.startswith("centroid_") else ext)
             # The policy is frozen to the baseline; actual capacity is reported only.
             readers[name].payload_capacity = 324
         for loop in a.loops:
@@ -244,12 +263,16 @@ def main():
                 calls["original_vq"] = plain_fn
                 checks["original_vq"] = {"finite": True, "reference": "unchanged official production reader; distinct codec/numerical contract",
                                           "quality_vs_raw_bf16": reference.metrics(plain_got, original_expected)}
+            if centroid_cache is not None:
+                centroid_cache.assert_unchanged()
             timing = reference.paired(calls, a.repeats, 32)
+            if centroid_cache is not None:
+                centroid_cache.assert_unchanged()
             record = dict(batch=b, loop=loop, correctness=checks, timing=timing)
             result["cases"].append(record)
             a.output.write_text(json.dumps(result, indent=2)+"\n")
             print(json.dumps(dict(batch=b, loop=loop, checks=checks, timing_us={key:value["median_ms"]*1000 for key,value in timing.items()})), flush=True)
-        del readers, pool, raw, queries, page, official
+        del readers, pool, raw, queries, page, official, centroid_cache
     result["passed"] = True
     result["bitwise_control_passed"] = all(v["mismatched_elements"] == 0 for c in result["cases"] for name in extensions for v in c["correctness"][name]["exact_control"].values())
     a.output.write_text(json.dumps(result, indent=2)+"\n")

@@ -130,3 +130,18 @@ compiler/source identities, registers/spills, SASS maximum modifiers, and all
 raw timings. Positive results require short/long/uneven/dummy/Graph boundaries,
 materialized oracle, default memcheck, complete lifecycle/wide greedy checks
 and matched three-arm service timing. No GPU run is claimed by this plan.
+
+Local implementation checks: Python bytecode/AST and whitespace checks pass;
+reversing the three core substitutions, guard and name restores F18 source
+byte-for-byte. Stage1 has exactly one fewer barrier; its sum/PV/host tail is
+unchanged. Exhaustive counts0..1024/1280 cover every token exactly once through
+the producer leaders. The integer-order oracle model matches an independent
+numeric/sign-zero comparison on100,000 random/boundary sets. This model check
+does not execute the PyTorch corpus or CUDA checker on this local host.
+The planned complete corpora have37,917/47,389 cases and38,827,008/60,657,920
+input values respectively, streamed in bounded256-row chunks. Independent
+review is recorded in `F23-review.md`.
+
+Generated CUDA source SHA256:32K
+`3beaee0de1ff60884625cf8fe57ff22d8b43429d0db8c30d058f95dc99205f4a`;
+40K `137d0f6f9071b09e720b82656525e1dbf444a31ef816378dc25871574b2f8dbb`.

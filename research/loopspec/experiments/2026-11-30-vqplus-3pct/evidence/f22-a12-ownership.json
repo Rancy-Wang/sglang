@@ -1,0 +1,669 @@
+{
+  "physical_gpu_index": 6,
+  "command": [
+    "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+    "-u",
+    "/dev/shm/ruoxi07-vq1-f21-a12/research/loopspec/experiments/2026-11-30-vqplus-3pct/prelude_probe.py",
+    "--output",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f22-a12-prelude.json",
+    "--fixtures",
+    "32",
+    "--repeats",
+    "30"
+  ],
+  "cwd": "/dev/shm/ruoxi07-vq1-f21-a12",
+  "environment": {
+    "CUDA_VISIBLE_DEVICES": "6",
+    "CUDA_DEVICE_ORDER": null,
+    "NVIDIA_VISIBLE_DEVICES": null
+  },
+  "device_mapping_valid": true,
+  "started_at": "2026-11-30T06:00:06.828652+00:00",
+  "poll_interval_s": 2.0,
+  "pre": {
+    "time": "2026-11-30T06:00:07.130043+00:00",
+    "elapsed_s": 0.3014027080498636,
+    "child_elapsed_s": null,
+    "gpu_info": {
+      "index": "6",
+      "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "driver_version": "570.195.03",
+      "pstate": "P0",
+      "utilization.gpu": "0",
+      "memory.used": "0",
+      "memory.total": "81920"
+    },
+    "apps": [],
+    "pids": [],
+    "owned_pids": [],
+    "foreign_pids": [],
+    "unknown_pids": []
+  },
+  "post": {
+    "time": "2026-11-30T06:00:38.329311+00:00",
+    "elapsed_s": 31.5006702542305,
+    "child_elapsed_s": 31.197469543199986,
+    "gpu_info": {
+      "index": "6",
+      "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "driver_version": "570.195.03",
+      "pstate": "P0",
+      "utilization.gpu": "9",
+      "memory.used": "0",
+      "memory.total": "81920"
+    },
+    "apps": [],
+    "pids": [],
+    "owned_pids": [
+      3662097
+    ],
+    "foreign_pids": [],
+    "unknown_pids": []
+  },
+  "probes": [
+    {
+      "time": "2026-11-30T06:00:07.429938+00:00",
+      "elapsed_s": 0.6012940113432705,
+      "child_elapsed_s": 0.2980933003127575,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "0",
+        "memory.total": "81920"
+      },
+      "apps": [],
+      "pids": [],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:09.818713+00:00",
+      "elapsed_s": 2.990069344174117,
+      "child_elapsed_s": 2.686868633143604,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "1",
+        "memory.total": "81920"
+      },
+      "apps": [],
+      "pids": [],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:11.449147+00:00",
+      "elapsed_s": 4.620504061225802,
+      "child_elapsed_s": 4.317303350195289,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:13.445320+00:00",
+      "elapsed_s": 6.616677687037736,
+      "child_elapsed_s": 6.313476976007223,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:15.435168+00:00",
+      "elapsed_s": 8.606525576207787,
+      "child_elapsed_s": 8.303324865177274,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:17.442204+00:00",
+      "elapsed_s": 10.613559040240943,
+      "child_elapsed_s": 10.31035832921043,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:19.457793+00:00",
+      "elapsed_s": 12.629142323043197,
+      "child_elapsed_s": 12.325941612012684,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:21.461023+00:00",
+      "elapsed_s": 14.632381753064692,
+      "child_elapsed_s": 14.329181042034179,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:23.435663+00:00",
+      "elapsed_s": 16.60702102817595,
+      "child_elapsed_s": 16.303820317145437,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097,
+        3662587,
+        3662588,
+        3662589,
+        3662594,
+        3662595,
+        3662596
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:25.441414+00:00",
+      "elapsed_s": 18.612770308274776,
+      "child_elapsed_s": 18.309569597244263,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097,
+        3662587,
+        3662588,
+        3662589,
+        3662627,
+        3662628
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:27.437131+00:00",
+      "elapsed_s": 20.608488865196705,
+      "child_elapsed_s": 20.305288154166192,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097,
+        3662587,
+        3662588,
+        3662589,
+        3662666,
+        3662667
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:29.434532+00:00",
+      "elapsed_s": 22.605890105012804,
+      "child_elapsed_s": 22.30268939398229,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097,
+        3662587,
+        3662588,
+        3662589,
+        3662716,
+        3662717,
+        3662718
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:31.453921+00:00",
+      "elapsed_s": 24.625279473140836,
+      "child_elapsed_s": 24.322078762110323,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "443",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "436",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:33.432212+00:00",
+      "elapsed_s": 26.603570204228163,
+      "child_elapsed_s": 26.30036949319765,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "2",
+        "memory.used": "525",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "518",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:35.431572+00:00",
+      "elapsed_s": 28.60293049691245,
+      "child_elapsed_s": 28.299729785881937,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "2",
+        "memory.used": "529",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "522",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097,
+        3662876,
+        3662888
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    },
+    {
+      "time": "2026-11-30T06:00:37.431010+00:00",
+      "elapsed_s": 30.60236903000623,
+      "child_elapsed_s": 30.299168318975717,
+      "gpu_info": {
+        "index": "6",
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "name": "NVIDIA A100-SXM4-80GB",
+        "driver_version": "570.195.03",
+        "pstate": "P0",
+        "utilization.gpu": "0",
+        "memory.used": "625",
+        "memory.total": "81920"
+      },
+      "apps": [
+        {
+          "pid": 3662097,
+          "process_name": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python",
+          "used_gpu_memory": "618",
+          "owned": true,
+          "process": {
+            "ppid": 3662083,
+            "pgid": 3662097
+          },
+          "ownership": "owned"
+        }
+      ],
+      "pids": [
+        3662097
+      ],
+      "owned_pids": [
+        3662097
+      ],
+      "foreign_pids": [],
+      "unknown_pids": []
+    }
+  ],
+  "foreign_pids": [],
+  "child_pid": 3662097,
+  "child_returncode": 0,
+  "signals": [],
+  "namespace": {
+    "monitor": {
+      "pid": 3662083,
+      "nspid": [
+        3662083
+      ],
+      "pid_namespace": "pid:[4026531836]"
+    },
+    "child": {
+      "pid": 3662097,
+      "nspid": [
+        3662097
+      ],
+      "pid_namespace": "pid:[4026531836]"
+    },
+    "attribution_contract": "NVML and OS PID identity must be independently verified for containers"
+  },
+  "identity_unknown": false,
+  "unknown_pids": [],
+  "identity_diagnostic": null,
+  "completed": true,
+  "contaminated": false,
+  "state": "completed",
+  "errors": [],
+  "finished_at": "2026-11-30T06:00:38.329518+00:00",
+  "elapsed_s": 31.50088444305584
+}

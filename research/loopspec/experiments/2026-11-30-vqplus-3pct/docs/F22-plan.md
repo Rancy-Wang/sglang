@@ -93,12 +93,14 @@ service specialization is residual INT4, SM80, local H8/D128, full-depth
 ordinary decode, and captured B16. Its explicit batch guard does not imply any
 runtime-length guarantee for the separate F18 attention hook.
 
-Prepare the F22 module in a wrapped `OuroAttention.__init__` after the normal
-constructor, once per device via a cache, before graph capture. Preparation
+Prepare the F22 module after the original `TritonBackend.__init__` completes,
+when the selected VQ+ backend has an actual pool and `pool.hp_k.device`.
+Do not compile in `OuroAttention.__init__`: the pool/device context may not yet
+exist during model construction. Preparation is cached per actual device and
 must reject capture-time compilation. The opt-in sitecustomize imports no
 torch/SGLang eagerly. It can execute the existing task-local payload hook under
-a private module name before installing its own Ouro import finder, preserving
-the chosen F18/F21 core hook and its original source receipts.
+a private module name before installing its own backend/Ouro import finders,
+preserving the chosen F18/F21 core hook and its original source receipts.
 
 No cross-call pending-write flag is needed: the special forward branch passes
 `save_kv_cache=False` explicitly. No tensor-ID cache, host length readback,
@@ -256,3 +258,80 @@ allocator cap exclude compilation/driver allocations from the memory cap.
 Optional `--rope` supplies an existing FP32 cache with at least128 positions;
 the default is synthetic FP32 NeoX coefficients through40960, with no model
 quality claim. No service activation follows automatically from this script.
+
+### Deferred service-hook supplement: six implementation requirements
+
+1. **Purpose and activation gate.** Activate only after the standalone F22
+   artifact passes all required bitwise, graph, downstream and timing gates.
+   The service variable is explicit and independent of the main attention
+   candidate, for example `VQ3_PRELUDE_CANDIDATE=qrope_rawhp_b16`. The existing
+   original-VQ and BF16 arms must have this variable cleared and must use the
+   original hook search path. This supplement does not authorize activation
+   before the standalone result.
+
+2. **Ordered hook implementation.** Use only a new
+   `prelude_hooks/sitecustomize.py`; do not edit the existing payload hook.
+   Its pure-Python import finders delegate to the normal loader and patch the
+   completed `sglang.srt.models.ouro` and
+   `sglang.srt.layers.attention.triton_backend` modules. The backend constructor
+   wrapper first calls the saved constructor, then verifies actual
+   `token_to_kv_pool.loopvq_enabled`, `residual_bits == 4`, optimized profile,
+   H8/D128 and SM80. It prepares on `pool.hp_k.device`, stores the module in a
+   per-device hook registry, and warms the four position/location type pairs on
+   private one-token buffers before graph capture. Private warmup must not
+   write into the model pool. Unsupported backend construction is left alone.
+   The model forward never compiles; an eligible call without a prepared module
+   fails explicitly, including during graph capture.
+
+3. **Forward and file boundaries.** The patched `OuroAttention.forward` gets
+   the pool through the same `get_token_to_kv_pool()` forward context as the
+   original, and gets the layer from `self.attn[depth]`. It uses
+   `pool.get_hp_key_buffer(attention.layer_id)` and the matching value accessor;
+   it does not infer a different slot or capture a constructor-time pool.
+   Static nonselected calls delegate to the original forward. The selected
+   branch runs the original projection exactly once, validates the resulting
+   Q/K/V metadata and invokes the prelude. If a supported model produces an
+   unselected post-projection tensor layout, use the original preparation and
+   attention sequence on the already-produced QKV, with `save_kv_cache=True`;
+   do not call the full original forward and duplicate its projection. No
+   broad exception catch may turn a kernel error into this fallback.
+   After a successful fused write, pass `save_kv_cache=False` explicitly through
+   `RadixAttention.forward` to `TritonBackend.forward_decode` and finally
+   `loopvq_backend.forward_decode`, whose existing conditional therefore skips
+   exactly `pool.set_kv_buffer(..., is_decode=True)`. All other attention and
+   output-projection calls remain unchanged. `service_baselines.py` is
+   parent-owned; this agent will not modify it.
+
+4. **Success and observable identity.** First service qualification should pair
+   a named, frozen main-attention parent with F22; do not assemble a claimed
+   combined result from separate best timings. Record installed/prepared
+   receipts separately from selected/captured-branch receipts. Each receipt
+   names PID, actual CUDA device, source/helper hashes, main candidate, supported
+   batch 16 and the fallback contract. A selection receipt emitted during
+   graph construction proves graph construction, not dynamic per-kernel
+   execution tracing. Both TP devices must be present. Service and principal
+   attention thresholds remain separately reported.
+
+5. **Risks and state restrictions.** No pool access, CUDA setup or SGLang import
+   occurs at sitecustomize startup or model-constructor time. No pending-write
+   flag is shared across requests/streams and no lifecycle event is suppressed.
+   B16 graph padding keeps the same query rotation and bounds-masked HP writes.
+   Non-VQ+, prefill, nonoptimized, speculative/unsupported, different batch or
+   unsupported geometry paths retain their original behavior. The fused
+   operation must finish in normal stream order before attention; failures are
+   surfaced before any attempt to repeat the original writer.
+
+6. **Verification before service acceptance.** In addition to standalone gates,
+   statically trace the `save_kv_cache` argument through all four call sites;
+   verify that the special branch writes one HP row set and the original writer
+   is skipped exactly once. Exercise a real strided QKV projection, model
+   prefill followed by decode, captured B16 with active B9/B15, B1/2/4/8/32/64
+   fallback, idle/padding, abort/reuse and eight-token ring flush. Require the
+   same current-INT4 lifecycle/wide greedy token-ID references. Parent-owned
+   service invocation must collect arm identities, both TP receipts, unchanged
+   flags/evaluator/input hashes, original and BF16 controls, raw timing events,
+   runtime provenance and an ownership monitor on A12 GPU2/6 (A13 fallback).
+   Independent rate recomputation and the separate main-kernel report are
+   mandatory; no service claim follows from prelude microseconds alone.
+
+Parent-owned service harness addition: service_baselines.py adds only explicit --prelude, clears its variable on baseline arms, records source identities and requires dual-TP prepared/captured-selection receipts. New service_ownership.py is a read-only observer of the service root process and both physical GPUs, using the existing attribution probe; it neither launches GPU work nor kills processes. It reports any missing/foreign ownership and cannot turn contaminated timing into a pass. Preserve the current evaluator, input, lifecycle/wide references, server options and three repeats. AST/source-path review precedes service execution.
