@@ -1,0 +1,76 @@
+{
+  "round": 10,
+  "budget": 10,
+  "host": "A10",
+  "tp": 2,
+  "configuration": {
+    "fp32_lm_head": true,
+    "full_precision_reduction": true,
+    "invariant_math": true
+  },
+  "services": [
+    {
+      "method": "bf16",
+      "source": "230c4fc6800bbe44f3a18576616bf2107678c57b",
+      "passed": true,
+      "exact": {
+        "short": true,
+        "boundary": true,
+        "reuse": true,
+        "uneven": true,
+        "batch4": true,
+        "batch8": true,
+        "batch16": true
+      },
+      "pairs": 33,
+      "tokens": 3072,
+      "file": "evidence/bf16-natural-r10-comparison.json",
+      "sha256": "9f09b5da712956211a1f8d0e24615c0580c9559a66810aa1f50f0bb70d20d9f5"
+    },
+    {
+      "method": "vq",
+      "source": "230c4fc6800bbe44f3a18576616bf2107678c57b",
+      "passed": true,
+      "exact": {
+        "short": true,
+        "boundary": true,
+        "reuse": true,
+        "uneven": true,
+        "batch4": true,
+        "batch8": true,
+        "batch16": true
+      },
+      "pairs": 33,
+      "tokens": 3072,
+      "file": "evidence/vq-natural-r10-comparison.json",
+      "sha256": "9f09b5da712956211a1f8d0e24615c0580c9559a66810aa1f50f0bb70d20d9f5"
+    },
+    {
+      "method": "vqplus",
+      "source": "230c4fc6800bbe44f3a18576616bf2107678c57b",
+      "passed": true,
+      "exact": {
+        "short": true,
+        "boundary": true,
+        "reuse": true,
+        "uneven": true,
+        "batch4": true,
+        "batch8": true,
+        "batch16": true
+      },
+      "pairs": 33,
+      "tokens": 3072,
+      "file": "evidence/vqplus-natural-r10-comparison.json",
+      "sha256": "2d4d954135ea53ca6f56398b979fc3f3078aec93232e63480fc308fb85abfe74"
+    }
+  ],
+  "gemm_cases": 60,
+  "gemm_passed": true,
+  "cuda_oracle_cases": 28,
+  "memcheck_errors": 0,
+  "limitations": [
+    "Default cuBLAS/dynamic attention partition mode is not token exact; retain r9 counterevidence.",
+    "Invariant performance does not represent default optimized performance.",
+    "No completed AIME25 throughput cell yet."
+  ]
+}

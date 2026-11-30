@@ -145,3 +145,18 @@
 6. 验证：本地AST/bash/CPU timing，Git同步独立clone；A10空闲单卡GEMM以及3个TP2配对服务在tmux运行，保留退出码和首分歧。正式AIME25仍要求验收通过。
 
 - 第9轮最终：BF16 2/7 fixture通过，VQ 2/7通过，VQ+ 6/7通过，三组exit1；独立GEMM归约误差降低并不等于完整生成相同。三组失败证据保留。
+
+### 第10轮分项进度
+- 230c4fc68，A10 GPU3独立GEMM 60项全部逐bit一致，BF16/FP32输出、五个实际Ouro TP2尺寸、B1对B2/4/8/16/32/64，gemm-r10-invariant.exit=0。
+- natural-r10首次三组因A10新的8卡训练作业抢占而在资源保护处退出，未启动模型；属于环境阻塞。A11八卡有进程、A12八卡训练、A13八卡有进程、X5两卡有进程，均未干预。
+- A10随后自行释放，使用相同提交重试natural-r10-retry：BF16 GPU4/5、VQ GPU0/1、VQ+ GPU6/7；normal EOS、自然图桶、原fixtures均保留。AR自身跨batch长prompt对照已无之前的31/39token分歧，仍等待spec完成，尚未签发正式throughput门槛。
+
+### 第10轮验收结果
+- 230c4fc6800bbe44f3a18576616bf2107678c57b，A10 natural-r10-retry：BF16、VQ、VQ+各7/7 fixture全部逐token相同，三组exit0。21组fixture、99对序列、9216个配对生成token（每侧）。AR/spec均实际启用invariant hook，3个进程的安装日志已核对。
+- attention分块与GEMM固定后的结果支持此前浮点分块差异解释；它不等于默认cuBLAS/动态分块路径逐token通过。默认路径r9失败仍保留，不能覆盖。
+- acceptance.json已签发，绑定230c4fc68、FP32 logits、full reduction、invariant math；联合独立CUDA 28项40K/64row oracle与memcheck0、GEMM60项及服务对照验收。本预算10/10，不再做新算法候选。
+- 正式AIME25启动命令均在A10 tmux specvq-20261130：run_benchmark.sh 1 0,1 31400；2 2,3 31420；4 4,5 31440；8 6,7 31460，最后一组成功后同卡对运行16 6,7 31460。BS16暂排队，四组服务正在初始化，尚无完整throughput cell。每个BS内四方法顺序同机同卡运行；不会跨机器拼接加速比。
+- 吞吐明确为已验收invariant配置：native BF16模型/全forward graph，LoopSpec BF16，SpecVQ 0.5bit，SpecVQ+ 0.5bit+INT4残差。VQ+本配置固定R1/32分块，不称作默认payload动态策略的最佳速度。
+
+- 实际正式服务已启动并产生stream事件，TP2/full CUDA graph核对通过，BS1/2/4/8首批持续生成，暂无完成cell。此时未发生retraction。数值审计配置BF16 BS1约20tok/s；相同诊断prompt原r9约53tok/s、r10约22tok/s（服务log，不能当AIME25最终结果）。
+- 已向用户明确说明性能偏差，并询问主表是否改回默认高性能配置及额外最多3轮授权；等待明确回答，未擅自改gate或进入第11轮。当前固定归约任务与日志保留。
