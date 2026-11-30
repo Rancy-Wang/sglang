@@ -217,3 +217,9 @@
 4. 标准：正确处理异步首token、speculative计数跳跃、EOS后并发下降、起点前已结束row；无回退/graph/共享GPU等验收要求不变。保留时长、token、上下文起止及被排除长尾。
 5. 风险：不同方法自然输出长度和统计窗口仍不相同；满并发结果不是同历史长度kernel对照，BS1无并发下降尾部可删。短区间明确显示时长。
 6. 验证：本地合成事件手算边界+AST，Git同步独立分析checkout，既有实测BS2重算应96.8734而非34.8211。不pull运行中的clone，不新增GPU测试。更新automation用新主表，旧表保留为辅助。
+
+### 第13轮结果
+- 9c3f7a239，合成事件4项检查通过（扣除起点前计数、speculative跳跃、平移prefill不变、起点已结束拒绝、BS1无尾）；生产源码/正在运行的clone未变。独立分析clone /homes/ruoxi07/repo/sglang-specvq-report 已通过Git同步到此提交，report_full_batch.py实测exit0。
+- 满并发重算BF16 BS1/2/4/8为49.6270/96.8734/185.5521/290.7569 tok/s，BS2与手工事件分解完全一致。LoopSpec为100.8757/147.9959/201.8438/303.1966附近（精确值以metadata为准）；不使用旧整批平均算主表加速比。
+- BS1四方法全部完成exit0，SpecVQ90.0381、SpecVQ+85.5769附近；BS2 SpecVQ完成，SpecVQ+启动。日志均无decode eager/RuntimeError，当前A12卡对没有其他用户计算进程。BS4/8仍等待原A13卡对，BS16排队。
+- 输出throughput-full-batch.md及throughput-full-batch-metadata.json；主表均排除并发下降长尾，辅助记录实际区间、计数、上下文起止与原整批吞吐。automation已改为此口径；累计13/13，不再新增未授权候选。
