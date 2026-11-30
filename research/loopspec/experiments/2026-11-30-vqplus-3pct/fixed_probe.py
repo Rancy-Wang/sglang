@@ -34,7 +34,8 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined"], default=["topology"])
+    p.add_argument("--combined-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
     p.add_argument("--bfround-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--grid-z", type=int, nargs="+", default=[6, 8, 16])
@@ -80,6 +81,11 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "combined":
+            from combined_source import prepare as prepare_combined
+            for variant in a.combined_variants:
+                extensions[f"combined_{variant}"] = prepare_combined(torch.device("cuda"), variant=variant)
+            continue
         if mode == "address":
             from address_source import prepare as prepare_address
             for variant in a.address_variants:

@@ -116,3 +116,21 @@ C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincre
 4. Success: staticper-token mapping/orderproof, bitexact partial/LSE/output againstproduction and oracle; meaningfulpairedgain. Sourceassert must catch all accidental global QK variable/PV changes.
 5. Risks: twiceas manytokeniterationsperwarp, twoextrashuffles, lowerSIMDtokencount andcompile/resource shifts may outweigh shorterregisterlifetimes. Upperhalf results areignored onlyafter allwidth32shuffles execute; no partialmaskdeadlocks.
 6. Validation:32K40Ksourceaudit, generatedCUDAcompile onSM80, allfourloopsB16/N2K30pairedsamples. Expandedtails/empty/Graph/fullservice remainrequired foranywinner; rejectanybitmismatch.
+
+## F12/20 — combine measured LOC staging and BF16 pair rounding (pre-edit)
+
+1. Purpose: determine whether the separately measured F05LOC and F09rounding improvements compose; gains are not assumed additive.
+2. Steps: deriveF05loc_only and applyF09qk/pv/both transformations as threepredeclared variants. RetainF02 andF05loc_only controls. Sourceorder, splitpolicy, logicaltopology, recovery andHP remainunchanged; F09roundingchecker remainsavailable andrunsbeforetiming.
+3. Scope: task-local combined_source.py and fixed_probe dispatch. No productiondefault change.
+4. Success: bitexactpartial/LSE/output and independentoracle, pairedgainoverF05. Bestcandidate moves towidekernelshape/Graph/memory/fullservice checks; unsuccessfulcombinations arediscarded.
+5. Risks: compiler scheduling/registerinteractions can erase standalonegains (F09both already notbest); sharedLOC adds16/19KiBtotalshared androundingmaychange live ranges. Reportactualresources.
+6. Validation: sourcecompositionauditand32K40Kchecks; exhaustiveGPUroundingcheck; samefourloopB16/N2K30samples. Noclaimof3%targetuntilmatchedoriginalVQkernelandservice gatespass.
+
+## F13/20 — bounded QK software prefetch (pre-edit)
+
+1. Purpose: test a latency-hiding hypothesis for the centroid/payload dependency chain without increasing unroll or changing arithmetic. NCU counters remain unavailable; no assertion of cache bottleneck.
+2. Steps: deriveF02consume256. At each QK token iteration prefetch the next physicalwarp-stride token only when nnext<count. Predeclarecenters_L1,centers_L2,all_L2. Load nextlocation/codeindices, issue PTXprefetch for two nextcenters; all_L2 additionally hints residual/scales/RoPE addresses. HP nextlocations hint their existingtwoHPgroups. Do not keep prefetched values in registers or change currenttoken loads. No PV change.
+3. Scope: tasklocal prefetch_source.py and fixed_probe selection; no encoder/format/default changes.
+4. Success: exact-control partial/LSE/output, oracle and meaningfulpairedgain. Allhints mustreference validallocations and respect currentHP/codebounds.
+5. Risks: extraindexreads/addressinstructions and cachepollution can outweigh overlap; prefetchbeforecurrentwork maystall onindices. Compiler/live-range effects mustbemeasured, notclaimedaway.
+6. Validation: source/mapping/bounds and32K40Kaudit; SM80CUDA13compile,fourloopsB16/N2K30pairedsamples andactualresources. Rejectnegativevariants; anywinnerneedsbroadergates.
