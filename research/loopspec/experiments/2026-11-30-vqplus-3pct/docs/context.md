@@ -1,3 +1,7 @@
+# Active continuation: F21–F30, target1%
+
+User authorized ten additional fixed-format rounds on2026-11-30; old stop-at20 below is historical and superseded only by this explicit extension. Actual originalVQ remains comparator; preserve both separately measured kernel<=1.01 and service>=.99 gates. Code base53ea03e7e/task clean at resume. Current phase: source cross-review and GPU revalidation, no new candidate run yet. Active plan: [continuation-1pct-plan.md](continuation-1pct-plan.md). C08 detailed explanation is requested after this fixed-format stage.
+
 # Continuation context — completed bounded investigation
 
 ## Scope and outcome

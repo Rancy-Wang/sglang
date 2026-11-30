@@ -28,3 +28,7 @@ Correctness precedes performance. Preserve trained format and original supported
 ## Execution closure
 
 F01–F20 and C01–C11 are complete. Fixed-format qualified service meets3%; principal attention operator does not. C08 is the measured new-format recommendation for a subsequent complete-model experiment, with INT4-fidelity and deployment limits explicit. See [final report](report.md) and [final summary](../evidence/final-summary.json) for all completed outcomes, failed hypotheses, validation and the recommended first follow-up. No fixed-format round21 or production-default promotion was performed.
+
+## Newly authorized continuation
+
+The user now authorizes F21–F30, target1%; [continuation-1pct-plan.md](continuation-1pct-plan.md) is the active executable plan. Prior results and scope stay historical. Continue fixed-format work first, then explain C08 in detail.

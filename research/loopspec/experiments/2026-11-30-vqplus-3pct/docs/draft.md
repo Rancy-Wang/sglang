@@ -14,3 +14,7 @@
 ## First experiment
 
 F01 emulates 512 logical threads on 256 physical threads while preserving split boundaries, softmax logical-thread reductions, 16 logical PV warp accumulators, and final merge order. Keep the current payload source as immutable control and use a task-local candidate. Check bitwise partials/LSE/output as a stronger diagnostic in addition to the unchanged independent oracle. Reject before service timing if correctness fails or no useful kernel improvement appears.
+
+## One-percent continuation
+
+The user explicitly authorized ten more fixed-format rounds F21–F30. This supersedes the previous stop-at20 for this new stage and tightens both separately reported performance criteria to1%. Current F18/source/remote state is being revalidated; see [continuation-1pct-plan.md](continuation-1pct-plan.md). The original comparator clarification is resolved: actual originalVQ without residual. C08 explanation follows the fixed-format stage.
