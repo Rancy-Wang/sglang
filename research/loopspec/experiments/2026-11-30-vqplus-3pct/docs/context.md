@@ -1,6 +1,10 @@
 # Active continuation: F21–F30, target1%
 
-User authorized ten additional fixed-format rounds on2026-11-30; old stop-at20 below is historical and superseded only by this explicit extension. Actual originalVQ remains comparator; preserve both separately measured kernel<=1.01 and service>=.99 gates. Code base53ea03e7e/task clean at resume. Current phase: source cross-review and GPU revalidation, no new candidate run yet. Active plan: [continuation-1pct-plan.md](continuation-1pct-plan.md). C08 detailed explanation is requested after this fixed-format stage.
+User authorized ten additional fixed-format rounds on2026-11-30; old stop-at20 below is historical and superseded only by this explicit extension. Actual originalVQ remains comparator; preserve both separately measured kernel<=1.01 and service>=.99 gates. Code base53ea03e7e/task clean at resume. Current phase: F21 source/static cross-review CLEAR; paired four-loop INT64/INT32 probe completed on A12 GPU2, all8 exact/oracle cases pass but latency119.47–119.64us regresses versus F18 111.46–112.01us; F21 rejected. F22 prelude implementation and F23 producer-max candidate are independently in progress; neither has GPU evidence yet. Active plan: [continuation-1pct-plan.md](continuation-1pct-plan.md). C08 detailed explanation is requested after this fixed-format stage.
+
+## Active execution receipt
+
+F21 frozen source `13e6530b455e8dcccbf56aa7e1d6c287ba3fade7`, checkout `/dev/shm/ruoxi07-vq1-f21-a12`; A12 persistent session33119, socket `/tmp/vq1-20261130-a12-live.sock`, through existing X5 thin2 master. A10/A11 occupied; A12 GPU2/6 free at selection. F21 GPU2 monitor PID3652176, child3652191, started2026-11-30T05:50:19Z; artifacts `RUN/f21-a12-{ownership.json,2k-i64.json,2k-i32.json}`. Monitor completed exit0 with78probes and no foreign/unknown contamination. Python2.14.1+cu130/CUDA13.0; task-private corrected CUDA_HOME and extension cache retained. GPU2 UUID `GPU-70859fd0-1839-71a2-2ad4-76f495f0d055`, A100-SXM4-80GB, driver570.195.03. New candidate source only through local commit/push and Git fetch. No new codec work.
 
 # Continuation context — completed bounded investigation
 

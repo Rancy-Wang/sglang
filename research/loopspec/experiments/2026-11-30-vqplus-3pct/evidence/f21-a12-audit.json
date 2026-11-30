@@ -1,0 +1,95 @@
+{
+  "candidate": "F21",
+  "decision": "rejected_performance_regression",
+  "source": "13e6530b455e8dcccbf56aa7e1d6c287ba3fade7",
+  "host": "A12",
+  "gpu": 2,
+  "cases": [
+    {
+      "loc_bits": 64,
+      "loop": 0,
+      "candidate_us": 119.5680022239685,
+      "f18_us": 111.94239854812622,
+      "original_vq_us": 101.12159848213196,
+      "vs_f18_percent": 6.812078153358381,
+      "vs_original_percent": 18.241803945668433,
+      "exact": true
+    },
+    {
+      "loc_bits": 64,
+      "loop": 1,
+      "candidate_us": 119.47840452194214,
+      "f18_us": 111.95359826087953,
+      "original_vq_us": 101.28639936447144,
+      "vs_f18_percent": 6.721361687301863,
+      "vs_original_percent": 17.960955539556856,
+      "exact": true
+    },
+    {
+      "loc_bits": 64,
+      "loop": 2,
+      "candidate_us": 119.62879896163942,
+      "f18_us": 112.00479865074159,
+      "original_vq_us": 100.99200010299683,
+      "vs_f18_percent": 6.80685149452509,
+      "vs_original_percent": 18.45373776104624,
+      "exact": true
+    },
+    {
+      "loc_bits": 64,
+      "loop": 3,
+      "candidate_us": 119.63520050048828,
+      "f18_us": 111.80000305175781,
+      "original_vq_us": 101.15519762039185,
+      "vs_f18_percent": 7.008226507027171,
+      "vs_original_percent": 18.268960285606784,
+      "exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 0,
+      "candidate_us": 119.56000328063965,
+      "f18_us": 111.52160167694092,
+      "original_vq_us": 100.97759962081909,
+      "vs_f18_percent": 7.207932349272217,
+      "vs_original_percent": 18.402500880986807,
+      "exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 1,
+      "candidate_us": 119.4703996181488,
+      "f18_us": 111.54400110244751,
+      "original_vq_us": 101.05440020561218,
+      "vs_f18_percent": 7.106073331923346,
+      "vs_original_percent": 18.223847130917783,
+      "exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 2,
+      "candidate_us": 119.63200569152832,
+      "f18_us": 111.52480244636537,
+      "original_vq_us": 100.89119672775269,
+      "vs_f18_percent": 7.269417266228184,
+      "vs_original_percent": 18.575266793936727,
+      "exact": true
+    },
+    {
+      "loc_bits": 32,
+      "loop": 3,
+      "candidate_us": 119.49760317802429,
+      "f18_us": 111.45919561386108,
+      "original_vq_us": 101.0255992412567,
+      "vs_f18_percent": 7.211973422104578,
+      "vs_original_percent": 18.28447846436927,
+      "exact": true
+    }
+  ],
+  "ownership": {
+    "probes": 78,
+    "completed": true,
+    "child_returncode": 0,
+    "contaminated": false
+  }
+}

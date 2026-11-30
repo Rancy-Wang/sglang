@@ -34,7 +34,7 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64"], default=["topology"])
     p.add_argument("--prefetch-variants", nargs="+", default=["centers_L1", "centers_L2", "all_L2"])
     p.add_argument("--combined-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
@@ -82,6 +82,14 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "producer_max":
+            from max_source import prepare as prepare_max
+            extensions["producer_max"] = prepare_max(torch.device("cuda"))
+            continue
+        if mode == "row64":
+            from row64_source import prepare as prepare_row64
+            extensions["row64"] = prepare_row64(torch.device("cuda"))
+            continue
         if mode == "bank":
             from bank_source import prepare as prepare_bank
             extensions["bank_pv"] = prepare_bank(torch.device("cuda"))

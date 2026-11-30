@@ -1,0 +1,18 @@
+
+Fatbin elf code:
+================
+arch = sm_80
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f18_scale_t256_vector/cuda.cu
+
+Resource usage:
+ Common:
+  GLOBAL:242 CONSTANT[3]:429 CONSTANT[4]:272
+ Function _Z20bfround_check_kernelPKfPfS1_l:
+  REG:16 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:384 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _Z12scale_stage1IlEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi:
+  REG:40 STACK:8 SHARED:0 LOCAL:0 CONSTANT[0]:512 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _Z12scale_stage1IiEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi:
+  REG:40 STACK:8 SHARED:0 LOCAL:0 CONSTANT[0]:512 TEXTURE:0 SURFACE:0 SAMPLER:0
