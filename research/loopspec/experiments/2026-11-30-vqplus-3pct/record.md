@@ -47,3 +47,21 @@ F02 screen exit0: consume256 approximately118.3us versus control128.7us and orig
 4. Success: complete256byte decode proof, bitexact output/partials/LSE and independent oracle; meaningful latency improvement overF02. Actual resource usage and timing decide; lower instruction count is not acceptance.
 5. Risks: LUT adds dependent memory operations and possible shared bank conflicts; may cost more than integer extraction. Shared initialization costs1KiB/CTA and synchronization already present after query/table initialization. No claim of being bandwidth-bound without counters.
 6. Validation: local allbyte exact mapping/source checks, samehashed fourloopB16/N2K replay onA10GPU2,30paired samples; reject failures/slower variants. If promising, expand shape/Graph/memcheck/fullservice with the eventual winner, preservingF02 and acceptedproductioncontrols.
+
+## F05/20 — stage location metadata and shallow QK unroll (pre-edit)
+
+1. Purpose: shorten globalLOC→payload dependency and expose independent QK work without changing cache representation or FP32 sums.
+2. Steps: derive fromF02consume256. Predeclare loc_only, qk_unroll2, and combined ablations. LOC variant appendsCAP*4bytes to dynamicshared, preloads each location once with the same int64→int cast, then reuses the existing pre-QK barrier; replace only two QK/PV location loads. QK variant sets only its token loop's unroll to2; leave PV and all logical reduction loops unchanged.
+3. Scope: new task-local metadata_source.py and fixed_probe.py candidate dispatch; no production/default/encoder edits.
+4. Success: independent output/LSE oracle and bitwise frozen-control checks; paired gain overF02 on B16/N2K beyond noise, no register/stack or occupancy regression that negates it. Fullservice remains final gate.
+5. Risks/evidence: sharedLOC was removed in11-26candidate3 under a64KiBshared-codebook/512thread regime, jointly with other changes; there was no isolatedLOC ablation on the newglobal-codebook12.6KiBsource. Here additional4KiB still fits6CTA shared-memory budget, to verify via actualoccupancy. No24xHBM claim: repeated lane loads coalesce/cache. Unroll may lengthen live ranges/spill; shared access adds instructions.
+6. Validation: AST transformation/40KCAPlayout checks, samehashed snapshot/oracle/30pairedgraph protocol; query actualcapacity/resources; reject numerical failure or slowdown. Positive candidates must later pass tails, int32/int64, dynamicGraph and fullmodelgreedy.
+
+## F06/20 — exact packed-half INT4 conversion (pre-edit)
+
+1. Purpose: replace repeated signed extraction/I2F with an exact arithmetic conversion that does not add a LUT memory dependency.
+2. Steps: derive F02consume256 and predeclare QK-only, PV-only and both variants. Expand adjacent nibbles into two FP16 mantissas, xor the signed bit, OR exponent1024, subtract1032 in half2, then convert the exact integers toFP32. Preserve every byte including-8; all later FP32 reconstruction, RoPE, rounding, dot/PV trees and splits remain unchanged.
+3. Scope: task-local halfdecode_source.py and fixed_probe.py selection. No encoder/storage/default changes.
+4. Success: exhaustive all65536packed16bit input conversion proof, exact-control output/partial/LSE and independent oracle; paired gain overF02 beyond noise. Half2 conversion only operates on exactly representable integers; it does not multiply residual scales in FP16.
+5. Risks: extra mask/shift/half conversion may be slower than I2F, live vectors may raise registers; compiler scheduling/occupancy must be measured. No performance claim from instruction counts alone.
+6. Validation: local scalar-bit exhaustive proof and source audit, CUDA compile and allfourloopB16/N2K paired30sample replay, later boundaries/Graph/fullservice for any winner. Reject any numerical or latency regression.

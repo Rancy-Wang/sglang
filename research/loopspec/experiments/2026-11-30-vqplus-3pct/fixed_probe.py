@@ -34,7 +34,8 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata"], default=["topology"])
+    p.add_argument("--metadata-variants", nargs="+", default=["loc_only", "qk_unroll2", "combined"])
     p.add_argument("--lut-variants", nargs="+", default=["global", "shared"])
     p.add_argument("--resource-variants", nargs="+", default=["b4", "b5", "b6", "b7", "b8", "restrict_b6"])
     p.add_argument("--original-book", type=Path)
@@ -75,6 +76,11 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "metadata":
+            from metadata_source import prepare as prepare_metadata
+            for variant in a.metadata_variants:
+                extensions[f"metadata_{variant}"] = prepare_metadata(torch.device("cuda"), variant=variant)
+            continue
         if mode == "lut":
             from lut_source import prepare as prepare_lut
             for variant in a.lut_variants:
