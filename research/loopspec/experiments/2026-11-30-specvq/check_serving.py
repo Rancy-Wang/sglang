@@ -31,14 +31,16 @@ def stop(server):
 
 
 def command(a,spec):
+    natural=a.graph_profile=='natural'
+    sizes=['1','2','4','8','16'] if natural else ['8']
     cmd=[sys.executable,'-m','sglang.launch_server','--model-path',str(a.model),'--trust-remote-code',
          '--host','127.0.0.1','--port',str(a.port),'--tp-size','2','--dtype','bfloat16',
-         '--attention-backend','triton','--sampling-backend','pytorch','--page-size','1',
-         '--context-length','40960','--max-total-tokens','4096','--max-running-requests','8',
+         '--attention-backend','triton','--sampling-backend','pytorch','--page-size','8' if natural and a.kind=='bf16' and not spec else '1',
+         '--context-length','40960','--max-total-tokens','8192' if natural else '4096','--max-running-requests','16' if natural else '8',
          '--max-prefill-tokens','2048','--mem-fraction-static','.85','--disable-radix-cache',
          '--chunked-prefill-size','-1','--disable-overlap-schedule','--ouro-decode-profile','optimized',
          '--triton-attention-num-kv-splits','8' if a.kind=='bf16' else '48',
-         '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode','8',
+         '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode',*sizes,
          '--cuda-graph-backend-prefill','disabled','--decode-log-interval','10','--random-seed','0']
     if a.book:cmd+=['--loopvq-codebook-dir',str(a.book),'--loopvq-prefix-tokens','64','--loopvq-recent-tokens','256']
     if a.kind=='vqplus':cmd+=['--loopvq-residual-bits','4','--loopvq-residual-codebook','global','--loopvq-residual-layout','page-head']
@@ -52,6 +54,7 @@ def main():
     ap.add_argument('--kind',choices=['bf16','vq','vqplus'],required=True)
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
     ap.add_argument('--attempt',default='r6')
+    ap.add_argument('--graph-profile',choices=['fixed8','natural'],default='fixed8')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
     root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)
@@ -72,6 +75,8 @@ def main():
     long_ids=tokenizer.encode(long_prompt,add_special_tokens=False)
     fixtures=[('short',[ids],64),('boundary',[long_ids],96),
               ('reuse',[long_ids],96),('uneven',[ids,long_ids],64)]
+    if a.graph_profile=='natural':
+        fixtures += [(f'batch{b}',[ids,long_ids]*(b//2),96) for b in (4,8,16)]
     (root/'inputs.json').write_text(json.dumps(dict(prompt=prompt,prompt_ids=ids,long_prompt=long_prompt,long_ids=long_ids)))
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4')
     url=f'http://127.0.0.1:{a.port}';server=None;results={}

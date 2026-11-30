@@ -83,3 +83,4 @@
 - 正式benchmark脚本准备：固定30题AIME25 checkpoint chat IDs，正常EOS（无额外字符串stop），temperature0/top_p1，新增32768，上下文40960。BF16采用原始page8全forward graph，另外三组page1 CDB；相同disable-overlap，分别如实记录服务路径。AR page1仅正确性诊断，不把人为pad8的诊断速度放入主表。
 - cohort提交，每题出现至少2token后的最晚时刻作为decode起点，扣除所有行已产生的token；最后token为终点。固定队列不补新题；末批不足BS如实记录。读取真实meta.num_retractions，发生回退不得报纯decode成功。CPU构造事件验证prefill平移不改变decode rate、快行起点前token被扣除、retraction拒收，exit0。
 - AIME25正式实验以acceptance.json中的验证源码为门槛，目前门槛未签发，未启动正式生成。
+- 计划内第二层服务验证已参数化：--graph-profile natural，恢复1/2/4/8/16 graph桶，新增4/8/16请求的异长fixture，BF16 AR切回原生page8；fixed8诊断仍原样保留。此阶段必须重新检查输出，不能用固定批形状通过代替自然lane形状通过。
