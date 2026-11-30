@@ -3,6 +3,31 @@
 This is measurement-integrity tooling, not a new kernel candidate. It does
 not retry work, alter benchmark timing, reserve a GPU or manage a service.
 
+## Device-selection guard amendment
+
+1. **Purpose.** Prevent an omitted or mismatched `CUDA_VISIBLE_DEVICES` from
+   launching a child on a different GPU from the monitored physical index.
+2. **Steps.** Before the first GPU query or any child launch, require the
+   inherited `CUDA_VISIBLE_DEVICES` to equal `str(--gpu)` exactly. Reject
+   missing, empty, multi-device, UUID, whitespace-padded or different-index
+   values. Record the actual device-selection environment and validation
+   result in the receipt. Do not modify the environment automatically.
+3. **Scope.** Only `monitored_gpu.py` and this document. Preserve existing
+   sampling, ownership logic, timers and process-group cleanup. Do not add a
+   new mandatory `CUDA_DEVICE_ORDER=PCI_BUS_ID` condition to existing valid
+   launches; record its value for provenance.
+4. **Success.** An invalid mapping returns 98 with
+   `state="invalid_device_mapping"`, no child PID, no GPU queries, no
+   contamination claim and the exact rejection reason in the receipt.
+5. **Risks.** This guard verifies the inherited selector, not the host's
+   CUDA/NVML enumeration equivalence. Existing environment validation and
+   the probe's actual GPU identity still matter. Child commands must not
+   override the inherited selector or spawn detached GPU workers.
+6. **Validation.** CPU-only fixtures cover missing/empty/wrong/multiple and
+   noncanonical values, and exact matching values with CUDA device order
+   absent or set. Assert rejected launches call neither `probe` nor `Popen`;
+   confirm matching selectors reach ordinary idle preflight and completion.
+
 1. **Purpose.** Reject microprobe measurements contaminated by another GPU
    process, including ownership changes after the initial idle check.
 2. **Steps.** Add `monitored_gpu.py --gpu PHYSICAL_INDEX --receipt PATH --
@@ -59,6 +84,11 @@ If a measurement has started, only its own known child process group is
 stopped; the unresolved PID is never signaled. Unknown identity at preflight
 prevents launch. The tool does not change `CUDA_VISIBLE_DEVICES`; the caller
 must select the matching physical GPU in the inherited child environment.
+The guard now rejects a missing or nonmatching selector before any GPU
+query or child launch. Receipts retain `CUDA_VISIBLE_DEVICES`,
+`CUDA_DEVICE_ORDER` and `NVIDIA_VISIBLE_DEVICES`, including absent values.
+`CUDA_DEVICE_ORDER` is recorded, not forced; retain the established host
+enumeration check and probe GPU identity.
 
 Example, after the normal environment/host preflight:
 
@@ -86,3 +116,13 @@ were rechecked, and missing NVML PIDs at preflight or mid-run plus a visible
 `[Not Found]` PID all produced exit98/identity_unknown with no contamination
 attribution. Python syntax and `git diff --check` passed. No real GPU was
 used by these tests.
+
+The device-selection amendment passed ten invalid-selector fixtures
+(missing, empty, different GPU, multiple GPUs, leading zero, leading or
+trailing whitespace, GPU UUID, MIG UUID and negative value), all before
+`probe` or `Popen` could run. Three exact-match fixtures launched harmless
+CPU children with device order absent, `PCI_BUS_ID`, or `FASTEST_FIRST` and
+completed normally using a mocked GPU probe. A separate actual CLI process
+with the selector missing returned 98, preserved its rejection receipt and
+never launched its marker-writing child. Syntax and scoped diff checks
+passed. No GPU queries or GPU workloads were performed.

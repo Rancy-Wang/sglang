@@ -1,6 +1,7 @@
 """Monitor one microprobe's GPU ownership; see docs/F14-gpu-monitor-plan.md.
 
-Preflight requires an idle physical GPU. The command runs in a new session;
+Preflight requires CUDA_VISIBLE_DEVICES to equal the physical index exactly
+and an idle physical GPU. The command runs in a new session;
 two-second probes accept only its PID/group/descendants. A foreign GPU PID
 causes SIGTERM of our group, never the foreign process. This is sampled
 evidence, not a GPU reservation. There is no retry, timer change or service
@@ -150,8 +151,12 @@ def stop_child(child, receipt, reason):
 
 def run(gpu, receipt_path, command):
     started = time.monotonic()
+    environment = {name: os.environ.get(name) for name in (
+        "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "NVIDIA_VISIBLE_DEVICES")}
+    device_mapping_valid = environment["CUDA_VISIBLE_DEVICES"] == str(gpu)
     receipt = {
         "physical_gpu_index": gpu, "command": command, "cwd": os.getcwd(),
+        "environment": environment, "device_mapping_valid": device_mapping_valid,
         "started_at": utc_now(), "poll_interval_s": INTERVAL,
         "pre": None, "post": None, "probes": [], "foreign_pids": [],
         "child_pid": None, "child_returncode": None, "signals": [],
@@ -166,6 +171,17 @@ def run(gpu, receipt_path, command):
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     with receipt_path.open("x") as stream:
         stream.write(json.dumps(receipt, indent=2) + "\n")
+    if not device_mapping_valid:
+        reason = (f"CUDA_VISIBLE_DEVICES must equal {str(gpu)!r} exactly for --gpu {gpu}; "
+                  f"received {environment['CUDA_VISIBLE_DEVICES']!r}. "
+                  "Environment was not changed; no GPU query or child launch was attempted.")
+        receipt["state"] = "invalid_device_mapping"
+        receipt["errors"].append(reason)
+        receipt["finished_at"] = utc_now()
+        receipt["elapsed_s"] = time.monotonic() - started
+        save(receipt_path, receipt)
+        print(reason, file=sys.stderr, flush=True)
+        return 98
     child, child_started = None, None
     interruption = None
 
