@@ -209,3 +209,11 @@
 - 新throughput-single严格校验旧首批输入、command、源提交、同host/GPU UUID、decode graph日志与SSE重算计时；起点必须BS个活跃请求。BS4、BS8已有BF16/LoopSpec首批通过复用。先前30题中的容量回退发生在后续批次，不影响无回退首批；单批表不使用30题平均。
 - 发现A12 GPU5/7其他用户tinaw进程3695785/3695786自06:31:55 UTC存在，与旧BS2 LoopSpec首批06:32后重叠，故该方法完整目录移至excluded-bs2-loopspec-shared-gpu保留exclusion.json，不采纳性能，待空闲重测。旧BF16 BS2整30题末尾也有重叠风险，撤回38.33作为可信完整基线；本次采用更早、未共享的首批34.8211。
 - A13 GPU4/5/6/7其他用户作业07:24:03 UTC开始，晚于保留首批结束。新single-bs4与single-bs8-16在tmux自动waiting_gpu，避免抢占；BS16跟在BS8后，同卡对。A12 GPU1/3空闲，GPU5/7忙。跟进automation已切换为单批口径、12/13，不再跑旧30题。
+
+## 候选13/13：用户要求所有整理数据排除并发下降长尾
+1. 目的：正式主表改满并发decode区间，旧整批平均仅作为辅助证据。
+2. 步骤：读取既有首批SSE；起点所有row至少2token，终点最早最终token到达，扣除起点前计数；所有方法同公式，无需重复生成。
+3. 范围：新增独立report_full_batch.py及任务记录；不修改正在运行的benchmark/生产代码。
+4. 标准：正确处理异步首token、speculative计数跳跃、EOS后并发下降、起点前已结束row；无回退/graph/共享GPU等验收要求不变。保留时长、token、上下文起止及被排除长尾。
+5. 风险：不同方法自然输出长度和统计窗口仍不相同；满并发结果不是同历史长度kernel对照，BS1无并发下降尾部可删。短区间明确显示时长。
+6. 验证：本地合成事件手算边界+AST，Git同步独立分析checkout，既有实测BS2重算应96.8734而非34.8211。不pull运行中的clone，不新增GPU测试。更新automation用新主表，旧表保留为辅助。
