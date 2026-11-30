@@ -143,3 +143,12 @@ C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincre
 4. Success: alloracle/exactgates, no unexplainedcontext/index/layer failures; identify measuredsafeB/Nregimes andrejectregressingones. Fullservice remainsseparate.
 5. Risks: B16's256threads mayunderfill atB4, phasebalance shifts atlongN, andposthocpercasebest timings overfit. Prefer a smallstaticdispatch supported by multiplecontexts, do not fit lookupsto individualinputvalues.
 6. Validation:30rotatingpairedgraphs, samecardperrun, hashverified distinctcapturedrequests (no duplicationneeded). Saveallcases/rawsamples, reportregressions; preservefrozencontrols. AtleasttargetB16/allfourloopsalreadycovered separately.
+
+## F15/20 — guarded F12 service integration (pre-edit)
+
+1. Purpose: measure the best currently verified composition in the fullservice without extending its measured performance regime.
+2. Steps: addtaskhookcandidate combined_pv_b16. PrepareF12PV andfrozenoriginalpayload, return aproxy selecting F12onlywhenq.shape[0]==16; allotherpayloadbatchesuseoriginal. ExistingB1/B2/outsidepayloadproductiondispatch unchanged. Keep policycapacity324 andrecordactualcandidatecapacity/optimizedbatches/fallback explicitly. Extendserviceharnesscandidate/sourcehashreceiptvalidation.
+3. Scope: hooks/sitecustomize.py, service_baselines.py andvalidationdocs only; no productiondefault yet. This is experimentaldispatch, notfinalpromotion. Noencoder/storage/model/evaluator changes.
+4. Success: existingboundary/40K/Graph/memcheck, fullsame-formatlifecycle/widegreedytokenIDagreement, andpairedservice≥.97originalVQ. Report failureifoutside3%; kernelgate remainsseparate. No claimfrompreparealone thatalltokensusedcandidate.
+5. Risks: paddedB16graphsinclude9–15actualrequests, additionalextensionload, capture-staticdispatch mustnotreaddevicevalues. Hookmustfailclosedonmissingsourcehash/dualTP receipts. Keepknownoldcandidate usableforcomparison.
+6. Validation: localdeferredimport/fakewrappermechanics; freshfrozenworktree onA10,sameGPU0/1 model/books/limits; comparecurrentreference then≥3timings andoriginalVQ arm. Atmostonehookchoiceperrun; rawidentity/PIDs preserved. Memcheckfiltersactualkernelname aftercheckingtoolcapabilities.

@@ -1,8 +1,9 @@
 # Residual/attention codesign: accuracy review
 
 Date: 2026-11-30. Reviewer: `codesign_accuracy`, with cross-review by
-`codesign_kernel`. This is source analysis and a proposed experimental design,
-not a trained checkpoint, measured speedup, or quality result. SGLang was read at
+`codesign_kernel`. This report contains initial source analysis followed by
+measured one-layer codec screens. It supplies no full-model accuracy or new
+codec speed claim. Initial SGLang source was read at
 `e53118d1c5bbce57f1f1c3c3a8a74641c1df0774`; LoopVQ at
 `7397aef8072ff3e61044c1bead66849e07963252`.
 
@@ -98,6 +99,61 @@ failing B; that is an explicit quality/performance tradeoff, not preservation
 of current INT4. Neither condition is established by comparison only to the
 parent table of the residual-trained book.
 
+## C04 measured update: actual original VQ and low-bit residuals
+
+`../evidence/c04-lowbit-layer23.json` completed on A10/A100 in12.58seconds with
+2.583GB peak allocated memory, source`b3bad9eed041147818e4a34a5ac8821cd1492365`.
+Every2/3/4-bit packed-buffer roundtrip passed, including independent Python-
+integer packing checks. Current INT4 bytes, FP16 scales and materialized
+reconstruction matched the established oracle exactly. No fitting uses the
+eight held-out requests. Original VQ was run through unchanged production
+`OfficialAttention`, with its separately trained FP16 parent book. Its observed
+BF16 output is compared against exactly the same teacher target as candidates;
+its internal QK/KL and pre-cast output remain unobserved.
+
+The original K/V book SHA256 values are
+`01082911f0f352058aaffa8589f2a641e8bd6fd257ace7082beb7236653277f0` and
+`49641d553b891cc87ac571134111a3629891d8f8bdb7f54e0fb4a51d0cfdcfd4`.
+Root matched these to the original-VQ fixed-kernel control; final service-arm
+identity verification is tracked by root. Original VQ's absolute output RMSE
+was0.015896/0.020920/0.024925/0.017662 for loops0/1/2/3.
+
+| Candidate | Output RMSE / actual original VQ, loops0/1/2/3 | Output RMSE / current INT4, loops0/1/2/3 | KV payload read bytes |
+| --- | --- | --- | ---: |
+| K4/V2, group32 | 0.1013 /0.0445 /0.0510 /0.0781 | 6.101 /5.040 /4.133 /4.555 | 176 |
+| K4/V3, group32 | 0.0310 /0.0157 /0.0200 /0.0268 | 1.868 /1.779 /1.622 /1.564 | 192 |
+| K4g32/V2g16 | 0.0851 /0.0404 /0.0453 /0.0649 | 5.125 /4.578 /3.675 /3.784 | 184 |
+| K3/V3, group32 | 0.0907 /0.0224 /0.0228 /0.0421 | 5.461 /2.539 /1.847 /2.455 | 176 |
+
+Current INT4 reads208 payload bytes under the same accounting; original VQ
+reads64. These count K/V index/residual/scale bytes for one D128 token/head/loop,
+excluding tables, HP, metadata and memory transactions. Reduced bytes are not
+a speed result.
+
+All four lower-bit formats pass **A on this output-error screen** in every
+loop; none passes **B**. Every one of the64 request/head output errors per
+loop/candidate is also below its original-VQ counterpart; the largest ratio
+across these comparisons is0.1650. For the three K4 variants, QK and softmax KL are exactly
+the current INT4 values because K is unchanged. Their larger output error
+therefore reflects the changed V representation in this fixed-query test.
+Almost all individual request/head outputs also worsen versus INT4:63–64 of64
+per loop/candidate, so the failure is not only a single aggregate outlier.
+K3/V3 additionally raises softmax KL4.58–8.36times and regresses every
+request/head's KL. Keeping K4 is the better supported design choice here.
+
+For an explicit tradeoff that only requires A, K4/V2g32 is the simplest lower-
+traffic next reader prototype; K4/V3g32 is the closest measured low-bit format
+to current INT4 fidelity, at smaller payload savings. The V2g16 option lies
+between them. No candidate can be called quality-preserving relative to current
+INT4, and no full-model guarantee follows from the one-layer final-query test.
+The implementation/dispatch requirements are in`C5-kernel-proposal.md`.
+
+An independent next quality route is the parent-conditioned child4/G4 table
+in`C6-plan.md`. Unlike C01's factorized residual dictionary, it learns separate
+children for each fixed parent. Its larger conditional capacity remains
+unmeasured; sparse support and3GiB/rank tables are explicit costs. Planning
+does not establish that it will retain INT4 quality or improve kernel speed.
+
 ## Initial choices and their disposition
 
 The most relevant format family is **a learned residual vector code, with no
@@ -117,10 +173,10 @@ vector, using separate base and residual tables, no token scale. Neither option
 can honestly be declared both faster and more accurate before fitting and
 evaluating it on Ouro.
 
-The acceptance contract should use the stricter interpretation: be closer to
-BF16 than original VQ and do not degrade the current INT4 model-quality result.
-If the intended requirement only concerns improvement over original VQ, report
-that separately; do not silently use the easier baseline.
+The acceptance report now separates the user's original-VQ comparison A from
+the stronger current-INT4 preservation comparison B. Do not silently substitute
+one for the other, or call the existing one-layer output metric a model-quality
+result.
 
 ## What the current code establishes
 
