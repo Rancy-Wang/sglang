@@ -34,7 +34,8 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid"], default=["topology"])
+    p.add_argument("--grid-z", type=int, nargs="+", default=[6, 8, 16])
     p.add_argument("--halfdecode-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--metadata-variants", nargs="+", default=["loc_only", "qk_unroll2", "combined"])
     p.add_argument("--lut-variants", nargs="+", default=["global", "shared"])
@@ -77,6 +78,11 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "compact_grid":
+            from compact_grid_source import prepare as prepare_compact_grid
+            for grid_z in a.grid_z:
+                extensions[f"compact_grid_z{grid_z}"] = prepare_compact_grid(torch.device("cuda"), grid_z=grid_z)
+            continue
         if mode == "halfdecode":
             from halfdecode_source import prepare as prepare_halfdecode
             for variant in a.halfdecode_variants:

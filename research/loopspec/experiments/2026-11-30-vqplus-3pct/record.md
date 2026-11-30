@@ -83,3 +83,9 @@ F02 screen exit0: consume256 approximately118.3us versus control128.7us and orig
 4. Success: all output/partial/LSE bitexact and oracle pass; paired reduction in latency overF02. Any winner needs tails/32K40K/memcheck/Graph/fullmodel checks, as serializing active partitions at long contexts can regress.
 5. Risks: more serial work at longN, extra synchronization, unbalanced requests and compiler changes. Do not conflate logicalsplit count with physicalCTA count. Prior R19 changed reduction topology and failedwidegreedy; this experiment explicitly preserves it.
 6. Validation: source inverseaudit, prove each32logicalsplit visitedonce, uniform barrier/controlflow audit, samefourloopB16/N2K replay/30samples and actualresources. Reject any correctnessfailure or latencyregression.
+
+F08 historical audit: R14 previously tried compact physicalgrid on the512thread R13 parent and encountered spills. The new test is explicitly justified by F02's256thread/shorterlifetime resource regime; it is not a claim that compaction is novel.
+
+F03 exit0, allvariantsbitexact; b4~158us,b5~172us,b7/b8~183us vsF02/b6~118.1us, restrictb6indistinguishable. Reject otherbounds/restrict. F04 exit0GPU3, allbitexact; F02~117.8us,globalLUT127.3–128.0us,sharedLUT118.6–119.8us. Reject LUTforspeed. F05 exit0GPU2, allbitexact; LOC-only115.66–115.86us vsF02118.17–118.39us; QKunroll120.30–120.39us,combined119.63–119.75us. RetainLOC-onlyforbroadercheck, rejectunroll.
+
+C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincreasing, legacyfallbackbitexact. Yetboth-LUT attentionoutputBF16RMSE/INT4=1.32743,.99595,.76098,.88224 andloop0KL1.07759; rejectfullK/Vqualityclaim. V-onlyratios=.99411,.98548,.97617,.90327, promisinglimitedqualitybenefitbutnotfullmodel/speedvalidated. Source0e47ffe04; JSON evidence/c03-lut-layer23.json. OriginaltrainedVQqualitycontrol remains tobeaddedinC04.
