@@ -101,21 +101,29 @@ def main():
     ap.add_argument('--book',required=True);ap.add_argument('--residual-book',required=True)
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
     ap.add_argument('--bs',type=int,choices=[1,2,4,8,16],required=True)
+    ap.add_argument('--smoke',action='store_true')
     a=ap.parse_args();assert os.environ.get('TMUX')
-    gate=json.loads((a.root/'acceptance.json').read_text());assert gate['passed']
+    gate=json.loads((a.root/'acceptance.json').read_text())
+    assert gate['audit_passed'] and gate['native_performance_authorized']
+    assert gate['protocol']=='native-performance-with-disclosed-fp-drift'
     a.fp32_head=gate['fp32_lm_head']
     a.full_reduce=gate.get('full_precision_reduction',False)
     a.invariant_math=gate.get('invariant_math',False)
     subprocess.run(['git','diff','--exit-code',gate['source'],'HEAD','--','python'],cwd=REPO,check=True)
     workload=json.loads(a.workload.read_text());rows=workload['rows'];assert len(rows)==30
     assert workload['max_new_tokens']==32768 and not workload['ignore_eos']
-    root=a.root/'throughput'/f'bs{a.bs}';root.mkdir(parents=True,exist_ok=False)
-    env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4')
+    assert not a.fp32_head and not a.full_reduce and not a.invariant_math
+    rows=rows[:a.bs] if a.smoke else rows
+    max_tokens=128 if a.smoke else 32768
+    root=a.root/('native-smoke' if a.smoke else 'throughput')/f'bs{a.bs}';root.mkdir(parents=True,exist_ok=False)
+    env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4',SPECVQ_REQUIRE_CUDA_GRAPH='1')
+    for key in ['SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH']:
+        env.pop(key,None)
     if a.full_reduce or a.invariant_math:
         env.update(SPECVQ_GEMM_FULL_PRECISION='1',PYTHONPATH=str(HERE/'hooks')+os.pathsep+str(REPO/'python'))
     if a.invariant_math:env['SPECVQ_INVARIANT_MATH']='1'
     url=f'http://127.0.0.1:{a.port}';server=None
-    manifest=dict(host=platform.node(),gpus=a.gpus,source=gate['source'],bs=a.bs,
+    manifest=dict(host=platform.node(),gpus=a.gpus,source=gate['source'],bs=a.bs,protocol=gate['protocol'],require_cuda_graph=True,smoke=a.smoke,
                   fp32_lm_head=a.fp32_head,full_precision_reduction=a.full_reduce,invariant_math=a.invariant_math,workload_sha256=hashlib.sha256(a.workload.read_bytes()).hexdigest(),methods=METHODS)
     manifest['gpu_uuids']=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-gpu=uuid,name','--format=csv,noheader'],text=True)
     save(root/'manifest.json',manifest)
@@ -141,16 +149,21 @@ def main():
             assert cfg['cuda_graph_config']['decode']['backend']=='full'
             request(url,'/generate',dict(input_ids=rows[0]['input_ids'],sampling_params=dict(temperature=0,max_new_tokens=8)))
             results=[]
-            for start in range(0,30,a.bs):
+            for start in range(0,len(rows),a.bs):
                 save(root/'state.json',dict(method=method,status='generating',completed=len(results),next_id=start))
-                results.append(cohort(url,rows[start:start+a.bs],d/f'cohort-{start:02}'))
+                results.append(cohort(url,rows[start:start+a.bs],d/f'cohort-{start:02}',max_tokens=max_tokens))
                 print(json.dumps(dict(method=method,bs=a.bs,ids=results[-1]['ids'],tokens=results[-1]['output_tokens'],decode_tps=results[-1]['decode_tokens_per_second'])),flush=True)
             valid=all(x['valid_pure_decode'] for x in results)
             summary=dict(method=method,complete=True,valid_pure_decode=valid,
                          decode_tokens=sum(x['decode_tokens'] for x in results),decode_seconds=sum(x['decode_seconds'] for x in results),
-                         samples=30,output_tokens=sum(sum(x['output_tokens']) for x in results),cohorts=results)
+                         samples=len(rows),output_tokens=sum(sum(x['output_tokens']) for x in results),cohorts=results)
             summary['decode_tokens_per_second']=summary['decode_tokens']/summary['decode_seconds'] if valid else None
-            save(d/'summary.json',summary);stop(server);server=None;time.sleep(2)
+            stop(server);server=None;time.sleep(2)
+            decode_lines=[line for line in (d/'server.log').read_text().splitlines() if 'Decode batch,' in line]
+            assert decode_lines and all('cuda graph: True' in line for line in decode_lines), 'Decode graph usage not verified'
+            summary['cuda_graph_verified']=True
+            summary['decode_log_lines']=len(decode_lines)
+            save(d/'summary.json',summary)
         save(root/'state.json',dict(status='complete'))
     except BaseException as exc:
         save(root/'state.json',dict(status='failed',error=str(exc)));raise

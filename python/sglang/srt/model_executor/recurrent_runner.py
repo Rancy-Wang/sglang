@@ -7,6 +7,7 @@ equivalent of vllm-rlt's StateSpan/ExecutionBatch execution metadata.
 """
 
 import copy
+import os
 from contextlib import nullcontext
 from dataclasses import dataclass
 
@@ -104,6 +105,8 @@ class RecurrentRunner:
             for tokens, graph in self.prefill_graphs.items():
                 if tokens >= len(state.hidden):
                     return graph.replay(batch, state, depths), True
+        if batch.forward_mode.is_decode() and os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1":
+            raise RuntimeError(f"Required decode CUDA Graph missing for core batch {batch.batch_size}")
         return self.advance(batch, state, depths, token_rows=token_rows), False
 
     @span("recurrent.prepare")
@@ -139,6 +142,8 @@ class RecurrentRunner:
         if (graph is not None and batch.forward_mode.is_decode()
                 and batch.capture_hidden_mode == CaptureHiddenMode.NULL):
             return graph.replay(batch, state, depths)
+        if batch.forward_mode.is_decode() and os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1":
+            raise RuntimeError(f"Required decode CUDA Graph missing for readout batch {batch.batch_size}")
         return self._finish(batch, state, depths, token_rows=token_rows)
 
     def _finish(self, batch, state, depths, *, token_rows=None):

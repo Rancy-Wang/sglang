@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import inspect
 import logging
 import time
@@ -1862,6 +1863,9 @@ class ModelRunner:
                     reinit_attn_backend,
                     split_forward_count,
                 )
+        if (not output.can_run_graph and forward_batch.forward_mode.is_decode()
+                and os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1"):
+            raise RuntimeError("Required decode CUDA Graph fell back to eager model forward")
         output.expert_distribution_metrics = recorder_outputs.get("metrics")
 
         no_copy_to_cpu = not get_schedule().disable_overlap_schedule

@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 10/10，固定GEMM与attention归约的最后隔离验证；已完成候选结果见下文。
+- 分支 loopspec-test；正式分支不晋升。原预算10轮，用户追加最多3轮，累计上限13；当前候选11/13，默认性能路径及强制decode CUDA Graph验收；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -160,3 +160,14 @@
 
 - 实际正式服务已启动并产生stream事件，TP2/full CUDA graph核对通过，BS1/2/4/8首批持续生成，暂无完成cell。此时未发生retraction。数值审计配置BF16 BS1约20tok/s；相同诊断prompt原r9约53tok/s、r10约22tok/s（服务log，不能当AIME25最终结果）。
 - 已向用户明确说明性能偏差，并询问主表是否改回默认高性能配置及额外最多3轮授权；等待明确回答，未擅自改gate或进入第11轮。当前固定归约任务与日志保留。
+
+
+## 用户追加授权与候选11/13
+- 用户明确选择“默认高性能路径；授权额外最多3轮”，并要求所有测试开启CUDA Graph。
+1. 目的：交付默认高性能主表，明确区分逐token一致性证据和正常浮点归约性能，所有decode forward必须走graph。
+2. 步骤：停止并归档invariant吞吐；新native门槛保存用户授权、r10 audit证据和r7/r9反例；全部方法恢复默认BF16 logits/cuBLAS/dynamic split。增加decode graph失败即停保护；BS16四方法短stream验证后排正式BS8/16，BS1/2/4直接运行已验证测量路径。
+3. 范围：recurrent_runner.execute_core/finish以及model_runner.forward只增加默认关闭的graph要求；本目录benchmark/report/launcher，新增smoke运行选项。算子、KV生命周期、模型和codebook均不改。
+4. 成功标准：native四方法均完整服务、实际decode graph无eager fallback，normal EOS新增32768、30题一次、TP2，纯decode无retraction才报速比；不宣称native逐token一致。
+5. 风险：动态图桶覆盖、长输出容量、GPU共享资源；固定归约的约20tok/s不作native基线，也不将未完成或中断样本记为完整结果。
+6. 验证：本地AST/bash/CPU计时；Git同步独立clone；A10 tmux native BS16 smoke max128生成，完整context/缓存配置相同；正式四方法同机同卡对，检查命令、server_info、graph guard及decode日志。实际GPU busy则拒绝启动。
+- invariant任务使用tmux逐窗口Ctrl-C停止，保留完整/部分输出；shell EXIT标记0不能代表完成，state.json为failed/中断且未达到30题，不采纳其正式结果。工件移至throughput-invariant-diagnostic，acceptance-invariant.json保留。
