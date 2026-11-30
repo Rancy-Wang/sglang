@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 5/10，数值诊断中；已完成候选结果见下文。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 6/10，数值诊断中；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -62,3 +62,16 @@
 - RecurrentRunner.finish 选择最小可容纳endpoint数的graph，并按实际token数切片（复用现有replay裁剪），避免仅exact bucket覆盖导致未捕获readout和不同GEMM shape。
 - 继续固定core8诊断，用同bucket finish排除readout拓扑；不改变FP32/BF16设定、prompt或greedy。
 - A12空闲卡对分别做BF16、纯VQ、VQ+ AR/spec；模型/环境/源码路径共享已核实，验收结果不跨机器拼接性能。
+
+### 第5轮结果
+- 058c21a01，A12：VQ、VQ+四fixture全部token exact；BF16仍只有uneven失败，第55token并列情况不变。因此“只有LM head形状导致”未被证实，保留该反证。
+- 独立kernel memcheck（A10 GPU6）exit0，ERROR SUMMARY:0 errors；kernel未改，覆盖14项原对照。
+- 新源码证据：Triton get_num_kv_splits_triton 用batch全局max/min seq_lens决定当前行分块，spec较新lane可改变target的分块，即便core graph8固定。VQ reference split固定8，不存在该耦合。
+
+## 候选6/10
+1. 目的：消除optimized Ouro BF16跨行split耦合，接入已验证standalone CUDA算术的mixed-depth读路径，防止测量参考Triton代替优化实现。
+2. 步骤：固定optimized Ouro的KV splits为显式配置；SpecVQ按行depth适配官方R1和HP；SpecVQ+适配page-head residual R1/payload；回收元数据按Req生命周期管理。按层0一次生成tier metadata，保留捕获稳定buffer。
+3. 范围：triton_backend、SpecVQPool、独立specvq CUDA adapter及metadata，更新服务测试/独立kernel对照。现有standalone CUDA实现保持不变，source transform有唯一anchor断言。
+4. 验收：与相同分块的原reader逐depth对照，空/尾部/异长/四depth/40K/Graph；固定core/readout/splits诊断对AR token exact；再正常graph桶逐项记录差异及性能。压缩cache不触碰拒绝分支。
+5. 风险：depth pointer stride、page-head addressing、FP16纯VQ vsBF16 residual book、原CUDA算术与首版reference舍入不同；不得只改label就声称优化reader。
+6. 验证：A12 BF16 split诊断先行；CUDA oracle/memcheck及TP2服务再行；依旧完整30题AIME25和四方案公平配对，尚未启动正式benchmark。

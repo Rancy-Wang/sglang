@@ -350,6 +350,10 @@ class TritonAttnBackend(AttentionBackend):
         self.static_kv_splits = get_bool_env_var(
             "SGLANG_TRITON_DECODE_ATTN_STATIC_KV_SPLITS", "false"
         )
+        if self.ouro_decode_profile == "optimized":
+            # A speculative lane must not change another row's reduction tree
+            # through the batch-global max/min length heuristic.
+            self.static_kv_splits = True
         self.max_kv_splits = get_exec().kernel.triton_attention_num_kv_splits
         if self.use_mla and not _is_xpu:
             self.max_kv_splits = _mla_decode_kv_splits_cap(
