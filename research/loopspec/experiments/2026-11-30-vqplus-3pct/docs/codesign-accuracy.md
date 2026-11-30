@@ -1,0 +1,253 @@
+# Residual/attention codesign: accuracy review
+
+Date: 2026-11-30. Reviewer: `codesign_accuracy`, with cross-review by
+`codesign_kernel`. This is source analysis and a proposed experimental design,
+not a trained checkpoint, measured speedup, or quality result. SGLang was read at
+`e53118d1c5bbce57f1f1c3c3a8a74641c1df0774`; LoopVQ at
+`7397aef8072ff3e61044c1bead66849e07963252`.
+
+## Decision
+
+The most relevant format family is **a learned residual vector code, with no
+per-token scale, trained for the exact attention reconstruction arithmetic**.
+Its aggressive first screening point is **RVQ4/G4**: a 4-bit residual index per
+four channels, separately for each loop, alongside the existing shared 8-bit
+base index. Train a small additive residual dictionary shared across base
+centroids; optionally precompose base and residual into one lookup table at
+export. Keep one residual entry exactly zero.
+
+This is the best first *experiment* for approaching the original VQ dataflow.
+It is not yet a replacement for current INT4. There is no evidence that its
+1 residual bit/value retains current INT4's 4.5 residual bits/value fidelity.
+If the requirement is to be at least as accurate as current INT4, the paired
+quality-oriented control is **RVQ8/G2**: one UINT8 code per two-channel residual
+vector, using separate base and residual tables, no token scale. Neither option
+can honestly be declared both faster and more accurate before fitting and
+evaluating it on Ouro.
+
+The acceptance contract should use the stricter interpretation: be closer to
+BF16 than original VQ and do not degrade the current INT4 model-quality result.
+If the intended requirement only concerns improvement over original VQ, report
+that separately; do not silently use the easier baseline.
+
+## What the current code establishes
+
+1. `python/sglang/kernels/ops/loopvq/residual_encode.py:40-73` indexes one shared
+   parent code per four channels, selects a slot-specific BF16 center, computes
+   a separate residual for each loop, then stores signed INT4 and one FP16 scale
+   per 32 channels. Scale is rounded to FP16 and clamped to its minimum normal;
+   residual codes use nearest-even rounding and clamp to [-7,7].
+2. `LoopVQ/calibration/residual_codec.py` uses the same group32 formula. Residual
+   encoding is detached. `calibration/finetune_codebook.py:99-121,235-280` retains
+   nearest parent assignment, BF16 center gathers, FP32 residual addition and
+   pre-RoPE K reconstruction, followed by BF16 served-cache conversion. This
+   study optimized final-output KL; reconstruction MSE alone is not its quality
+   objective.
+3. `residual_attention_payload_cuda.py:14-68` still loads the parent, residual
+   nibbles and scales; the scalar residual decode sits before K RoPE/BF16
+   conversion and V BF16 conversion. It is already fused inside attention.
+   Merely selecting INT2 does not remove those dependencies.
+4. `official_quant_cuda.py:184-195` instead uses a Q/RoPE algebraic rearrangement.
+   Substituting this into the current residual model changes rounding. A new
+   codec may train for new arithmetic, but it must not be described as bitwise
+   equivalent to the retained R13/current INT4 contract.
+5. The previous residual accuracy study was explicitly canceled and its
+   evaluation outputs deleted (`LoopVQ/experiments/residual_ablation/record.md`,
+   final section). Its training artifacts are useful provenance; there is no
+   completed retained five-benchmark accuracy table to cite as proof. New
+   validation for this task must have a new manifest and results directory.
+
+## Exact storage calculation, not a bandwidth measurement
+
+The table is for one K **or** V, D128, one token/head/loop. Base indices are
+shared across four loops: 32 bytes allocated per core-layer token/head, or
+8 bytes when amortized per loop. Each attention invocation still reads those
+32 bytes, because it needs every parent index in that loop.
+
+| Format | Extra residual bytes per loop | Amortized stored bytes / 128 values | Total stored bits/value | Minimum index/residual bytes read in one loop |
+|---|---:|---:|---:|---:|
+| Original VQ | 0 | 8 | 0.5 | 32 |
+| Current INT4 group32 | 64 codes + 8 scales | 80 | 5.0 | 104 |
+| RVQ4/G4 | 16 | 24 | 1.5 | 48 |
+| RVQ4/G2 | 32 | 40 | 2.5 | 64 |
+| RVQ8/G2 | 64 | 72 | 4.5 | 96 |
+
+These omit centroid loads, location lists, RoPE, HP prefix/recent tokens,
+padding, allocation alignment and transaction duplication. Current history
+storage is 10 times the base-only payload, but its per-loop compulsory
+index/residual read volume is 3.25 times, **not 10 times**. Neither ratio predicts
+kernel latency by itself.
+
+Precomposition also has a large cost. For D128/H8/192 slots and both K+V,
+current BF16 decode tables occupy 192 MiB per TP rank. Combining 256 parents
+with 16 children grows them to 3 GiB per rank. One active slot's K+V tables grow
+from 1 MiB to 16 MiB. Cache residency cannot be assumed just because the active
+tables fit nominally within L2.
+
+For RVQ4/G4, the extra 2.8125 GiB of tables is offset by payload savings only
+after approximately 17,554 total coded tokens across requests, excluding HP.
+For batch16, this is about 1,097 coded tokens/request. The estimate follows
+directly from 56 saved bytes per token/head/slot/kind, not GPU measurement. At
+batch1/context2K, precomposition can increase total memory despite reducing
+per-token history. Fixed-KV-capacity and fixed-total-memory comparisons answer
+different questions and both should be reported.
+
+## Concrete codec proposals
+
+### A. RVQ4/G4, the latency-oriented candidate
+
+Retain parent assignment `i` and base center `C[slot,head,group,i,4]`. Learn
+`R[slot,head,group,16,4]`; fix `R[...,0,:]=0`. Encode each loop's four-channel
+residual with a 4-bit child `j`. Do not share `j` across loops initially: doing
+so would reduce residual rate to 0.25 bit/value and is an untested, much stronger
+accuracy constraint.
+
+Use the exported served reconstruction as the assignment target. A possible
+new codec contract is `T[i,j]=BF16(C[i]+R[j])`, with `T` the stored BF16 combined
+table. This introduces a pre-RoPE rounding boundary for K and therefore is a
+new numerical contract. It must be present during fitting, KL finetuning and
+the independent reference; it cannot be slipped into direction 1. An alternative
+FP32 combined table preserves an FP32 pre-RoPE sum but doubles the expanded
+table memory. The initial test must make this choice explicit.
+
+Lay children out as contiguous packed nibbles in the existing page8/token/head
+order. Read parent and child together; form `(i << 4) | j`; gather the already
+composed center. It removes the dynamic scale load, integer-to-float residual
+conversion and per-channel residual FMA. It adds a child-index read and a
+larger centroid working set. Keep the existing explicit K RoPE/rounding first;
+changing Q/RoPE order is a separate quality candidate.
+
+Train `R` shared over parents before trying a fully parent-specific table.
+The historical 12×2048 calibration tokens give roughly 96 samples per parent
+on average and only six per child if split uniformly into 256×16 clusters.
+Actual occupancy is skewed; a free refined table can overfit badly. A shared
+16-vector additive dictionary has 1/16 the parameter count of the existing
+256-vector dictionary while its exported combined table is still 16 times
+larger. Parent-cluster conditioning can be a later measured alternative.
+
+### B. RVQ8/G2, the accuracy-oriented control
+
+Learn 256 two-channel residual vectors for each slot/head/group. Store a UINT8
+residual index per two values. Decode base and residual in parallel and combine
+them under an explicitly specified arithmetic contract. This has 4 residual
+bits/value rather than current 4.5 including scales; its residual dictionary
+has the same size as the base decode table, so factorized tables are about
+384 MiB/rank in total. Do not form the 256×256 Cartesian-product table.
+
+The possible benefit is nonuniform, vector-aware residual resolution without
+per-token scale traffic or INT4 unpacking. The costs are another random gather
+and base/residual combination; its 96-byte per-loop payload is only slightly
+smaller than current 104 bytes. It is a quality comparator, not an assumed
+route to a 3% latency gap. Distribution shifts and rare residual magnitudes
+can make a static dictionary worse than a token-adaptive INT4 scale.
+
+### C. Conditional follow-ups, not defaults
+
+- If K dominates distortion, test K RVQ4/G2 and V RVQ4/G4, rather than reducing
+  both equally. Choose from measured attention/logit sensitivity, not from
+  another model's bit allocation.
+- Fixed power-of-two scales or INT2/INT3 keep simple unpacking, but tightening
+  the range can increase clipping and does not remove pre-RoPE reconstruction.
+  They are not an accuracy improvement by construction.
+- A sparse BF16 exception path can guarantee small **local reconstruction**
+  errors by escaping outliers, but exception metadata, irregular reads and
+  worst-case fallback rate must be charged. No constant low-bit worst-case
+  storage or latency guarantee follows.
+- RoPE-commutative additive coding is a coherent larger redesign, with primary
+  precedent in CommVQ. It changes base representation and floating-point
+  grouping, needs new Ouro training and a new correctness reference, and is
+  not an inexpensive residual-format patch.
+
+## What can and cannot be guaranteed
+
+If a codebook includes a zero correction and encoding chooses the minimum of
+an explicitly evaluated loss over candidates, then the selected loss cannot
+exceed the loss of the zero correction on that same input. This is a finite
+candidate-set property, not a learned generalization claim.
+
+The parent dtype also matters: the residual pool uses BF16 decode centers,
+whereas the official VQ reader takes FP16 centers. The zero-correction statement
+is relative to the same BF16 parent reference, not automatically the original
+official VQ output. A materialized FP16-parent control with matched attention
+arithmetic is useful for quantization screening but is not a bit-exact replay
+of the official Q/RoPE-reordered kernel.
+
+For K, a guarantee about served K requires evaluating the actual RoPE and BF16
+rounding, including paired low/high channels. Independent pre-RoPE group MSE
+does not automatically imply that guarantee after rounding. For final-output
+KL, autoregressive generations, or benchmark accuracy, this local property
+does not supply a guarantee at all. Keeping current INT4 as an encode-time
+fallback can preserve a specified local error bound, but sacrifices a fixed
+storage/latency bound and still does not prove global model-quality dominance.
+
+Therefore “closer to BF16 and within 3% of VQ” is a joint experimental
+acceptance condition, not a theorem of any low-bit residual format listed here.
+
+## Exact first experiment and promotion rules
+
+1. Use real captured Ouro inputs and the frozen original/residual-aware books.
+   `2026-11-27-residualquant-profile/integration_probe.py` documents the existing
+   manifest, tensor hashes and book import path. Separate training prompts from
+   validation prompts; never fit on the timing/evaluation inputs.
+2. The new task-local `offline_rvq_screen.py` implements the initial A/B screen
+   under `C1-plan.md`; it awaits parent-managed GPU execution. It emits codebook SHA, split prompt
+   hashes, shape, arithmetic contract, raw and attention-weighted K/V error,
+   per-layer/loop outliers, and actual byte counts. Include original VQ and
+   current INT4 as unchanged controls. Examine layers0/23/47 initially, all
+   four loops, and short/2K/8K/long contexts; use new held-out data for domain
+   shift and long-context claims.
+3. Evaluate raw reconstruction, QK error, attention output and final logits
+   against BF16. K weighting can use held-out query covariance or Fisher
+   sensitivity; V weighting can use attention probabilities. These are
+   screening proxies. Use final-output KL with the exact exported codec and
+   repeated cache-compounding forward passes for promotion to a kernel trial.
+4. Candidate A passes the strict quality screen only if held-out final-output
+   KL is no worse than current INT4, and it improves original VQ, under matched
+   data/model/HP8+64/R4/arithmetic settings. Report uncertainty across prompts;
+   do not accept a tiny aggregate win with severe layer/loop/tail failures.
+   This is a proposed conservative screening criterion, not an already
+   measured result. If only the weaker VQ comparison passes, label it a
+   quality/performance tradeoff rather than the requested replacement.
+5. Only then implement the selected layout in a new opt-in codec/backend.
+   Independent reference-vs-kernel output/LSE checks, finite/boundary/HP/page
+   lifecycle/graph tests remain mandatory. New codec outputs are not expected
+   to match R13 token-for-token; kernel implementation must match its own
+   reference, while quality must be compared independently to BF16/current
+   INT4. Do not relax direction 1's strict R13 tests.
+6. Time original VQ, current INT4 and the candidate on the same GPU and matched
+   workloads. Report attention latency, encode cost, decode service throughput,
+   prefill and full request latency separately. The user’s 3% requirement needs
+   its named denominator; `1.03×` latency and `0.97×` throughput differ slightly.
+   Include expanded-table memory and warm/cold working-set behavior. Reject
+   failures before reporting accepted performance.
+7. Full-model quality comparison must use a new evaluation manifest and
+   sample-level paired results. Historical canceled accuracy outputs must not
+   be recreated or reused as if they were current results. A short logits/KL
+   screen is not a completed benchmark suite.
+
+Proposed file boundaries: `LoopVQ/calibration/residual_codec.py` and
+`finetune_codebook.py` for an opt-in new codec and its trained/exported contract;
+SGLang `python/sglang/kernels/ops/loopvq/residual_encode.py`, a **new** attention
+module and explicit dispatch/config for the new format; cache-pool allocation
+and page publication need distinct layout/version metadata. Preserve existing
+format compatibility and reject mismatched books/payload versions. These are
+proposals, not edits performed by this review.
+
+## Research references and their limits
+
+- [KIVI](https://arxiv.org/abs/2402.02750) reports different useful quantization
+  axes for K and V. It supports testing asymmetric residual treatment, but did
+  not evaluate Ouro loop-coupled residuals.
+- [KVQuant](https://arxiv.org/abs/2401.18079) motivates pre-RoPE keys,
+  sensitivity-weighted nonuniform levels and explicit outlier handling.
+  Its reported model/quality/speed results do not establish ours.
+- [CommVQ, section4.2](https://arxiv.org/html/2506.18879v1#S4.SS2) designs
+  RoPE-commutative codebooks to move reusable work outside per-token decoding.
+  Its approach is relevant to a larger redesign; it neither proves current
+  INT4 rounding can be reordered nor guarantees performance on this kernel.
+
+No GPU training, GPU correctness test, or timing was performed by this
+accuracy-review subtask before handoff. Source inspection, primary-source
+review, explicit byte/table arithmetic, C01 harness implementation and local
+syntax validation were completed. Any subsequent C01 result must be read from
+its actual output artifact and execution receipt, not inferred from this plan.
