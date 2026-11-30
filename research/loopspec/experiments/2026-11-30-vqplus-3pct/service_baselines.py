@@ -16,6 +16,49 @@ sys.path.insert(0, str(HERE.parent / "2026-11-27-sglang-accuracy"))
 from worker import server_command, serving_env, stop
 
 
+CANDIDATES = ("consume256", "combined_pv_b16")
+
+
+def candidate_hashes(candidate):
+    if candidate not in CANDIDATES:
+        raise ValueError(f"Unknown fixed candidate: {candidate}")
+    payload = ROOT / "python/sglang/kernels/ops/loopvq"
+    paths = {"sitecustomize.py": HERE / "hooks/sitecustomize.py",
+             "consume_source.py": HERE / "consume_source.py",
+             "topology_source.py": HERE / "topology_source.py",
+             "residual_attention_payload_cuda.py": payload / "residual_attention_payload_cuda.py",
+             "residual_context.py": payload / "residual_context.py"}
+    if candidate == "combined_pv_b16":
+        paths.update({name: HERE / name for name in (
+            "combined_source.py", "metadata_source.py", "bfround_source.py")})
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
+
+
+def verify_hook(logpath, expected, candidate):
+    if candidate not in CANDIDATES:
+        raise ValueError(f"Unknown fixed candidate: {candidate}")
+    receipts = []
+    for line in logpath.read_text(errors="replace").splitlines():
+        if "VQ3_FIXED_HOOK " not in line:
+            continue
+        item = json.loads(line.split("VQ3_FIXED_HOOK ", 1)[1])
+        if item.get("phase") == "prepared":
+            assert item["candidate"] == candidate, "Candidate hook selection mismatch"
+            assert item["physical_threads"] == 256 and item["logical_threads"] == 512
+            assert item["policy_capacity"] == 324 and item["actual_capacity"] > 0
+            assert item["source_hashes"] == expected, "Candidate hook/source hash mismatch"
+            if candidate == "combined_pv_b16":
+                assert item["actual_capacity"] == 648
+                assert item["optimized_batches"] == [16]
+                assert item["qualified_workload"] == "B16/N2048 measured; short-context performance regression observed"
+                assert item["fallback"] == "original512"
+                assert item["fallback_physical_threads"] == 512
+                assert item["fallback_actual_capacity"] == 324
+            receipts.append(item)
+    assert len({item["pid"] for item in receipts}) >= 2, "Missing candidate preparation receipt for both TP processes"
+    return receipts
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", type=Path, required=True)
@@ -29,7 +72,7 @@ def main():
     p.add_argument("--output-length", type=int, default=128)
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--repeats", type=int, default=3)
-    p.add_argument("--candidate", choices=["consume256"])
+    p.add_argument("--candidate", choices=CANDIDATES)
     p.add_argument("--reference", type=Path, help="Current VQ+ lifecycle output directory")
     p.add_argument("--wide-reference", type=Path, help="Current VQ+ wide-greedy output directory")
     p.add_argument("--wide-greedy", action="store_true")
@@ -52,30 +95,6 @@ def main():
     all_results = {"source": source, "gpu_pair": a.gpus, "candidate": a.candidate,
                    "arms": {}, "passed": False}
     server = None
-
-    def candidate_hashes():
-        payload = ROOT / "python/sglang/kernels/ops/loopvq"
-        paths = {"sitecustomize.py": HERE / "hooks/sitecustomize.py",
-                 "consume_source.py": HERE / "consume_source.py",
-                 "topology_source.py": HERE / "topology_source.py",
-                 "residual_attention_payload_cuda.py": payload / "residual_attention_payload_cuda.py",
-                 "residual_context.py": payload / "residual_context.py"}
-        return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
-
-    def verify_hook(logpath, expected):
-        receipts = []
-        for line in logpath.read_text(errors="replace").splitlines():
-            if "VQ3_FIXED_HOOK " not in line:
-                continue
-            item = json.loads(line.split("VQ3_FIXED_HOOK ", 1)[1])
-            if item.get("phase") == "prepared":
-                assert item["candidate"] == "consume256"
-                assert item["physical_threads"] == 256 and item["logical_threads"] == 512
-                assert item["policy_capacity"] == 324 and item["actual_capacity"] > 0
-                assert item["source_hashes"] == expected, "Candidate hook/source hash mismatch"
-                receipts.append(item)
-        assert len({item["pid"] for item in receipts}) >= 2, "Missing candidate preparation receipt for both TP processes"
-        return receipts
 
     def occupied():
         return subprocess.check_output(["nvidia-smi", "-i", a.gpus, "--query-compute-apps=pid", "--format=csv,noheader"], text=True).strip()
@@ -107,7 +126,7 @@ def main():
                             wide_greedy=bool(arm == "vqplus" and a.wide_greedy),
                             gpu=subprocess.check_output(["nvidia-smi", "-i", a.gpus, "--query-gpu=uuid,name,driver_version", "--format=csv,noheader"], text=True))
             if selected_candidate:
-                identity["candidate_source_hashes"] = candidate_hashes()
+                identity["candidate_source_hashes"] = candidate_hashes(selected_candidate)
                 identity["candidate_pythonpath"] = arm_env["PYTHONPATH"]
             if book:
                 identity["book_hashes"] = {name: hashlib.sha256((book/name).read_bytes()).hexdigest() for name in ("codebook.pt", "vq_v_codebook.pt")}
@@ -128,7 +147,8 @@ def main():
             else:
                 raise TimeoutError("Server startup")
             if selected_candidate:
-                identity["candidate_hook_receipts"] = verify_hook(logpath, identity["candidate_source_hashes"])
+                identity["candidate_hook_receipts"] = verify_hook(
+                    logpath, identity["candidate_source_hashes"], selected_candidate)
                 identity["candidate_hook_verified"] = True
                 (work/"identity.json").write_text(json.dumps(identity, indent=2)+"\n")
             common = [sys.executable, str(check), "--url", url, "--model", str(a.model),
