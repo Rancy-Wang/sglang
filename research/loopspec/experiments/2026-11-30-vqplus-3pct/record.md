@@ -38,3 +38,12 @@ F02 screen exit0: consume256 approximately118.3us versus control128.7us and orig
 4. Success: bitwise partial/LSE/output and independent oracle pass, B16/N2K latency improvement over F02 larger than noise, no spills/resource explosion. Bound values are experimental ablations, not final GPU-name tuning policy.
 5. Risks: tight bounds may spill, loose bounds reduce resident warps, restrict qualifiers need outputs disjoint from read inputs (existing reader allocates distinct partial/LSE arrays). Source syntax does not guarantee resource use; record actual compiler/SASS data if available.
 6. Validation: local source/AST checks, sameA10GPU2/hashedinputs/allloops int64,30paired samples; after screening extend lengths/batches and boundary/Graph/fullservice for the eventual winner. PreserveF02control. Reject any correctness failure or worse measured latency. ncu2026.3.1 probe onA10 returnedERR_NVGPUCTRPERM; no hardwarecounter claim.
+
+## F04/20 — exact packed-byte to FP16-pair lookup (pre-edit)
+
+1. Purpose: test a different instruction/dataflow balance for existing INT4 recovery, and independently determine whether codesignC03's small residual LUT has an efficient reader.
+2. Steps: fromF02consume256 replace signed nibble extraction/I2F with a256entryFP16x2 table mapping every byte to the exact two signed integers (including-8). Predeclare global-read-only and1KiBshared-table variants. Keep current packed bytes and all reconstructed FP32 values, RoPE, BF16 rounding, logical reduction topology and split policy unchanged. The31refinement entries are **not** enabled inF04.
+3. Scope: task-local lut_source.py and candidate selection in fixed_probe.py. No production/storage/encoder/default changes. C03 learns separate new-format entries under its own budget.
+4. Success: complete256byte decode proof, bitexact output/partials/LSE and independent oracle; meaningful latency improvement overF02. Actual resource usage and timing decide; lower instruction count is not acceptance.
+5. Risks: LUT adds dependent memory operations and possible shared bank conflicts; may cost more than integer extraction. Shared initialization costs1KiB/CTA and synchronization already present after query/table initialization. No claim of being bandwidth-bound without counters.
+6. Validation: local allbyte exact mapping/source checks, samehashed fourloopB16/N2K replay onA10GPU2,30paired samples; reject failures/slower variants. If promising, expand shape/Graph/memcheck/fullservice with the eventual winner, preservingF02 and acceptedproductioncontrols.
