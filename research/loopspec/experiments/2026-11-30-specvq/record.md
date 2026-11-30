@@ -171,3 +171,13 @@
 5. 风险：动态图桶覆盖、长输出容量、GPU共享资源；固定归约的约20tok/s不作native基线，也不将未完成或中断样本记为完整结果。
 6. 验证：本地AST/bash/CPU计时；Git同步独立clone；A10 tmux native BS16 smoke max128生成，完整context/缓存配置相同；正式四方法同机同卡对，检查命令、server_info、graph guard及decode日志。实际GPU busy则拒绝启动。
 - invariant任务使用tmux逐窗口Ctrl-C停止，保留完整/部分输出；shell EXIT标记0不能代表完成，state.json为failed/中断且未达到30题，不采纳其正式结果。工件移至throughput-invariant-diagnostic，acceptance-invariant.json保留。
+
+- 第11轮60b1a27ba已push/pull，AST/bash/CPU timing通过。A10被8卡训练占满、A11八卡训练中，改用A12空闲1/3与5/7；A13空闲4/5与6/7。各卡对nvidia compute-apps为空、RAM/端口核对通过；两机共享独立repo均60b1a27ba。
+- 已提交tmux命令：A12 native-bs1=BS1 GPU1,3；native-smoke-bs2=BS16 smoke GPU5,7成功后BS2。A13 native-bs4=BS4 GPU4,5；native-bs8-16=BS8 GPU6,7成功后BS16。均specvq-20261130会话。尚待服务启动/graph保护/首批输出实际验证，不能称整表完成。
+- 新acceptance.json记录audit_passed/native_performance_authorized，并显式native_token_exact=false；默认性能配置fp32_lm_head/full_precision_reduction/invariant_math均false，require_cuda_graph=true。用户已接受数值差异，不将该门槛称作native token-exact通过。
+
+### 第11轮实测进度与持久跟进
+- native BS16短测四方法全部完成（各16条×最多128新增token），cuda_graph_verified=true，均无retraction。此短测不能填入正式32K上限主表。BF16/LoopSpec/SpecVQ/SpecVQ+的短测日志速率分别653.90/400.84/414.69/347.22tok/s，仅作服务烟测，不代表长输出结论。
+- 2026-11-30约11:49（UTC+8）核对：正式BF16 BS1已完成3/30、BS4完成8/30；BS2与BS8首cohort生成中；BS16仍排在A13 BS8之后。完整20个throughput cell均未交付，不能给最终speedup。
+- SSH跳板与全部旧目标会话曾断开，等30秒后一次恢复X5成功，再经该master恢复A12/A13，tmux任务未重启且继续推进。当前X5 session14389、socket /tmp/specvq-x5-recovery.sock、shell262845；A12 session19891、socket /tmp/specvq-a12-r11.sock、shell3552780；A13 session31050、socket /tmp/specvq-a13-r11.sock、shell3847736。旧20413/26159/64931/68112/90412均已失效，不声称在线。
+- 已建立当前线程30分钟跟进specvq-aime25（ACTIVE）：检查实测进度、退出码、graph和retraction，保持累计13轮上限，不重复样本。完成并同步最终Markdown/metadata至本地后暂停；明确失败先报告。此跟进不恢复旧准确率实验。
