@@ -113,3 +113,5 @@
 4. 标准：仍逐token比较所有既有fixture，含自然B1/2/4/8/16；不删除第26/55token问题prompt，不缩短输出。
 5. 风险：上游GEMM与attention分块也可能造成误差，FP32输出未必解决；不能先宣告通过。BF16主表须注明FP32 logits以避免与历史默认BF16 logits混淆。
 6. 验证：A10 GPU4/5、6/7与A12 GPU0/1，tmux natural-r8；结果与r7并列保留。通过后才沿同样配置跑正式AIME25，记录实际速度而不预设开销。
+
+- A12在r8启动前被其他作业占满（每卡10–14GiB）。资源检查阻止本任务启动server；不干预他人作业，纯VQ验证改到A10空闲GPU0/1，attempt natural-r8-a10；BF16/残差仍A10 GPU4/5、6/7。此为资源迁移，不新增代码候选轮次。
