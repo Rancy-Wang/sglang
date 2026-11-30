@@ -107,3 +107,12 @@ C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincre
 4. Success: static bounds/sourceaudit, bitexactoutput/partial/LSE and independentoracle; pairedgain overF02. Actual SASS/resources should determine whether thecompiler changed instructions.
 5. Risks: compiler may already lower efficientwideMAD; signedoverflow must be excluded, includingHP andallstrideproducts. Sourcepreconditions do not prove speed. Negative invalidlocations remainoutsideexistingcontract.
 6. Validation: generatedsource andboundschecks at32K40K, CUDA13sameSM80/int64locations/fourloopsB16/N2K30pairedsamples, explicitoversizeguard audit. Broaderchecks andfallback requiredbeforeanypromotion.
+
+## F11/20 — one warp per QK token with an exact ordered dot (pre-edit)
+
+1. Purpose: test a narrower per-thread QK working set after F07 identifies QK as the largest perturbed phase interval.
+2. Steps: deriveF02; map one32lane warp to one token. Lanes0..15 compute originaltermsj0/1, lanes16..31 computej2/3 for the samegroup. Load exactly2coordinates/half using32bitBF16centers andfloat2RoPE/query, avoiding dynamic array indices. Transfer the two raw high-lane dotterms with width32 shuffles, then lower16lanes accumulate 0+t0+t1+t2+t3 in the original order and perform the unchanged width16 tree. Preserve PV, logical512softmax, all splits and finalmerge. Predeclare256and512physicalthread variants.
+3. Scope: qk_warp_source.py plus fixed_probe.py; no codec/production changes. No changed floating-point sum association is authorized by this experiment.
+4. Success: staticper-token mapping/orderproof, bitexact partial/LSE/output againstproduction and oracle; meaningfulpairedgain. Sourceassert must catch all accidental global QK variable/PV changes.
+5. Risks: twiceas manytokeniterationsperwarp, twoextrashuffles, lowerSIMDtokencount andcompile/resource shifts may outweigh shorterregisterlifetimes. Upperhalf results areignored onlyafter allwidth32shuffles execute; no partialmaskdeadlocks.
+6. Validation:32K40Ksourceaudit, generatedCUDAcompile onSM80, allfourloopsB16/N2K30pairedsamples. Expandedtails/empty/Graph/fullservice remainrequired foranywinner; rejectanybitmismatch.

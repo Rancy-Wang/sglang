@@ -34,7 +34,7 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp"], default=["topology"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
     p.add_argument("--bfround-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--grid-z", type=int, nargs="+", default=[6, 8, 16])
@@ -117,6 +117,8 @@ def main():
             continue
         if mode == "consume":
             from consume_source import prepare as prepare_mode
+        elif mode == "qk_warp":
+            from qk_warp_source import prepare as prepare_mode
         else:
             prepare_mode = prepare_topology
         for t in a.threads:
