@@ -11,6 +11,7 @@ mode="${4:-full}"
 label="benchmark-bs$bs"
 extra=()
 if [[ "$mode" == smoke ]]; then label="smoke-bs$bs"; extra=(--smoke); fi
+if [[ "$mode" == single ]]; then label="single-bs$bs"; extra=(--single-cohort); fi
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'echo $? > "$root/$label.exit"' EXIT

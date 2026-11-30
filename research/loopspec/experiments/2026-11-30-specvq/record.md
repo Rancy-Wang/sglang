@@ -194,3 +194,12 @@
 - 仍11/13，仅只读核查/记录。BF16完整cohort进度BS1 12/30、BS2 28/30、BS4 28/30；BS8 BF16已30/30完成，420620输出token，含回退故valid_pure_decode=false、decode_tokens_per_second=null，已核验30题ID、长度及graph并同步native-bs8-bf16-summary.json。
 - BS8已进入LoopSpec并完成首8题。该方法在06:13:49、06:17:17、06:24:00 UTC也各撤回1个请求，明确受到当前81920 token BF16 KV池容量限制；不能为该cell报有效纯decode速比。未观察到CUDA graph回退或Python异常。
 - 当前各卡仅各自任务TP进程；现有tmux/SSH均存活，未重启或重复生成，BS16继续排队。证据heartbeat-20261130-0623.json及LoopSpec server.log。
+
+
+## 用户缩减样本与候选12/13
+1. 目的：按用户新要求，每个BS仅前BS题、单cohort，四方法同题；停止旧30题队列。
+2. 步骤：保留旧输出；严格核对同机同卡/命令/源码/输入/graph后复用已完成cohort-00，新目录throughput-single，仅补缺失方法；BS16仍原A13卡对排队。
+3. 范围：benchmark_aime25.py、run_benchmark.sh、report_throughput.py与本记录；生产python源码不变。
+4. 标准：各cell恰BS个唯一ID0..BS-1、正常EOS/新增32768、TP2、decode graph；回退或共同decode起点实际并发不足不报有效率。
+5. 风险：单批仍可能容量回退；不能用30题平均替代单批数字，不能将被中断的后续批混入。保留旧数据证据。
+6. 验证：本地AST/bash/已有计时测试及复用防误配检查；Git同步专用clone，检查原卡对无残留/端口空闲；tmux启动single模式，首批复用无重复生成，检查graph/退出码。仍原native门槛、source60b1a27ba，新增harness_source记录本轮SHA。

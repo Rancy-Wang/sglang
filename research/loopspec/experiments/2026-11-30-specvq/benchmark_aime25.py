@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import platform
 import socket
+import shutil
 import subprocess
 import sys
 import time
@@ -39,11 +40,12 @@ def summarize_events(events,bs):
     tokens=sum(r[-1]['count']-n for r,n in zip(rows,before))
     assert tokens>0 and end>start
     retractions=max(e.get('retraction_count',0) for e in events)
+    active=sum(next(e['time'] for e in r if e['count']==r[-1]['count'])>start for r in rows)
     return dict(decode_start=start,decode_end=end,decode_seconds=end-start,decode_tokens=tokens,
                 decode_tokens_per_second=tokens/(end-start),initial_counts=before,
                 output_tokens=[r[-1]['count'] for r in rows],finish_reasons=[r[-1]['finish_reason'] for r in rows],
                 ttft=[next(e['time'] for e in r if e['count']>0) for r in rows],
-                retraction_count=retractions,valid_pure_decode=retractions==0,actual_batch=bs)
+                retraction_count=retractions,valid_pure_decode=retractions==0 and active==bs,actual_batch=bs,active_at_decode_start=active)
 
 
 def cohort(url,rows,path,max_tokens=32768):
@@ -95,6 +97,43 @@ def command(a,method):
     return cmd
 
 
+def reuse_first(a,method,rows,manifest,d):
+    """Reuse only a complete, identically configured first cohort; preserve provenance."""
+    old=a.root/'throughput'/f'bs{a.bs}'
+    src=old/method
+    if not (src/'cohort-00'/'summary.json').exists():return False
+    prior=json.loads((old/'manifest.json').read_text())
+    for key in ('host','gpus','gpu_uuids','source','protocol','require_cuda_graph',
+                'fp32_lm_head','full_precision_reduction','invariant_math','workload_sha256','bs'):
+        assert prior[key]==manifest[key], f'Reuse mismatch: {key}'
+    assert not prior['smoke'] and prior['require_cuda_graph']
+    assert json.loads((src/'command.json').read_text())==command(a,method), 'Reuse command mismatch'
+    info=json.loads((src/'server-info.json').read_text());cfg=info.get('server_args',info)
+    assert cfg['tp_size']==2 and cfg['dp_size']==1
+    assert cfg['cuda_graph_config']['decode']['backend']=='full'
+    old_summary=json.loads((src/'cohort-00'/'summary.json').read_text())
+    assert old_summary['ids']==[r['id'] for r in rows]
+    events=[json.loads(line) for line in (src/'cohort-00'/'events.jsonl').open()]
+    result=summarize_events(events,a.bs)
+    for key in ('decode_tokens','decode_seconds','output_tokens','finish_reasons'):
+        assert result[key]==old_summary[key], f'Reuse event mismatch: {key}'
+    result.update(ids=old_summary['ids'],e2e_seconds=old_summary['e2e_seconds'])
+    lines=[l for l in (src/'server.log').read_text().splitlines() if 'Decode batch,' in l]
+    assert lines and all('cuda graph: True' in l for l in lines)
+    d.mkdir();shutil.copytree(src/'cohort-00',d/'cohort-00')
+    save(d/'cohort-00'/'summary.json',result)
+    for name in ('command.json','server-info.json'):shutil.copy2(src/name,d/name)
+    summary=dict(method=method,complete=True,valid_pure_decode=result['valid_pure_decode'],
+        decode_tokens=result['decode_tokens'],decode_seconds=result['decode_seconds'],
+        samples=len(rows),output_tokens=sum(result['output_tokens']),cohorts=[result],
+        decode_tokens_per_second=result['decode_tokens_per_second'] if result['valid_pure_decode'] else None,
+        cuda_graph_verified=True,decode_log_lines=len(lines),reused_from=str(src),
+        source_log=str(src/'server.log'))
+    save(d/'summary.json',summary)
+    print(json.dumps(dict(method=method,bs=a.bs,reused_from=str(src),ids=result['ids'])),flush=True)
+    return True
+
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--root',type=Path,required=True)
     ap.add_argument('--workload',type=Path,required=True);ap.add_argument('--model',required=True)
@@ -102,7 +141,9 @@ def main():
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
     ap.add_argument('--bs',type=int,choices=[1,2,4,8,16],required=True)
     ap.add_argument('--smoke',action='store_true')
+    ap.add_argument('--single-cohort',action='store_true')
     a=ap.parse_args();assert os.environ.get('TMUX')
+    assert not (a.smoke and a.single_cohort)
     gate=json.loads((a.root/'acceptance.json').read_text())
     assert gate['audit_passed'] and gate['native_performance_authorized']
     assert gate['protocol']=='native-performance-with-disclosed-fp-drift'
@@ -113,9 +154,9 @@ def main():
     workload=json.loads(a.workload.read_text());rows=workload['rows'];assert len(rows)==30
     assert workload['max_new_tokens']==32768 and not workload['ignore_eos']
     assert not a.fp32_head and not a.full_reduce and not a.invariant_math
-    rows=rows[:a.bs] if a.smoke else rows
+    rows=rows[:a.bs] if a.smoke or a.single_cohort else rows
     max_tokens=128 if a.smoke else 32768
-    root=a.root/('native-smoke' if a.smoke else 'throughput')/f'bs{a.bs}';root.mkdir(parents=True,exist_ok=False)
+    root=a.root/('native-smoke' if a.smoke else 'throughput-single' if a.single_cohort else 'throughput')/f'bs{a.bs}';root.mkdir(parents=True,exist_ok=False)
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4',SPECVQ_REQUIRE_CUDA_GRAPH='1')
     for key in ['SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH']:
         env.pop(key,None)
@@ -125,11 +166,17 @@ def main():
     url=f'http://127.0.0.1:{a.port}';server=None
     manifest=dict(host=platform.node(),gpus=a.gpus,source=gate['source'],bs=a.bs,protocol=gate['protocol'],require_cuda_graph=True,smoke=a.smoke,
                   fp32_lm_head=a.fp32_head,full_precision_reduction=a.full_reduce,invariant_math=a.invariant_math,workload_sha256=hashlib.sha256(a.workload.read_bytes()).hexdigest(),methods=METHODS)
+    manifest.update(single_cohort=a.single_cohort,sample_ids=[r['id'] for r in rows],harness_source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True).strip())
     manifest['gpu_uuids']=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-gpu=uuid,name','--format=csv,noheader'],text=True)
     save(root/'manifest.json',manifest)
     try:
         for method in METHODS:
-            d=root/method;d.mkdir();cmd=command(a,method)
+            d=root/method
+            if a.single_cohort and reuse_first(a,method,rows,manifest,d):continue
+            d.mkdir();cmd=command(a,method)
+            while subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-compute-apps=pid','--format=csv,noheader'],text=True).strip():
+                save(root/'state.json',dict(method=method,status='waiting_gpu',gpus=a.gpus))
+                time.sleep(30)
             assert not subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-compute-apps=pid','--format=csv,noheader'],text=True).strip()
             with socket.socket() as sock:
                 sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);sock.bind(('127.0.0.1',a.port))
