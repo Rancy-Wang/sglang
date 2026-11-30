@@ -6,7 +6,66 @@ not a trained checkpoint, measured speedup, or quality result. SGLang was read a
 `e53118d1c5bbce57f1f1c3c3a8a74641c1df0774`; LoopVQ at
 `7397aef8072ff3e61044c1bead66849e07963252`.
 
-## Decision
+## C01 measured update
+
+Root executed the prepared harness on A10/A100-SXM4-80GB, SGLang source
+`f1961285c2066f6428cd83c21cfd333160b9826b`, Torch2.14.1+cu130. It completed
+in19.19seconds with peak3.2025GiB allocated memory. Production INT4 packed codes
+and FP16 scales matched the independent Torch formula bit-exact for both K/V,
+four loops and all16 requests. The eight fit requests and eight evaluation
+requests had disjoint token-ID hashes. Source data and full metrics are in
+`../evidence/c01-rvq-layer23.json`.
+
+| Loop | INT4 output RMSE | RVQ4/G4 output RMSE | RVQ8/G2 output RMSE | RVQ8 / INT4 softmax KL |
+|---|---:|---:|---:|---:|
+| 0 | 0.0002640 | 0.0030776 | 0.0009757 | 10.86 |
+| 1 | 0.0001848 | 0.0013931 | 0.0005111 | 5.58 |
+| 2 | 0.0003075 | 0.0027815 | 0.0008497 | 3.99 |
+| 3 | 0.0003027 | 0.0030293 | 0.0007652 | 3.70 |
+
+Output RMSE is against BF16 materialized attention output, with the one captured
+last-token query per request, layer23 and HP8+64. These are not full-model
+accuracy scores. Both candidates fail the stricter requirement to retain
+current INT4 attention fidelity. They should not advance to a serving kernel
+on the basis of C01.
+
+RVQ8 has lower aggregate QK RMSE than INT4 in all four loops, but larger
+softmax KL and output error. Its maximum served-K error is1.44–2.13 versus
+INT4's0.31–0.38; served-V maxima are0.75–1.05 versus0.10–0.15. Therefore lower
+uniform error is accompanied by substantially worse tails. Whether the largest
+errors overlap the most attended tokens has not been measured. The static
+dictionary's range coverage and the mismatch between uniform MSE and
+probability-weighted score error are hypotheses to test, not proven causes.
+
+The book matching these snapshots is residual-aware `residual-ft`. Parent-only
+controls use that same book; they do not establish quality versus a separately
+trained original-VQ book. Root confirmed the user's speed denominator is
+original VQ without residuals; BF16 remains the quality and auxiliary speed
+reference. The proposed next experiment is the unchanged-harness coverage and
+convergence control in `C2-plan.md`, before adding another kernel or claiming
+an adequate low-bit format.
+
+## C02 measured update and current decision
+
+The unchanged harness with all15808 training positions/group and32 Lloyd
+iterations completed in32.41seconds. Its source evidence is
+`../evidence/c02-rvq-layer23.json`. RVQ8/G2 attention-output RMSE remained
+7.61/5.36/2.58/1.89 times INT4 for loops0/1/2/3; RVQ4/G4 remained
+10.92/7.88/7.28/9.91 times. Neither passes. Increasing this unweighted fitting
+budget is stopped. The seed and procedure stayed fixed, but increasing sample
+count also changes which actual samples initialize the centroids; this result
+does not isolate the causal effect of iteration count alone.
+
+The next authorized screen is therefore the **scale-preserving fixed-grid
+refinement LUT** in `C3-plan.md`, implemented separately in
+`../offline_lut_screen.py`: keep all225 legacy INT4 pair codes and the current
+group32 FP16 scales; use only31 reserved bytes for learned FP16 pair refinements.
+The candidate includes an exact original-INT4 fallback and selects under actual
+served-K/V reconstruction loss. This gives a stronger local-error property
+than the two scale-free candidates. GPU outcome and decoding speed remain
+unknown until the parent executes and evaluates C03.
+
+## Initial choices and their disposition
 
 The most relevant format family is **a learned residual vector code, with no
 per-token scale, trained for the exact attention reconstruction arithmetic**.
