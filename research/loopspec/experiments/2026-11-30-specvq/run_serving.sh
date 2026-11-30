@@ -11,6 +11,7 @@ trap 'echo $? > "$root/serve-$kind-$attempt.exit"' EXIT
 cd "$repo"
 head_options=()
 if [[ "${6:-}" == fp32 ]]; then head_options=(--fp32-head); fi
+if [[ "${7:-}" == full ]]; then head_options+=(--full-reduce); fi
 book=()
 if [[ "$kind" == vq ]]; then
     book=(--book "$LOOPVQ_TASK_ROOT/artifacts/ouro_2p6b_think_loopvq8b_g16_lvgqe2e")

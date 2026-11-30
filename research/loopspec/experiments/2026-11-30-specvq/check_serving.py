@@ -57,6 +57,7 @@ def main():
     ap.add_argument('--attempt',default='r6')
     ap.add_argument('--graph-profile',choices=['fixed8','natural'],default='fixed8')
     ap.add_argument('--fp32-head',action='store_true')
+    ap.add_argument('--full-reduce',action='store_true')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
     root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)
@@ -81,6 +82,8 @@ def main():
         fixtures += [(f'batch{b}',[ids,long_ids]*(b//2),96) for b in (4,8,16)]
     (root/'inputs.json').write_text(json.dumps(dict(prompt=prompt,prompt_ids=ids,long_prompt=long_prompt,long_ids=long_ids)))
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4')
+    if a.full_reduce:
+        env.update(SPECVQ_GEMM_FULL_PRECISION='1',PYTHONPATH=str(HERE/'hooks')+os.pathsep+str(REPO/'python'))
     url=f'http://127.0.0.1:{a.port}';server=None;results={}
     try:
         for spec in (False,True):
@@ -118,7 +121,7 @@ def main():
         for label,_,_ in fixtures:
             comparison[label]=results['ar'][label]==results['spec'][label]
         result=dict(passed=all(comparison.values()),exact=comparison,results=results,
-                    sha=source_sha)
+                    sha=source_sha,fp32_lm_head=a.fp32_head,full_precision_reduction=a.full_reduce)
         (root/'comparison.json').write_text(json.dumps(result,indent=2))
         assert result['passed'],comparison
     finally:stop(server)

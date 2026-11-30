@@ -104,14 +104,17 @@ def main():
     a=ap.parse_args();assert os.environ.get('TMUX')
     gate=json.loads((a.root/'acceptance.json').read_text());assert gate['passed']
     a.fp32_head=gate['fp32_lm_head']
+    a.full_reduce=gate.get('full_precision_reduction',False)
     subprocess.run(['git','diff','--exit-code',gate['source'],'HEAD','--','python'],cwd=REPO,check=True)
     workload=json.loads(a.workload.read_text());rows=workload['rows'];assert len(rows)==30
     assert workload['max_new_tokens']==32768 and not workload['ignore_eos']
     root=a.root/'throughput'/f'bs{a.bs}';root.mkdir(parents=True,exist_ok=False)
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4')
+    if a.full_reduce:
+        env.update(SPECVQ_GEMM_FULL_PRECISION='1',PYTHONPATH=str(HERE/'hooks')+os.pathsep+str(REPO/'python'))
     url=f'http://127.0.0.1:{a.port}';server=None
     manifest=dict(host=platform.node(),gpus=a.gpus,source=gate['source'],bs=a.bs,
-                  fp32_lm_head=a.fp32_head,workload_sha256=hashlib.sha256(a.workload.read_bytes()).hexdigest(),methods=METHODS)
+                  fp32_lm_head=a.fp32_head,full_precision_reduction=a.full_reduce,workload_sha256=hashlib.sha256(a.workload.read_bytes()).hexdigest(),methods=METHODS)
     manifest['gpu_uuids']=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-gpu=uuid,name','--format=csv,noheader'],text=True)
     save(root/'manifest.json',manifest)
     try:
