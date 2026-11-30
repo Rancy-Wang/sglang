@@ -236,3 +236,22 @@
 - trace只解释相近历史长度下的实现代价，不替代正式throughput：诊断为8个并发HTTP请求/新增1024，正式为batched HTTP/正常EOS新增32768。实际lane position约540–764。图内外时间重叠不相加；CPU等待增加不能重复计为独立CPU瓶颈。历史0.491x/0.524x保留为旧服务观测，约2x整体回退尚未完整归因，两机复核均未重现该幅度。
 - 保留两项诊断排除：长padding prefill触发HP容量need3283/available2288；A12最初GPU1/3组遇其他用户10:04:31 UTC开始占卡，停止本任务server group3906372及队列，不碰对方作业，该配对不采纳。随后换5/7完整重跑；各诊断launch-record、client exit、双TP trace、原始日志留远端root/diagnosis-profile-*。
 - 详细分析与优化优先级见slowdown-diagnosis.md；轻量profile分析、验收、历史acceptance汇总同步本地evidence。大型trace不入Git。此次只提交报告和记录，不pull运行中的clone。
+
+### 用户停止测试和监控（2026-11-30）
+- 按用户明确要求，已删除specvq-aime25自动跟进，向A13 single-bs8-16发送Ctrl-C。harness退出码130；server723920与TP724251/724259均退出，GPU6/7无残留计算进程，队列窗口已结束。A12亦无本任务测试进程；不启动后续SpecVQ/SpecVQ+ BS16。
+- BS16 BF16完整结果、LoopSpec部分输出和全部诊断日志保留。原state.json的failed/空error来自人为中断，不能称算法失败或测试完成。远端user-stop.json记录停止原因；等待用户安排后续工作，不自动恢复。
+
+### 用户重新授权详细性能诊断（2026-11-30，旧矩阵及监控仍停止）
+1. 目的：区分已保留standalone优化、新lane形状覆盖缺口与depth/slot适配本身的代价。
+2. 步骤：重读原R13/F18/F22验收；拆解既有真实服务trace；用既有check_cuda_adapter.build构造固定输入，在同卡CUDA graph中直接调用未修改的R1/payload/standalone入口，分别考察B16/32/64、N0/320/640/2048、depth、地址局部性、HP及context。
+3. 范围：只读生产源码与既有函数的诊断调用、输出证据和报告；不修改生产实现或正式benchmark脚本，不恢复自动监控。原候选预算13/13不重置，不新增优化候选。
+4. 标准：配对算子输入/partition一致，检查output/partials/LSE，计时使用预热后交替graph replay；把随机受控fixture与真实模型trace分开，不将模型合成fixture作为准确率证据。
+5. 风险：缓存热度、寄存器/occupancy、插桩扰动、其他GPU作业；不同split数的性能不自动代表数值相同。B32 payload正target仅诊断，不能直接推广负target生产策略。零长度仅测空CTA成本，不能与有效attention线性相减当硬件counter。
+6. 验证：A10优先卡0现场空闲；tmux隔离诊断，逐秒记录选卡进程；raw命令/JSON留远端diagnosis-operator，轻量证据回本地。实际硬件counter若无权限则明确未测，不编造stall百分比。X5新持久session68600/socket /tmp/specvq-diag-x5.sock；A10 session29863/socket /tmp/specvq-diag-a10.sock，经X5转发；旧会话/ControlMaster已失效。
+
+### 详细诊断完成（2026-11-30 23:27，UTC+8）
+- 未改生产源码。A10 GPU0完成17组残差算子及4组纯VQ配对，分别两次运行，第二次每case至少1.5秒交替预热；operator/quant exit0，所有配对partial/LSE及非空残差output逐位一致。既有算子正target入口仅用于诊断，没有开启新的默认dispatch。
+- B32/N640残差stage1：原standalone R1 94.624us，depth-adapted R1 150.112us，payload正target1 78.880us；同输入、split、FP精度/INT4格式、int64 loc。cuobjdump及CUDA Driver occupancy查询确认64→84regs/thread、最大2→1CTA/SM；payload40regs、3CTA/SM。源于动态depth地址适配的实际编译/执行代价已证实。
+- 真实A13trace中VQ+新增GPU kernel时间89.7%来自attention，stage1占其attention98.4%。固定32物理split带来大量空CTA；B32全空stage1仍56.160us。混合depth/分散地址额外成本已做受控探针，但不是实际服务地址分布。40K容量和大HP不支持作为VQ+主要原因；纯VQ adapter R1与standalone R1接近，R2优势取决于形状，修正此前笼统推断。
+- 选卡进程审计未观察到外部作业；记录频率随负载变化，核心结论使用同case轮换配对。ncu权限探针ERR_NVGPUCTRPERM，不能报告硬件stall/带宽百分比。首次occupancy查询未创建实际CUDA context而失败，建立tensor后API返回码全0；报告采用后者。
+- evidence/deep-*已同步本地，完整报告efficiency-audit.md。诊断tmux任务和进程/时钟采集均已结束，GPU0无计算进程；旧矩阵和自动跟进未恢复。下一步优化尚未实施，原候选计数仍13/13。
