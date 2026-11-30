@@ -189,3 +189,8 @@
 - BS1/2尚未观察到回退。所有四个在运行的baseline日志均无decode graph False。A13每个测试GPU仅1个本任务TP进程，没有其他作业共同占用测试卡，排除本次“多进程抢卡”猜测。
 - 含retraction的cell不得输出有效纯decode速比；现有汇总会标容量回退。继续保留完整输出和后续方法，未擅自降低BS/输出上限/改TP，也未修改正在运行的源码。最终还需核对共同decode起点实际活跃请求数，防止把容量等待造成的较小实际并发标成名义BS。容量受限是测试终态结果，不应为了凑齐数字无限重跑；所有cell进入终态后交付表及N/A原因。
 - 证据：远端heartbeat-20261130-0423.json（完整状态/回退日志/当前SSE末事件）、各BS bf16/server.log与cohort events；轻量snapshot同步本地evidence。
+
+### 跟进 2026-11-30 14:23（UTC+8）
+- 仍11/13，仅只读核查/记录。BF16完整cohort进度BS1 12/30、BS2 28/30、BS4 28/30；BS8 BF16已30/30完成，420620输出token，含回退故valid_pure_decode=false、decode_tokens_per_second=null，已核验30题ID、长度及graph并同步native-bs8-bf16-summary.json。
+- BS8已进入LoopSpec并完成首8题。该方法在06:13:49、06:17:17、06:24:00 UTC也各撤回1个请求，明确受到当前81920 token BF16 KV池容量限制；不能为该cell报有效纯decode速比。未观察到CUDA graph回退或Python异常。
+- 当前各卡仅各自任务TP进程；现有tmux/SSH均存活，未重启或重复生成，BS16继续排队。证据heartbeat-20261130-0623.json及LoopSpec server.log。
