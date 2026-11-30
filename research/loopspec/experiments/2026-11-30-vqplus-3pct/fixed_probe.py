@@ -34,7 +34,8 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource"], default=["topology"])
+    p.add_argument("--resource-variants", nargs="+", default=["b4", "b5", "b6", "b7", "b8", "restrict_b6"])
     p.add_argument("--original-book", type=Path)
     p.add_argument("--length", type=int)
     p.add_argument("--layer", type=int, default=23)
@@ -73,6 +74,11 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "resource":
+            from resource_source import prepare as prepare_resource
+            for variant in a.resource_variants:
+                extensions[f"resource_{variant}"] = prepare_resource(torch.device("cuda"), variant=variant)
+            continue
         if mode == "consume":
             from consume_source import prepare as prepare_mode
         else:
