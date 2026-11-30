@@ -84,3 +84,5 @@
 - cohort提交，每题出现至少2token后的最晚时刻作为decode起点，扣除所有行已产生的token；最后token为终点。固定队列不补新题；末批不足BS如实记录。读取真实meta.num_retractions，发生回退不得报纯decode成功。CPU构造事件验证prefill平移不改变decode rate、快行起点前token被扣除、retraction拒收，exit0。
 - AIME25正式实验以acceptance.json中的验证源码为门槛，目前门槛未签发，未启动正式生成。
 - 计划内第二层服务验证已参数化：--graph-profile natural，恢复1/2/4/8/16 graph桶，新增4/8/16请求的异长fixture，BF16 AR切回原生page8；fixed8诊断仍原样保留。此阶段必须重新检查输出，不能用固定批形状通过代替自然lane形状通过。
+
+- CUDA adapter独立对照完成：49e7d5f6a，A12 GPU6，adapter-r6.exit=0，28项全部逐bit一致且graph exact，最长40960，最大B64，R4 depth混合。后续同代码memcheck和TP2模型服务仍待完成。
