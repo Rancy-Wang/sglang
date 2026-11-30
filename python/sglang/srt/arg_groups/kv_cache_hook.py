@@ -93,8 +93,8 @@ def handle_loopvq_compatibility(server_args: Any) -> None:
     if cfg.page_size == 1:
         if not cfg.disable_overlap_schedule:
             raise ValueError("SpecVQ currently requires --disable-overlap-schedule for HP ownership.")
-        if residual_layout != "token":
-            raise ValueError("SpecVQ currently requires --loopvq-residual-layout token.")
+        if residual_bits and residual_layout != "page-head":
+            raise ValueError("SpecVQ+ requires --loopvq-residual-layout page-head.")
     if cfg.max_running_requests is None or cfg.max_running_requests < 1:
         raise ValueError("LoopVQ requires an explicit positive --max-running-requests.")
     if cfg.kv_cache_dtype not in ("auto", "bf16", "bfloat16"):

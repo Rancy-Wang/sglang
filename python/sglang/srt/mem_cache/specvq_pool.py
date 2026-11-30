@@ -6,6 +6,7 @@ plane from Timeline ids, and selects quant/HP by absolute query position.
 Only committed four-loop slots may be encoded. HP release follows the oldest
 active lane, not the newest speculative lane.
 """
+from weakref import WeakKeyDictionary
 import torch
 
 from sglang.kernels.ops.loopvq.encode import encode_from_hp
@@ -26,17 +27,18 @@ class SpecVQPool(TimelineTokenToKVPool):
     def __init__(self, size, *, codebook_path, v_codebook_path, tp_rank, tp_size,
                  max_req_slots, hp_prefix_tokens, hp_recent_tokens,
                  residual_bits, residual_layout, **kwargs):
-        if residual_layout != 'token':
-            raise ValueError('SpecVQ integration currently requires token residual layout')
+        if residual_bits and residual_layout != 'page-head':
+            raise ValueError('Optimized SpecVQ+ requires page-head residual layout')
+        self.paged_residual = 2 if residual_bits else 0
         if kwargs['recurrent_config'].total_ut_steps != 4:
             raise ValueError('SpecVQ requires R4 joint codebooks')
         self.base_layers = kwargs['recurrent_config'].num_hidden_layers
-        self.quant_size = size + 1
+        self.quant_size = ((size + 8) // 8) * 8 if residual_bits else size + 1
         self.hp_prefix_tokens, self.hp_recent_tokens = hp_prefix_tokens, hp_recent_tokens
         # Reserve an explicit unchunked prefill workspace plus bounded lane tails.
         self.hp_size = 1 + 4096 + max_req_slots * (hp_prefix_tokens + hp_recent_tokens + 32)
         self.residual_bits = residual_bits
-        self.histories = {}
+        self.histories = WeakKeyDictionary()
         for kind, path in (('k', codebook_path), ('v', v_codebook_path)):
             book = load_loopvq_codebook(path, layer_num=4 * self.base_layers,
                 head_num=kwargs['head_num'], head_dim=kwargs['head_dim'],
@@ -100,7 +102,7 @@ class SpecVQPool(TimelineTokenToKVPool):
         from sglang.kernels.ops.loopvq.specvq import write
         write(cache_k, cache_v, self, layer.layer_id, loc_info)
 
-    def prepare_history(self, rid, committed, min_position, max_position):
+    def prepare_history(self, req, committed, min_position, max_position):
         """Called before graph replay, on the single execution stream.
 
         committed is a CPU sequence containing only complete target slots.
@@ -109,7 +111,7 @@ class SpecVQPool(TimelineTokenToKVPool):
         prefix = self.hp_prefix_tokens
         encode_end = quant_end(max_position, prefix, self.hp_recent_tokens)
         release_end = quant_end(min_position, prefix, self.hp_recent_tokens)
-        encoded, released = self.histories.get(rid, (prefix, prefix))
+        encoded, released = self.histories.get(req, (prefix, prefix))
         if encode_end > max(prefix, len(committed)):
             raise RuntimeError('SpecVQ attempted to encode uncommitted branch KV')
         if encode_end > encoded:
@@ -121,15 +123,15 @@ class SpecVQPool(TimelineTokenToKVPool):
             for kind in ('k', 'v'):
                 hp, book = getattr(self, 'hp_' + kind), getattr(self, kind + '_book')
                 indices = getattr(self, kind + '_indices')
-                encode_from_hp(hp, book.cb16_enc, indices, src, dst, valid)
+                encode_from_hp(hp, book.cb16_enc, indices, src, dst, valid, paged=self.paged_residual)
                 if self.residual_bits:
                     from sglang.kernels.ops.loopvq.residual_encode import encode_residual_from_hp
                     encode_residual_from_hp(hp, indices, book.cb16,
                         getattr(self, kind + '_residual'), getattr(self, kind + '_residual_scale'),
-                        src, dst, valid)
+                        src, dst, valid, paged=self.paged_residual)
             encoded = encode_end
         if release_end > released:
             ids = torch.tensor(committed[released:release_end], dtype=torch.int64, device=self.device)
             self.release_hp(ids)
             released = release_end
-        self.histories[rid] = encoded, released
+        self.histories[req] = encoded, released

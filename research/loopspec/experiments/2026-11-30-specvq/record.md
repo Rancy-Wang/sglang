@@ -75,3 +75,8 @@
 4. 验收：与相同分块的原reader逐depth对照，空/尾部/异长/四depth/40K/Graph；固定core/readout/splits诊断对AR token exact；再正常graph桶逐项记录差异及性能。压缩cache不触碰拒绝分支。
 5. 风险：depth pointer stride、page-head addressing、FP16纯VQ vsBF16 residual book、原CUDA算术与首版reference舍入不同；不得只改label就声称优化reader。
 6. 验证：A12 BF16 split诊断先行；CUDA oracle/memcheck及TP2服务再行；依旧完整30题AIME25和四方案公平配对，尚未启动正式benchmark。
+
+### 第6轮分项进度
+- 1f6231fce，A12 GPU0/1 BF16固定core8/readout8/split8，四fixture全部token exact；serve-bf16-r6.exit=0。此前uneven第55token分歧消失，支持跨行split耦合原因。
+- 本轮计划内CUDA adapter已实现，准备运行未改standalone reader逐行oracle；保留其原算术，纯VQ用R1，residual用page-head R1及已接受payload范围。按Req弱引用跟踪历史，重新prefill时清零，避免RID/slot复用继承编码边界。
+- 新验证命令：tmux内 run_cuda_adapter.sh <空闲GPU> adapter-r6；测试1/320/321/328/329/2048/32769/40960，混合depth和B1/2/4/8/16/64，逐bit及graph对照；尚未得到GPU结果。

@@ -243,6 +243,11 @@ class TritonAttnBackend(AttentionBackend):
                 max_context_len=model_runner.model_config.context_len,
                 **residual_options,
             )
+        self.specvq_attention = None
+        if getattr(self.token_to_kv_pool, "specvq_enabled", False):
+            from sglang.kernels.ops.loopvq.specvq_attention import SpecVQAttention
+            self.specvq_attention = SpecVQAttention(self.token_to_kv_pool,
+                max_batch=max_bs, max_context_len=model_runner.model_config.context_len)
         self.req_to_token = model_runner.req_to_token_pool.req_to_token
         self.token_to_kv_pool_allocator = model_runner.token_to_kv_pool_allocator
         self.use_sliding_window_kv_pool = isinstance(self.token_to_kv_pool, SWAKVPool)
@@ -2295,14 +2300,13 @@ class TritonAttnBackend(AttentionBackend):
         cos_sin_cache=None,
     ):
         if getattr(self.token_to_kv_pool, "specvq_enabled", False):
-            from sglang.kernels.ops.loopvq.specvq import attention
             pool = self.token_to_kv_pool
             if save_kv_cache:
                 pool.set_kv_buffer(layer, forward_batch.out_cache_loc, k, v)
             if cos_sin_cache is None or any(x is not None for x in (sinks, score_mod, aux_tensors)):
                 raise ValueError("SpecVQ requires RoPE and ordinary attention")
-            return attention(q.reshape(-1, layer.tp_q_head_num, layer.qk_head_dim),
-                pool, layer.layer_id, self.forward_metadata.kv_indptr,
+            return self.specvq_attention.forward(q.reshape(-1, layer.tp_q_head_num, layer.qk_head_dim),
+                layer.layer_id, self.forward_metadata.kv_indptr,
                 self.forward_metadata.kv_indices, cos_sin_cache, layer.scaling).reshape(
                     -1, layer.tp_q_head_num * layer.v_head_dim)
         if getattr(self.token_to_kv_pool, "loopvq_enabled", False):

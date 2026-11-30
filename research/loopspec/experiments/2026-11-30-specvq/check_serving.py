@@ -41,7 +41,7 @@ def command(a,spec):
          '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode','8',
          '--cuda-graph-backend-prefill','disabled','--decode-log-interval','10','--random-seed','0']
     if a.book:cmd+=['--loopvq-codebook-dir',str(a.book),'--loopvq-prefix-tokens','64','--loopvq-recent-tokens','256']
-    if a.kind=='vqplus':cmd+=['--loopvq-residual-bits','4','--loopvq-residual-codebook','global','--loopvq-residual-layout','token']
+    if a.kind=='vqplus':cmd+=['--loopvq-residual-bits','4','--loopvq-residual-codebook','global','--loopvq-residual-layout','page-head']
     if spec:cmd+=['--speculative-algorithm','LOOPSPEC','--speculative-draft-depth','1']
     return cmd
 
