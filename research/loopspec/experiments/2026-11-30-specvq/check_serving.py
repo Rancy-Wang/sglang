@@ -42,6 +42,7 @@ def command(a,spec):
          '--triton-attention-num-kv-splits','8' if a.kind=='bf16' else '48',
          '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode',*sizes,
          '--cuda-graph-backend-prefill','disabled','--decode-log-interval','10','--random-seed','0']
+    if a.fp32_head:cmd+=['--enable-fp32-lm-head']
     if a.book:cmd+=['--loopvq-codebook-dir',str(a.book),'--loopvq-prefix-tokens','64','--loopvq-recent-tokens','256']
     if a.kind=='vqplus':cmd+=['--loopvq-residual-bits','4','--loopvq-residual-codebook','global','--loopvq-residual-layout','page-head']
     if spec:cmd+=['--speculative-algorithm','LOOPSPEC','--speculative-draft-depth','1']
@@ -55,6 +56,7 @@ def main():
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
     ap.add_argument('--attempt',default='r6')
     ap.add_argument('--graph-profile',choices=['fixed8','natural'],default='fixed8')
+    ap.add_argument('--fp32-head',action='store_true')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
     root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)

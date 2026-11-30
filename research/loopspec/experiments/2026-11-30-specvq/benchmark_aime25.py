@@ -87,6 +87,7 @@ def command(a,method):
          '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode',*[str(b) for b in (1,2,4,8,16) if b<=a.bs],
          '--cuda-graph-backend-prefill','disabled','--decode-log-interval','100','--random-seed','0',
          '--stream-interval','1','--incremental-streaming-output']
+    if a.fp32_head:cmd+=['--enable-fp32-lm-head']
     if method!='bf16':cmd+=['--speculative-algorithm','LOOPSPEC','--speculative-draft-depth','1']
     if book:cmd+=['--loopvq-codebook-dir',a.residual_book if method=='specvqplus' else a.book,
                  '--loopvq-prefix-tokens','64','--loopvq-recent-tokens','256']
@@ -102,6 +103,7 @@ def main():
     ap.add_argument('--bs',type=int,choices=[1,2,4,8,16],required=True)
     a=ap.parse_args();assert os.environ.get('TMUX')
     gate=json.loads((a.root/'acceptance.json').read_text());assert gate['passed']
+    a.fp32_head=gate['fp32_lm_head']
     subprocess.run(['git','diff','--exit-code',gate['source'],'HEAD','--','python'],cwd=REPO,check=True)
     workload=json.loads(a.workload.read_text());rows=workload['rows'];assert len(rows)==30
     assert workload['max_new_tokens']==32768 and not workload['ignore_eos']
@@ -109,7 +111,7 @@ def main():
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,PYTHONPATH=str(REPO/'python'),OMP_NUM_THREADS='4')
     url=f'http://127.0.0.1:{a.port}';server=None
     manifest=dict(host=platform.node(),gpus=a.gpus,source=gate['source'],bs=a.bs,
-                  workload_sha256=hashlib.sha256(a.workload.read_bytes()).hexdigest(),methods=METHODS)
+                  fp32_lm_head=a.fp32_head,workload_sha256=hashlib.sha256(a.workload.read_bytes()).hexdigest(),methods=METHODS)
     manifest['gpu_uuids']=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-gpu=uuid,name','--format=csv,noheader'],text=True)
     save(root/'manifest.json',manifest)
     try:

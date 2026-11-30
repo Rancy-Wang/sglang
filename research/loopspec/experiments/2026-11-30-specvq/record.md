@@ -3,7 +3,7 @@
 ## 身份与预算
 - 用户请求：将 LoopVQ / LoopVQ+ 接入 LoopSpec，比较 BF16 / LoopSpec / SpecVQ / SpecVQ+。
 - 2026-11-30；新接入任务；基线 e53118d1c5bbce57f1f1c3c3a8a74641c1df0774；官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 7/10，统一优化服务路径；已完成候选结果见下文。
+- 分支 loopspec-test；正式分支不晋升。预算 10 轮；当前候选 8/10，诊断最终logits舍入；已完成候选结果见下文。
 - 输出口径用户确认：正常 EOS，最多新增 32768；greedy，AIME25 30 题各一次，TP2，BS 1/2/4/8/16。HP 64+256。
 
 ## 修改前六项计划
@@ -99,3 +99,17 @@
 
 - 第6轮VQ+固定8服务也全部exact，exit0。自然桶BF16失败（short/batch8通过，其余存在token差异），保留comparison.json；源码RoPE/MLP路径差异已纳入第7轮修复。
 - 发现并行另一项实验也频繁pull共享checkout。第7轮开始使用独立远端clone /homes/ruoxi07/repo/sglang-specvq（同一fork、同一loopspec-test分支、只由Git同步），避免两项作业在AR/spec启动之间改变源码。旧checkout和其他作业保留；脚本、PYTHONPATH和sglang.__file__必须指向新clone。每次启动检查python源码仍与该验证起始SHA一致。
+
+
+### 第7轮结果
+- 0496430a5生产改动，测试起始b3bad9eed（python与0496430a5相同），独立clone成功隔离。BF16自然桶short/boundary/reuse/uneven/batch4全部exact，仅batch8/16失败；VQ自然桶B4/8/16失败，VQ+在boundary/reuse/batch4失败，其余通过。
+- 首次分歧全部落在相同长prompt的第26或55个输出token。失败一侧top2 logprob精确相等，另一侧差0.125（对应BF16 logit步长）；已记录top5原始响应。不能据此声称全部数值等价。
+- 独立clone初次fetch因partial clone promisor未继承而unresolved deltas；配置其origin.promisor/partialclonefilter后常规Git fetch/ff merge成功。未改驱动/系统；Python导入需source已有环境再指定新PYTHONPATH。
+
+## 候选8/10
+1. 目的：检验greedy分歧是否被最终BF16 logits舍入成并列放大，同时保留各图桶正常尺寸。
+2. 步骤：使用现有--enable-fp32-lm-head选项；所有AR/spec/量化方法一致。该实现用BF16输入权重的torch.mm(out_dtype=float32)，不创建FP32权重副本，不改模型深度、KV精度或采样。
+3. 范围：本目录服务验证CLI/launcher，benchmark显式记录同一logits配置；不修改attention或训练参数。
+4. 标准：仍逐token比较所有既有fixture，含自然B1/2/4/8/16；不删除第26/55token问题prompt，不缩短输出。
+5. 风险：上游GEMM与attention分块也可能造成误差，FP32输出未必解决；不能先宣告通过。BF16主表须注明FP32 logits以避免与历史默认BF16 logits混淆。
+6. 验证：A10 GPU4/5、6/7与A12 GPU0/1，tmux natural-r8；结果与r7并列保留。通过后才沿同样配置跑正式AIME25，记录实际速度而不预设开销。

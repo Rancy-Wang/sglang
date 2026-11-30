@@ -1,0 +1,39 @@
+"""Generate a table only from complete, same-pair AIME25 cohorts."""
+import argparse
+import json
+from pathlib import Path
+
+METHODS=['bf16','loopspec','specvq','specvqplus']
+
+def report(root):
+    table=['| BS | BF16 tok/s | LoopSpec tok/s | ×BF16 | SpecVQ tok/s | ×BF16 | SpecVQ+ tok/s | ×BF16 |',
+           '| --- | --- | --- | --- | --- | --- | --- | --- |']
+    metadata=[];complete=True
+    for bs in (1,2,4,8,16):
+        job=root/'throughput'/f'bs{bs}'
+        manifest=json.loads((job/'manifest.json').read_text()) if (job/'manifest.json').exists() else None
+        values=[]
+        for method in METHODS:
+            path=job/method/'summary.json'
+            if not path.exists():values.append(None);complete=False;continue
+            s=json.loads(path.read_text());assert s['method']==method and s['samples']==30 and s['complete']
+            assert [i for c in s['cohorts'] for i in c['ids']]==list(range(30))
+            assert all(c['actual_batch']<=bs for c in s['cohorts'])
+            if not s['valid_pure_decode']:values.append('capacity');complete=False;continue
+            rate=s['decode_tokens']/s['decode_seconds'];assert rate==s['decode_tokens_per_second']
+            values.append(rate)
+            metadata.append(dict(bs=bs,method=method,host=manifest['host'],gpus=manifest['gpus'],
+                output_tokens=s['output_tokens'],decode_tokens=s['decode_tokens'],decode_seconds=s['decode_seconds']))
+        base=values[0];line=[str(bs)]
+        for i,v in enumerate(values):
+            line.append(f'{v:.2f}' if isinstance(v,float) else '容量回退' if v=='capacity' else '未完成')
+            if i:line.append(f'{v/base:.3f}×' if isinstance(v,float) and isinstance(base,float) else '—')
+        table.append('| '+' | '.join(line)+' |')
+    text='\n'.join(table)+'\n\nAIME25 30题，greedy，正常EOS，最多新增32768；TP2；每个BS的四方法使用同机同卡对。\n'
+    text+='主指标为cohort全部进入decode后的服务吞吐；实际输出长度不同，末批可能不足名义BS。不含prefill，发生回退重算的cell不计有效加速比。\n'
+    (root/'throughput.md').write_text(text)
+    (root/'throughput-metadata.json').write_text(json.dumps(dict(complete=complete,cells=metadata),indent=2)+'\n')
+    print(text)
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--root',type=Path,required=True);report(p.parse_args().root)
