@@ -32,3 +32,13 @@
 ## 候选 2/10
 - 范围：pool_configurator 计入 SpecVQ 固定 HP workspace、per-token 映射，允许 page1；修复 harness 空 HTTP body；验证输出按 attempt 分目录，保留首轮证据。
 - 内核不改；继续同机 TP2 AR/spec 配对验收，成功标准不变。
+
+### 第 2 轮结果
+- 0ca91992d，AST/bash/diff 检查 exit0。pool sizing 已通过，VQ+ 完成模型加载与紧凑缓存分配。
+- graph capture 失败：OuroModel.advance_batch 使用 inherited forward_prepare_native，绕过 OuroAttention.forward 的 raw-K/RoPE 接口。SpecVQ reader 因缺少 RoPE 明确拒绝执行，未产生结果。
+- BF16 harness 的端口处于 TIME_WAIT（未设 SO_REUSEADDR）；VQ GPU2 被另一个任务使用，资源保护拒绝启动。均无成功服务比较。并行其他任务提交 4967d1970 仅新增独立实验文件，本任务未改动。
+
+## 候选 3/10
+- 修改 Ouro mixed core：SpecVQ 单个混合深度 group 使用 Ouro 原有层 forward，保留共享投影、MLP 与 layer norms，raw K 按行 depth 进入紧凑缓存，RoPE cache 传入 reader。
+- harness socket 设置 SO_REUSEADDR，attempt 显式命名；换空闲 GPU6/7 验证纯 VQ，不干扰 GPU2 作业。
+- 继续原先验收，不放宽精度或生成长度要求。

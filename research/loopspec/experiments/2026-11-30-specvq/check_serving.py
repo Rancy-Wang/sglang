@@ -51,7 +51,7 @@ def main():
     ap.add_argument('--model',type=Path,required=True);ap.add_argument('--book',type=Path)
     ap.add_argument('--kind',choices=['bf16','vq','vqplus'],required=True)
     ap.add_argument('--gpus',required=True);ap.add_argument('--port',type=int,required=True)
-    ap.add_argument('--attempt',default='r2')
+    ap.add_argument('--attempt',default='r3')
     a=ap.parse_args();assert os.environ.get('TMUX')
     assert bool(a.book)==(a.kind!='bf16')
     root=a.root/(a.kind+'-'+a.attempt);root.mkdir(parents=True,exist_ok=False)
@@ -78,7 +78,9 @@ def main():
             name='spec' if spec else 'ar'
             # Never evict another job to make room.
             assert not subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-compute-apps=pid','--format=csv,noheader'],text=True).strip()
-            with socket.socket() as sock:sock.bind(('127.0.0.1',a.port))
+            with socket.socket() as sock:
+                sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+                sock.bind(('127.0.0.1',a.port))
             cmd=command(a,spec);(root/(name+'-command.json')).write_text(json.dumps(cmd))
             with (root/(name+'-server.log')).open('w') as log:
                 server=subprocess.Popen(cmd,cwd=REPO,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
