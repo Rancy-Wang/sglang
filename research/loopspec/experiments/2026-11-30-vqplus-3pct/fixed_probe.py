@@ -1,0 +1,137 @@
+"""Fixed-codec replay: unchanged oracle, exact topology diagnostic, paired graphs."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import torch
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "2026-11-27-residualquant-profile"))
+from run_isolated import bootstrap, OLD, ROOT
+
+bootstrap()
+sys.path.insert(0, str(OLD))
+import diagnose_paged as reference
+from sglang.kernels.ops.loopvq.residual_attention import ResidualAttention
+from topology_source import prepare
+
+
+def exact(a, b):
+    bits = torch.int16 if a.dtype == torch.bfloat16 else torch.int32
+    mismatch = (a.contiguous().view(bits) != b.contiguous().view(bits)).sum().item()
+    return {"mismatched_elements": mismatch, "elements": a.numel()}
+
+
+@torch.inference_mode()
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--snapshot", type=Path, required=True)
+    p.add_argument("--book", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--batches", type=int, nargs="+", default=[16])
+    p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
+    p.add_argument("--threads", type=int, nargs="+", default=[256])
+    p.add_argument("--length", type=int)
+    p.add_argument("--layer", type=int, default=23)
+    p.add_argument("--repeats", type=int, default=30)
+    p.add_argument("--loc-bits", type=int, choices=[32, 64], default=64)
+    p.add_argument("--repeat-requests", action="store_true")
+    a = p.parse_args()
+    assert all(4 <= b <= 16 for b in a.batches), "F01 uses the retained payload regime"
+    torch.backends.cuda.matmul.allow_tf32 = False
+    manifest = json.loads((a.snapshot / "manifest.json").read_text())
+    n = a.length or manifest["length"]
+    assert 80 <= n <= manifest["length"] and n % 8 == 0
+    rows = []
+    entries = sorted((x for x in manifest["files"] if x["layer"] == a.layer), key=lambda x: x["request"])
+    for item in entries[:max(a.batches)]:
+        path = a.snapshot / item["path"]
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"]
+        row = torch.load(path, map_location="cpu", weights_only=True)
+        if a.length:
+            row = dict(row)
+            for kind in ("k", "v"):
+                row[kind] = row[kind][:, :n].contiguous()
+        rows.append(row)
+    unique = len(rows)
+    if unique < max(a.batches):
+        assert a.repeat_requests
+        rows = (rows * ((max(a.batches) + unique - 1) // unique))[:max(a.batches)]
+    tables = {}
+    for kind, name in (("k", "codebook.pt"), ("v", "vq_v_codebook.pt")):
+        path = a.book / name
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == manifest["book_hashes"][name]
+        blob = torch.load(path, map_location="cpu", weights_only=True)
+        h0 = manifest["tp_rank"] * 8
+        tables[kind] = reference.build_coupled_codebook(blob["codebooks"], 48, 4, 4, 4, 16, 128)[a.layer, h0:h0+8].contiguous()
+        del blob
+    rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
+    extensions = {f"topology{t}": prepare(torch.device("cuda"), threads=t) for t in a.threads}
+    result = dict(source_sha=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                  gpu=torch.cuda.get_device_name(), torch=torch.__version__, cuda=torch.version.cuda,
+                  manifest=manifest, length=n, unique_requests=unique, repeated_requests=a.repeat_requests,
+                  layer=a.layer, loc_bits=a.loc_bits, capacities={k:v[1] for k,v in extensions.items()},
+                  timing="rotating/reversed paired CUDA graphs; 30 samples by default; 32 launches/graph; setup excluded; hot-cache single-layer replay",
+                  cases=[], passed=False)
+    a.output.parent.mkdir(parents=True, exist_ok=True)
+    for b in a.batches:
+        pool, raw, queries, ptr, loc = reference.make_pool(rows[:b], tables)
+        page, _, _, _, _ = reference.make_pool(rows[:b], tables, paged=2)
+        loc = loc.long() if a.loc_bits == 64 else loc
+        readers = {name: ResidualAttention(page, max_batch=b, max_context_len=32768,
+                                           global_table=True, layout=2, adaptive=False)
+                   for name in ["control", *extensions]}
+        assert readers["control"].use_payload(b)
+        for name, (ext, capacity) in extensions.items():
+            readers[name].payload_extension = ext
+            # The policy is frozen to the baseline; actual capacity is reported only.
+            readers[name].payload_capacity = 324
+        for loop in a.loops:
+            q = queries[loop]
+            k, v = reference.materialize(pool, raw, loop, rope, loc, n)
+            expected = reference.oracle(q, k, v, ptr, loc)
+            lses = []
+            for req in range(b):
+                slots = loc[int(ptr[req]):int(ptr[req+1])].long()
+                scores = torch.einsum("hd,nhd->hn", q[req].float(), k[slots].float()) * 128**-.5
+                lses.append(torch.logsumexp(scores, -1))
+            expected_lse = torch.stack(lses)
+            calls, checks, outputs = {}, {}, {}
+            for name, reader in readers.items():
+                fn = lambda reader=reader: reader.forward(q, loop, ptr, loc, rope, 128**-.5)
+                reader.partial.fill_(float("nan"))
+                reader.lse.fill_(float("nan"))
+                got = fn()
+                torch.testing.assert_close(got, expected, atol=.002, rtol=.01)
+                torch.testing.assert_close(reader.lse[:b].logsumexp(-1), expected_lse, atol=2e-5, rtol=2e-5)
+                assert torch.isfinite(reader.partial[:b]).all()
+                outputs[name] = (got.clone(), reader.partial[:b].clone(), reader.lse[:b].clone())
+                checks[name] = dict(output=reference.metrics(got, expected), lse_max_abs=float((reader.lse[:b].logsumexp(-1)-expected_lse).abs().max()))
+                calls[name] = fn
+            for name in extensions:
+                checks[name]["exact_control"] = {key: exact(x, y) for key,x,y in zip(("output", "partial", "lse"), outputs[name], outputs["control"])}
+            # Same reconstructed values isolate reader overhead from compression quality.
+            native = reference.NativeAttention(k, v, q, ptr, loc, max_splits=8, dynamic=True)
+            torch.testing.assert_close(native(), expected, atol=.002, rtol=.01)
+            calls["bf16_reconstructed"] = native
+            original_k, original_v = reference.materialize(pool, raw, loop, rope, loc, n, original=True)
+            original_expected = reference.oracle(q, original_k, original_v, ptr, loc)
+            original_native = reference.NativeAttention(original_k, original_v, q, ptr, loc, max_splits=8, dynamic=True)
+            torch.testing.assert_close(original_native(), original_expected, atol=.002, rtol=.01)
+            calls["bf16_original"] = original_native
+            timing = reference.paired(calls, a.repeats, 32)
+            record = dict(batch=b, loop=loop, correctness=checks, timing=timing)
+            result["cases"].append(record)
+            a.output.write_text(json.dumps(result, indent=2)+"\n")
+            print(json.dumps(dict(batch=b, loop=loop, checks=checks, timing_us={key:value["median_ms"]*1000 for key,value in timing.items()})), flush=True)
+        del readers, pool, raw, queries, page
+    result["passed"] = True
+    result["bitwise_control_passed"] = all(v["mismatched_elements"] == 0 for c in result["cases"] for name in extensions for v in c["correctness"][name]["exact_control"].values())
+    a.output.write_text(json.dumps(result, indent=2)+"\n")
+
+
+if __name__ == "__main__":
+    main()
