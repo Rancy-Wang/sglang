@@ -74,3 +74,12 @@ F02 screen exit0: consume256 approximately118.3us versus control128.7us and orig
 4. Success: exact-control partial/LSE/output, independent oracle and nonnegative activeCTA intervals; report diagnostic cycles separately from unprofiled latency. This round itself does not claim a faster candidate.
 5. Risks: clock stores perturb compilation, registers and scheduling; CTA cycles are not additive device time or hardware-counter evidence. Do not infer HBM bandwidth from residence cycles.
 6. Validation: source-transform/AST audit; same frozen snapshot/book, B16/N2048/loop0/int64 on a freeA100,30paired graph samples plus30clock samples. Preserve raw clocks and overhead so later hypotheses are auditable.
+
+## F08/20 — compact physical grid, unchanged logical partitions (pre-edit)
+
+1. Purpose: test whether scheduling32physical CTAs per head when only a few partitions are active causes avoidable overhead. This is a launch hypothesis, not an NCU finding.
+2. Steps: deriveF02consume256, launch6/8/16physical CTAs per head as separate ablations; each CTA visits logical splits blockIdx.z,blockIdx.z+gridDim.z,... below32. Keep original R13active/per/length math and all logicalpartial identities. Empty logicalsplits still write exactlyzero/-inf. Add a uniform CTA barrier after each nonempty logicalsplit before shared storage is reused. Empty handling becomes uniform continue, not threaddivergent return. All FP32 operations within each partition remain unchanged.
+3. Scope: new compact_grid_source.py and fixed_probe.py dispatch only. No residual storage/recovery/production default changes, and no new split policy.
+4. Success: all output/partial/LSE bitexact and oracle pass; paired reduction in latency overF02. Any winner needs tails/32K40K/memcheck/Graph/fullmodel checks, as serializing active partitions at long contexts can regress.
+5. Risks: more serial work at longN, extra synchronization, unbalanced requests and compiler changes. Do not conflate logicalsplit count with physicalCTA count. Prior R19 changed reduction topology and failedwidegreedy; this experiment explicitly preserves it.
+6. Validation: source inverseaudit, prove each32logicalsplit visitedonce, uniform barrier/controlflow audit, samefourloopB16/N2K replay/30samples and actualresources. Reject any correctnessfailure or latencyregression.

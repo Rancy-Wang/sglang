@@ -29,15 +29,53 @@ def main():
     p.add_argument("--output-length", type=int, default=128)
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--repeats", type=int, default=3)
+    p.add_argument("--candidate", choices=["consume256"])
+    p.add_argument("--reference", type=Path, help="Current VQ+ lifecycle output directory")
+    p.add_argument("--wide-reference", type=Path, help="Current VQ+ wide-greedy output directory")
+    p.add_argument("--wide-greedy", action="store_true")
     a = p.parse_args()
     assert len(a.gpus.split(",")) == 2
+    if (a.candidate or a.reference or a.wide_greedy or a.wide_reference) and "vqplus" not in a.arms:
+        p.error("Candidate/reference/wide controls require the vqplus arm")
+    if a.wide_reference and not a.wide_greedy:
+        p.error("--wide-reference requires --wide-greedy")
+    for reference in (a.reference, a.wide_reference):
+        if reference is not None and not reference.is_dir():
+            p.error(f"Reference directory does not exist: {reference}")
     a.out.mkdir(parents=True, exist_ok=False)
     env = serving_env(a.gpus)
+    env.pop("VQ3_FIXED_CANDIDATE", None)
     check = HERE.parent / "2026-11-26-vqplus-residual/check_serving.py"
+    wide_check = HERE.parent / "2026-11-27-residualquant-profile/wide_greedy.py"
     url = f"http://127.0.0.1:{a.port}"
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    all_results = {"source": source, "gpu_pair": a.gpus, "arms": {}, "passed": False}
+    all_results = {"source": source, "gpu_pair": a.gpus, "candidate": a.candidate,
+                   "arms": {}, "passed": False}
     server = None
+
+    def candidate_hashes():
+        payload = ROOT / "python/sglang/kernels/ops/loopvq"
+        paths = {"sitecustomize.py": HERE / "hooks/sitecustomize.py",
+                 "consume_source.py": HERE / "consume_source.py",
+                 "topology_source.py": HERE / "topology_source.py",
+                 "residual_attention_payload_cuda.py": payload / "residual_attention_payload_cuda.py",
+                 "residual_context.py": payload / "residual_context.py"}
+        return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
+
+    def verify_hook(logpath, expected):
+        receipts = []
+        for line in logpath.read_text(errors="replace").splitlines():
+            if "VQ3_FIXED_HOOK " not in line:
+                continue
+            item = json.loads(line.split("VQ3_FIXED_HOOK ", 1)[1])
+            if item.get("phase") == "prepared":
+                assert item["candidate"] == "consume256"
+                assert item["physical_threads"] == 256 and item["logical_threads"] == 512
+                assert item["policy_capacity"] == 324 and item["actual_capacity"] > 0
+                assert item["source_hashes"] == expected, "Candidate hook/source hash mismatch"
+                receipts.append(item)
+        assert len({item["pid"] for item in receipts}) >= 2, "Missing candidate preparation receipt for both TP processes"
+        return receipts
 
     def occupied():
         return subprocess.check_output(["nvidia-smi", "-i", a.gpus, "--query-compute-apps=pid", "--format=csv,noheader"], text=True).strip()
@@ -50,6 +88,11 @@ def main():
                 sock.bind(("127.0.0.1", a.port))
             work = a.out / arm
             work.mkdir()
+            arm_env = env.copy()
+            selected_candidate = a.candidate if arm == "vqplus" else None
+            if selected_candidate:
+                arm_env["VQ3_FIXED_CANDIDATE"] = selected_candidate
+                arm_env["PYTHONPATH"] = os.pathsep.join((str(HERE / "hooks"), str(HERE), env["PYTHONPATH"]))
             book = a.residual_book if arm == "vqplus" else a.original_book if arm == "loopvq" else None
             cmd = server_command(a.model, book, arm == "vqplus", a.port, 32768, 1)
             cmd[cmd.index("--max-total-tokens")+1] = "65536"
@@ -58,13 +101,20 @@ def main():
             j = cmd.index("--cuda-graph-backend-prefill")
             cmd[i:j] = ["1", "2", "4", "8", "16", "32", "64"]
             identity = dict(source=source, command=cmd, model=str(a.model), book=str(book) if book else None,
+                            candidate=selected_candidate, candidate_hook_verified=False,
+                            lifecycle_reference=str(a.reference) if arm == "vqplus" and a.reference else None,
+                            wide_reference=str(a.wide_reference) if arm == "vqplus" and a.wide_reference else None,
+                            wide_greedy=bool(arm == "vqplus" and a.wide_greedy),
                             gpu=subprocess.check_output(["nvidia-smi", "-i", a.gpus, "--query-gpu=uuid,name,driver_version", "--format=csv,noheader"], text=True))
+            if selected_candidate:
+                identity["candidate_source_hashes"] = candidate_hashes()
+                identity["candidate_pythonpath"] = arm_env["PYTHONPATH"]
             if book:
                 identity["book_hashes"] = {name: hashlib.sha256((book/name).read_bytes()).hexdigest() for name in ("codebook.pt", "vq_v_codebook.pt")}
             (work/"identity.json").write_text(json.dumps(identity, indent=2)+"\n")
             logpath = work/"server.log"
             with logpath.open("w") as log:
-                server = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                server = subprocess.Popen(cmd, cwd=ROOT, env=arm_env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             (work/"server.pid").write_text(str(server.pid)+"\n")
             print(json.dumps(dict(arm=arm, status="starting", pid=server.pid)), flush=True)
             deadline = time.monotonic()+1800
@@ -77,17 +127,35 @@ def main():
                     time.sleep(3)
             else:
                 raise TimeoutError("Server startup")
+            if selected_candidate:
+                identity["candidate_hook_receipts"] = verify_hook(logpath, identity["candidate_source_hashes"])
+                identity["candidate_hook_verified"] = True
+                (work/"identity.json").write_text(json.dumps(identity, indent=2)+"\n")
             common = [sys.executable, str(check), "--url", url, "--model", str(a.model),
                       "--server-log", str(logpath), "--method", arm,
                       "--input-length", str(a.input_length)]
             if arm == "vqplus":
                 common += ["--expected-layout", "page-head", "--expected-page-kernel", "cuda"]
             with (work/"client.log").open("w") as log:
-                subprocess.run(common+["--suite", "lifecycle", "--out", str(work/"lifecycle")], env=env, cwd=ROOT,
+                lifecycle = common+["--suite", "lifecycle", "--out", str(work/"lifecycle")]
+                if arm == "vqplus" and a.reference:
+                    lifecycle += ["--reference", str(a.reference)]
+                subprocess.run(lifecycle, env=arm_env, cwd=ROOT,
                                stdout=log, stderr=subprocess.STDOUT, check=True)
+                identity["lifecycle_passed"] = True
+                identity["lifecycle_reference_compared"] = bool(arm == "vqplus" and a.reference)
+                if arm == "vqplus" and a.wide_greedy:
+                    wide = [sys.executable, str(wide_check), "--url", url, "--model", str(a.model),
+                            "--out", str(work/"wide-greedy")]
+                    if a.wide_reference:
+                        wide += ["--reference", str(a.wide_reference)]
+                    subprocess.run(wide, env=arm_env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True)
+                    identity["wide_greedy_passed"] = True
+                    identity["wide_reference_compared"] = bool(a.wide_reference)
+                (work/"identity.json").write_text(json.dumps(identity, indent=2)+"\n")
                 subprocess.run(common+["--suite", "timing", "--out", str(work/"timing"),
                                        "--batches", *map(str, a.batches), "--output-length", str(a.output_length),
-                                       "--repeats", str(a.repeats)], env=env, cwd=ROOT,
+                                       "--repeats", str(a.repeats)], env=arm_env, cwd=ROOT,
                                stdout=log, stderr=subprocess.STDOUT, check=True)
             all_results["arms"][arm] = json.loads((work/"timing/summary.json").read_text())
             (a.out/"summary.json").write_text(json.dumps(all_results, indent=2)+"\n")
