@@ -152,3 +152,11 @@ C03 exit0GPU0 in10.13s,peak2295599616bytes; everyservedK/Vlocalpairerrornonincre
 4. Success: existingboundary/40K/Graph/memcheck, fullsame-formatlifecycle/widegreedytokenIDagreement, andpairedservice≥.97originalVQ. Report failureifoutside3%; kernelgate remainsseparate. No claimfrompreparealone thatalltokensusedcandidate.
 5. Risks: paddedB16graphsinclude9–15actualrequests, additionalextensionload, capture-staticdispatch mustnotreaddevicevalues. Hookmustfailclosedonmissingsourcehash/dualTP receipts. Keepknownoldcandidate usableforcomparison.
 6. Validation: localdeferredimport/fakewrappermechanics; freshfrozenworktree onA10,sameGPU0/1 model/books/limits; comparecurrentreference then≥3timings andoriginalVQ arm. Atmostonehookchoiceperrun; rawidentity/PIDs preserved. Memcheckfiltersactualkernelname aftercheckingtoolcapabilities.
+
+## Completed measurements F12–F14 and C06
+
+F12 all four loops passed oracle and bitwise output/partial/LSE. Combined PV medians114.74–114.96us versus128.50–128.72us current and100.87–101.06us original VQ; the3% kernel gate is not met. Combined QK is similar, combined both regresses to126.9us. F13 prefetch variants are exact but194.6–252.5us versus118.0–118.2us F02; reject.
+
+F14 completed24 B/N/loop cases with all oracle and bitwise gates passed. B4 favors consume512 at all four lengths; B8 favors512 at1K/2K/4K andcombinedPV at8K; B16 favors512 at1K andcombinedPV at2K/4K/8K. B16/N1K combinedPV97.3us is slower than current75.2us. B16/N8K combinedPV388.4–388.6us remains5.2–5.3% slower than original369.1us. No global256-thread promotion. Followupint32/layers0,47 is running.
+
+C06 completed22.67s with2.177GB peakallocated. Parent-conditionalchild4 is closer to BF16 than actual original VQ in allfourloops (outputRMSEratios.2085,.0988,.1494,.2464), but worse than currentINT4 by12.55,11.19,12.11,14.38times. Its no-local-SSE-regression guarantee is against sameparent only, not INT4 and not attention. Packedroundtrip and jointKchoice checks passed. These are singlelayer teacherhistory proxies, not fullmodelaccuracy. Table artifact SHA25694df6794bd791c6606b99540aada5fb55fe7677933eda1ccce6094880cb612df.
