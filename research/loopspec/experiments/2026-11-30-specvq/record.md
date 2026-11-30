@@ -181,3 +181,11 @@
 - 2026-11-30约11:49（UTC+8）核对：正式BF16 BS1已完成3/30、BS4完成8/30；BS2与BS8首cohort生成中；BS16仍排在A13 BS8之后。完整20个throughput cell均未交付，不能给最终speedup。
 - SSH跳板与全部旧目标会话曾断开，等30秒后一次恢复X5成功，再经该master恢复A12/A13，tmux任务未重启且继续推进。当前X5 session14389、socket /tmp/specvq-x5-recovery.sock、shell262845；A12 session19891、socket /tmp/specvq-a12-r11.sock、shell3552780；A13 session31050、socket /tmp/specvq-a13-r11.sock、shell3847736。旧20413/26159/64931/68112/90412均已失效，不声称在线。
 - 已建立当前线程30分钟跟进specvq-aime25（ACTIVE）：检查实测进度、退出码、graph和retraction，保持累计13轮上限，不重复样本。完成并同步最终Markdown/metadata至本地后暂停；明确失败先报告。此跟进不恢复旧准确率实验。
+
+### 跟进 2026-11-30 12:23（UTC+8）
+- 无源码或行为配置修改，仍候选11/13。X5/A12/A13原持久连接存活，tmux任务仍运行，无重复启动。
+- 完整cohort进度：BF16 BS1 7/30、BS2 10/30、BS4 8/30、BS8 8/30；BS16仍排队，其他方法尚未进入正式测量。部分当前cohort内已有EOS/长度完成，但未据此冒称整cohort完成。
+- 发现容量回退：A13 BF16 BS4在04:11:12 UTC撤回1个请求；BS8在04:17:50及04:22:13 UTC各撤回1个请求（TP0/TP1重复日志算同一事件）。当前缓存上限81920，总上下文40960，TP2、A100-80GB；长答案达到新增32768，导致多个请求的总KV超过本次已分配池。BS4恢复请求的SSE meta.num_retractions=1，BS8部分被撤回请求尚未恢复，不能仅用最后一条仍为0的客户端元数据误判无回退。
+- BS1/2尚未观察到回退。所有四个在运行的baseline日志均无decode graph False。A13每个测试GPU仅1个本任务TP进程，没有其他作业共同占用测试卡，排除本次“多进程抢卡”猜测。
+- 含retraction的cell不得输出有效纯decode速比；现有汇总会标容量回退。继续保留完整输出和后续方法，未擅自降低BS/输出上限/改TP，也未修改正在运行的源码。最终还需核对共同decode起点实际活跃请求数，防止把容量等待造成的较小实际并发标成名义BS。容量受限是测试终态结果，不应为了凑齐数字无限重跑；所有cell进入终态后交付表及N/A原因。
+- 证据：远端heartbeat-20261130-0423.json（完整状态/回退日志/当前SSE末事件）、各BS bf16/server.log与cohort events；轻量snapshot同步本地evidence。
