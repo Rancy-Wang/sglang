@@ -1,0 +1,840 @@
+{
+  "gate": "FAIL",
+  "reason": "PV address preparation instruction count did not decrease versus F21; no attention workload permitted by predeclared gate",
+  "method": "For each of16 predicated PV partial STS instructions, count predicated integer address instructions after previous PV store; first store includes12 preceding instructions. Complete windows retained for independent inspection. Static counts are not cycles. Compact receipt retains representative coordinate0/1/4 windows; full disassembly retained in local raw artifact.",
+  "F21": {
+    "int64": {
+      "function": "_Z11bank_stage1IlEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi",
+      "total_static_instructions": 1928,
+      "opcode_counts": {
+        "F2FP.BF16.PACK_AB": 40,
+        "FFMA": 90,
+        "I2F": 25,
+        "IMAD": 31,
+        "IMAD.SHL.U32": 61,
+        "LDS": 68,
+        "LDS.128": 2,
+        "LEA.HI": 14,
+        "LOP3.LUT": 111,
+        "PRMT": 81,
+        "SHF.R.U32.HI": 22,
+        "STS": 58
+      },
+      "pv_store_count": 16,
+      "pv_address_counts": [
+        5,
+        6,
+        6,
+        6,
+        5,
+        6,
+        6,
+        6,
+        5,
+        6,
+        6,
+        6,
+        5,
+        6,
+        6,
+        6
+      ],
+      "pv_address_total": 92,
+      "pv_windows": [
+        {
+          "coordinate": 0,
+          "store": [
+            "4a70",
+            "@!P0 STS [R9.X4+0x1200], R26"
+          ],
+          "address_instructions": [
+            [
+              "4a20",
+              "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+            ],
+            [
+              "4a30",
+              "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+            ],
+            [
+              "4a40",
+              "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+            ],
+            [
+              "4a50",
+              "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+            ],
+            [
+              "4a60",
+              "@!P0 IMAD R9, R30, 0x80, R9"
+            ]
+          ],
+          "count": 5
+        },
+        {
+          "coordinate": 1,
+          "store": [
+            "4b30",
+            "@!P0 STS [R9.X4+0x1200], R26"
+          ],
+          "address_instructions": [
+            [
+              "4ac0",
+              "@!P0 IMAD.SHL.U32 R4, R31, 0x10, RZ"
+            ],
+            [
+              "4ae0",
+              "@!P0 LOP3.LUT R4, R4, 0x70, RZ, 0xc0, !PT"
+            ],
+            [
+              "4af0",
+              "@!P0 LOP3.LUT R4, R4, 0x1, RZ, 0xfc, !PT"
+            ],
+            [
+              "4b00",
+              "@!P0 SHF.R.U32.HI R9, RZ, 0x5, R4"
+            ],
+            [
+              "4b10",
+              "@!P0 LOP3.LUT R9, R9, R4, RZ, 0x3c, !PT"
+            ],
+            [
+              "4b20",
+              "@!P0 IMAD R9, R30, 0x80, R9"
+            ]
+          ],
+          "count": 6
+        },
+        {
+          "coordinate": 4,
+          "store": [
+            "4d80",
+            "@!P0 STS [R5.X4+0x1200], R26"
+          ],
+          "address_instructions": [
+            [
+              "4d20",
+              "@!P0 IMAD.SHL.U32 R4, R31, 0x10, RZ"
+            ],
+            [
+              "4d40",
+              "@!P0 LOP3.LUT R4, R4, 0x70, RZ, 0xc0, !PT"
+            ],
+            [
+              "4d50",
+              "@!P0 LOP3.LUT R4, R4, 0x4, RZ, 0xfc, !PT"
+            ],
+            [
+              "4d60",
+              "@!P0 LEA.HI R5, R4, R4, RZ, 0x1b"
+            ],
+            [
+              "4d70",
+              "@!P0 IMAD R5, R30, 0x80, R5"
+            ]
+          ],
+          "count": 5
+        }
+      ]
+    },
+    "int32": {
+      "function": "_Z11bank_stage1IiEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi",
+      "total_static_instructions": 1920,
+      "opcode_counts": {
+        "F2FP.BF16.PACK_AB": 40,
+        "FFMA": 90,
+        "I2F": 25,
+        "IMAD": 30,
+        "IMAD.SHL.U32": 59,
+        "LDS": 68,
+        "LDS.128": 2,
+        "LEA.HI": 14,
+        "LOP3.LUT": 111,
+        "PRMT": 81,
+        "SHF.R.U32.HI": 22,
+        "STS": 58
+      },
+      "pv_store_count": 16,
+      "pv_address_counts": [
+        5,
+        6,
+        6,
+        6,
+        5,
+        6,
+        6,
+        6,
+        5,
+        6,
+        6,
+        6,
+        5,
+        6,
+        6,
+        6
+      ],
+      "pv_address_total": 92,
+      "pv_windows": [
+        {
+          "coordinate": 0,
+          "store": [
+            "4a40",
+            "@!P0 STS [R9.X4+0x1200], R26"
+          ],
+          "address_instructions": [
+            [
+              "49f0",
+              "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+            ],
+            [
+              "4a00",
+              "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+            ],
+            [
+              "4a10",
+              "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+            ],
+            [
+              "4a20",
+              "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+            ],
+            [
+              "4a30",
+              "@!P0 IMAD R9, R30, 0x80, R9"
+            ]
+          ],
+          "count": 5
+        },
+        {
+          "coordinate": 1,
+          "store": [
+            "4b00",
+            "@!P0 STS [R9.X4+0x1200], R26"
+          ],
+          "address_instructions": [
+            [
+              "4a90",
+              "@!P0 IMAD.SHL.U32 R4, R31, 0x10, RZ"
+            ],
+            [
+              "4ab0",
+              "@!P0 LOP3.LUT R4, R4, 0x70, RZ, 0xc0, !PT"
+            ],
+            [
+              "4ac0",
+              "@!P0 LOP3.LUT R4, R4, 0x1, RZ, 0xfc, !PT"
+            ],
+            [
+              "4ad0",
+              "@!P0 SHF.R.U32.HI R9, RZ, 0x5, R4"
+            ],
+            [
+              "4ae0",
+              "@!P0 LOP3.LUT R9, R9, R4, RZ, 0x3c, !PT"
+            ],
+            [
+              "4af0",
+              "@!P0 IMAD R9, R30, 0x80, R9"
+            ]
+          ],
+          "count": 6
+        },
+        {
+          "coordinate": 4,
+          "store": [
+            "4d50",
+            "@!P0 STS [R5.X4+0x1200], R26"
+          ],
+          "address_instructions": [
+            [
+              "4cf0",
+              "@!P0 IMAD.SHL.U32 R4, R31, 0x10, RZ"
+            ],
+            [
+              "4d10",
+              "@!P0 LOP3.LUT R4, R4, 0x70, RZ, 0xc0, !PT"
+            ],
+            [
+              "4d20",
+              "@!P0 LOP3.LUT R4, R4, 0x4, RZ, 0xfc, !PT"
+            ],
+            [
+              "4d30",
+              "@!P0 LEA.HI R5, R4, R4, RZ, 0x1b"
+            ],
+            [
+              "4d40",
+              "@!P0 IMAD R5, R30, 0x80, R5"
+            ]
+          ],
+          "count": 5
+        }
+      ]
+    }
+  },
+  "F28": [
+    {
+      "context": 32768,
+      "extension": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f28_pv_bank_base_t256/vq3_f28_pv_bank_base_t256.so",
+      "elf_sha256": "1504f4d137109a4de3f05600f59c413e17fb5c53e3abe5be11f98264d8dcd5d2",
+      "capacity": 648,
+      "resource_usage": "\nFatbin elf code:\n================\narch = sm_80\ncode version = [1,8]\nhost = linux\ncompile_size = 64bit\nidentifier = /homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f28_pv_bank_base_t256/cuda.cu\n\nResource usage:\n Common:\n  GLOBAL:250 CONSTANT[3]:429 CONSTANT[4]:272\n Function _Z20bfround_check_kernelPKfPfS1_l:\n  REG:16 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:384 TEXTURE:0 SURFACE:0 SAMPLER:0\n Function _Z16bank_base_stage1IlEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi:\n  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:512 TEXTURE:0 SURFACE:0 SAMPLER:0\n Function _Z16bank_base_stage1IiEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi:\n  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:512 TEXTURE:0 SURFACE:0 SAMPLER:0\n",
+      "kernels": {
+        "int64": {
+          "function": "_Z16bank_base_stage1IlEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi",
+          "total_static_instructions": 1928,
+          "opcode_counts": {
+            "F2FP.BF16.PACK_AB": 40,
+            "FFMA": 90,
+            "I2F": 25,
+            "IMAD": 31,
+            "IMAD.SHL.U32": 61,
+            "LDS": 68,
+            "LDS.128": 2,
+            "LEA.HI": 26,
+            "LOP3.LUT": 111,
+            "PRMT": 81,
+            "SHF.R.U32.HI": 10,
+            "STS": 58
+          },
+          "pv_store_count": 16,
+          "pv_address_counts": [
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6
+          ],
+          "pv_address_total": 92,
+          "pv_windows": [
+            {
+              "coordinate": 0,
+              "store": [
+                "4a70",
+                "@!P0 STS [R9.X4+0x1200], R26"
+              ],
+              "address_instructions": [
+                [
+                  "4a20",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4a30",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a40",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a50",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4a60",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 5
+            },
+            {
+              "coordinate": 1,
+              "store": [
+                "4b30",
+                "@!P0 STS [R9.X4+0x1200], R26"
+              ],
+              "address_instructions": [
+                [
+                  "4ac0",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4ad0",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4af0",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4b00",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4b10",
+                  "@!P0 LOP3.LUT R9, R9, 0x1, RZ, 0x3c, !PT"
+                ],
+                [
+                  "4b20",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 6
+            },
+            {
+              "coordinate": 4,
+              "store": [
+                "4d80",
+                "@!P0 STS [R4.X4+0x1210], R11"
+              ],
+              "address_instructions": [
+                [
+                  "4d20",
+                  "@!P0 IMAD.SHL.U32 R5, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4d30",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d50",
+                  "@!P0 LOP3.LUT R5, R5, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d60",
+                  "@!P0 LEA.HI R5, R4, R5, RZ, 0x1f"
+                ],
+                [
+                  "4d70",
+                  "@!P0 IMAD R4, R30, 0x80, R5"
+                ]
+              ],
+              "count": 5
+            }
+          ]
+        },
+        "int32": {
+          "function": "_Z16bank_base_stage1IiEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi",
+          "total_static_instructions": 1920,
+          "opcode_counts": {
+            "F2FP.BF16.PACK_AB": 40,
+            "FFMA": 90,
+            "I2F": 25,
+            "IMAD": 30,
+            "IMAD.SHL.U32": 59,
+            "LDS": 68,
+            "LDS.128": 2,
+            "LEA.HI": 26,
+            "LOP3.LUT": 111,
+            "PRMT": 81,
+            "SHF.R.U32.HI": 10,
+            "STS": 58
+          },
+          "pv_store_count": 16,
+          "pv_address_counts": [
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6
+          ],
+          "pv_address_total": 92,
+          "pv_windows": [
+            {
+              "coordinate": 0,
+              "store": [
+                "4a40",
+                "@!P0 STS [R9.X4+0x1200], R26"
+              ],
+              "address_instructions": [
+                [
+                  "49f0",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4a00",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a10",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a20",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4a30",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 5
+            },
+            {
+              "coordinate": 1,
+              "store": [
+                "4b00",
+                "@!P0 STS [R9.X4+0x1200], R26"
+              ],
+              "address_instructions": [
+                [
+                  "4a90",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4aa0",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4ac0",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4ad0",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4ae0",
+                  "@!P0 LOP3.LUT R9, R9, 0x1, RZ, 0x3c, !PT"
+                ],
+                [
+                  "4af0",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 6
+            },
+            {
+              "coordinate": 4,
+              "store": [
+                "4d50",
+                "@!P0 STS [R4.X4+0x1210], R11"
+              ],
+              "address_instructions": [
+                [
+                  "4cf0",
+                  "@!P0 IMAD.SHL.U32 R5, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4d00",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d20",
+                  "@!P0 LOP3.LUT R5, R5, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d30",
+                  "@!P0 LEA.HI R5, R4, R5, RZ, 0x1f"
+                ],
+                [
+                  "4d40",
+                  "@!P0 IMAD R4, R30, 0x80, R5"
+                ]
+              ],
+              "count": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "context": 40960,
+      "extension": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f28_pv_bank_base_t256_ctx40k/vq3_f28_pv_bank_base_t256_ctx40k.so",
+      "elf_sha256": "8a41b3d7073941204bba9a237c3c08116dd603e140ba676b5e598949fa081f64",
+      "capacity": 648,
+      "resource_usage": "\nFatbin elf code:\n================\narch = sm_80\ncode version = [1,8]\nhost = linux\ncompile_size = 64bit\nidentifier = /homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f28_pv_bank_base_t256_ctx40k/cuda.cu\n\nResource usage:\n Common:\n  GLOBAL:257 CONSTANT[3]:429 CONSTANT[4]:272\n Function _Z20bfround_check_kernelPKfPfS1_l:\n  REG:16 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:384 TEXTURE:0 SURFACE:0 SAMPLER:0\n Function _Z16bank_base_stage1IlEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi:\n  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:512 TEXTURE:0 SURFACE:0 SAMPLER:0\n Function _Z16bank_base_stage1IiEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi:\n  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:512 TEXTURE:0 SURFACE:0 SAMPLER:0\n",
+      "kernels": {
+        "int64": {
+          "function": "_Z16bank_base_stage1IlEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi",
+          "total_static_instructions": 1928,
+          "opcode_counts": {
+            "F2FP.BF16.PACK_AB": 40,
+            "FFMA": 90,
+            "I2F": 25,
+            "IMAD": 31,
+            "IMAD.SHL.U32": 61,
+            "LDS": 68,
+            "LDS.128": 2,
+            "LEA.HI": 26,
+            "LOP3.LUT": 111,
+            "PRMT": 81,
+            "SHF.R.U32.HI": 10,
+            "STS": 58
+          },
+          "pv_store_count": 16,
+          "pv_address_counts": [
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6
+          ],
+          "pv_address_total": 92,
+          "pv_windows": [
+            {
+              "coordinate": 0,
+              "store": [
+                "4a70",
+                "@!P0 STS [R9.X4+0x1600], R26"
+              ],
+              "address_instructions": [
+                [
+                  "4a20",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4a30",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a40",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a50",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4a60",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 5
+            },
+            {
+              "coordinate": 1,
+              "store": [
+                "4b30",
+                "@!P0 STS [R9.X4+0x1600], R26"
+              ],
+              "address_instructions": [
+                [
+                  "4ac0",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4ad0",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4af0",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4b00",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4b10",
+                  "@!P0 LOP3.LUT R9, R9, 0x1, RZ, 0x3c, !PT"
+                ],
+                [
+                  "4b20",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 6
+            },
+            {
+              "coordinate": 4,
+              "store": [
+                "4d80",
+                "@!P0 STS [R4.X4+0x1610], R11"
+              ],
+              "address_instructions": [
+                [
+                  "4d20",
+                  "@!P0 IMAD.SHL.U32 R5, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4d30",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d50",
+                  "@!P0 LOP3.LUT R5, R5, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d60",
+                  "@!P0 LEA.HI R5, R4, R5, RZ, 0x1f"
+                ],
+                [
+                  "4d70",
+                  "@!P0 IMAD R4, R30, 0x80, R5"
+                ]
+              ],
+              "count": 5
+            }
+          ]
+        },
+        "int32": {
+          "function": "_Z16bank_base_stage1IiEvPK13__nv_bfloat16PKhS4_S2_S2_S4_S4_PK6__halfS7_S2_S2_PKiPKT_PKfPfSF_iillfi",
+          "total_static_instructions": 1920,
+          "opcode_counts": {
+            "F2FP.BF16.PACK_AB": 40,
+            "FFMA": 90,
+            "I2F": 25,
+            "IMAD": 30,
+            "IMAD.SHL.U32": 59,
+            "LDS": 68,
+            "LDS.128": 2,
+            "LEA.HI": 26,
+            "LOP3.LUT": 111,
+            "PRMT": 81,
+            "SHF.R.U32.HI": 10,
+            "STS": 58
+          },
+          "pv_store_count": 16,
+          "pv_address_counts": [
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6,
+            5,
+            6,
+            6,
+            6
+          ],
+          "pv_address_total": 92,
+          "pv_windows": [
+            {
+              "coordinate": 0,
+              "store": [
+                "4a40",
+                "@!P0 STS [R9.X4+0x1600], R26"
+              ],
+              "address_instructions": [
+                [
+                  "49f0",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4a00",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a10",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4a20",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4a30",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 5
+            },
+            {
+              "coordinate": 1,
+              "store": [
+                "4b00",
+                "@!P0 STS [R9.X4+0x1600], R26"
+              ],
+              "address_instructions": [
+                [
+                  "4a90",
+                  "@!P0 IMAD.SHL.U32 R8, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4aa0",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4ac0",
+                  "@!P0 LOP3.LUT R9, R8, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4ad0",
+                  "@!P0 LEA.HI R9, R4, R9, RZ, 0x1f"
+                ],
+                [
+                  "4ae0",
+                  "@!P0 LOP3.LUT R9, R9, 0x1, RZ, 0x3c, !PT"
+                ],
+                [
+                  "4af0",
+                  "@!P0 IMAD R9, R30, 0x80, R9"
+                ]
+              ],
+              "count": 6
+            },
+            {
+              "coordinate": 4,
+              "store": [
+                "4d50",
+                "@!P0 STS [R4.X4+0x1610], R11"
+              ],
+              "address_instructions": [
+                [
+                  "4cf0",
+                  "@!P0 IMAD.SHL.U32 R5, R31.reuse, 0x10, RZ"
+                ],
+                [
+                  "4d00",
+                  "@!P0 LOP3.LUT R4, R31, 0x6, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d20",
+                  "@!P0 LOP3.LUT R5, R5, 0x70, RZ, 0xc0, !PT"
+                ],
+                [
+                  "4d30",
+                  "@!P0 LEA.HI R5, R4, R5, RZ, 0x1f"
+                ],
+                [
+                  "4d40",
+                  "@!P0 IMAD R4, R30, 0x80, R5"
+                ]
+              ],
+              "count": 5
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "prepare_passed": true,
+  "baseline_reference_sha256": "1a81c1953ae66b03841b2b8794c6e0025b50783c40ddb88b23460dd60501ed23",
+  "raw_local_artifact": "f28-a12-disassembly.json (retain locally; do not stage raw dump)",
+  "raw_local_sha256": "7837503207c8254c1ea7cc9190ffa21aabcfdf078b100c4dc8f3e81f35ab098c",
+  "remote_prepare_path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f28-a12-prepare.json",
+  "remote_reference_paths": [
+    "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f18-a12-sass.txt",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/f21-a12-sass.txt"
+  ]
+}

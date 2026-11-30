@@ -1,0 +1,24 @@
+{
+  "captured_unix": 1796020017.353816,
+  "source": "9d2ac32b4d4927138aaa653e0dac7008913dd8fa",
+  "pids": {
+    "3687343": [
+      "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torchvision.libs/libcudart.faf08d9a.so.13",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f18_scale_t256_vector/vq3_f18_scale_t256_vector.so",
+      "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+    ],
+    "3687358": [
+      "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torchvision.libs/libcudart.faf08d9a.so.13",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f18_scale_t256_vector/vq3_f18_scale_t256_vector.so",
+      "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+    ]
+  }
+}

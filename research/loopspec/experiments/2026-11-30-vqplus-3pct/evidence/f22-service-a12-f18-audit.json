@@ -1,0 +1,230 @@
+{
+  "status": "verified_f18_control",
+  "source": "9d2ac32b4d4927138aaa653e0dac7008913dd8fa",
+  "gpu_pair": "2,6",
+  "candidate": "scale_vector_b16",
+  "prelude": null,
+  "rates_tokens_s": [
+    405.30827838986073,
+    405.2065346391413,
+    405.2164775348859
+  ],
+  "median_tokens_s": 405.2164775348859,
+  "raw_timing": [
+    {
+      "repeat": 0,
+      "events": 2048,
+      "events_sha256": "221f0ee442ee00ee6ccda4f73561a4d19e99043f39c1c80e2f504081af51c001",
+      "start_seconds": 6.163046082947403,
+      "end_seconds": 11.137037751730531,
+      "rate_tokens_s": 405.30827838986073,
+      "exact_summary_match": true
+    },
+    {
+      "repeat": 1,
+      "events": 2048,
+      "events_sha256": "a102eb008ceb608ea1dc957b4364edda50204887d1cd0004983a543878af9f39",
+      "start_seconds": 6.166838859207928,
+      "end_seconds": 11.142079452984035,
+      "rate_tokens_s": 405.2065346391413,
+      "exact_summary_match": true
+    },
+    {
+      "repeat": 2,
+      "events": 2048,
+      "events_sha256": "2b0291ab4bb5650d0b5f67639dc2c118800f9045fca130c31068f4958a2fed81",
+      "start_seconds": 6.1698392876423895,
+      "end_seconds": 11.144957802724093,
+      "rate_tokens_s": 405.2164775348859,
+      "exact_summary_match": true
+    }
+  ],
+  "timing_windows": [
+    {
+      "repeat": 0,
+      "server_log_start": "2026-11-30 06:26:31",
+      "server_log_end": "2026-11-30 06:26:42"
+    },
+    {
+      "repeat": 1,
+      "server_log_start": "2026-11-30 06:26:43",
+      "server_log_end": "2026-11-30 06:26:54"
+    },
+    {
+      "repeat": 2,
+      "server_log_start": "2026-11-30 06:26:54",
+      "server_log_end": "2026-11-30 06:27:05"
+    }
+  ],
+  "same_input_fixtures_as_reference": {
+    "lifecycle/input.json": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "timing/input.json": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "wide-greedy/inputs.json": "66932d458566d91990ae14682e0614bbf34dd882d2f034abddeb7dd363822bdd"
+  },
+  "reference": "f20-service-a13-linked13/vqplus (token IDs only; no timing pooling)",
+  "token_checks": [
+    {
+      "suite": "lifecycle",
+      "label": "before",
+      "requests": 1,
+      "tokens": 128,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "after",
+      "requests": 1,
+      "tokens": 128,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad3",
+      "requests": 3,
+      "tokens": 144,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad5",
+      "requests": 5,
+      "tokens": 240,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad15",
+      "requests": 15,
+      "tokens": 720,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "lifecycle",
+      "label": "pad16",
+      "requests": 16,
+      "tokens": 768,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b32-n1024",
+      "requests": 32,
+      "tokens": 4096,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b64-n512",
+      "requests": 64,
+      "tokens": 8192,
+      "output_ids_and_stop_exact": true
+    },
+    {
+      "suite": "wide-greedy",
+      "label": "b32-uneven",
+      "requests": 32,
+      "tokens": 4096,
+      "output_ids_and_stop_exact": true
+    }
+  ],
+  "lifecycle_abort_reuse_passed": true,
+  "source_hash_checks": {
+    "sitecustomize.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "consume_source.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "topology_source.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "residual_attention_payload_cuda.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "residual_context.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "combined_source.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "metadata_source.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "bfround_source.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    },
+    "scale_source.py": {
+      "recorded_commit_match": true,
+      "current_local_match": true
+    }
+  },
+  "dual_tp_prepared_pids": [
+    3687358,
+    3687343
+  ],
+  "runtime_maps_match_tp_pids": true,
+  "runtime_libraries": "Both TP maps contain CUDA13 libraries plus system libcudart12.8.90; not a single-CUDA13 process claim",
+  "monitor": {
+    "completed": true,
+    "sample_count": 118,
+    "started_at": "2026-11-30T06:23:47.120183+00:00",
+    "finished_at": "2026-11-30T06:27:16.144455+00:00",
+    "server_first_timestamp": "2026-11-30 06:24:03",
+    "server_last_timestamp": "2026-11-30 06:27:12",
+    "timing_windows_covered": true,
+    "logged_startup_covered": true,
+    "foreign_or_unknown_pids": [],
+    "gpus": [
+      {
+        "gpu": 2,
+        "uuid": "GPU-70859fd0-1839-71a2-2ad4-76f495f0d055",
+        "samples": 59,
+        "first": "2026-11-30T06:23:47.398045+00:00",
+        "last": "2026-11-30T06:27:12.879152+00:00",
+        "first_and_last_gpu_empty": true,
+        "observed_gpu_pids": [
+          3687343
+        ],
+        "max_sample_gap_seconds": 3.579707
+      },
+      {
+        "gpu": 6,
+        "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+        "samples": 59,
+        "first": "2026-11-30T06:23:47.668181+00:00",
+        "last": "2026-11-30T06:27:13.136391+00:00",
+        "first_and_last_gpu_empty": true,
+        "observed_gpu_pids": [
+          3687358
+        ],
+        "max_sample_gap_seconds": 3.590906
+      }
+    ],
+    "limitation": "Read-only sampled ownership, not a reservation/continuous execution trace; observer does not collect service child exit status"
+  },
+  "service_completion": {
+    "summary_passed": true,
+    "wrapper_complete_record": true,
+    "shutdown_sigterm_after_timing": true
+  },
+  "limits": [
+    "F22 fused service has not run in this control artifact",
+    "No same-A12 originalVQ/BF16 arm in this artifact; cannot evaluate1% threshold or compare cross-host rates",
+    "If later pair is0/2, rerun F18 on0/2 as denominator; this2/6 artifact remains valid token-reference evidence"
+  ],
+  "postrun_read_only_evaluator_hashes": {
+    "2026-11-26-vqplus-residual/check_serving.py": "2edb2d448854b9ce99520accf3646ecaefeafbd26650f158240b11685ecf1ad7",
+    "2026-11-23-loopvq-reproduction/decode_sweep.py": "54e15c203aae6d37d5b9c48336f125b95e628e9a181494581c088b11a585fc71",
+    "2026-11-27-residualquant-profile/wide_greedy.py": "56d51eeb13dceaa95907f6dc8f69e90d6d19881f4718cbbfdf577ba0a6c8ac4d"
+  },
+  "evaluator_matches_recorded_and_prior_reference_commits": true,
+  "server_timezone_read_only_confirmation": "UTC +0000"
+}

@@ -34,7 +34,7 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64", "heads8", "centroid", "residual_word", "bank_base", "grid_order"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode", "compact_grid", "bfround", "address", "qk_warp", "combined", "prefetch", "grouped_consume", "gated", "scale", "bank", "producer_max", "row64", "heads8", "centroid", "residual_word", "bank_base", "grid_order", "empty"], default=["topology"])
     p.add_argument("--prefetch-variants", nargs="+", default=["centers_L1", "centers_L2", "all_L2"])
     p.add_argument("--combined-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--address-variants", nargs="+", default=["row32", "rope32", "both"])
@@ -82,6 +82,10 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "empty":
+            from empty_source import prepare as prepare_empty
+            extensions["empty"] = prepare_empty(torch.device("cuda"))
+            continue
         if mode == "residual_word":
             from residual_word_source import prepare as prepare_word
             extensions["residual_word"] = prepare_word(torch.device("cuda"))

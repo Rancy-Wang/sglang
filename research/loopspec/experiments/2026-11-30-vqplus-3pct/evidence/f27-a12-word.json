@@ -1,0 +1,105 @@
+{
+  "candidate": "F27",
+  "status": "passed",
+  "contexts": [
+    {
+      "max_context_len": 32768,
+      "source_sha256": "3dec62b6ab82fd48c9047f52ddc2161661ddc0e3edb4c8d0068649d3c541b3ae",
+      "extension": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f27_residual_word_t256/vq3_f27_residual_word_t256.so",
+      "actual_capacity": 648,
+      "policy_capacity": 324,
+      "word_check": {
+        "cap": 1024,
+        "seed": 2026113027,
+        "input_rows": 69632,
+        "input_dtype": "raw_INT32_words",
+        "exhaustive_halfword_patterns_per_placement": 65536,
+        "extra_random_rows": 4096,
+        "count_range_inclusive": [
+          0,
+          1024
+        ],
+        "count_zero_diagnostic_only": true,
+        "mask_modes": [
+          "all",
+          "left_only",
+          "right_only",
+          "HP8_recent64",
+          "alternating_pairs",
+          "mixed_period7"
+        ],
+        "cases": 6218,
+        "full_corpus_coverage_cases": 68,
+        "word_mismatches": 0,
+        "signed_nibble_mismatches": 0,
+        "coverage_mismatch_cases": 0,
+        "expected_group_pairs": 34184560,
+        "observed_group_pairs": 34184560,
+        "corpus_sha256": "1cc62b36d1b866c774db6099c1de72f3131f29dd8912f4766c352cbb15fce61d",
+        "elapsed_seconds": 0.03272003773599863,
+        "status": "passed",
+        "first_failures": []
+      },
+      "rounding_check": {
+        "bf16_seed_patterns": 65536,
+        "input_values": 917504,
+        "non_nan_values": 913924,
+        "bit_mismatches": 0,
+        "nan_class_mismatches": 0,
+        "odd_tail_checked": true
+      }
+    },
+    {
+      "max_context_len": 40960,
+      "source_sha256": "d2456f7ec6e7a222d3a49800fd043dd700150bf4c7d0eca0f94509cc0231e3a2",
+      "extension": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f27_residual_word_t256_ctx40k/vq3_f27_residual_word_t256_ctx40k.so",
+      "actual_capacity": 648,
+      "policy_capacity": 324,
+      "word_check": {
+        "cap": 1280,
+        "seed": 2026113027,
+        "input_rows": 69632,
+        "input_dtype": "raw_INT32_words",
+        "exhaustive_halfword_patterns_per_placement": 65536,
+        "extra_random_rows": 4096,
+        "count_range_inclusive": [
+          0,
+          1280
+        ],
+        "count_zero_diagnostic_only": true,
+        "mask_modes": [
+          "all",
+          "left_only",
+          "right_only",
+          "HP8_recent64",
+          "alternating_pairs",
+          "mixed_period7"
+        ],
+        "cases": 7741,
+        "full_corpus_coverage_cases": 55,
+        "word_mismatches": 0,
+        "signed_nibble_mismatches": 0,
+        "coverage_mismatch_cases": 0,
+        "expected_group_pairs": 53114976,
+        "observed_group_pairs": 53114976,
+        "corpus_sha256": "4b004ae859bb15d3298ea455122962334e64aa69e30c6caf8e8ddb3ad314337b",
+        "elapsed_seconds": 0.020976511761546135,
+        "status": "passed",
+        "first_failures": []
+      },
+      "rounding_check": {
+        "bf16_seed_patterns": 65536,
+        "input_values": 917504,
+        "non_nan_values": 913924,
+        "bit_mismatches": 0,
+        "nan_class_mismatches": 0,
+        "odd_tail_checked": true
+      }
+    }
+  ],
+  "scope": "isolated_word_and_BF16_checks_not_attention_performance",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "source_file_sha256": "1006a3dee5d9253c4025f31795a0b2eca0d640762c9d2963983017f083f87424",
+  "gpu": "NVIDIA A100-SXM4-80GB"
+}

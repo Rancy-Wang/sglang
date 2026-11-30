@@ -1,0 +1,27 @@
+{
+  "F28": [
+    {
+      "context": 32768,
+      "extension": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f28_pv_bank_base_t256/vq3_f28_pv_bank_base_t256.so",
+      "capacity": 648
+    },
+    {
+      "context": 40960,
+      "extension": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected/vq3_f28_pv_bank_base_t256_ctx40k/vq3_f28_pv_bank_base_t256_ctx40k.so",
+      "capacity": 648
+    }
+  ],
+  "F26_guard": [
+    {
+      "heads": 4,
+      "rejected": true,
+      "message": "F26 private reader requires H8; select the original reader for other head counts"
+    },
+    {
+      "heads": 16,
+      "rejected": true,
+      "message": "F26 private reader requires H8; select the original reader for other head counts"
+    }
+  ],
+  "passed": true
+}
