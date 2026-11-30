@@ -1,0 +1,206 @@
+{
+  "status": "service_artifacts_audited",
+  "source": "bb841ead6b84d111c16141868293e9b82aa53412",
+  "separate_corrected_cuda13_run": true,
+  "arm_order": [
+    "loopvq",
+    "vqplus",
+    "bf16"
+  ],
+  "environment": {
+    "CUDA_HOME": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected",
+    "TORCH_EXTENSIONS_DIR": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected",
+    "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+    "CC": "/usr/bin/gcc-13",
+    "CXX": "/usr/bin/g++-13",
+    "PYTHONPATH": "/dev/shm/ruoxi07-vq3-c10c11-a13/python",
+    "source": "bb841ead6b84d111c16141868293e9b82aa53412",
+    "model_sha256": "c506a79247dc51fc0400d789365c3d43932f718abce9810f3606ace47d0a3080",
+    "model_config_sha256": "ad4b51dffae60bebeeac5e1d5055e78d01fc01b1a29cd89cd2e50edb848f645a"
+  },
+  "same_gpu_pair": "2,3",
+  "same_gpu_identity": "GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978, NVIDIA A100-SXM4-80GB, 570.195.03\nGPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8, NVIDIA A100-SXM4-80GB, 570.195.03\n",
+  "same_timing_input_sha256": {
+    "loopvq": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "vqplus": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0",
+    "bf16": "b51470f7b3613f067b04590d20fa89b9d195647c740047048ef796856e62e5f0"
+  },
+  "rates_tokens_s": {
+    "loopvq": [
+      413.8200500030289,
+      413.65952026891875,
+      413.5692377138533
+    ],
+    "vqplus": [
+      404.97861338331927,
+      404.8653367203551,
+      404.8659506875854
+    ],
+    "bf16": [
+      412.37578710937925,
+      413.6601507636438,
+      412.3476294033941
+    ]
+  },
+  "median_tokens_s": {
+    "loopvq": 413.65952026891875,
+    "vqplus": 404.8659506875854,
+    "bf16": 412.37578710937925
+  },
+  "median_deficit_vs_original_vq_percent": 2.1257989120174736,
+  "worst_observed_cross_sample_deficit_percent": 2.1639147940290093,
+  "median_deficit_vs_bf16_percent": 1.8211147832988384,
+  "within_3_percent_service_by_medians": true,
+  "within_3_percent_all_observed_cross_sample_pairs": true,
+  "raw_timing_event_hashes_verified": true,
+  "all_9_rates_recomputed_exactly": true,
+  "all_timing_records_batch16_graph127_no_padding": true,
+  "dual_tp_prepared_hook_receipts_verified": true,
+  "candidate_source_hashes_match_local": true,
+  "noncandidate_arms_hook_disabled": true,
+  "candidate_lifecycle_and_wide_reference_checks": {
+    "lifecycle_passed": true,
+    "lifecycle_reference_compared": true,
+    "wide_greedy_passed": true,
+    "wide_reference_compared": true
+  },
+  "generated_token_ids_comparison": {
+    "lifecycle/before": {
+      "requests": 1,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "lifecycle/after": {
+      "requests": 1,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "lifecycle/pad3": {
+      "requests": 3,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "lifecycle/pad5": {
+      "requests": 5,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "lifecycle/pad15": {
+      "requests": 15,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "lifecycle/pad16": {
+      "requests": 16,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "wide-greedy/b64-n512": {
+      "requests": 64,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "wide-greedy/b32-n1024": {
+      "requests": 32,
+      "output_ids_equal_prior_validated_candidate": true
+    },
+    "wide-greedy/b32-uneven": {
+      "requests": 32,
+      "output_ids_equal_prior_validated_candidate": true
+    }
+  },
+  "timing_windows": {
+    "loopvq": [
+      {
+        "repeat": 0,
+        "first_server_timestamp": "2026-11-30 05:01:42",
+        "last_server_timestamp": "2026-11-30 05:01:53",
+        "rate_recomputed": 413.8200500030289
+      },
+      {
+        "repeat": 1,
+        "first_server_timestamp": "2026-11-30 05:01:53",
+        "last_server_timestamp": "2026-11-30 05:02:04",
+        "rate_recomputed": 413.65952026891875
+      },
+      {
+        "repeat": 2,
+        "first_server_timestamp": "2026-11-30 05:02:04",
+        "last_server_timestamp": "2026-11-30 05:02:15",
+        "rate_recomputed": 413.5692377138533
+      }
+    ],
+    "vqplus": [
+      {
+        "repeat": 0,
+        "first_server_timestamp": "2026-11-30 05:05:17",
+        "last_server_timestamp": "2026-11-30 05:05:28",
+        "rate_recomputed": 404.97861338331927
+      },
+      {
+        "repeat": 1,
+        "first_server_timestamp": "2026-11-30 05:05:28",
+        "last_server_timestamp": "2026-11-30 05:05:39",
+        "rate_recomputed": 404.8653367203551
+      },
+      {
+        "repeat": 2,
+        "first_server_timestamp": "2026-11-30 05:05:39",
+        "last_server_timestamp": "2026-11-30 05:05:51",
+        "rate_recomputed": 404.8659506875854
+      }
+    ],
+    "bf16": [
+      {
+        "repeat": 0,
+        "first_server_timestamp": "2026-11-30 05:07:50",
+        "last_server_timestamp": "2026-11-30 05:08:00",
+        "rate_recomputed": 412.37578710937925
+      },
+      {
+        "repeat": 1,
+        "first_server_timestamp": "2026-11-30 05:08:01",
+        "last_server_timestamp": "2026-11-30 05:08:11",
+        "rate_recomputed": 413.6601507636438
+      },
+      {
+        "repeat": 2,
+        "first_server_timestamp": "2026-11-30 05:08:11",
+        "last_server_timestamp": "2026-11-30 05:08:22",
+        "rate_recomputed": 412.3476294033941
+      }
+    ]
+  },
+  "server_startup_timestamps": {
+    "loopvq": "2026-11-30 04:59:54",
+    "vqplus": "2026-11-30 05:02:39",
+    "bf16": "2026-11-30 05:06:14"
+  },
+  "monitor": {
+    "completed": true,
+    "root_pid": 3982247,
+    "started_at": "2026-11-30T04:59:37.144423+00:00",
+    "finished_at": "2026-11-30T05:08:31.914702+00:00",
+    "probes": 182,
+    "foreign_pids": [],
+    "unknown_pids": [],
+    "coverage": {
+      "2": {
+        "probes": 91,
+        "first": "2026-11-30T04:59:37.606042+00:00",
+        "last": "2026-11-30T05:08:26.497402+00:00",
+        "all_timing_windows_covered": true
+      },
+      "3": {
+        "probes": 91,
+        "first": "2026-11-30T04:59:38.055300+00:00",
+        "last": "2026-11-30T05:08:26.902392+00:00",
+        "all_timing_windows_covered": true
+      }
+    },
+    "first_logged_server_startup_covered": true,
+    "process_preflight_or_child_exit_receipt": false,
+    "process_creation_coverage": "Not asserted: first server log follows monitor start, but monitor attaches read-only rather than launching the process"
+  },
+  "limits": [
+    "No performance samples pooled with first-order mixed-CUDA run",
+    "Read-only attach monitor is interval sampling, not a process exit/preflight wrapper",
+    "Environment receipt identifies configured CUDA paths; binary runtime linkage is separately audited by root",
+    "Prepared hook receipts are not per-kernel execution traces",
+    "Worst observed cross-sample pair is descriptive, not a statistical confidence bound",
+    "This service point does not establish operator overhead <=3% or universal-shape promotion"
+  ]
+}

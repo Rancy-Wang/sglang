@@ -1,3 +1,5 @@
+> Historical research notes. The completed measured verdict and current recommendation are maintained in [report.md](report.md).
+
 # Residual/attention codesign: accuracy review
 
 Date: 2026-11-30. Reviewer: `codesign_accuracy`, with cross-review by
@@ -153,6 +155,28 @@ in`C6-plan.md`. Unlike C01's factorized residual dictionary, it learns separate
 children for each fixed parent. Its larger conditional capacity remains
 unmeasured; sparse support and3GiB/rank tables are explicit costs. Planning
 does not establish that it will retain INT4 quality or improve kernel speed.
+
+## C06 measured update: parent-conditioned children
+
+`../evidence/c06-conditional-layer23.json` completed with all exact controls and
+local served-error checks passing. Final persisted wall time is23.18seconds
+and peak allocation2.177GB. Conditional child4/G4 output RMSE is
+0.2085/0.0988/0.1494/0.2464 times actual original VQ across loops0/1/2/3, so it
+passes A. It is12.55/11.19/12.11/14.38 times current INT4, with softmax KL
+89.00/53.47/47.44/56.74 times INT4, and fails B.
+
+The fitted parents cover97.26% of held-out K assignments and96.73% of V,
+despite only roughly4% of parent slots qualifying. Duplicated exported children
+mostly represent intentionally unsupported parents, not collapsed learned
+clusters. Fallback does not dominate token counts, but its error contribution
+has not been separated and could still be substantial. Served-K/V error tails
+remain much larger than INT4. Detailed evidence and the two bounded next
+choices are recorded in`C7-analysis.md`.
+
+Root authorized C08 to measure this **same fitted codec's** precomposed-table
+reader under A, retaining the failed-B result explicitly. A hot-slot and
+four-loop rotating reader test will determine whether the one-gather route
+has a useful measured tradeoff. No speed or service result is implied yet.
 
 ## Initial choices and their disposition
 

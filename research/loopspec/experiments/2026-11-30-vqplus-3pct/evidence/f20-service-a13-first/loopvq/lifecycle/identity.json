@@ -1,0 +1,71 @@
+{
+  "client_sha": "22e4a782c04f3f525e4bea9de932a88acb387a38",
+  "config": {
+    "model_path": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking",
+    "tp_size": 2,
+    "dp_size": 1,
+    "dtype": "bfloat16",
+    "context_length": 32768,
+    "page_size": 8,
+    "max_total_tokens": 65536,
+    "max_running_requests": 64,
+    "cuda_graph_config": {
+      "decode": {
+        "backend": "full",
+        "max_bs": 64,
+        "bs": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      },
+      "prefill": {
+        "backend": "disabled",
+        "max_bs": -1,
+        "bs": [],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      }
+    },
+    "loopvq_codebook_dir": "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/artifacts/ouro_2p6b_think_loopvq8b_g16_lvgqe2e",
+    "loopvq_residual_bits": 0,
+    "ouro_decode_profile": "optimized",
+    "loopvq_prefix_tokens": 8,
+    "loopvq_recent_tokens": 64,
+    "sampling_backend": "pytorch",
+    "loopvq_residual_layout": "token",
+    "loopvq_residual_page_kernel": "cuda",
+    "triton_attention_num_kv_splits": 48
+  },
+  "capture": {
+    "capture_bs": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "source": "target decode runner.capture_bs startup log",
+    "line": "[2026-11-30 04:33:20 TP1] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=6.37 s, mem usage=0.27 GB, avail mem=69.09 GB.",
+    "byte_offset": 27248
+  },
+  "total_ut_steps": 4,
+  "book_sha256": {
+    "codebook.pt": "01082911f0f352058aaffa8589f2a641e8bd6fd257ace7082beb7236653277f0",
+    "vq_v_codebook.pt": "49641d553b891cc87ac571134111a3629891d8f8bdb7f54e0fb4a51d0cfdcfd4"
+  }
+}

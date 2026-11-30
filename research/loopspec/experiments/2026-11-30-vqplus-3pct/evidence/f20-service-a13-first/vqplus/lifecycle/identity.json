@@ -1,0 +1,71 @@
+{
+  "client_sha": "22e4a782c04f3f525e4bea9de932a88acb387a38",
+  "config": {
+    "model_path": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking",
+    "tp_size": 2,
+    "dp_size": 1,
+    "dtype": "bfloat16",
+    "context_length": 32768,
+    "page_size": 8,
+    "max_total_tokens": 65536,
+    "max_running_requests": 64,
+    "cuda_graph_config": {
+      "decode": {
+        "backend": "full",
+        "max_bs": 64,
+        "bs": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      },
+      "prefill": {
+        "backend": "disabled",
+        "max_bs": -1,
+        "bs": [],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      }
+    },
+    "loopvq_codebook_dir": "/homes/ruoxi07/experiments/loopvq/2026-11-26-residual/artifacts/residual-ft",
+    "loopvq_residual_bits": 4,
+    "ouro_decode_profile": "optimized",
+    "loopvq_prefix_tokens": 8,
+    "loopvq_recent_tokens": 64,
+    "sampling_backend": "pytorch",
+    "loopvq_residual_layout": "page-head",
+    "loopvq_residual_page_kernel": "cuda",
+    "triton_attention_num_kv_splits": 48
+  },
+  "capture": {
+    "capture_bs": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "source": "target decode runner.capture_bs startup log",
+    "line": "[2026-11-30 04:29:49 TP1] Capture target decode CUDA graph end. bs=[1, 2, 4, 8, 16, 32, 64], elapsed=5.67 s, mem usage=0.25 GB, avail mem=55.60 GB.",
+    "byte_offset": 31362
+  },
+  "total_ut_steps": 4,
+  "book_sha256": {
+    "codebook.pt": "bb20d06b1c187bfaf7f03456ce2536fb505429fe365a4a2ee7a1cedf7e97a2a7",
+    "vq_v_codebook.pt": "c5becdb3b882ee8584cb8cf163ca96a928fb838c459ba417270a6ccb295b06db"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "status": "completed_on_original_channel_after_recovery",
+  "operation": "CPU-only bit-exact C06 table census",
+  "control_master": "/tmp/vq3-20261130-a10-recover.sock",
+  "master_local_check": "Master running pid11711; this did not prove remote command responsiveness",
+  "census_exec_session": 33275,
+  "census_stdout_path": "evidence/c09-table-census.json",
+  "observed_stdout_bytes": 0,
+  "first_table_progress_observed": false,
+  "remote_cpu_execution_confirmed": false,
+  "separate_hostname_probe": {
+    "timeout_seconds": 15,
+    "elapsed_seconds": 15.005278875003569,
+    "outcome": "timeout",
+    "master_left_running": true
+  },
+  "parent_instruction": "Do not retry census while route is recovered; preserve original channel and do not duplicate before its state is confirmed",
+  "gpu_started_by_this_census": false,
+  "remote_files_written": false,
+  "unique_counts_available": false,
+  "resolution": {
+    "session": 33275,
+    "exit_code": 0,
+    "duplicate_census_launched": false,
+    "new_master_created": false,
+    "result": "evidence/c09-table-census.json",
+    "result_bytes": 40025,
+    "cpu_elapsed_seconds": 22.898323270957917,
+    "cuda_initialized": false,
+    "all_entry_bitwise_reconstruction": "passed"
+  }
+}

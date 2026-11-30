@@ -1,0 +1,48 @@
+{
+  "time_utc": "2026-11-30T04:50:31.172341+00:00",
+  "wrapper_pid": 3945423,
+  "wrapper_running": false,
+  "processes": [],
+  "parent_monitor": null,
+  "context_runtime": [],
+  "context_complete": true,
+  "files": [
+    {
+      "name": "context-tool.log",
+      "bytes": 62
+    },
+    {
+      "name": "context.exit",
+      "bytes": 2
+    },
+    {
+      "name": "context.json",
+      "bytes": 7176
+    },
+    {
+      "name": "context.log",
+      "bytes": 3758
+    },
+    {
+      "name": "pair-default-tool.log",
+      "bytes": 62
+    },
+    {
+      "name": "pair-default.exit",
+      "bytes": 2
+    },
+    {
+      "name": "pair-default.json",
+      "bytes": 12233
+    },
+    {
+      "name": "pair-default.log",
+      "bytes": 6743
+    },
+    {
+      "name": "wrapper.log",
+      "bytes": 0
+    }
+  ],
+  "context_exit": "0"
+}

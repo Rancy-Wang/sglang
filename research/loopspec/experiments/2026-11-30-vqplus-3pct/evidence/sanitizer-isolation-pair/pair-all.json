@@ -1,0 +1,164 @@
+{
+  "mode": "pair",
+  "calls_requested": 2,
+  "passed": true,
+  "phases": [
+    {
+      "phase": "before_torch_import",
+      "time": "2026-11-30T04:24:33.576701+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20"
+      ]
+    },
+    {
+      "phase": "before_cuda_init",
+      "time": "2026-11-30T04:24:35.867671+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so"
+      ]
+    },
+    {
+      "phase": "before_extension_load",
+      "time": "2026-11-30T04:24:36.343914+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so"
+      ]
+    },
+    {
+      "phase": "after_extension_load",
+      "time": "2026-11-30T04:24:37.004386+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ]
+    },
+    {
+      "phase": "before_call_0",
+      "time": "2026-11-30T04:24:37.301558+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ]
+    },
+    {
+      "phase": "after_call_0",
+      "time": "2026-11-30T04:24:37.317440+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ]
+    },
+    {
+      "phase": "before_call_1",
+      "time": "2026-11-30T04:24:37.321701+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ]
+    },
+    {
+      "phase": "after_call_1",
+      "time": "2026-11-30T04:24:37.326126+00:00",
+      "cuda_libraries": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+        "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+        "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "index": 0,
+      "elements": 13,
+      "passed": true
+    },
+    {
+      "index": 1,
+      "elements": 13,
+      "passed": true
+    }
+  ],
+  "pid": 3912144,
+  "source_sha256": "15eed043d05873981eb82b86242cf329c9b1eea19d6a0584d96f59287489c0c3",
+  "checker_file_sha256": "2547186607315815a47dcdb16b196fcd7c63309f6f1b99e1a6ddccfc5bf3616d",
+  "environment": {
+    "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+    "CUDA_MODULE_LOADING": null,
+    "CUDA_VISIBLE_DEVICES": "2",
+    "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/tools/compute-sanitizer-cuda13.4:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+    "TORCH_EXTENSIONS_DIR": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions",
+    "CC": "/usr/bin/gcc-13",
+    "CXX": "/usr/bin/g++-13"
+  },
+  "torch": "2.14.1+cu130",
+  "torch_cuda": "13.0",
+  "resolved_cuda_home": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+  "nvcc": {
+    "command": [
+      "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin/nvcc",
+      "--version"
+    ],
+    "returncode": 0,
+    "stdout": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2025 NVIDIA Corporation\nBuilt on Wed_Aug_20_01:58:59_PM_PDT_2025\nCuda compilation tools, release 13.0, V13.0.88\nBuild cuda_13.0.r13.0/compiler.36424714_0\n",
+    "stderr": ""
+  },
+  "gpu": "NVIDIA A100-SXM4-80GB",
+  "capability": [
+    8,
+    0
+  ],
+  "extension_path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions/vq3_sanitizer_pair_api2026/vq3_sanitizer_pair_api2026.so",
+  "extension_dynamic": {
+    "command": [
+      "readelf",
+      "-d",
+      "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions/vq3_sanitizer_pair_api2026/vq3_sanitizer_pair_api2026.so"
+    ],
+    "returncode": 0,
+    "stdout": "\nDynamic section at offset 0xd3a30 contains 32 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libc10.so]\n 0x0000000000000001 (NEEDED)             Shared library: [libc10_cuda.so]\n 0x0000000000000001 (NEEDED)             Shared library: [libtorch_cpu.so]\n 0x0000000000000001 (NEEDED)             Shared library: [libtorch_python.so]\n 0x0000000000000001 (NEEDED)             Shared library: [libcudart.so.12]\n 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]\n 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]\n 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]\n 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]\n 0x000000000000000c (INIT)               0x47000\n 0x000000000000000d (FINI)               0xa2594\n 0x0000000000000019 (INIT_ARRAY)         0xd3258\n 0x000000000000001b (INIT_ARRAYSZ)       16 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0xd3268\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x328\n 0x0000000000000005 (STRTAB)             0x11540\n 0x0000000000000006 (SYMTAB)             0x3b18\n 0x000000000000000a (STRSZ)              161347 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000003 (PLTGOT)             0xd3fe8\n 0x0000000000000002 (PLTRELSZ)           42288 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x3c208\n 0x0000000000000007 (RELA)               0x39f28\n 0x0000000000000008 (RELASZ)             8928 (bytes)\n 0x0000000000000009 (RELAENT)            24 (bytes)\n 0x000000006ffffffe (VERNEED)            0x39db8\n 0x000000006fffffff (VERNEEDNUM)         5\n 0x000000006ffffff0 (VERSYM)             0x38b84\n 0x000000006ffffff9 (RELACOUNT)          82\n 0x0000000000000000 (NULL)               0x0\n",
+    "stderr": ""
+  },
+  "final_cuda_libraries": [
+    "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat/libcuda.so.580.126.20",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc-builtins.so.13.0",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/nvidia/cu13/lib/libnvrtc.so.13",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libc10_cuda.so",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so",
+    "/usr/lib/x86_64-linux-gnu/libcudart.so.12.8.90"
+  ]
+}

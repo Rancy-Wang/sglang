@@ -1,0 +1,11 @@
+{
+  "CUDA_HOME": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected",
+  "TORCH_EXTENSIONS_DIR": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/extensions-cuda13-corrected",
+  "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+  "CC": "/usr/bin/gcc-13",
+  "CXX": "/usr/bin/g++-13",
+  "PYTHONPATH": "/dev/shm/ruoxi07-vq3-c10c11-a13/python",
+  "source": "bb841ead6b84d111c16141868293e9b82aa53412",
+  "model_sha256": "c506a79247dc51fc0400d789365c3d43932f718abce9810f3606ace47d0a3080",
+  "model_config_sha256": "ad4b51dffae60bebeeac5e1d5055e78d01fc01b1a29cd89cd2e50edb848f645a"
+}

@@ -1,0 +1,429 @@
+{
+  "status": "standalone_complete",
+  "passed": true,
+  "cases": [],
+  "arguments": {
+    "phase": "standalone",
+    "parent": "f18_vector",
+    "snapshot": null,
+    "book": null,
+    "original_book": null,
+    "output": "/dev/shm/wangruoxi-vq3-20261130/f19-bus2-standalone.json",
+    "layer": 23,
+    "loc_bits": 64,
+    "repeats": 30,
+    "wall_seconds": 2400
+  },
+  "limitations": [
+    "F19 task-only direct launch;no production fallback/cache/service dispatch",
+    "B16/N2048/four-loop measured fixture;short/uneven lengths only correctness stress",
+    "Same workspace must not overlap across streams or concurrent graph executions",
+    "Aborted kernel invalidates its counter workspace;no automatic retry with dirty counters",
+    "Original slot23 excludes once-per-forward metadata refresh, consistent with fixed_probe",
+    "Independent memory/synchronization sanitizer and full-service validation remain pending"
+  ],
+  "source_sha": "26935d2a0b043b8d7c1cb28858d2608ecc25d7b7",
+  "source_hashes": {
+    "merge_source.py": "b9abf52edf673f03338211862d98e8d21eb335334e2ea5c147c1d3ee7e579ac9",
+    "merge_kernel_probe.py": "1f56656223ffc4be92147ea5783161d32238aaf59e981f4a9a986a5cd4bbfb96",
+    "scale_source.py": "6ddb4bc2b0052124939cafc134d5f6eaeb0d28294048a66a7bacefb211cbc404",
+    "combined_source.py": "2c1d10f7b5db390913c4c78bb5eb18174f0e137a699055949655e37a2a6d3419",
+    "bfround_source.py": "2547186607315815a47dcdb16b196fcd7c63309f6f1b99e1a6ddccfc5bf3616d",
+    "metadata_source.py": "5c09e3449e103e15f13c6d20d68ae7ca5fce03f2fc43a7b3d3c42f4257a825a5",
+    "consume_source.py": "383eb10f755ed245254af01abc23612d9e6254c12395a7bfd688179eebb16d9d",
+    "topology_source.py": "8c57e0137448ef85239c3a04e1c643e885e6e495a24f788457ff3a4094873ea4",
+    "lowbit_kernel_probe.py": "a002984b1ec72247d4ef6dc6f5747ae7944c766ebbef249ad027d3fa7cd4cf28",
+    "residual_attention.py": "534ec484965ac3a84e4404710d2ae8ffaf02b7a017a91eb34b8b9abc2fb06f74",
+    "residual_attention_payload_cuda.py": "a8eb2e7fca49b84a31abbe3773a99c87fb58ce5d631db45e29f3d7f89f8821f4",
+    "residual_context.py": "47c07c114cd32edb8b50168cd0b834142af368a40071f7313bcca2aa50d2e496",
+    "official_reduce.py": "85102ee54dcc32e26fec906fb9fe04d54945a48913dc618cf19bcf47eb769f1b",
+    "diagnose_paged.py": "430c920d2560082f4ab5c16d62fd59e20bf55c86823ea2c6d4d7553bcaae6e5e"
+  },
+  "generated_source_sha256": "07cfe89705303a94e09ac88f040340e190a83b62774c69760f85290ac80a7a3a",
+  "torch": "2.14.1+cu130",
+  "cuda_runtime": "13.0",
+  "gpu": "NVIDIA A800-SXM4-80GB",
+  "policy_capacity": 324,
+  "logical_splits": 32,
+  "parent": "f18_vector",
+  "fused_actual_capacity": 648,
+  "stage": "standalone_complete",
+  "elapsed_seconds": 52.13982396572828,
+  "reference_fp32_merge_ptx_sha256": "3b9c6ae5baa5a74c3815c25c8e18df948c7c75e336004a0e0c43dad7b33d80ba",
+  "reference_fp32_merge_instruction_counts": {
+    "fma.rn.f32": 16,
+    "ex2.approx.f32": 9,
+    "div.full.f32": 4
+  },
+  "standalone_gate": {
+    "passed": true,
+    "cases": [
+      {
+        "style": "random",
+        "valid_count": 0,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "random",
+        "valid_count": 1,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "random",
+        "valid_count": 5,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "random",
+        "valid_count": 16,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "random",
+        "valid_count": 31,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "random",
+        "valid_count": 32,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "wide_finite",
+        "valid_count": 0,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "wide_finite",
+        "valid_count": 1,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "wide_finite",
+        "valid_count": 5,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "wide_finite",
+        "valid_count": 16,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "wide_finite",
+        "valid_count": 31,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "wide_finite",
+        "valid_count": 32,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "signed_zero",
+        "valid_count": 0,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "signed_zero",
+        "valid_count": 1,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "signed_zero",
+        "valid_count": 5,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "signed_zero",
+        "valid_count": 16,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "signed_zero",
+        "valid_count": 31,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "signed_zero",
+        "valid_count": 32,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "cancellation",
+        "valid_count": 0,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "cancellation",
+        "valid_count": 1,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "cancellation",
+        "valid_count": 5,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "cancellation",
+        "valid_count": 16,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "cancellation",
+        "valid_count": 31,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      },
+      {
+        "style": "cancellation",
+        "valid_count": 32,
+        "bf16": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        },
+        "fp32": {
+          "mismatched_elements": 0,
+          "elements": 16384
+        }
+      }
+    ],
+    "fp32_reference": "Unmodified official Triton JIT function with a diagnostic FP32 destination"
+  },
+  "standalone_diagnostic_timing": {
+    "official_merge": {
+      "samples_ms": [
+        0.0033638998866081238,
+        0.0033541999757289885,
+        0.0033518999814987184,
+        0.0033511001616716384,
+        0.0033521998673677446,
+        0.0033521000295877457,
+        0.0033521000295877457,
+        0.003356499969959259,
+        0.0033516000956296923,
+        0.0033539999276399612,
+        0.003352399915456772,
+        0.0033518001437187195,
+        0.0033521000295877457,
+        0.0033516999334096908,
+        0.0033560000360012055,
+        0.0033507999032735825,
+        0.0033661998808383943,
+        0.0033562999218702317,
+        0.0033500999212265014,
+        0.003353400155901909,
+        0.0033541999757289885,
+        0.003353000059723854,
+        0.003353099897503853,
+        0.0033505000174045563,
+        0.0033518999814987184,
+        0.0033551000058650972,
+        0.00335410013794899,
+        0.0033486999571323397,
+        0.0033507000654935835,
+        0.0033521998673677446
+      ],
+      "median_ms": 0.0033521998673677446,
+      "min_ms": 0.0033486999571323397,
+      "max_ms": 0.0033661998808383943
+    },
+    "cuda_merge_with_extra_fp32_store": {
+      "samples_ms": [
+        0.004212699830532074,
+        0.004197600111365318,
+        0.004210500046610832,
+        0.00419670008122921,
+        0.0042107000946998594,
+        0.004198500141501427,
+        0.004211699962615967,
+        0.004194499924778938,
+        0.004212399944663048,
+        0.004198699817061424,
+        0.00420989990234375,
+        0.004198699817061424,
+        0.004210500046610832,
+        0.0041946999728679655,
+        0.004204799979925155,
+        0.004199500009417534,
+        0.004217499867081642,
+        0.004194900020956993,
+        0.004210900142788887,
+        0.004194499924778938,
+        0.00420989990234375,
+        0.0041992001235485075,
+        0.004208499938249588,
+        0.004196799919009208,
+        0.0042087998241186145,
+        0.004194800183176995,
+        0.004209500178694725,
+        0.0041935998946428295,
+        0.004210000112652779,
+        0.004193000122904777
+      ],
+      "median_ms": 0.004202149994671344,
+      "min_ms": 0.004193000122904777,
+      "max_ms": 0.004217499867081642
+    }
+  },
+  "standalone_diagnostic_timing_note": "CUDA diagnostic writes an additional FP32 output; this is not a fair speed claim. The official merge timing estimates the maximum removable separate-merge work."
+}

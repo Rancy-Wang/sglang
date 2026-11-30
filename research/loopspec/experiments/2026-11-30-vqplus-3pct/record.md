@@ -160,3 +160,24 @@ F12 all four loops passed oracle and bitwise output/partial/LSE. Combined PV med
 F14 completed24 B/N/loop cases with all oracle and bitwise gates passed. B4 favors consume512 at all four lengths; B8 favors512 at1K/2K/4K andcombinedPV at8K; B16 favors512 at1K andcombinedPV at2K/4K/8K. B16/N1K combinedPV97.3us is slower than current75.2us. B16/N8K combinedPV388.4–388.6us remains5.2–5.3% slower than original369.1us. No global256-thread promotion. Followupint32/layers0,47 is running.
 
 C06 completed22.67s with2.177GB peakallocated. Parent-conditionalchild4 is closer to BF16 than actual original VQ in allfourloops (outputRMSEratios.2085,.0988,.1494,.2464), but worse than currentINT4 by12.55,11.19,12.11,14.38times. Its no-local-SSE-regression guarantee is against sameparent only, not INT4 and not attention. Packedroundtrip and jointKchoice checks passed. These are singlelayer teacherhistory proxies, not fullmodelaccuracy. Table artifact SHA25694df6794bd791c6606b99540aada5fb55fe7677933eda1ccce6094880cb612df.
+
+
+## F17/F18 continuation measurements
+
+F17 repeat on BUS2 (original book omitted) passed all18 exact/oracle cases. At B16/N2K, gated122.55–122.57us versus F12PV114.54–114.78us; at B8/N1K38.46–38.49us versus consume51234.57us. Extra launch cost outweighs the proposed universal dispatch; reject this implementation. Retain earlier A13 results as contaminated, not performance evidence.
+
+F18 BUS2 scale-vector112.21–112.28us versus F12PV114.73–114.82us and current127.87–128.05us, allfourloops bitexact partial/LSE/output and oracle. Broadcast119.91–120.07us regresses. Actualcapacity648; policy324. F18servicehook4ed900cdc remains opt-in B16/N2048. Independent40K oracle60cases plus changinglength/padding CUDAgraph passed; both32K/40K readers in that test used the hook, so old-range exactness is cross-capacity equivalence, not an unhooked control comparison. Fourloop fixed_probe supplies the separate unhooked exact control.
+
+F15 fullservice BUS2/GPU6,7 currentmedian371.966455666 and candidatemedian400.607324719tokens/s (+7.700%). BothTP source receipts verified, lifecycle and B32/B64/uneven tokenIDs match the same-machine currentreference. No complete original-VQ bundle on BUS2 yet; no cross-machine3% conclusion.
+
+## Final closure: F20/20 and C11/20
+
+F18 is the fixed-format winner; F19 fusion is exact but slower and rejected. Principal layer23/B16/N2048 overhead remains10.20–10.48% against actual originalVQ. F20 complete INT32 layer0/47 matrix passes all16 numeric/exact cases; 4K/8K all meet3%,2K2/4,1K0/4, with original slot0 metadata scope disclosed. General B16 dispatch is not promoted.
+
+A13 sameGPU2/3 first service medians F18/original/BF16=404.98002127/413.46744518/412.38398412tokens/s, deficit2.05274297%. Extension-link-corrected reverse-order repeat=404.86595069/413.65952027/412.37578711, deficit2.12579891%; worst observed2.16391479%. Nine raw rates per run recomputed, dualTP hook/source/book/input identities and lifecycle/wide references pass. Final182probe monitor covers startup logs and timing, no foreign/unknown. Root observed wrapper+monitorDone and GPUs2/3 empty. Environments remain separate.
+
+Task-private CUDA13 linker alias plus fresh extension cache resolves the tested full F18 default memcheck failure: exit0/0errors,60contextcases+Graph,257cleanprobes. Strict-all not rerun; old failures retained. F18 service taskDSOs NEEDED13, but old shared SGLang JIT libraries still load12; do not claim pure13service.
+
+C09 exact compact uint16 reader passes output/partial/LSE and has same C06quality. C10 corrected-link table stress completes393.43s/199cleanprobes, all192calls included: C08/C09/original=101.425068/101.213336/101.939201us. C11 completes61.97s/33cleanprobes, all12 A pass and0 B pass across frozen1K/4K/8K. Precision remains a correlated layer23 teacher-history attention proxy, not fullmodelaccuracy. Both codesign reviewers recommend C08 for the first fullmodelnewcodec experiment at mainworkload because C09's0.2088%stressgain costs substantially moreKVstorage and its encoder still retains expandedtables.
+
+The authoritative complete outcomes, source references, artifacts, assumptions and next experiment are in [docs/report.md](docs/report.md) and [evidence/final-summary.json](evidence/final-summary.json). All20fixedrounds are exhausted; no further fixed candidate started. Codesign closes at11within20. Productiondefaults unchanged.

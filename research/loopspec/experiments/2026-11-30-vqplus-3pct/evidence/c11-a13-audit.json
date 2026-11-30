@@ -1,0 +1,321 @@
+{
+  "source_json_sha256": "8ad58621fbab97656b4c94b7d419cac67be88d50fbee57c025b4e31ebf706d98",
+  "ownership_sha256": "944b35f482bcf73935b8282b85191a7c7d925b83cb2282fcf2e032bcf9049a70",
+  "independently_recomputed": true,
+  "frozen_source_and_metric_hashes_match_local": true,
+  "frozen_quality_hash_matches_local_c06": true,
+  "execution_seconds": 61.96749232523143,
+  "peak_allocated_bytes": 5129647616,
+  "summary": [
+    {
+      "context": 1024,
+      "A_passes": 4,
+      "B_passes": 0,
+      "output_rmse_ratio_vs_original_range": [
+        0.22978686361358033,
+        0.4311225930386524
+      ],
+      "output_rmse_ratio_vs_int4_range": [
+        8.619245482866582,
+        11.252602161800226
+      ],
+      "kl_ratio_vs_int4_range": [
+        60.13786678694002,
+        79.52786367544469
+      ],
+      "eligible_token_fraction": {
+        "k": [
+          0.9493064880371094,
+          0.9493064880371094
+        ],
+        "v": [
+          0.9408743977546692,
+          0.9408743977546692
+        ]
+      }
+    },
+    {
+      "context": 4096,
+      "A_passes": 4,
+      "B_passes": 0,
+      "output_rmse_ratio_vs_original_range": [
+        0.052506629142709316,
+        0.1175137235729161
+      ],
+      "output_rmse_ratio_vs_int4_range": [
+        5.137241954783979,
+        11.661966034471671
+      ],
+      "kl_ratio_vs_int4_range": [
+        32.469678964549786,
+        42.70728425770075
+      ],
+      "eligible_token_fraction": {
+        "k": [
+          0.9818997979164124,
+          0.9818997979164124
+        ],
+        "v": [
+          0.9797260761260986,
+          0.9797260761260986
+        ]
+      }
+    },
+    {
+      "context": 8192,
+      "A_passes": 4,
+      "B_passes": 0,
+      "output_rmse_ratio_vs_original_range": [
+        0.01682500820535464,
+        0.06689291233354178
+      ],
+      "output_rmse_ratio_vs_int4_range": [
+        5.404180380764462,
+        11.62060603160801
+      ],
+      "kl_ratio_vs_int4_range": [
+        23.965351670696712,
+        39.50786836456753
+      ],
+      "eligible_token_fraction": {
+        "k": [
+          0.9721559882164001,
+          0.9721559882164001
+        ],
+        "v": [
+          0.9724383354187012,
+          0.9724383354187012
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "context": 1024,
+      "loop": 0,
+      "candidate_output_rmse": 0.002771802246570587,
+      "original_vq_output_rmse": 0.010304554365575314,
+      "materialized_int4_output_rmse": 0.00027429562760517,
+      "ratio_vs_original_vq": 0.26898807539221853,
+      "ratio_vs_int4": 10.105163799987395,
+      "kl_ratio_vs_int4": 79.52786367544469,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 1024,
+      "loop": 1,
+      "candidate_output_rmse": 0.0026151228230446577,
+      "original_vq_output_rmse": 0.01138064544647932,
+      "materialized_int4_output_rmse": 0.00030340507510118186,
+      "ratio_vs_original_vq": 0.22978686361358033,
+      "ratio_vs_int4": 8.619245482866582,
+      "kl_ratio_vs_int4": 60.13786678694002,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 1024,
+      "loop": 2,
+      "candidate_output_rmse": 0.0036350779701024294,
+      "original_vq_output_rmse": 0.012606647796928883,
+      "materialized_int4_output_rmse": 0.0003532761475071311,
+      "ratio_vs_original_vq": 0.2883461193377651,
+      "ratio_vs_int4": 10.28962186027307,
+      "kl_ratio_vs_int4": 65.85788692143514,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 1024,
+      "loop": 3,
+      "candidate_output_rmse": 0.004130954388529062,
+      "original_vq_output_rmse": 0.0095818554982543,
+      "materialized_int4_output_rmse": 0.0003671110316645354,
+      "ratio_vs_original_vq": 0.4311225930386524,
+      "ratio_vs_int4": 11.252602161800226,
+      "kl_ratio_vs_int4": 64.37801699262626,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 4096,
+      "loop": 0,
+      "candidate_output_rmse": 0.0021714684553444386,
+      "original_vq_output_rmse": 0.024264605715870857,
+      "materialized_int4_output_rmse": 0.00042269148980267346,
+      "ratio_vs_original_vq": 0.08949119061613833,
+      "ratio_vs_int4": 5.137241954783979,
+      "kl_ratio_vs_int4": 32.469678964549786,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 4096,
+      "loop": 1,
+      "candidate_output_rmse": 0.0019492326537147164,
+      "original_vq_output_rmse": 0.037123553454875946,
+      "materialized_int4_output_rmse": 0.00022774496756028384,
+      "ratio_vs_original_vq": 0.052506629142709316,
+      "ratio_vs_int4": 8.558839629239039,
+      "kl_ratio_vs_int4": 39.07118446189563,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 4096,
+      "loop": 2,
+      "candidate_output_rmse": 0.0032724146731197834,
+      "original_vq_output_rmse": 0.042795270681381226,
+      "materialized_int4_output_rmse": 0.00028060574550181627,
+      "ratio_vs_original_vq": 0.07646673618408728,
+      "ratio_vs_int4": 11.661966034471671,
+      "kl_ratio_vs_int4": 35.218850022079536,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 4096,
+      "loop": 3,
+      "candidate_output_rmse": 0.0039944336749613285,
+      "original_vq_output_rmse": 0.03399121016263962,
+      "materialized_int4_output_rmse": 0.00036428924067877233,
+      "ratio_vs_original_vq": 0.1175137235729161,
+      "ratio_vs_int4": 10.965005904425247,
+      "kl_ratio_vs_int4": 42.70728425770075,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 8192,
+      "loop": 0,
+      "candidate_output_rmse": 0.0011149211786687374,
+      "original_vq_output_rmse": 0.03508668392896652,
+      "materialized_int4_output_rmse": 0.00020630717335734516,
+      "ratio_vs_original_vq": 0.03177619124468732,
+      "ratio_vs_int4": 5.404180380764462,
+      "kl_ratio_vs_int4": 32.28838823873107,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 8192,
+      "loop": 1,
+      "candidate_output_rmse": 0.0009042281890287995,
+      "original_vq_output_rmse": 0.05374310538172722,
+      "materialized_int4_output_rmse": 0.00013808859512209892,
+      "ratio_vs_original_vq": 0.01682500820535464,
+      "ratio_vs_int4": 6.548174295127519,
+      "kl_ratio_vs_int4": 23.965351670696712,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 8192,
+      "loop": 2,
+      "candidate_output_rmse": 0.0025305168237537146,
+      "original_vq_output_rmse": 0.05861470103263855,
+      "materialized_int4_output_rmse": 0.00021776117500849068,
+      "ratio_vs_original_vq": 0.04317205034185266,
+      "ratio_vs_int4": 11.62060603160801,
+      "kl_ratio_vs_int4": 27.434345257147985,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    },
+    {
+      "context": 8192,
+      "loop": 3,
+      "candidate_output_rmse": 0.0030043642036616802,
+      "original_vq_output_rmse": 0.04491304233670235,
+      "materialized_int4_output_rmse": 0.00026379129849374294,
+      "ratio_vs_original_vq": 0.06689291233354178,
+      "ratio_vs_int4": 11.389170987885876,
+      "kl_ratio_vs_int4": 39.50786836456753,
+      "A": true,
+      "B": false,
+      "request_head_regressions_vs_original": 0,
+      "request_head_regressions_vs_int4": 64
+    }
+  ],
+  "training_prefix_max": 17,
+  "same_request_context_prefix_relations": [
+    {
+      "contexts": [
+        1024,
+        4096
+      ],
+      "requests": 8,
+      "shared_prefix_range": [
+        1007,
+        1007
+      ]
+    },
+    {
+      "contexts": [
+        1024,
+        8192
+      ],
+      "requests": 8,
+      "shared_prefix_range": [
+        1007,
+        1007
+      ]
+    },
+    {
+      "contexts": [
+        4096,
+        8192
+      ],
+      "requests": 8,
+      "shared_prefix_range": [
+        4079,
+        4079
+      ]
+    }
+  ],
+  "current_actual_to_materialized_int4_rmse_ratio_range": [
+    0.999811894902257,
+    1.0000005346009078
+  ],
+  "ownership": {
+    "completed": true,
+    "child_returncode": 0,
+    "probes": 33,
+    "foreign_pids": [],
+    "unknown_pids": [],
+    "physical_gpu": 3,
+    "start": "2026-11-30T04:48:20.975067+00:00",
+    "finish": "2026-11-30T04:49:26.806609+00:00"
+  },
+  "limitations": [
+    "Layer23 final queries on BF16 teacher histories;not full-model accuracy or compressed rollout",
+    "Frozen C06 codec and selection;no refit or training updates",
+    "Materialized candidate metrics;C08/C09 B16N2048 reader is not generalized by this test",
+    "A compares with actual original VQ output;B separately compares materialized current INT4 output and KL",
+    "Production INT4 output is auxiliary;original/INT4 internal QK and KL not observed",
+    "Contexts and prompt prefixes may be correlated;no statistical independence claim",
+    "No kernel speed measurement;allocator cap excludes driver/extension memory"
+  ]
+}

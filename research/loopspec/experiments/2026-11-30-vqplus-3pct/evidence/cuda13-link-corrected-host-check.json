@@ -1,0 +1,93 @@
+{
+  "time_utc": "2026-11-30T04:36:47.990905+00:00",
+  "kind": "private_cuda_home_host_link_check",
+  "real_cuda_home": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+  "shadow_cuda_home": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected",
+  "gpu_execution": false,
+  "cuda_compilation": false,
+  "object_loaded_or_executed": false,
+  "passed": true,
+  "symlinks": [
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/.metadata",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/.metadata",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/.metadata"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/bin",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/include",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/include",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/include"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/nvvm",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/nvvm",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/nvvm"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64/cmake",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib64/cmake",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/cmake"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64/libcudadevrt.a",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib64/libcudadevrt.a",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudadevrt.a"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64/libcudart.so.13",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib64/libcudart.so.13",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64/libcudart_static.a",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib64/libcudart_static.a",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart_static.a"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64/libnvvm.so.4",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib64/libnvvm.so.4",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libnvvm.so.4"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64/libcudart.so",
+      "target": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13",
+      "resolved": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib/libcudart.so.13"
+    },
+    {
+      "path": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib",
+      "target": "lib64",
+      "resolved": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64"
+    }
+  ],
+  "real_nvcc_version": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2025 NVIDIA Corporation\nBuilt on Wed_Aug_20_01:58:59_PM_PDT_2025\nCuda compilation tools, release 13.0, V13.0.88\nBuild cuda_13.0.r13.0/compiler.36424714_0\n",
+  "shadow_nvcc_version": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2025 NVIDIA Corporation\nBuilt on Wed_Aug_20_01:58:59_PM_PDT_2025\nCuda compilation tools, release 13.0, V13.0.88\nBuild cuda_13.0.r13.0/compiler.36424714_0\n",
+  "nvcc_version_equal": true,
+  "command": [
+    "/usr/bin/g++-13",
+    "-shared",
+    "-fPIC",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected-check-20261130/host_link_probe.cpp",
+    "-L/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/lib/python3.12/site-packages/torch/lib",
+    "-L/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected/lib64",
+    "-lcudart",
+    "-o",
+    "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct/cuda13-link-corrected-check-20261130/host_link_probe.so"
+  ],
+  "compiler_LIBRARY_PATH": null,
+  "compiler_version": "g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "source_sha256": "c61f36b1abe597454bf4818abbdaeec1dec6c5f9c4f8f2b5caf4add82cde2ace",
+  "runtime_sha256": "468a02b712c80445c88abbc9538d660926e68a8ce92835f87c857000d5dfb50e",
+  "compiler_returncode": 0,
+  "compiler_stdout": "",
+  "compiler_stderr": "",
+  "readelf_dynamic": "\nDynamic section at offset 0x2e08 contains 24 entries:\n  Tag        Type                         Name/Value\n 0x0000000000000001 (NEEDED)             Shared library: [libcudart.so.13]\n 0x000000000000000c (INIT)               0x1000\n 0x000000000000000d (FINI)               0x1138\n 0x0000000000000019 (INIT_ARRAY)         0x3df8\n 0x000000000000001b (INIT_ARRAYSZ)       8 (bytes)\n 0x000000000000001a (FINI_ARRAY)         0x3e00\n 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)\n 0x000000006ffffef5 (GNU_HASH)           0x2f0\n 0x0000000000000005 (STRTAB)             0x3c0\n 0x0000000000000006 (SYMTAB)             0x318\n 0x000000000000000a (STRSZ)              134 (bytes)\n 0x000000000000000b (SYMENT)             24 (bytes)\n 0x0000000000000003 (PLTGOT)             0x3fe8\n 0x0000000000000002 (PLTRELSZ)           24 (bytes)\n 0x0000000000000014 (PLTREL)             RELA\n 0x0000000000000017 (JMPREL)             0x520\n 0x0000000000000007 (RELA)               0x478\n 0x0000000000000008 (RELASZ)             168 (bytes)\n 0x0000000000000009 (RELAENT)            24 (bytes)\n 0x000000006ffffffe (VERNEED)            0x458\n 0x000000006fffffff (VERNEEDNUM)         1\n 0x000000006ffffff0 (VERSYM)             0x446\n 0x000000006ffffff9 (RELACOUNT)          3\n 0x0000000000000000 (NULL)               0x0\n",
+  "needed": [
+    "libcudart.so.13"
+  ],
+  "object_sha256": "f5a3a07ddfb8eee2364435f4414161176513d88e8b72e5d2dac4dfd77860fc86"
+}

@@ -1,0 +1,14 @@
+{
+  "status": "local_static_passed",
+  "generated_cuda_sha256": "7f69c91927a57fbacc9c379b6a122053a3f4645f95cc19290ef10a66829c19e0",
+  "source_inverse": "exact C08 consume256 after reverting only explicit address/ABI edits",
+  "context_source": [
+    32768,
+    40960
+  ],
+  "host_abi_tensors": 12,
+  "cpu_bitunique_random_and_signed_zero": true,
+  "uint16_qk_pv_decode_rows": 32776,
+  "alignment": "QK u16 naturally aligned; PV uint2 eight-byte aligned; group bases32-byte aligned",
+  "gpu_compile_or_execution": false
+}

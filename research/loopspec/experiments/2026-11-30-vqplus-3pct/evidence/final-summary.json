@@ -1,0 +1,178 @@
+{
+  "status": "complete_bounded_investigation",
+  "rounds": {
+    "fixed_format_used": 20,
+    "fixed_format_limit": 20,
+    "codesign_used": 11,
+    "codesign_limit": 20
+  },
+  "comparator": "actual original-trained VQ, no residual",
+  "contract": "Ouro-2.6B-Thinking, TP2/R4, SM80 A100; main service B16/N2048/O128",
+  "fixed_format": {
+    "candidate": "F18 scale_vector_b16",
+    "residual_representation_unchanged": true,
+    "principal_operator_cases": [
+      {
+        "loop": 0,
+        "candidate_us": 111.90399527549744,
+        "original_us": 101.39199495315552,
+        "overhead_percent": 10.36768270236581
+      },
+      {
+        "loop": 1,
+        "candidate_us": 111.96960210800171,
+        "original_us": 101.60640478134155,
+        "overhead_percent": 10.199354409755855
+      },
+      {
+        "loop": 2,
+        "candidate_us": 111.95839643478394,
+        "original_us": 101.3375997543335,
+        "overhead_percent": 10.480608092354448
+      },
+      {
+        "loop": 3,
+        "candidate_us": 111.89440488815308,
+        "original_us": 101.37920379638672,
+        "overhead_percent": 10.372148032337503
+      }
+    ],
+    "principal_operator_target_met": false,
+    "service_runs_not_pooled": [
+      {
+        "evidence": "f20-service-a13-first.json",
+        "environment": "first, original task extension linkage",
+        "rates_tokens_s": {
+          "vqplus": [
+            405.1032640639891,
+            404.9800212701479,
+            404.77566495393876
+          ],
+          "loopvq": [
+            413.42992101891673,
+            413.51633014283703,
+            413.467445179043
+          ],
+          "bf16": [
+            412.3839841178202,
+            413.6023488059874,
+            412.3653990438449
+          ]
+        },
+        "median_tokens_s": {
+          "vqplus": 404.9800212701479,
+          "loopvq": 413.467445179043,
+          "bf16": 412.3839841178202
+        },
+        "deficit_vs_original_percent": 2.052742968728727,
+        "worst_observed_deficit_percent": 2.113741236260025
+      },
+      {
+        "evidence": "f20-service-a13-linked13/summary.json",
+        "environment": "reverse-order, task extensions linked CUDA13; shared service libraries still map CUDA12",
+        "rates_tokens_s": {
+          "loopvq": [
+            413.8200500030289,
+            413.65952026891875,
+            413.5692377138533
+          ],
+          "vqplus": [
+            404.97861338331927,
+            404.8653367203551,
+            404.8659506875854
+          ],
+          "bf16": [
+            412.37578710937925,
+            413.6601507636438,
+            412.3476294033941
+          ]
+        },
+        "median_tokens_s": {
+          "loopvq": 413.65952026891875,
+          "vqplus": 404.8659506875854,
+          "bf16": 412.37578710937925
+        },
+        "deficit_vs_original_percent": 2.1257989120174736,
+        "worst_observed_deficit_percent": 2.1639147940290093
+      }
+    ],
+    "service_target_met_each_run": true,
+    "matrix": [
+      {
+        "length": 1024,
+        "cases": 4,
+        "within_3pct_count": 0,
+        "overhead_pct_min": 37.00172285118046,
+        "overhead_pct_max": 51.807537902520636,
+        "excluding_metadata_slot_overhead_pct_min": 48.97664672539979,
+        "excluding_metadata_slot_overhead_pct_max": 51.807537902520636
+      },
+      {
+        "length": 2048,
+        "cases": 4,
+        "within_3pct_count": 2,
+        "overhead_pct_min": -6.193547756941243,
+        "overhead_pct_max": 6.283602950167921,
+        "excluding_metadata_slot_overhead_pct_min": 2.1588945439566354,
+        "excluding_metadata_slot_overhead_pct_max": 6.283602950167921
+      },
+      {
+        "length": 4096,
+        "cases": 4,
+        "within_3pct_count": 4,
+        "overhead_pct_min": -6.1893214134830625,
+        "overhead_pct_max": -0.21617808708838115,
+        "excluding_metadata_slot_overhead_pct_min": -1.8785025572419123,
+        "excluding_metadata_slot_overhead_pct_max": -0.21617808708838115
+      },
+      {
+        "length": 8192,
+        "cases": 4,
+        "within_3pct_count": 4,
+        "overhead_pct_min": -4.550907720938824,
+        "overhead_pct_max": -0.11871140105695899,
+        "excluding_metadata_slot_overhead_pct_min": -2.0455688130731398,
+        "excluding_metadata_slot_overhead_pct_max": -0.11871140105695899
+      }
+    ],
+    "default_memcheck_errors": 0,
+    "context_cases": 60,
+    "production_default_promoted": false
+  },
+  "codesign": {
+    "recommended_next_full_model_experiment": "C08 parent-conditioned child4/G4 with BF16 precomposed tables",
+    "residual_bits_per_value": 1,
+    "total_amortized_payload_bits_per_value": 1.5,
+    "optional_c09_direct_id_total_bits_per_value": 4,
+    "stress_per_attention_us": {
+      "current_int4": 128.2583991686503,
+      "original_vq": 101.93920135498047,
+      "conditional_consume256": 101.42506758371988,
+      "compact_uint16": 101.21333599090576
+    },
+    "stress_overhead_vs_original_percent": {
+      "current_int4": 25.818524634128835,
+      "original_vq": 0.0,
+      "conditional_consume256": -0.5043533443726211,
+      "compact_uint16": -0.712057142322553
+    },
+    "frozen_cross_context_quality": {
+      "context_loop_cases": 12,
+      "final_query_instances": 96,
+      "A_passed_cases": 12,
+      "B_passed_cases": 0,
+      "independence": "Shared requests/prefixes across context lengths can be correlated;96 query instances are not96 independent prompts"
+    },
+    "current_INT4_quality_preserved": false,
+    "full_model_quality_and_service_measured": false
+  },
+  "limits": [
+    "F18 B16-only hook has no runtime length guard and regresses on short contexts; no universal default",
+    "Codesign quality measures fixed teacher-history attention outputs, not full-model task accuracy or compressed rollouts",
+    "C10 is 48 independent table-address replicas, with Q/KV/HP reused, not 48 real layer distributions",
+    "Online encoder cost and complete serving memory/integration remain unmeasured",
+    "C09 current encoder retains expanded C08 tables; compact decode table sizes are not complete service memory",
+    "No NCU hardware counter evidence; no causal bandwidth-bottleneck claim",
+    "Strict-all sanitizer not rerun; service maps still include legacy CUDA12 JIT modules"
+  ]
+}

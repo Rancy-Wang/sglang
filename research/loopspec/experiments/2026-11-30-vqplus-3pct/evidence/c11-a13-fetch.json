@@ -1,0 +1,23 @@
+{
+  "remote": "/homes/ruoxi07/experiments/loopvq/2026-11-30-vqplus-3pct",
+  "ssh_socket": "/tmp/vq3-20261130-a13-thin.sock",
+  "compressed_bytes": 331510,
+  "files": [
+    {
+      "name": "c11-frozen-context-quality.json",
+      "bytes": 1717538,
+      "sha256": "8ad58621fbab97656b4c94b7d419cac67be88d50fbee57c025b4e31ebf706d98"
+    },
+    {
+      "name": "c11-frozen-context-quality.log",
+      "bytes": 5649,
+      "sha256": "68a156a385db63e5b88e55a290815e3dbfb39d8f47d425604db560769dc9d787"
+    },
+    {
+      "name": "c11-a13-ownership.json",
+      "bytes": 34653,
+      "sha256": "944b35f482bcf73935b8282b85191a7c7d925b83cb2282fcf2e032bcf9049a70"
+    }
+  ],
+  "timestamp": 1796014382.405015
+}

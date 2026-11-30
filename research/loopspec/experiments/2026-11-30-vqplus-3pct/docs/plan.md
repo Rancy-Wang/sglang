@@ -24,3 +24,7 @@ Existing root: `/Users/x.puppet/Desktop/Undergraduate/Project/LoopSpec/sglang`; 
 ## Acceptance / rejection
 
 Correctness precedes performance. Preserve trained format and original supported cases. A favorable isolated kernel is not service success. Same candidate must pass full-model greedy, supported boundary/Graph and memory checks. Report variation and all workload ratios, including failures. Stop fixed-format modifications at F20 if unmet and report failure; do not relax correctness or relabel the comparator to reach3%. Codesign deliverable may be a concrete provisional recommendation with exact validation blockers; data-free reasoning cannot certify BF16-like model accuracy.
+
+## Execution closure
+
+F01–F20 and C01–C11 are complete. Fixed-format qualified service meets3%; principal attention operator does not. C08 is the measured new-format recommendation for a subsequent complete-model experiment, with INT4-fidelity and deployment limits explicit. See [final report](report.md) and [final summary](../evidence/final-summary.json) for all completed outcomes, failed hypotheses, validation and the recommended first follow-up. No fixed-format round21 or production-default promotion was performed.
