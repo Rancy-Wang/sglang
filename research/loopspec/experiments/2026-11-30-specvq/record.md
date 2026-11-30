@@ -80,3 +80,6 @@
 - 1f6231fce，A12 GPU0/1 BF16固定core8/readout8/split8，四fixture全部token exact；serve-bf16-r6.exit=0。此前uneven第55token分歧消失，支持跨行split耦合原因。
 - 本轮计划内CUDA adapter已实现，准备运行未改standalone reader逐行oracle；保留其原算术，纯VQ用R1，residual用page-head R1及已接受payload范围。按Req弱引用跟踪历史，重新prefill时清零，避免RID/slot复用继承编码边界。
 - 新验证命令：tmux内 run_cuda_adapter.sh <空闲GPU> adapter-r6；测试1/320/321/328/329/2048/32769/40960，混合depth和B1/2/4/8/16/64，逐bit及graph对照；尚未得到GPU结果。
+- 正式benchmark脚本准备：固定30题AIME25 checkpoint chat IDs，正常EOS（无额外字符串stop），temperature0/top_p1，新增32768，上下文40960。BF16采用原始page8全forward graph，另外三组page1 CDB；相同disable-overlap，分别如实记录服务路径。AR page1仅正确性诊断，不把人为pad8的诊断速度放入主表。
+- cohort提交，每题出现至少2token后的最晚时刻作为decode起点，扣除所有行已产生的token；最后token为终点。固定队列不补新题；末批不足BS如实记录。读取真实meta.num_retractions，发生回退不得报纯decode成功。CPU构造事件验证prefill平移不改变decode rate、快行起点前token被扣除、retraction拒收，exit0。
+- AIME25正式实验以acceptance.json中的验证源码为门槛，目前门槛未签发，未启动正式生成。
