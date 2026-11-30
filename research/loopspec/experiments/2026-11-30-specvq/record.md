@@ -223,3 +223,8 @@
 - 满并发重算BF16 BS1/2/4/8为49.6270/96.8734/185.5521/290.7569 tok/s，BS2与手工事件分解完全一致。LoopSpec为100.8757/147.9959/201.8438/303.1966附近（精确值以metadata为准）；不使用旧整批平均算主表加速比。
 - BS1四方法全部完成exit0，SpecVQ90.0381、SpecVQ+85.5769附近；BS2 SpecVQ完成，SpecVQ+启动。日志均无decode eager/RuntimeError，当前A12卡对没有其他用户计算进程。BS4/8仍等待原A13卡对，BS16排队。
 - 输出throughput-full-batch.md及throughput-full-batch-metadata.json；主表均排除并发下降长尾，辅助记录实际区间、计数、上下文起止与原整批吞吐。automation已改为此口径；累计13/13，不再新增未授权候选。
+
+### 跟进 2026-11-30 17:29（UTC+8）
+- BS16 BF16仍生成，GPU6/7各仅本任务TP进程，graph日志全部True，无代码异常。09:04:07起发生5次KV池容量retraction，证据heartbeat-20261130-0929.json，尚不提供未完成cell速率。
+- 区间核对：16条请求全部达到2token在0.530626s，第一条完成在106.387465s；首次server retraction在更晚的09:04:07，客户端首次带retraction标记在660.327972s。此次回退发生在已排除的长尾。必须区分“整批存在回退”与“满并发计时区间受回退影响”，不能据此声称早期满并发区间被重prefill污染。
+- 当前report_full_batch.py仍沿用整批valid_pure_decode/retraction保守门槛，最终会将此cell标无效；如要改成仅区间内回退的精确门槛，需要明确记录新的候选和追加预算（现13/13）。继续既有实验/保留证据，不擅自改gate或第14轮。不将之后的长尾回退混入满并发速度。
