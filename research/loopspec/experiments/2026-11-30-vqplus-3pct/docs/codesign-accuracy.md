@@ -56,14 +56,47 @@ budget is stopped. The seed and procedure stayed fixed, but increasing sample
 count also changes which actual samples initialize the centroids; this result
 does not isolate the causal effect of iteration count alone.
 
-The next authorized screen is therefore the **scale-preserving fixed-grid
+The next screen was the **scale-preserving fixed-grid
 refinement LUT** in `C3-plan.md`, implemented separately in
 `../offline_lut_screen.py`: keep all225 legacy INT4 pair codes and the current
 group32 FP16 scales; use only31 reserved bytes for learned FP16 pair refinements.
 The candidate includes an exact original-INT4 fallback and selects under actual
 served-K/V reconstruction loss. This gives a stronger local-error property
-than the two scale-free candidates. GPU outcome and decoding speed remain
-unknown until the parent executes and evaluates C03.
+than the two scale-free candidates.
+
+## C03 measured update
+
+`../evidence/c03-lut-layer23.json` records a complete10.13second GPU run with
+2.296GB peak allocated memory. All225 legacy entries, production bytes/scales,
+and old-byte reconstruction were bit-exact. The independent checker confirmed
+served-K four-coordinate RoPE-pair and served-V two-coordinate squared error
+never increased relative to current INT4 on the held-out inputs. Extra entries
+were selected for21.7–25.1% of K bytes and16.1–17.1% of V bytes.
+
+| Loop | Both K/V LUT output RMSE / INT4 | Both LUT softmax KL / INT4 | Only V LUT output RMSE / INT4 |
+|---|---:|---:|---:|
+| 0 | 1.3274 | 1.0776 | 0.9941 |
+| 1 | 0.9959 | 0.7437 | 0.9855 |
+| 2 | 0.7610 | 0.7151 | 0.9762 |
+| 3 | 0.8822 | 0.7991 | 0.9033 |
+
+The both-K/V candidate fails the strict INT4 quality-preservation screen in
+loop0 despite its verified reconstruction guarantee. K-only refinement also
+worsens loop0 output error (1.2935×), while V-only produces modest improvements
+in all four loops. This local test does not establish model-quality improvement
+for V-only. The parent separately reports that the F04 shared-LUT decoder
+ablation is approximately1–2% slower than F02; its exact performance evidence
+belongs to the fixed-format experiment record. C03 therefore supplies no
+validated format satisfying both quality preservation and the user's speed
+target.
+
+Next, a quality screen must add the **actual original-trained VQ book and its
+official production reader**. The user-facing criteria should be shown
+separately: (A) closer to BF16 than original VQ, and (B) the stronger condition
+of retaining current INT4 fidelity. A lower-bit residual may satisfy A while
+failing B; that is an explicit quality/performance tradeoff, not preservation
+of current INT4. Neither condition is established by comparison only to the
+parent table of the residual-trained book.
 
 ## Initial choices and their disposition
 
