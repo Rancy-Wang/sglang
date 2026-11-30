@@ -228,3 +228,11 @@
 - BS16 BF16仍生成，GPU6/7各仅本任务TP进程，graph日志全部True，无代码异常。09:04:07起发生5次KV池容量retraction，证据heartbeat-20261130-0929.json，尚不提供未完成cell速率。
 - 区间核对：16条请求全部达到2token在0.530626s，第一条完成在106.387465s；首次server retraction在更晚的09:04:07，客户端首次带retraction标记在660.327972s。此次回退发生在已排除的长尾。必须区分“整批存在回退”与“满并发计时区间受回退影响”，不能据此声称早期满并发区间被重prefill污染。
 - 当前report_full_batch.py仍沿用整批valid_pure_decode/retraction保守门槛，最终会将此cell标无效；如要改成仅区间内回退的精确门槛，需要明确记录新的候选和追加预算（现13/13）。继续既有实验/保留证据，不擅自改gate或第14轮。不将之后的长尾回退混入满并发速度。
+
+### 降速诊断 2026-11-30 18:23（UTC+8）
+- 用户要求查明SpecVQ/SpecVQ+低于BF16原因。本次审计既有候选，并调用既有profile_workload.py和/start_profile接口采trace，无生产源码、kernel或benchmark gate修改，候选仍13/13。
+- BS8整批接受率95.695/95.473/95.429%，无接受率崩塌；源码与trace共同确认graph为32lane，SpecVQ+的4..16 payload门槛未覆盖，实际走residual fallback。纯VQ每层LSE fill、VQ、固定12split HP、60slot归约；本次HP64+256，不是此前8+64。
+- A12 GPU5/7三方法配对：原AIME25前8题input IDs完全一致，每条1024 token，采step700起64步；LoopSpec/SpecVQ/SpecVQ+完整step21.047/22.203/27.600ms，attention3.074/4.758/10.191ms。A13空闲GPU4/5重新做三方法配对：20.501/23.205/28.836ms，attention3.066/4.706/10.174ms。两个配对均每秒GPU进程审计，无其他计算作业；全部client exit0、无retraction、decode graph=True。A13原GPU6/7的BS16继续，未中断或共享其GPU。
+- trace只解释相近历史长度下的实现代价，不替代正式throughput：诊断为8个并发HTTP请求/新增1024，正式为batched HTTP/正常EOS新增32768。实际lane position约540–764。图内外时间重叠不相加；CPU等待增加不能重复计为独立CPU瓶颈。历史0.491x/0.524x保留为旧服务观测，约2x整体回退尚未完整归因，两机复核均未重现该幅度。
+- 保留两项诊断排除：长padding prefill触发HP容量need3283/available2288；A12最初GPU1/3组遇其他用户10:04:31 UTC开始占卡，停止本任务server group3906372及队列，不碰对方作业，该配对不采纳。随后换5/7完整重跑；各诊断launch-record、client exit、双TP trace、原始日志留远端root/diagnosis-profile-*。
+- 详细分析与优化优先级见slowdown-diagnosis.md；轻量profile分析、验收、历史acceptance汇总同步本地evidence。大型trace不入Git。此次只提交报告和记录，不pull运行中的clone。
