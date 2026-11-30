@@ -65,3 +65,12 @@ F02 screen exit0: consume256 approximately118.3us versus control128.7us and orig
 4. Success: exhaustive all65536packed16bit input conversion proof, exact-control output/partial/LSE and independent oracle; paired gain overF02 beyond noise. Half2 conversion only operates on exactly representable integers; it does not multiply residual scales in FP16.
 5. Risks: extra mask/shift/half conversion may be slower than I2F, live vectors may raise registers; compiler scheduling/occupancy must be measured. No performance claim from instruction counts alone.
 6. Validation: local scalar-bit exhaustive proof and source audit, CUDA compile and allfourloopB16/N2K paired30sample replay, later boundaries/Graph/fullservice for any winner. Reject any numerical or latency regression.
+
+## F07/20 — bounded stage-clock diagnosis of F02 (pre-edit)
+
+1. Purpose: identify which F02 stage merits the remaining optimization budget when NCU counters are unavailable.
+2. Steps: adapt the historical stage_profile.py clock64 instrumentation to unchanged F02consume256; compare uninstrumented production/F02 and instrumentedF02 at identical splits. Record QK, softmax and PV/store CTA residence cycles over30samples, actual capacity/resources and instrumentation latency overhead.
+3. Scope: task-local phase_probe.py only, instrumented module has a distinct name. No production/default or timing-evaluator edits.
+4. Success: exact-control partial/LSE/output, independent oracle and nonnegative activeCTA intervals; report diagnostic cycles separately from unprofiled latency. This round itself does not claim a faster candidate.
+5. Risks: clock stores perturb compilation, registers and scheduling; CTA cycles are not additive device time or hardware-counter evidence. Do not infer HBM bandwidth from residence cycles.
+6. Validation: source-transform/AST audit; same frozen snapshot/book, B16/N2048/loop0/int64 on a freeA100,30paired graph samples plus30clock samples. Preserve raw clocks and overhead so later hypotheses are auditable.

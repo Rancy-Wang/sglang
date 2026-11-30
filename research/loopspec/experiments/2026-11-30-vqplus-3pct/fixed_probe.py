@@ -34,7 +34,8 @@ def main():
     p.add_argument("--batches", type=int, nargs="+", default=[16])
     p.add_argument("--loops", type=int, nargs="+", default=[0, 1, 2, 3])
     p.add_argument("--threads", type=int, nargs="+", default=[256])
-    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata"], default=["topology"])
+    p.add_argument("--modes", nargs="+", choices=["topology", "consume", "resource", "lut", "metadata", "halfdecode"], default=["topology"])
+    p.add_argument("--halfdecode-variants", nargs="+", default=["qk", "pv", "both"])
     p.add_argument("--metadata-variants", nargs="+", default=["loc_only", "qk_unroll2", "combined"])
     p.add_argument("--lut-variants", nargs="+", default=["global", "shared"])
     p.add_argument("--resource-variants", nargs="+", default=["b4", "b5", "b6", "b7", "b8", "restrict_b6"])
@@ -76,6 +77,11 @@ def main():
     rope = torch.load(a.snapshot / "rope.pt", weights_only=True)[:n].cuda()
     extensions = {}
     for mode in a.modes:
+        if mode == "halfdecode":
+            from halfdecode_source import prepare as prepare_halfdecode
+            for variant in a.halfdecode_variants:
+                extensions[f"halfdecode_{variant}"] = prepare_halfdecode(torch.device("cuda"), variant=variant)
+            continue
         if mode == "metadata":
             from metadata_source import prepare as prepare_metadata
             for variant in a.metadata_variants:
