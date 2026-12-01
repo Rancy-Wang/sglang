@@ -45,7 +45,18 @@ def sampling():
                             torch.tensor([[1.],[0.]]),torch.tensor([[.7],[.7]]))
     assert torch.allclose(probs.sum(-1),torch.ones(2)) and probs[0,2] == 0
     assert probs[1].tolist() == [1.,0.,0.]
-    return dict(monte_carlo_max_error=max(results),forced_blocks=8)
+    # A rounded CDF with zero-mass final bins must not emit outside support.
+    weights = torch.tensor([[.1,.2,0.]],dtype=torch.float32)
+    assert m.draw(weights,torch.tensor([.99999994])).item() == 1
+    from sglang.srt.sampling.sampling_params import SamplingParams, TOP_K_ALL
+    from sglang.srt.speculative.lcs_v2.config import validate_request
+    from types import SimpleNamespace
+    for temperature,top_k in ((0,1),(1,-1)):
+        params=SamplingParams(temperature=temperature,top_k=top_k,top_p=.7)
+        params.normalize(None)
+        validate_request(params,SimpleNamespace())
+        assert params.top_k == (1 if temperature == 0 else TOP_K_ALL)
+    return dict(monte_carlo_max_error=max(results),forced_blocks=8,normalized_request_params=True)
 
 
 def attention(device):

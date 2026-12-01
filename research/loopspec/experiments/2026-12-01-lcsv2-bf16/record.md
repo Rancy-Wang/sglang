@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：1/10（候选1开始，尚未验证）。正式分支未晋升。
+- 状态：进行中；已用轮次：4/10（候选4验证中）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -54,3 +54,18 @@
 - 代码审查另发现 RequestBank dummy=size 与 ReqToTokenPool 实际合法最高row=size碰撞；必须单独增加dummy行，BS32测试前修复。
 - 候选3范围：kv_cache_hook只在BF16 optimized校验中允许LCS_V2；bank保留0..size真实索引再加dummy=size+1；增加完整GPU周期状态/graph oracle（最高row/padding、连续回放、变更owner、长度/停止）。不改算法或测量标准。
 - 目的：修复新算法接入遗漏和owner边界。风险：误开放量化路径，故保留量化白名单和显式BF16限制。验证：静态、配置解析、周期oracle、原TP2 BS1/8 128-token服务；GPU占用重检后启动。
+
+
+### 候选3验证进展
+
+- 提交 `a7288f68f56836292b0be632ff53b07d11c6d718`，A10 pull同SHA。
+- cycle_oracle.py exit0，eager/graph×greedy/sampling四组均通过；每组连续周期发出数1,4,4,3；最高合法owner、padding不碰撞、更换owner、块内EOS截断通过。此为合成target状态测试，不代表Ouro模型正确性。
+- r3真实TP2启动因PATH缺少项目venv/bin的ninja失败（exit1），属于环境阻塞；未改源码，加入venv/bin和CUDA_HOME/bin后r3-env2重试，driver PID2173986、port31523。r3清理后GPU0/1各0MiB。
+- 原型补充审计：exp7的功能检查是BS1/64tokens，打印agreement但没有强制assert全部相等；矩阵生成长度与本任务512不等。它是有效算法/算子参考，不替代本任务BS1/8×128与真实服务验收。
+
+### 候选3结果 / 候选4/10计划
+
+- r3-env2成功加载TP2 BF16/R4 Ouro，timeline full-depth容量87107，BS1/2/4/8/16/32两rank所有四tick graph捕获完成。
+- 服务内置warmup被HTTP400阻止：`LCS-v2 sampling requires unrestricted top-k (-1)`。根因是SamplingParams规范化把temperature0改成temperature1/top_k1，把-1改成TOP_K_ALL。不是GPU/算法数值失败；真实128token未运行，driver退出1并清理。
+- A10同卡AR基线序列PID2177209，等待r3-env2退出后运行，port31524；其运行期间远端源码保持a7288f68f。
+- 候选4：按规范化top_k=1识别greedy，TOP_K_ALL识别无限top-k；拒绝未支持的logit_bias而不是忽略。采样top-p cutoff严格沿用pytorch sampler的`cdf-p <= top_p`，CDF用总质量/nextafter保障零概率尾部不被浮点误选，拒绝时FP64归一化保存的实际权重。新增归一化参数/支持集边界测试，复跑所有oracle和TP2真实服务。目标/风险/最终速度门槛不变。

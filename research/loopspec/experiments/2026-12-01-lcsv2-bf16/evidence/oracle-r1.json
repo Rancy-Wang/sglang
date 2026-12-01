@@ -1,0 +1,32 @@
+{
+  "sampling": {
+    "monte_carlo_max_error": 0.0016049742698669434,
+    "forced_blocks": 8
+  },
+  "attention": [
+    {
+      "q_rows": 1,
+      "eager_max_error": 0.007559776306152344,
+      "graph_max_error": 0.007559776306152344,
+      "splits": 4
+    },
+    {
+      "q_rows": 4,
+      "eager_max_error": 0.0077190399169921875,
+      "graph_max_error": 0.007471799850463867,
+      "splits": 4
+    },
+    {
+      "q_rows": 5,
+      "eager_max_error": 0.00770115852355957,
+      "graph_max_error": 0.007440805435180664,
+      "splits": 4
+    }
+  ],
+  "commit": {
+    "requests": 4,
+    "depths": 4,
+    "layers": 3,
+    "passed": true
+  }
+}

@@ -11,8 +11,8 @@ def probabilities(logits, temperature, top_p):
     # Parameters have trailing singleton vocab axis and may vary by request.
     greedy = temperature == 0
     p = torch.softmax(logits.float() / temperature.clamp_min(1.e-20), -1)
-    ordered, indices = torch.sort(p, descending=True, stable=True, dim=-1)
-    keep = (ordered.cumsum(-1) - ordered) < top_p
+    ordered, indices = torch.sort(p, descending=True, dim=-1)
+    keep = (ordered.cumsum(-1) - ordered) <= top_p
     ordered = ordered * keep
     ordered = ordered / ordered.sum(-1, keepdim=True).clamp_min(1.e-30)
     p = torch.zeros_like(p).scatter(-1, indices, ordered)
@@ -23,11 +23,16 @@ def probabilities(logits, temperature, top_p):
 def draw(p, uniform):
     # Random numbers are supplied by the caller, so TP ranks share decisions.
     # Clamp the final cdf for rounding at 1 and avoid zero-mass leading bins.
-    cdf = p.cumsum(-1)
-    return (cdf <= uniform.unsqueeze(-1)).sum(-1).clamp_max(p.shape[-1] - 1)
+    cdf = p.double().cumsum(-1)
+    total = cdf[..., -1]
+    threshold = torch.minimum(uniform.double() * total, torch.nextafter(total, torch.zeros_like(total)))
+    return (cdf <= threshold.unsqueeze(-1)).sum(-1).clamp_max(p.shape[-1] - 1)
 
 
 def reject_sample(p, q, token, acceptance_uniform, residual_uniform):
+    p, q = p.double(), q.double()
+    p = p / p.sum(-1, keepdim=True)
+    q = q / q.sum(-1, keepdim=True).clamp_min(1.e-300)
     pt = p.gather(-1, token.unsqueeze(-1)).squeeze(-1)
     qt = q.gather(-1, token.unsqueeze(-1)).squeeze(-1)
     accepted = (qt > 0) & (acceptance_uniform * qt < pt)

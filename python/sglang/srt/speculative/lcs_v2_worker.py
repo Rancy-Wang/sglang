@@ -98,13 +98,13 @@ class LCSV2Worker(BaseSpecWorker):
                 continue
             if req.rid in self.contexts:
                 raise RuntimeError('LCS-v2 request identity reused before completion')
-            self.contexts[req.rid] = Context(req,row,length,req.sampling_params.temperature == 0)
+            self.contexts[req.rid] = Context(req,row,length,req.sampling_params.top_k == 1)
             self.bank.tokens[row].zero_()
             self.bank.tokens[row,0] = result.next_token_ids[i]
             self.bank.width[row] = 1
             self.bank.lengths[row] = length
             self.bank.remaining[row] = req.sampling_params.max_new_tokens-len(req.output_ids)-1
-            self.bank.temperature[row] = req.sampling_params.temperature
+            self.bank.temperature[row] = 0 if req.sampling_params.top_k == 1 else req.sampling_params.temperature
             self.bank.top_p[row] = req.sampling_params.top_p
             stop_ids = set(req.sampling_params.stop_token_ids or ()) | set(req.eos_token_ids or ())
             stop_ids |= set(getattr(req.tokenizer,'additional_stop_token_ids',()) or ())

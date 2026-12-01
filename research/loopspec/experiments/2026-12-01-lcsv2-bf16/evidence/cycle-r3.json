@@ -1,0 +1,46 @@
+[
+  {
+    "graph": false,
+    "greedy": true,
+    "counts": [
+      1,
+      4,
+      4,
+      3
+    ],
+    "passed": true
+  },
+  {
+    "graph": false,
+    "greedy": false,
+    "counts": [
+      1,
+      4,
+      4,
+      3
+    ],
+    "passed": true
+  },
+  {
+    "graph": true,
+    "greedy": true,
+    "counts": [
+      1,
+      4,
+      4,
+      3
+    ],
+    "passed": true
+  },
+  {
+    "graph": true,
+    "greedy": false,
+    "counts": [
+      1,
+      4,
+      4,
+      3
+    ],
+    "passed": true
+  }
+]

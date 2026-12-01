@@ -24,10 +24,10 @@ def handle_server_args(server_args):
 def validate_request(params, obj):
     from sglang.srt.speculative.loopspec.config import validate_request as base_validate
     base_validate(params,obj)
+    from sglang.srt.sampling.sampling_params import TOP_K_ALL
     if (params.frequency_penalty or params.presence_penalty or params.repetition_penalty != 1
-            or params.min_new_tokens or params.min_p or params.top_k not in (-1,1)):
+            or params.min_new_tokens or params.min_p or params.logit_bias
+            or params.top_k not in (-1,1,TOP_K_ALL)):
         raise ValueError('LCS-v2 supports temperature/top-p and greedy; penalties/min-p/top-k are unsupported')
-    if params.temperature > 0 and params.top_k != -1:
-        raise ValueError('LCS-v2 sampling requires unrestricted top-k (-1)')
     if getattr(obj,'return_logprob',False):
         raise ValueError('LCS-v2 logprob output is not implemented')
