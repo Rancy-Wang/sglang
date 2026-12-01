@@ -4,6 +4,7 @@ This checks state ownership/stop/publication mechanics, not Ouro numerics.
 """
 import argparse
 import json
+import itertools
 from pathlib import Path
 from types import SimpleNamespace as NS
 import torch
@@ -73,7 +74,7 @@ def check(capture,greedy):
     assert bank.lengths[owner]==3 and table[owner,3]==0
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
-def stochastic_chain():
+def stochastic_chain(steps=3):
     """Joint three-token law through production refinement/pivot/reuse code.
 
     KV publication is independently covered above. The synthetic Markov target
@@ -115,33 +116,39 @@ def stochastic_chain():
     ids=torch.arange(1,batch+1,device=device)
     graph.bank_ids.copy_(ids);graph.req_rows.copy_(ids)
     bank.temperature.fill_(1);bank.top_p.fill_(1)
-    histogram=torch.zeros(27,device=device,dtype=torch.int64)
+    histogram=torch.zeros(3**steps,device=device,dtype=torch.int64)
     torch.manual_seed(31918)
     for repeat in range(32):
-        bank.tokens.zero_();bank.width.fill_(1);bank.remaining.fill_(3);bank.lengths.zero_()
-        emitted=torch.zeros((batch,7),device=device,dtype=torch.int64)
+        bank.tokens.zero_();bank.width.fill_(1);bank.remaining.fill_(steps);bank.lengths.zero_()
+        emitted=torch.zeros((batch,steps+4),device=device,dtype=torch.int64)
         offset=torch.zeros(batch,device=device,dtype=torch.int64)
-        for cycle in range(3):
+        for cycle in range(steps):
             graph.uniforms.uniform_();graph.replay()
             positions=offset[:,None]+torch.arange(4,device=device)[None,:]
             valid=torch.arange(4,device=device)[None,:]<graph.counts[:,None]
             values=torch.where(valid,graph.output,emitted.gather(1,positions))
             emitted.scatter_(1,positions,values)
             offset+=graph.counts
-        assert (offset==3).all()
-        code=emitted[:,0]*9+emitted[:,1]*3+emitted[:,2]
-        histogram+=torch.bincount(code,minlength=27)
+        assert (offset==steps).all()
+        powers=3**torch.arange(steps-1,-1,-1,device=device)
+        code=(emitted[:,:steps]*powers).sum(-1)
+        histogram+=torch.bincount(code,minlength=3**steps)
     p=laws[3].double()
-    expected=torch.stack([p[0,x]*p[x,y]*p[y,z] for x in range(3) for y in range(3) for z in range(3)])
+    expected=[]
+    for sequence in itertools.product(range(3),repeat=steps):
+        law=p[0,sequence[0]]
+        for x,y in zip(sequence,sequence[1:]):law=law*p[x,y]
+        expected.append(law)
+    expected=torch.stack(expected)
     measured=histogram.double()/(batch*32)
     error=(measured-expected).abs().max().item()
     assert error<.0045,(error,measured.tolist(),expected.tolist())
-    return dict(samples=batch*32,joint_tokens=3,max_error=error,
+    return dict(samples=batch*32,joint_tokens=steps,max_error=error,
                 expected=expected.tolist(),measured=measured.tolist(),passed=True)
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain())
+    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(),stochastic_chain_five=stochastic_chain(5))
     a.output.write_text(json.dumps(results,indent=2)+'\n')
     print(json.dumps(results,indent=2))

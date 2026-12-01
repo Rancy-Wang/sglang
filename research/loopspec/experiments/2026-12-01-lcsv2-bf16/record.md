@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：8/10（候选8准备中）。正式分支未晋升。
+- 状态：进行中；已用轮次：9/10（候选9准备中；候选8 A12 profile冻结）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -111,3 +111,18 @@
 - 预期与标准：原全部成功标准不变；改善GEMM/Host成本，不把profiling或teacher forcing误计为正式吞吐。
 - 风险：tile变化改变舍入、quant-method包装泄漏到prefill、pinned buffer复用时序、批量result视图被下次graph覆盖。
 - 验证：本地静态/Git、空闲A10 GPU上的GEMM逐bit与图测试、完整周期oracle、TP2 greedy/sampling与同前缀audit；A12同卡profile。保持无量化、dec2默认，未达正确性前不签发五系统速度验收。
+
+### 候选8结果 / 候选9/10计划
+
+- e6de1f905711c460b61e0ba824d9cd0eee8c5ffa：重放于并行任务的纯报告提交991d862bc之后，未覆盖其文件，未force push；runtime候选与原未发布2275bf84e一致。GEMM120组BF16/FP32输出逐bit相同、bias/graph mutation通过；独立热kernel40×2048×3072为.043373→.022429ms，不等于服务加速。cycle oracle exit0。
+- A10 greedy BS1两次匹配gamma3.175，BS8 gamma3.04192仍低于3.1，常规生成仍有并列附近分叉。采样gamma BS1=3.29870、BS8=3.12135，两者达到本次门槛；随机序列不要求same seed相等。
+- A12 AR审计每请求128位置top-logprobs完整收集。原候选7 position123的AR winner/候选gap=.0326824<ULP.125；先前.137365是LCS侧间隔，不等于AR并列判据。候选8同前缀审计BS1 254位置无分叉、BS8 2032位置9个argmax分叉全部落在AR的一ULP并列集合；非并列argmax相同。完整logits非bit-exact，中心化top4差异另存，不将argmax结论冒称完整logits一致。
+- 候选9目的：提高greedy BS8接受率，使用已有计算产生的、位于纠正位置之后的候选作为新proposal，避免一处root更改就丢掉全部后续候选。
+- 步骤/范围：runtime.finish按绝对token position选择当前spec链或原verify块尚未测试的后缀，补成连续候选段；每个sampling token携带实际生成q。下一周期仍重新运行完整4-loop target且严格拒绝采样，不复用拒绝KV/hidden，不改dec2、四tick或target。cycle_oracle增加五token联合分布（243种序列）检验选择偏差。
+- 成功标准：原全部数值、greedy/采样γ和速度门槛不变；保留AR并列集合及完整logit差异证据。
+- 风险：后缀来源条件化与q所有权、绝对position索引、只允许复用未曾作为纠正边测试的后续候选；不能把branch候选当作已接受。
+- 验证：静态→Git→3/5token分布和生命周期oracle→同卡真实greedy/sampling及audit→正确性门槛核对后原物理GPU五系统矩阵；候选8 profile结束前不pull共享目录。
+
+- 候选9验证记录补充：prepare/publish spans记录实际BS与graph bucket；新增仅诊断的Host计时开关，以完整cycle wall减去显式CUDA completion wait测控制区间，包含准备、graph launch、结果发布；测量记录写日志在计时区间之后，正式矩阵关闭。避免把开启PyTorch profiler时graph launch instrumentation成本冒充正常Host控制延迟。
+
+- 候选9验证前审查修正范围：后缀复用仅作用于greedy。Interior Pivot已观察原verify未来token，按pivot位置选择原后缀可能条件化其分布；直接拿旧q继续sampling缺乏无损保证。因此sampling保留候选8通过的保守复用策略，不将未经证明的后缀选择推广到随机采样。五token联合分布测试仍增加。该修正在本轮任何验证/远端同步前完成。

@@ -5,6 +5,7 @@ This worker owns only uncommitted reservations and GPU speculation state.
 """
 import logging
 import json
+import os
 import time
 from dataclasses import dataclass
 import torch
@@ -43,6 +44,8 @@ class LCSV2Worker(BaseSpecWorker):
         self.decoupled_layers = get_spec().lcs_decoupled_layers
         self.contexts, self.graphs = {}, {}
         self.reservations = None
+        self.host_timing = os.environ.get("SGLANG_LCS_HOST_TIMING") == "1"
+        self._wait_ns = 0
 
     @property
     def recurrent_policy(self):
@@ -134,6 +137,7 @@ class LCSV2Worker(BaseSpecWorker):
     @torch.no_grad()
     @span('lcs_v2.cycle')
     def forward_recurrent(self,batches,on_publish=None):
+        started = time.perf_counter_ns() if self.host_timing else 0
         planned = [(batch,self.contexts[batch.reqs[0].rid]) for batch in batches
                    if batch.reqs[0].rid in self.contexts and not batch.reqs[0].finished()]
         if not planned:
@@ -160,9 +164,15 @@ class LCSV2Worker(BaseSpecWorker):
                     generated=context.generated,position=context.length,width=widths[i],
                     count=accepted[i],tokens=tokens[i],output=emitted[i],
                     top_ids=top_ids[i],top_values=top_values[i])))
-        return self._publish_cycle(planned,graph,accepted,on_publish)
+        result = self._publish_cycle(planned,graph,accepted,on_publish)
+        if started:
+            elapsed = time.perf_counter_ns()-started
+            logger.info('LCS_HOST %s',json.dumps(dict(bs=count,graph_bs=graph.batch,
+                control_ms=(elapsed-self._wait_ns)/1.e6,wait_ms=self._wait_ns/1.e6,
+                total_ms=elapsed/1.e6)))
+        return result
 
-    @span('lcs_v2.prepare')
+    @span('lcs_v2.prepare',before=lambda self,planned,graph,greedy: {'bs':len(planned),'graph_bs':graph.batch})
     def _prepare_cycle(self,planned,graph,greedy):
         count = len(planned)
         self.row_numpy[:graph.batch].fill(self.bank.dummy)
@@ -180,10 +190,13 @@ class LCSV2Worker(BaseSpecWorker):
     @span('lcs_v2.wait_counts',gpu=False)
     def _wait_counts(self,graph,count):
         self.count_host[:count].copy_(graph.counts[:count],non_blocking=True)
+        started = time.perf_counter_ns() if self.host_timing else 0
         torch.cuda.current_stream().synchronize()
+        if started:
+            self._wait_ns = time.perf_counter_ns()-started
         return self.count_numpy[:count].tolist()
 
-    @span('lcs_v2.publish')
+    @span('lcs_v2.publish',before=lambda self,planned,graph,accepted,on_publish: {'bs':len(planned),'graph_bs':graph.batch})
     def _publish_cycle(self,planned,graph,accepted,on_publish):
         count = len(planned)
         freed = [self.reservations.view(count,4)[i,n:] for i,n in enumerate(accepted) if n<4]

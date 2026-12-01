@@ -250,7 +250,6 @@ class CycleGraph:
             correction = self.last(law,count-1)
             output = torch.cat((self.tokens[:,1:],correction[:,None]),1)
             output.scatter_(1,(count-1)[:,None],correction[:,None])
-            reuse = ((rejected == self.pivot) & (self.chain[:,0] == correction))
         else:
             output,count,rejected = verify_block(law,self.proposals,self.tokens,self.width,self.uniforms[:,3,:4,:])
             correction = self.last(output,count-1)
@@ -270,9 +269,26 @@ class CycleGraph:
         count = torch.minimum(torch.minimum(count,stop_count),self.remaining)
         active = self.bank_ids != self.bank.dummy
         count = torch.where(active,count,0)
-        next_tokens = self.chain.clone()
-        next_tokens[:,0] = correction
-        next_width = torch.where(reuse,self.spec_len,1)
+        if self.greedy:
+            # Unaccepted suffix tokens remain guesses. They are re-evaluated
+            # from embeddings under the corrected prefix, never with old KV.
+            desired = count[:,None] + self.arange3[None,:] + 1
+            chain_index = desired - self.base[:,None]
+            in_chain = (chain_index >= 0) & (chain_index < self.spec_len[:,None])
+            in_verify = desired < self.width[:,None]
+            candidates = torch.where(in_chain,self.chain.gather(1,chain_index.clamp(0,3)),
+                                      self.tokens.gather(1,desired.clamp(0,3)))
+            contiguous = (in_chain | in_verify).long().cumprod(-1)
+            next_width = 1 + contiguous.sum(-1)
+            next_tokens = torch.cat((correction[:,None],candidates),1)
+        else:
+            # A pivot has inspected future verify tokens. Selecting their old
+            # suffix changes its conditional law, so retain the validated
+            # sampling policy instead of recycling it with an incorrect q.
+            next_tokens = self.chain.clone()
+            next_tokens[:,0] = correction
+            next_width = torch.where(reuse,self.spec_len,1)
+            next_q = self.chain_probs[:,1:]
         commit_verified_tail(self.k_ptrs,self.v_ptrs,self.ver_k,self.ver_v,self.slots,count,
                              self.depth_map,self.table,self.req_rows,self.lengths)
         self.new_lengths = self.lengths + count
@@ -281,7 +297,7 @@ class CycleGraph:
         self.bank.lengths.index_copy_(0,self.bank_ids,self.new_lengths)
         self.bank.remaining.index_copy_(0,self.bank_ids,self.remaining-count)
         if not self.greedy:
-            self.bank.proposals.index_copy_(0,self.bank_ids,self.chain_probs[:,1:])
+            self.bank.proposals.index_copy_(0,self.bank_ids,next_q)
         self.output, self.counts = output,count
         self.correction = correction
 
