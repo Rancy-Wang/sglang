@@ -1,0 +1,245 @@
+{
+  "8": {
+    "cell": "l2048-b8",
+    "sha": "4570aab2aa96008970d8ce0fb013fc2a64b59395",
+    "rank": 0,
+    "cycle_intervals": 71,
+    "kernel_total_ms": 3124.6373490005917,
+    "kernels": {
+      "other": {
+        "count": 120193,
+        "total_ms": 312.25399999997006,
+        "share": 0.09993287704246505
+      },
+      "RMSNorm": {
+        "count": 54812,
+        "total_ms": 194.72414299999255,
+        "share": 0.06231895777033922
+      },
+      "GEMM": {
+        "count": 54812,
+        "total_ms": 1333.5072190000128,
+        "share": 0.4267718362345416
+      },
+      "paged_MQ": {
+        "count": 14058,
+        "total_ms": 1092.5736360000012,
+        "share": 0.3496641414561144
+      },
+      "tail_merge": {
+        "count": 14058,
+        "total_ms": 62.79722699999884,
+        "share": 0.02009744491471447
+      },
+      "AllReduce": {
+        "count": 27264,
+        "total_ms": 128.7811239999998,
+        "share": 0.04121474258162797
+      }
+    },
+    "cuda_runtime": {
+      "cudaStreamIsCapturing": {
+        "count": 710,
+        "total_ms": 0.33498000000000006
+      },
+      "cudaEventRecordWithFlags": {
+        "count": 355,
+        "total_ms": 0.9480690000000005
+      },
+      "cudaMemcpyAsync": {
+        "count": 301,
+        "total_ms": 3.3563899999999998
+      },
+      "cudaGraphLaunch": {
+        "count": 71,
+        "total_ms": 302.78973299999996
+      },
+      "cudaStreamSynchronize": {
+        "count": 71,
+        "total_ms": 2891.646964
+      },
+      "cudaEventQuery": {
+        "count": 73,
+        "total_ms": 0.250722
+      },
+      "cudaLaunchKernel": {
+        "count": 188,
+        "total_ms": 1.8456679999999996
+      },
+      "cudaThreadExchangeStreamCaptureMode": {
+        "count": 20,
+        "total_ms": 0.015248999999999999
+      }
+    },
+    "host": [
+      {
+        "tp_rank": 0,
+        "spans": {
+          "lcs_v2.prepare": {
+            "n": 71,
+            "median_ms": 0.154179,
+            "mean_ms": 0.1605203661971831,
+            "max_ms": 0.239408
+          },
+          "lcs_v2.publish": {
+            "n": 71,
+            "median_ms": 0.448468,
+            "mean_ms": 0.5585863239436619,
+            "max_ms": 1.551534
+          },
+          "lcs_v2.wait_counts": {
+            "n": 71,
+            "median_ms": 43.280087,
+            "mean_ms": 40.837905774647886,
+            "max_ms": 55.398513
+          },
+          "lcs_v2.cycle": {
+            "n": 71,
+            "median_ms": 47.857567,
+            "mean_ms": 45.91676943661972,
+            "max_ms": 60.052483
+          }
+        }
+      },
+      {
+        "tp_rank": 1,
+        "spans": {
+          "lcs_v2.prepare": {
+            "n": 71,
+            "median_ms": 0.157609,
+            "mean_ms": 0.17890184507042253,
+            "max_ms": 0.319489
+          },
+          "lcs_v2.publish": {
+            "n": 71,
+            "median_ms": 0.448778,
+            "mean_ms": 0.6112300985915493,
+            "max_ms": 1.949462
+          },
+          "lcs_v2.wait_counts": {
+            "n": 71,
+            "median_ms": 42.983649,
+            "mean_ms": 40.70345278873239,
+            "max_ms": 55.348214
+          },
+          "lcs_v2.cycle": {
+            "n": 71,
+            "median_ms": 47.526228,
+            "mean_ms": 45.78844457746479,
+            "max_ms": 59.695295
+          }
+        }
+      }
+    ],
+    "scope": "kernel start timestamp within CPU recurrent::lcs_v2.cycle spans; includes partial BS during admission/drain; profiler enabled, not performance measurement"
+  },
+  "16": {
+    "cell": "l2048-b16",
+    "sha": "4570aab2aa96008970d8ce0fb013fc2a64b59395",
+    "rank": 0,
+    "cycle_intervals": 109,
+    "kernel_total_ms": 5527.672064999355,
+    "kernels": {
+      "other": {
+        "count": 184522,
+        "total_ms": 492.2662859999344,
+        "share": 0.08905490054609305
+      },
+      "RMSNorm": {
+        "count": 84148,
+        "total_ms": 304.20300599999604,
+        "share": 0.05503275201982004
+      },
+      "GEMM": {
+        "count": 84148,
+        "total_ms": 2436.310220999973,
+        "share": 0.4407479662960536
+      },
+      "paged_MQ": {
+        "count": 21582,
+        "total_ms": 1973.4484730000092,
+        "share": 0.35701258138949304
+      },
+      "tail_merge": {
+        "count": 21582,
+        "total_ms": 103.93403399999889,
+        "share": 0.018802496381451133
+      },
+      "AllReduce": {
+        "count": 41856,
+        "total_ms": 217.51004500000434,
+        "share": 0.039349303367190565
+      }
+    },
+    "cuda_runtime": {
+      "cudaStreamIsCapturing": {
+        "count": 1090,
+        "total_ms": 0.502493
+      },
+      "cudaEventRecordWithFlags": {
+        "count": 545,
+        "total_ms": 1.4796170000000004
+      },
+      "cudaMemcpyAsync": {
+        "count": 458,
+        "total_ms": 5.446335000000001
+      },
+      "cudaGraphLaunch": {
+        "count": 109,
+        "total_ms": 425.69420399999996
+      },
+      "cudaStreamSynchronize": {
+        "count": 109,
+        "total_ms": 5202.054824999998
+      },
+      "cudaEventQuery": {
+        "count": 161,
+        "total_ms": 0.6437679999999999
+      },
+      "cudaLaunchKernel": {
+        "count": 287,
+        "total_ms": 2.861107999999999
+      },
+      "cudaThreadExchangeStreamCaptureMode": {
+        "count": 48,
+        "total_ms": 0.04101600000000002
+      }
+    },
+    "host": [
+      {
+        "tp_rank": 0,
+        "spans": {
+          "lcs_v2.prepare": {
+            "n": 109,
+            "median_ms": 0.159559,
+            "mean_ms": 0.1679809266055046,
+            "max_ms": 0.373878
+          },
+          "lcs_v2.publish": {
+            "n": 109,
+            "median_ms": 0.467318,
+            "mean_ms": 0.7070315321100917,
+            "max_ms": 2.150541
+          },
+          "lcs_v2.wait_counts": {
+            "n": 109,
+            "median_ms": 42.798782,
+            "mean_ms": 47.82572797247706,
+            "max_ms": 91.17312
+          },
+          "lcs_v2.cycle": {
+            "n": 109,
+            "median_ms": 47.660501,
+            "mean_ms": 52.70167659633027,
+            "max_ms": 96.022229
+          }
+        }
+      },
+      {
+        "file": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a12/profile/lcs-r10/l2048-b16/trace/b16-recurrent-1201973.jsonl",
+        "status": "empty_export"
+      }
+    ],
+    "scope": "kernel start timestamp within CPU recurrent::lcs_v2.cycle spans; includes partial BS during admission/drain; profiler enabled, not performance measurement"
+  }
+}

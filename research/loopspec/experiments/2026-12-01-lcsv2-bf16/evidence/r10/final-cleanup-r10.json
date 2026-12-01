@@ -1,0 +1,6 @@
+{
+  "utc": "2026-12-01T12:10:28.566980+00:00",
+  "gpu": "index, uuid, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, 0 MiB\n",
+  "processes": "pid, process_name, used_gpu_memory [MiB]\n",
+  "ports": "State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess\n"
+}

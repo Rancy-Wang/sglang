@@ -1,0 +1,116 @@
+{
+  "1": {
+    "positions": 254,
+    "reference_ulp_ties": [],
+    "beyond_reference_ulp": [],
+    "max_centered_top4_drift": 0.32690715789840397,
+    "definition": "AR candidate logprob gap <= one BF16 ULP at LCS target logit magnitude; teacher forcing audit only, not full logits equality"
+  },
+  "8": {
+    "positions": 2032,
+    "reference_ulp_ties": [
+      {
+        "rid": "lcs-b8-r0-6",
+        "position": 61,
+        "ar_token": 1303,
+        "lcs_token": 339,
+        "ar_gap": 0.015411376953125,
+        "lcs_gap": 0.014766693115234375,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-4",
+        "position": 22,
+        "ar_token": 588,
+        "lcs_token": 216,
+        "ar_gap": 0.014617919921875,
+        "lcs_gap": 0.08488655090332031,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-5",
+        "position": 25,
+        "ar_token": 357,
+        "lcs_token": 260,
+        "ar_gap": 0.0053119659423828125,
+        "lcs_gap": 0.0055866241455078125,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-2",
+        "position": 92,
+        "ar_token": 282,
+        "lcs_token": 30,
+        "ar_gap": 0.01403045654296875,
+        "lcs_gap": 0.11689567565917969,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-2",
+        "position": 95,
+        "ar_token": 10195,
+        "lcs_token": 1647,
+        "ar_gap": 0.03145027160644531,
+        "lcs_gap": 0.02980804443359375,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-6",
+        "position": 61,
+        "ar_token": 1303,
+        "lcs_token": 339,
+        "ar_gap": 0.015411376953125,
+        "lcs_gap": 0.013263702392578125,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-5",
+        "position": 25,
+        "ar_token": 357,
+        "lcs_token": 260,
+        "ar_gap": 0.0053119659423828125,
+        "lcs_gap": 0.0002117156982421875,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-4",
+        "position": 22,
+        "ar_token": 588,
+        "lcs_token": 216,
+        "ar_gap": 0.014617919921875,
+        "lcs_gap": 0.08488655090332031,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-3",
+        "position": 84,
+        "ar_token": 506,
+        "lcs_token": 549,
+        "ar_gap": 0.043975830078125,
+        "lcs_gap": 0.05631256103515625,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-2",
+        "position": 92,
+        "ar_token": 282,
+        "lcs_token": 30,
+        "ar_gap": 0.01403045654296875,
+        "lcs_gap": 0.11689567565917969,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-2",
+        "position": 95,
+        "ar_token": 10195,
+        "lcs_token": 1647,
+        "ar_gap": 0.03145027160644531,
+        "lcs_gap": 0.02980804443359375,
+        "ulp": 0.125
+      }
+    ],
+    "beyond_reference_ulp": [],
+    "max_centered_top4_drift": 3.2310284376221716,
+    "definition": "AR candidate logprob gap <= one BF16 ULP at LCS target logit magnitude; teacher forcing audit only, not full logits equality"
+  }
+}

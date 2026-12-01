@@ -136,3 +136,18 @@
 - 标准：所有原始门槛不变，greedy≥3.1、sampling≥3.0、Host<.2ms、算子<.01、非AR一ULP并列的argmax一致、对齐五系统目标。完整logit非bitexact事实继续披露。
 - 风险：单graph内scratch生命周期、批量callback索引和输出视图被复写、历史候选位置。未来长度发布仍在结果交付之前，输出仍拥有独立copy；不通过去掉copy牺牲安全。
 - 验证：静态/脚本语法→同SHA→全部GPU oracle→A10功能/Host实测→A12原卡greedy/sampling/audit/profile→满足正确性后完整512token预热+3轮矩阵。第10轮若失败，停止代码改动并按AGENTS报告证据、未达项和后续修改建议，不自行进入第11轮。
+
+### 候选10结果（核验与清理完成，验收失败）
+
+- 4570aab2aa96008970d8ce0fb013fc2a64b59395，2026-12-01 A10/A12共享clone核对同SHA；本地compileall、bash -n、diff --check通过。oracle/linear_oracle/cycle_oracle exit0。Attention最大误差0.009228；GEMM120组逐bit相同；三/五token联合误差0.001040/0.000915。
+- 首次A10服务调用因fixture保存symlink路径字符串而传入canonical路径，启动前assert退出1；使用原路径参数重试，未改checkpoint/源码/fixture。A10 correctness driver-r10-host.exit=0，A12 correctness+sampling driver-r10.exit=0。执行完成不等于数值或性能通过。
+- A12 greedy gamma BS1=3.097561、BS8=3.001477，均未达3.1；sampling BS1=3.298701、BS8=2.975110，BS8未达3.0。A10 greedy BS1=3.097561、BS8=2.966423。第10轮候选历史token保留未改善gamma，不以更长候选段冒称更多接受。
+- A12独立Host计时BS8 TP0/1中位0.357449/0.337523ms，未达0.2ms；A10同卡中位0.380020/0.377120ms，较r9下降但仍失败。
+- 正常greedy128tokens：A12 BS1 2/2完全相等，BS8 9/16；A10 BS1 2/2，BS8 8/16。A12同前缀teacher forcing audit：254/2032位置，0/11处分叉，11处全在AR一ULP并列集合；完整top4中心化logits最大差0.326907/3.231028，不能声称完整logits一致。
+- 采样18条128tokens全部完成，tokenizer解码非空/无Unicode替换字符，抽查数学文本正常；日志无NaN报错。未记录所有中间张量有限性，不将日志检查替代这一证明。
+- 前置门槛失败，正式512-token五系统LCS矩阵未执行，不能以功能测试/teacher forcing/原型吞吐填表。当前报告保留四个冻结基线及LCS未执行状态。
+- 已达到10/10，不再修改运行代码；请求用户明确追加第11–20轮预算，答复前仅完成当前候选Profiler/证据/清理。
+
+- A12第10轮audit+profile driver退出0。Profiler TP0 cycle统计BS8=71、BS16=109；GPU kernel主要为GEMM42.68%/44.07%、PagedMQ34.97%/35.70%，AllReduce4.12%/3.93%、tail merge2.01%/1.88%。BS16 TP1 recurrent JSONL为空，报告注明，不使用该缺失数据。
+- 本轮结束GPU清理：A12 12:09:06 UTC GPU4/5均0MiB，A10 12:10:28 UTC GPU0/1均0MiB；均无task compute进程/服务端口。SSH会话保留。
+- 报告/证据收尾不构成第11轮运行代码改动；正式分支未晋升，goal未完成，等待追加预算答复。

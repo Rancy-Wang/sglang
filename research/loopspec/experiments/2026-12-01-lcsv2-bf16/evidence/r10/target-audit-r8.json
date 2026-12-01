@@ -1,0 +1,80 @@
+{
+  "1": {
+    "positions": 254,
+    "reference_ulp_ties": [],
+    "beyond_reference_ulp": [],
+    "max_centered_top4_drift": 0.32690715789840397,
+    "definition": "AR top-logprob gap <= one BF16 ULP at target logit magnitude; teacher forcing audit only"
+  },
+  "8": {
+    "positions": 2032,
+    "reference_ulp_ties": [
+      {
+        "rid": "lcs-b8-r0-4",
+        "position": 22,
+        "ar_gap": 0.014617919921875,
+        "lcs_gap": 0.005382537841796875,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-5",
+        "position": 25,
+        "ar_gap": 0.0053119659423828125,
+        "lcs_gap": 0.0055866241455078125,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-2",
+        "position": 92,
+        "ar_gap": 0.01403045654296875,
+        "lcs_gap": 0.029016494750976562,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r0-2",
+        "position": 95,
+        "ar_gap": 0.03145027160644531,
+        "lcs_gap": 0.033721923828125,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-2",
+        "position": 65,
+        "ar_gap": 0.04412269592285156,
+        "lcs_gap": 0.020956039428710938,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-4",
+        "position": 22,
+        "ar_gap": 0.014617919921875,
+        "lcs_gap": 0.05469322204589844,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-2",
+        "position": 92,
+        "ar_gap": 0.01403045654296875,
+        "lcs_gap": 0.08632278442382812,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-5",
+        "position": 25,
+        "ar_gap": 0.0053119659423828125,
+        "lcs_gap": 0.0055866241455078125,
+        "ulp": 0.125
+      },
+      {
+        "rid": "lcs-b8-r1-5",
+        "position": 123,
+        "ar_gap": 0.03268241882324219,
+        "lcs_gap": 0.13736534118652344,
+        "ulp": 0.125
+      }
+    ],
+    "beyond_reference_ulp": [],
+    "max_centered_top4_drift": 3.2807148695069372,
+    "definition": "AR top-logprob gap <= one BF16 ULP at target logit magnitude; teacher forcing audit only"
+  }
+}

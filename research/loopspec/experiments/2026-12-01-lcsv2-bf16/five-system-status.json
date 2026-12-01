@@ -1,0 +1,104 @@
+{
+  "status": "incomplete_not_accepted",
+  "runtime_sha": "4570aab2aa96008970d8ce0fb013fc2a64b59395",
+  "baseline_source": "../2026-12-01-gpu-metadata/results.json",
+  "baseline_runtime_sha": "55bd66a5b0a3f2021b73a24831d2593417b521d9",
+  "lcs_cells": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    },
+    {
+      "length": 4096,
+      "bs": 32,
+      "system": "lcs",
+      "status": "not_run_correctness_gate_failed",
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null
+    }
+  ]
+}
