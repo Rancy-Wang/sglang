@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：4/10（候选4验证中）。正式分支未晋升。
+- 状态：进行中；已用轮次：5/10（候选5验证中）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -69,3 +69,11 @@
 - 服务内置warmup被HTTP400阻止：`LCS-v2 sampling requires unrestricted top-k (-1)`。根因是SamplingParams规范化把temperature0改成temperature1/top_k1，把-1改成TOP_K_ALL。不是GPU/算法数值失败；真实128token未运行，driver退出1并清理。
 - A10同卡AR基线序列PID2177209，等待r3-env2退出后运行，port31524；其运行期间远端源码保持a7288f68f。
 - 候选4：按规范化top_k=1识别greedy，TOP_K_ALL识别无限top-k；拒绝未支持的logit_bias而不是忽略。采样top-p cutoff严格沿用pytorch sampler的`cdf-p <= top_p`，CDF用总质量/nextafter保障零概率尾部不被浮点误选，拒绝时FP64归一化保存的实际权重。新增归一化参数/支持集边界测试，复跑所有oracle和TP2真实服务。目标/风险/最终速度门槛不变。
+
+### 候选4结果 / 候选5/10计划
+
+- 7133e38fceecb4142458e56bbbc761f548d80dd6：A10 oracle/cycle/TP2服务驱动均exit0；真实greedy仍失败。BS1两次128tokens匹配；BS8两次分别4/8、4/8完整匹配，首分叉22/25/61/65，不能归为已证明的1-ULP并列。详情evidence/comparison-r4.json。AR自身重复完全一致。
+- gamma按实际emitted/cycles汇总：BS1=3.02381，BS8=3.00592，低于3.1。sampling服务未执行；性能未验收。
+- 候选5目的：减少当前MQ P×V中的BF16概率舍入，并检查AR Q×K数值语义；保持BF16权重/KV、单次HBM前缀扫描与Tensor Core布局。
+- 范围/步骤：attention stage1用p高位+残差双BF16 dot累加；oracle增加AR元素积/FP32归约与Tensor Core QK比较，随后原算子、周期、TP2 greedy/sampling验证。
+- 预期：消除可定位的舍入误差，仍以原逐token/γ/性能门槛验收，不以近似结果替代。风险是第二次TC dot成本及AR产品精度差异；若残留分叉，记录数值证据再决定下一候选。

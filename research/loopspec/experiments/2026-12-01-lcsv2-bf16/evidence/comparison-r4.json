@@ -1,0 +1,118 @@
+{
+  "b1-r0.json": [
+    {
+      "request": 0,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    }
+  ],
+  "b1-r1.json": [
+    {
+      "request": 0,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    }
+  ],
+  "b8-r0.json": [
+    {
+      "request": 0,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 1,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 2,
+      "first_mismatch": 65,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 3,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 4,
+      "first_mismatch": 22,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 5,
+      "first_mismatch": 25,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 6,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 7,
+      "first_mismatch": 65,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    }
+  ],
+  "b8-r1.json": [
+    {
+      "request": 0,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 1,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 2,
+      "first_mismatch": 65,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 3,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 4,
+      "first_mismatch": 22,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 5,
+      "first_mismatch": 25,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 6,
+      "first_mismatch": 61,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    },
+    {
+      "request": 7,
+      "first_mismatch": null,
+      "ar_tokens": 128,
+      "lcs_tokens": 128
+    }
+  ]
+}

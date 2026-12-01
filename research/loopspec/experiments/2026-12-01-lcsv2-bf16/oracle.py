@@ -4,6 +4,8 @@ import importlib.util
 import json
 from pathlib import Path
 import torch
+import triton
+import triton.language as tl
 
 REPO = Path(__file__).resolve().parents[4]
 
@@ -57,6 +59,32 @@ def sampling():
         validate_request(params,SimpleNamespace())
         assert params.top_k == (1 if temperature == 0 else TOP_K_ALL)
     return dict(monte_carlo_max_error=max(results),forced_blocks=8,normalized_request_params=True)
+
+
+@triton.jit
+def _qk_arithmetic(Q,K,A,T):
+    d,n,r=tl.arange(0,128),tl.arange(0,32),tl.arange(0,16)
+    q=tl.load(Q+d)
+    k=tl.load(K+n[:,None]*128+d[None,:])
+    ar=tl.sum((q[None,:]*k).to(tl.float32),1)
+    qm=tl.load(Q+d[None,:]+tl.zeros((16,1),tl.int32))
+    tc=tl.dot(qm,tl.trans(k))
+    tl.store(A+n,ar)
+    tl.store(T+r[:,None]*32+n[None,:],tc)
+
+
+def arithmetic(device):
+    torch.manual_seed(941)
+    q=torch.randn(128,device=device,dtype=torch.bfloat16)
+    k=torch.randn((32,128),device=device,dtype=torch.bfloat16)
+    ar=torch.empty(32,device=device);tc=torch.empty((16,32),device=device)
+    _qk_arithmetic[(1,)](q,k,ar,tc)
+    exact=(q.float()*k.float()).sum(-1)
+    rounded=(q*k).float().sum(-1)
+    return dict(ar_vs_fp32=(ar-exact).abs().max().item(),
+                ar_vs_rounded_products=(ar-rounded).abs().max().item(),
+                tc_vs_fp32=(tc[0]-exact).abs().max().item(),
+                ar_vs_tc=(ar-tc[0]).abs().max().item())
 
 
 def attention(device):
@@ -165,7 +193,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     result = dict(sampling=sampling())
     if args.cuda:
-        result.update(attention=attention('cuda'),commit=commit('cuda'))
+        result.update(arithmetic=arithmetic('cuda'),attention=attention('cuda'),commit=commit('cuda'))
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))

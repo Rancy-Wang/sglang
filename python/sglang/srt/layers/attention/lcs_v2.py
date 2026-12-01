@@ -34,7 +34,11 @@ def _bf16_paged_mq_stage1(Q, K, V, Table, Rows, DepthMap, L_ptr, PO, PL,
         nm = tl.maximum(m, tl.max(scores, 1))
         p = tl.where(pos[None, :] < end, tl.exp(scores - nm[:, None]), 0.)
         alpha = tl.exp(m - nm)
-        acc = acc * alpha[:, None] + tl.dot(p.to(tl.bfloat16), v)
+        # Preserve FP32 softmax weights using two BF16 Tensor Core products.
+        # V is loaded once; the residual stays in registers (no KV quantization).
+        p_hi = p.to(tl.bfloat16)
+        p_lo = (p - p_hi.to(tl.float32)).to(tl.bfloat16)
+        acc = acc * alpha[:, None] + tl.dot(p_hi, v) + tl.dot(p_lo, v)
         den = den * alpha + tl.sum(p, 1)
         m = nm
     base = ((b * Q_ROWS + r) * H + h) * S + s
