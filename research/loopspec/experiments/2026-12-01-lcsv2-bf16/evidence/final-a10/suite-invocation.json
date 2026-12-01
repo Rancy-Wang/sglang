@@ -1,0 +1,8 @@
+{
+  "kind": "recorded_running_suite_invocation",
+  "source_sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+  "host": "A10",
+  "attempt": "final-a10-r31b",
+  "shell": "export CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13; export PATH=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:$CUDA_HOME/bin:$PATH; export LD_LIBRARY_PATH=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:$CUDA_HOME/lib; export PYTHONPATH=/homes/ruoxi07/repo/sglang-lcsv2-bf16/python OMP_NUM_THREADS=4; cd /homes/ruoxi07/repo/sglang-lcsv2-bf16; python research/loopspec/experiments/2026-12-01-lcsv2-bf16/run_final_pair.py --root '/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final' --repo /homes/ruoxi07/repo/sglang-lcsv2-bf16 --model /homes/ruoxi07/models/Ouro-2.6B-Thinking --attempt final-a10-r31b --gpus 0,1 --gpu-uuids GPU-28724466-676c-013c-747a-ae88ed3f11ec GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f --baseline-repo /homes/ruoxi07/repo/sglang-gpu-metadata --loopcache-repo /homes/ruoxi07/repo/LoopCache-official --loopcache-python /homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/loopcache-env/bin/python --draft /homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking-DFlash > '/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/driver-r31b.log' 2>&1\nstatus=$?; echo $status > '/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/driver-r31b.exit'; exit $status",
+  "note": "Recorded invocation, not a request to start another suite on occupied GPUs. The frozen runner uses the legacy baseline collector; the final report uses a separately preserved current audited collector result."
+}
