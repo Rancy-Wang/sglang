@@ -1,0 +1,4754 @@
+{
+  "complete": true,
+  "rounds_used": 8,
+  "models": {
+    "raven": {
+      "model": "/homes/ruoxi07/models/Raven-Llama-3.2",
+      "complete": true,
+      "git_sha": "f8e9566d1b44dbe45083fde2daa7c0be340d074a",
+      "selected_lcs": {
+        "d": 2,
+        "K": 16,
+        "policy": "dec0"
+      },
+      "aggregation": "Pooled gamma=32*sum(N-1)/sum(ticks); macro gamma is arithmetic per-prompt mean; costs=sum(raw costs)/sum(paired AR raw costs). Same 4x128 outputs.",
+      "traffic_scope": "ideal unique committed-prefix slot reads per tick; scalar read estimates separate; neither is a hardware HBM measurement",
+      "sampling_probability_arithmetic": "FP64 top-p membership, retained-logit softmax, residuals and acceptance uniforms; T=1 p=.7",
+      "greedy_accelerated_runs_exact": 24,
+      "greedy_accelerated_token_matches": 3072,
+      "sampling_runs_completed": 28,
+      "modes": {
+        "greedy": {
+          "AR": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 1.0,
+            "gamma_decode_macro": 1.0,
+            "gamma_legacy_pooled": 1.0078740157480315,
+            "gamma_legacy_macro": 1.0078740157480315,
+            "acceptance_pooled": null,
+            "alpha_mean": null,
+            "kv_core_shared_ar": 1.0,
+            "kv_scalar_executed_ar": 1.0,
+            "ffn_ar": 1.0,
+            "coda_ffn_fraction": 0.02,
+            "prelude_ffn_fraction": 0.02,
+            "max_core_rows": 1,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.32124544319231063,
+            "scalar_simulation_decode_s_mean": 17.6101361149922,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 16256,
+              "ideal_shared_prefix_bytes": 31887769600,
+              "executed_scalar_prefix_read_bytes": 31887769600,
+              "ffn_rows": 101600,
+              "core_ffn_rows": 97536,
+              "prelude_ffn_rows": 2032,
+              "coda_ffn_rows": 2032,
+              "lm_head_rows": 508,
+              "adapter_rows": 16256,
+              "draft_tested": 0,
+              "draft_accepted": 0,
+              "residual_draws": 0
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              }
+            ]
+          },
+          "LoopSpec-2": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 7.868344627299129,
+            "gamma_decode_macro": 8.852178110325095,
+            "gamma_legacy_pooled": 7.930300096805421,
+            "gamma_legacy_macro": 8.921880300170175,
+            "acceptance_pooled": 0.9389763779527559,
+            "alpha_mean": 0.9389763779527559,
+            "kv_core_shared_ar": 1.52039999486198,
+            "kv_scalar_executed_ar": 1.5842458028798603,
+            "ffn_ar": 1.497244094488189,
+            "coda_ffn_fraction": 0.03878516960294504,
+            "prelude_ffn_fraction": 0.026189850118327637,
+            "max_core_rows": 16,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.1480177502380684,
+            "scalar_simulation_decode_s_mean": 26.53566563979257,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2066,
+              "ideal_shared_prefix_bytes": 48482164736,
+              "executed_scalar_prefix_read_bytes": 50518065152,
+              "ffn_rows": 152120,
+              "core_ffn_rows": 142236,
+              "prelude_ffn_rows": 3984,
+              "coda_ffn_rows": 5900,
+              "lm_head_rows": 1475,
+              "adapter_rows": 23706,
+              "draft_tested": 508,
+              "draft_accepted": 477,
+              "residual_draws": 31
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 14.309859154929578,
+                "kv_core_shared_ar": 0.9532300041442188,
+                "ffn_ar": 1.0274015748031495,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 6.3105590062111805,
+                "kv_core_shared_ar": 1.6939670722977809,
+                "ffn_ar": 1.7662992125984252,
+                "acceptance": 0.905511811023622
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 6.029673590504451,
+                "kv_core_shared_ar": 1.8035490256455373,
+                "ffn_ar": 1.7984251968503937,
+                "acceptance": 0.8976377952755905
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 8.758620689655173,
+                "kv_core_shared_ar": 1.2263892013498312,
+                "ffn_ar": 1.3968503937007875,
+                "acceptance": 0.952755905511811
+              }
+            ]
+          },
+          "LoopSpec-4": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 6.629690048939641,
+            "gamma_decode_macro": 6.677032690330563,
+            "gamma_legacy_pooled": 6.68189233278956,
+            "gamma_legacy_macro": 6.729607750884346,
+            "acceptance_pooled": 0.9783464566929134,
+            "alpha_mean": 0.9783464566929134,
+            "kv_core_shared_ar": 1.096365621507752,
+            "kv_scalar_executed_ar": 1.1209405145727094,
+            "ffn_ar": 1.1061811023622048,
+            "coda_ffn_fraction": 0.039043314232836246,
+            "prelude_ffn_fraction": 0.021354593017048083,
+            "max_core_rows": 8,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.1571989911608398,
+            "scalar_simulation_decode_s_mean": 19.67187771713361,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2452,
+              "ideal_shared_prefix_bytes": 34960654336,
+              "executed_scalar_prefix_read_bytes": 35744292864,
+              "ffn_rows": 112388,
+              "core_ffn_rows": 105600,
+              "prelude_ffn_rows": 2400,
+              "coda_ffn_rows": 4388,
+              "lm_head_rows": 1097,
+              "adapter_rows": 17600,
+              "draft_tested": 508,
+              "draft_accepted": 497,
+              "residual_draws": 11
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 7.205673758865248,
+                "kv_core_shared_ar": 1.0052366348943225,
+                "ffn_ar": 1.055748031496063,
+                "acceptance": 0.9921259842519685
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 5.7727272727272725,
+                "kv_core_shared_ar": 1.1776377952755905,
+                "ffn_ar": 1.1998425196850393,
+                "acceptance": 0.952755905511811
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 6.864864864864865,
+                "kv_core_shared_ar": 1.0672581709409228,
+                "ffn_ar": 1.0845669291338582,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 6.864864864864865,
+                "kv_core_shared_ar": 1.0626480513465228,
+                "ffn_ar": 1.0845669291338582,
+                "acceptance": 0.984251968503937
+              }
+            ]
+          },
+          "LoopSpec-8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.8412098298676747,
+            "gamma_decode_macro": 3.8415847310584152,
+            "gamma_legacy_pooled": 3.8714555765595464,
+            "gamma_legacy_macro": 3.8718334297281665,
+            "acceptance_pooled": 0.9940944881889764,
+            "alpha_mean": 0.9940944881889764,
+            "kv_core_shared_ar": 1.0284201872808314,
+            "kv_scalar_executed_ar": 1.0387154949840078,
+            "ffn_ar": 1.0353149606299212,
+            "coda_ffn_fraction": 0.03912993877628627,
+            "prelude_ffn_fraction": 0.019926227326310986,
+            "max_core_rows": 4,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.2013388886116445,
+            "scalar_simulation_decode_s_mean": 18.37110921740532,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4232,
+              "ideal_shared_prefix_bytes": 32794025984,
+              "executed_scalar_prefix_read_bytes": 33122320384,
+              "ffn_rows": 105188,
+              "core_ffn_rows": 98976,
+              "prelude_ffn_rows": 2096,
+              "coda_ffn_rows": 4116,
+              "lm_head_rows": 1029,
+              "adapter_rows": 16496,
+              "draft_tested": 508,
+              "draft_accepted": 505,
+              "residual_draws": 3
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.9076923076923076,
+                "kv_core_shared_ar": 1.013478657273104,
+                "ffn_ar": 1.0259842519685038,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.819548872180451,
+                "kv_core_shared_ar": 1.0336471009305654,
+                "ffn_ar": 1.0384251968503937,
+                "acceptance": 0.9921259842519685
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.819548872180451,
+                "kv_core_shared_ar": 1.0314406369594862,
+                "ffn_ar": 1.0384251968503937,
+                "acceptance": 0.9921259842519685
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.819548872180451,
+                "kv_core_shared_ar": 1.0261417322834645,
+                "ffn_ar": 1.0384251968503937,
+                "acceptance": 0.9921259842519685
+              }
+            ]
+          },
+          "LoopSpec-2+8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 12.296520423600604,
+            "gamma_decode_macro": 12.413027207256201,
+            "gamma_legacy_pooled": 12.393343419062028,
+            "gamma_legacy_macro": 12.51076757896688,
+            "acceptance_pooled": 0.9424860853432282,
+            "alpha_mean": 0.9424860853432282,
+            "kv_core_shared_ar": 1.269360958754544,
+            "kv_scalar_executed_ar": 1.8332604590820927,
+            "ffn_ar": 1.7183464566929134,
+            "coda_ffn_fraction": 0.06428996929844659,
+            "prelude_ffn_fraction": 0.031022315905237595,
+            "max_core_rows": 67,
+            "multi_bm16_tick_fraction": 0.40998487140695916,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.14091505925171077,
+            "scalar_simulation_decode_s_mean": 30.52886690129526,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 1322,
+              "ideal_shared_prefix_bytes": 40477089792,
+              "executed_scalar_prefix_read_bytes": 58458587136,
+              "ffn_rows": 174584,
+              "core_ffn_rows": 157944,
+              "prelude_ffn_rows": 5416,
+              "coda_ffn_rows": 11224,
+              "lm_head_rows": 2806,
+              "adapter_rows": 26324,
+              "draft_tested": 539,
+              "draft_accepted": 508,
+              "residual_draws": 0
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 14.309859154929578,
+                "kv_core_shared_ar": 0.9710766680480729,
+                "ffn_ar": 1.0475590551181102,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 11.415730337078651,
+                "kv_core_shared_ar": 1.369084466714388,
+                "ffn_ar": 2.1218897637795275,
+                "acceptance": 0.9136690647482014
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 11.226519337016574,
+                "kv_core_shared_ar": 1.4032235076760657,
+                "ffn_ar": 2.073228346456693,
+                "acceptance": 0.9071428571428571
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 12.7,
+                "kv_core_shared_ar": 1.1217680142923312,
+                "ffn_ar": 1.6307086614173227,
+                "acceptance": 0.9548872180451128
+              }
+            ]
+          },
+          "LoopCache-M3": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 2.8863636363636362,
+            "gamma_decode_macro": 2.887855297157623,
+            "gamma_legacy_pooled": 2.909090909090909,
+            "gamma_legacy_macro": 2.9105943152454783,
+            "acceptance_pooled": 0.9940944881889764,
+            "alpha_mean": 0.9940944881889764,
+            "kv_core_shared_ar": 0.8308563794941619,
+            "kv_scalar_executed_ar": 2.1212320972113394,
+            "ffn_ar": 2.1089370078740157,
+            "coda_ffn_fraction": 0.06658950473239121,
+            "prelude_ffn_fraction": 0.019190919782702036,
+            "max_core_rows": 6,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.13614692445844412,
+            "scalar_simulation_decode_s_mean": 36.887905150535516,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 5632,
+              "ideal_shared_prefix_bytes": 26494156800,
+              "executed_scalar_prefix_read_bytes": 67641360384,
+              "ffn_rows": 214268,
+              "core_ffn_rows": 195888,
+              "prelude_ffn_rows": 4112,
+              "coda_ffn_rows": 14268,
+              "lm_head_rows": 3567,
+              "adapter_rows": 32648,
+              "draft_tested": 508,
+              "draft_accepted": 505,
+              "residual_draws": 3
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 2.953488372093023,
+                "kv_core_shared_ar": 0.8097853294653957,
+                "ffn_ar": 2.097952755905512,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 2.8222222222222224,
+                "kv_core_shared_ar": 0.8433822476735863,
+                "ffn_ar": 2.127244094488189,
+                "acceptance": 0.9921259842519685
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 2.8222222222222224,
+                "kv_core_shared_ar": 0.8387128843531431,
+                "ffn_ar": 2.1125984251968504,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 2.953488372093023,
+                "kv_core_shared_ar": 0.8127029709521604,
+                "ffn_ar": 2.097952755905512,
+                "acceptance": 1.0
+              }
+            ]
+          },
+          "LCS-v2-d2-K16-dec0": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 7.154929577464789,
+            "gamma_decode_macro": 7.837851731601732,
+            "gamma_legacy_pooled": 7.211267605633803,
+            "gamma_legacy_macro": 7.8995670995671,
+            "acceptance_pooled": 0.9495967741935484,
+            "alpha_mean": 0.9495967741935484,
+            "kv_core_shared_ar": 0.6567044739309708,
+            "kv_scalar_executed_ar": 2.0994842712360793,
+            "ffn_ar": 2.0297244094488187,
+            "coda_ffn_fraction": 0.23066627873145185,
+            "prelude_ffn_fraction": 0.03334303171370381,
+            "max_core_rows": 17,
+            "multi_bm16_tick_fraction": 0.4867957746478873,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.15081055543851107,
+            "scalar_simulation_decode_s_mean": 35.30985666438937,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2272,
+              "ideal_shared_prefix_bytes": 20940840960,
+              "executed_scalar_prefix_read_bytes": 66947870720,
+              "ffn_rows": 206220,
+              "core_ffn_rows": 151776,
+              "prelude_ffn_rows": 6876,
+              "coda_ffn_rows": 47568,
+              "lm_head_rows": 11892,
+              "adapter_rows": 25296,
+              "draft_tested": 496,
+              "draft_accepted": 471,
+              "residual_draws": 25
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 11.545454545454545,
+                "kv_core_shared_ar": 0.4107583920430999,
+                "ffn_ar": 1.6732283464566928,
+                "acceptance": 0.9841269841269841
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 5.291666666666667,
+                "kv_core_shared_ar": 0.7569105225483178,
+                "ffn_ar": 2.3885826771653544,
+                "acceptance": 0.9112903225806451
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 6.0476190476190474,
+                "kv_core_shared_ar": 0.7434733647120926,
+                "ffn_ar": 2.353937007874016,
+                "acceptance": 0.9349593495934959
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 8.466666666666667,
+                "kv_core_shared_ar": 0.5372751935419837,
+                "ffn_ar": 1.7031496062992126,
+                "acceptance": 0.967479674796748
+              }
+            ],
+            "protection_extra_core_ffn_fraction": 0.0,
+            "protected_draft_core_cells_fraction": 0.0,
+            "core_shared_prefix_bytes": 4461035520,
+            "prelude_coda_prefix_fraction": 0.7869696098393939,
+            "pivot_triggers": 32,
+            "pivot_hits": 13,
+            "handoff_replacements": 46,
+            "cycles": 71
+          }
+        },
+        "sampling": {
+          "AR": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 1.0,
+            "gamma_decode_macro": 1.0,
+            "gamma_legacy_pooled": 1.0078740157480315,
+            "gamma_legacy_macro": 1.0078740157480315,
+            "acceptance_pooled": null,
+            "alpha_mean": null,
+            "kv_core_shared_ar": 1.0,
+            "kv_scalar_executed_ar": 1.0,
+            "ffn_ar": 1.0,
+            "coda_ffn_fraction": 0.02,
+            "prelude_ffn_fraction": 0.02,
+            "max_core_rows": 1,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.16194784315302968,
+            "scalar_simulation_decode_s_mean": 17.43076850741636,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 16256,
+              "ideal_shared_prefix_bytes": 31887769600,
+              "executed_scalar_prefix_read_bytes": 31887769600,
+              "ffn_rows": 101600,
+              "core_ffn_rows": 97536,
+              "prelude_ffn_rows": 2032,
+              "coda_ffn_rows": 2032,
+              "lm_head_rows": 508,
+              "adapter_rows": 16256,
+              "draft_tested": 0,
+              "draft_accepted": 0,
+              "residual_draws": 0
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              }
+            ]
+          },
+          "LoopSpec-2": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 6.700741962077494,
+            "gamma_decode_macro": 7.104370420683883,
+            "gamma_legacy_pooled": 6.753503709810388,
+            "gamma_legacy_macro": 7.160310345256196,
+            "acceptance_pooled": 0.9153543307086615,
+            "alpha_mean": 0.90488732416465,
+            "kv_core_shared_ar": 1.5918621469216838,
+            "kv_scalar_executed_ar": 1.6604095001990984,
+            "ffn_ar": 1.65996062992126,
+            "coda_ffn_fraction": 0.03849346583497379,
+            "prelude_ffn_fraction": 0.02734625145269549,
+            "max_core_rows": 16,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.1476509211352095,
+            "scalar_simulation_decode_s_mean": 28.907154099433683,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2426,
+              "ideal_shared_prefix_bytes": 50760933376,
+              "executed_scalar_prefix_read_bytes": 52946755584,
+              "ffn_rows": 168652,
+              "core_ffn_rows": 157548,
+              "prelude_ffn_rows": 4612,
+              "coda_ffn_rows": 6492,
+              "lm_head_rows": 1623,
+              "adapter_rows": 26258,
+              "draft_tested": 508,
+              "draft_accepted": 465,
+              "residual_draws": 43
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 6.958904109589041,
+                "kv_core_shared_ar": 1.5562387070037298,
+                "ffn_ar": 1.6188976377952755,
+                "acceptance": 0.9212598425196851
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 9.36405529953917,
+                "kv_core_shared_ar": 1.3182526843235505,
+                "ffn_ar": 1.3264566929133859,
+                "acceptance": 0.9606299212598425
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 4.758782201405152,
+                "kv_core_shared_ar": 2.0541389169929176,
+                "ffn_ar": 2.1129133858267717,
+                "acceptance": 0.8503937007874016
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 7.335740072202166,
+                "kv_core_shared_ar": 1.4307761529808773,
+                "ffn_ar": 1.5815748031496062,
+                "acceptance": 0.9291338582677166
+              }
+            ]
+          },
+          "LoopSpec-4": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 5.551912568306011,
+            "gamma_decode_macro": 5.638632499031248,
+            "gamma_legacy_pooled": 5.595628415300546,
+            "gamma_legacy_macro": 5.683031180125982,
+            "acceptance_pooled": 0.9429133858267716,
+            "alpha_mean": 0.9505269008940871,
+            "kv_core_shared_ar": 1.2159453314665194,
+            "kv_scalar_executed_ar": 1.2421677306649883,
+            "ffn_ar": 1.227755905511811,
+            "coda_ffn_fraction": 0.03892897226230559,
+            "prelude_ffn_fraction": 0.02350489017155684,
+            "max_core_rows": 8,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.1426506865536794,
+            "scalar_simulation_decode_s_mean": 21.50462332216557,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2928,
+              "ideal_shared_prefix_bytes": 38773784576,
+              "executed_scalar_prefix_read_bytes": 39609958400,
+              "ffn_rows": 124740,
+              "core_ffn_rows": 116952,
+              "prelude_ffn_rows": 2932,
+              "coda_ffn_rows": 4856,
+              "lm_head_rows": 1214,
+              "adapter_rows": 19492,
+              "draft_tested": 508,
+              "draft_accepted": 479,
+              "residual_draws": 29
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 6.864864864864865,
+                "kv_core_shared_ar": 1.0508976377952757,
+                "ffn_ar": 1.0809448818897638,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 5.551912568306011,
+                "kv_core_shared_ar": 1.195715103793844,
+                "ffn_ar": 1.2286614173228347,
+                "acceptance": 0.9448818897637795
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 4.980392156862745,
+                "kv_core_shared_ar": 1.2859006730303963,
+                "ffn_ar": 1.3151181102362204,
+                "acceptance": 0.9133858267716536
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 5.157360406091371,
+                "kv_core_shared_ar": 1.2798795738767947,
+                "ffn_ar": 1.2862992125984252,
+                "acceptance": 0.9291338582677166
+              }
+            ]
+          },
+          "LoopSpec-8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.735294117647059,
+            "gamma_decode_macro": 3.736203341616844,
+            "gamma_legacy_pooled": 3.764705882352941,
+            "gamma_legacy_macro": 3.7656222655665825,
+            "acceptance_pooled": 0.984251968503937,
+            "alpha_mean": 0.9835074111396318,
+            "kv_core_shared_ar": 1.0413888068232906,
+            "kv_scalar_executed_ar": 1.0517573313123787,
+            "ffn_ar": 1.0508661417322835,
+            "coda_ffn_fraction": 0.03911284279934062,
+            "prelude_ffn_fraction": 0.02038063839352615,
+            "max_core_rows": 4,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.1385379162384197,
+            "scalar_simulation_decode_s_mean": 18.541177799692377,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4352,
+              "ideal_shared_prefix_bytes": 33207566336,
+              "executed_scalar_prefix_read_bytes": 33538195456,
+              "ffn_rows": 106768,
+              "core_ffn_rows": 100416,
+              "prelude_ffn_rows": 2176,
+              "coda_ffn_rows": 4176,
+              "lm_head_rows": 1044,
+              "adapter_rows": 16736,
+              "draft_tested": 508,
+              "draft_accepted": 500,
+              "residual_draws": 8
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.735294117647059,
+                "kv_core_shared_ar": 1.0234314131786157,
+                "ffn_ar": 1.0508661417322835,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.735294117647059,
+                "kv_core_shared_ar": 1.0419599141016465,
+                "ffn_ar": 1.0508661417322835,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.6546762589928057,
+                "kv_core_shared_ar": 1.0578515814014868,
+                "ffn_ar": 1.0633070866141732,
+                "acceptance": 0.9763779527559056
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.819548872180451,
+                "kv_core_shared_ar": 1.0299053794746245,
+                "ffn_ar": 1.0384251968503937,
+                "acceptance": 0.9921259842519685
+              }
+            ]
+          },
+          "LoopSpec-2+8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 11.226519337016574,
+            "gamma_decode_macro": 11.322274400772395,
+            "gamma_legacy_pooled": 11.314917127071823,
+            "gamma_legacy_macro": 11.411426167707612,
+            "acceptance_pooled": 0.923217550274223,
+            "alpha_mean": 0.9178984766209752,
+            "kv_core_shared_ar": 1.4751856752000616,
+            "kv_scalar_executed_ar": 2.868318968285571,
+            "ffn_ar": 2.916062992125984,
+            "coda_ffn_fraction": 0.07498514878220014,
+            "prelude_ffn_fraction": 0.046700329427013014,
+            "max_core_rows": 166,
+            "multi_bm16_tick_fraction": 0.6988950276243094,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.13513262011110783,
+            "scalar_simulation_decode_s_mean": 51.75634948571678,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 1448,
+              "ideal_shared_prefix_bytes": 47040380928,
+              "executed_scalar_prefix_read_bytes": 91464294400,
+              "ffn_rows": 296272,
+              "core_ffn_rows": 260220,
+              "prelude_ffn_rows": 13836,
+              "coda_ffn_rows": 22216,
+              "lm_head_rows": 5554,
+              "adapter_rows": 43370,
+              "draft_tested": 547,
+              "draft_accepted": 505,
+              "residual_draws": 3
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 12.023668639053254,
+                "kv_core_shared_ar": 1.354907583920431,
+                "ffn_ar": 2.4503937007874015,
+                "acceptance": 0.9338235294117647
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 12.023668639053254,
+                "kv_core_shared_ar": 1.4873557623478884,
+                "ffn_ar": 3.081732283464567,
+                "acceptance": 0.9338235294117647
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 9.630331753554502,
+                "kv_core_shared_ar": 1.6300303523512074,
+                "ffn_ar": 3.2118110236220474,
+                "acceptance": 0.8865248226950354
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 11.611428571428572,
+                "kv_core_shared_ar": 1.3157890557797922,
+                "ffn_ar": 2.9203149606299212,
+                "acceptance": 0.9402985074626866
+              }
+            ]
+          },
+          "LoopCache-M3": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 2.8379888268156424,
+            "gamma_decode_macro": 2.839700595438715,
+            "gamma_legacy_pooled": 2.8603351955307263,
+            "gamma_legacy_macro": 2.862060442646894,
+            "acceptance_pooled": 0.9960629921259843,
+            "alpha_mean": 0.9934100177223459,
+            "kv_core_shared_ar": 0.8375630370836599,
+            "kv_scalar_executed_ar": 2.133633993140743,
+            "ffn_ar": 2.1236220472440945,
+            "coda_ffn_fraction": 0.06661104931405265,
+            "prelude_ffn_fraction": 0.019262143121987395,
+            "max_core_rows": 6,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.14480059745255858,
+            "scalar_simulation_decode_s_mean": 37.17336346604861,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 5728,
+              "ideal_shared_prefix_bytes": 26708017152,
+              "executed_scalar_prefix_read_bytes": 68036829184,
+              "ffn_rows": 215760,
+              "core_ffn_rows": 197232,
+              "prelude_ffn_rows": 4156,
+              "coda_ffn_rows": 14372,
+              "lm_head_rows": 3593,
+              "adapter_rows": 32872,
+              "draft_tested": 508,
+              "draft_accepted": 506,
+              "residual_draws": 2
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 2.953488372093023,
+                "kv_core_shared_ar": 0.8097853294653957,
+                "ffn_ar": 2.097952755905512,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 2.8222222222222224,
+                "kv_core_shared_ar": 0.8435876879026485,
+                "ffn_ar": 2.1274015748031494,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 2.760869565217391,
+                "kv_core_shared_ar": 0.8469379316412264,
+                "ffn_ar": 2.139685039370079,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 2.8222222222222224,
+                "kv_core_shared_ar": 0.8344987758883081,
+                "ffn_ar": 2.1294488188976377,
+                "acceptance": 1.0
+              }
+            ]
+          },
+          "LCS-v2-d2-K16-dec0": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 5.02970297029703,
+            "gamma_decode_macro": 5.740958807926354,
+            "gamma_legacy_pooled": 5.069306930693069,
+            "gamma_legacy_macro": 5.786163207988766,
+            "acceptance_pooled": 0.937625754527163,
+            "alpha_mean": 0.947367642965246,
+            "kv_core_shared_ar": 0.7807786669406944,
+            "kv_scalar_executed_ar": 2.3643183774132637,
+            "ffn_ar": 2.243996062992126,
+            "coda_ffn_fraction": 0.22313259353480416,
+            "prelude_ffn_fraction": 0.03870345190578534,
+            "max_core_rows": 17,
+            "multi_bm16_tick_fraction": 0.30383663366336633,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.13602458161767572,
+            "scalar_simulation_decode_s_mean": 40.02320567925926,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 3232,
+              "ideal_shared_prefix_bytes": 24897290240,
+              "executed_scalar_prefix_read_bytes": 75392839680,
+              "ffn_rows": 227990,
+              "core_ffn_rows": 168294,
+              "prelude_ffn_rows": 8824,
+              "coda_ffn_rows": 50872,
+              "lm_head_rows": 12718,
+              "adapter_rows": 28049,
+              "draft_tested": 497,
+              "draft_accepted": 466,
+              "residual_draws": 31
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 4.379310344827586,
+                "kv_core_shared_ar": 0.7110385412349772,
+                "ffn_ar": 2.193307086614173,
+                "acceptance": 0.936
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.735294117647059,
+                "kv_core_shared_ar": 0.9818124552612741,
+                "ffn_ar": 2.6984251968503936,
+                "acceptance": 0.9338842975206612
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 5.08,
+                "kv_core_shared_ar": 0.7778920512030968,
+                "ffn_ar": 2.4622047244094487,
+                "acceptance": 0.904
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 9.76923076923077,
+                "kv_core_shared_ar": 0.4691365049956991,
+                "ffn_ar": 1.6220472440944882,
+                "acceptance": 0.9761904761904762
+              }
+            ],
+            "protection_extra_core_ffn_fraction": 0.0,
+            "protected_draft_core_cells_fraction": 0.0,
+            "core_shared_prefix_bytes": 6256852992,
+            "prelude_coda_prefix_fraction": 0.7486934147577339,
+            "pivot_triggers": 30,
+            "pivot_hits": 9,
+            "handoff_replacements": 307,
+            "cycles": 101
+          }
+        }
+      },
+      "comparisons": {
+        "greedy": {
+          "best_loopspec_by_pooled_gamma": "LoopSpec-2+8",
+          "lcs": "LCS-v2-d2-K16-dec0",
+          "comparisons": {
+            "LoopSpec-2+8": {
+              "kv_reduction_vs_lcs": 1.9329257057687907,
+              "lcs_gamma_fraction": 0.5818661971830986,
+              "lcs_ffn_fraction": 1.1812078999221005
+            }
+          }
+        },
+        "sampling": {
+          "best_loopspec_by_pooled_gamma": "LoopSpec-2+8",
+          "lcs": "LCS-v2-d2-K16-dec0",
+          "comparisons": {
+            "LoopSpec-2+8": {
+              "kv_reduction_vs_lcs": 1.8893775376576885,
+              "lcs_gamma_fraction": 0.44801980198019803,
+              "lcs_ffn_fraction": 0.7695293514068153
+            }
+          }
+        }
+      },
+      "sweep": [
+        {
+          "depth": 1,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.0059171597633134,
+          "gamma_decode_macro": 3.0631480033874015,
+          "gamma_legacy_pooled": 3.029585798816568,
+          "gamma_legacy_macro": 3.087267279004625,
+          "acceptance_pooled": 0.9459459459459459,
+          "alpha_mean": 0.9459459459459459,
+          "kv_core_shared_ar": 1.072991483731744,
+          "kv_scalar_executed_ar": 1.8518364568213639,
+          "ffn_ar": 1.8403543307086614,
+          "coda_ffn_fraction": 0.38746389988234037,
+          "prelude_ffn_fraction": 0.023382179912290083,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.14504200976807624,
+          "scalar_simulation_decode_s_mean": 32.42120783380233,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5408,
+            "ideal_shared_prefix_bytes": 34215305216,
+            "executed_scalar_prefix_read_bytes": 59050934272,
+            "ffn_rows": 186980,
+            "core_ffn_rows": 110160,
+            "prelude_ffn_rows": 4372,
+            "coda_ffn_rows": 72448,
+            "lm_head_rows": 18112,
+            "adapter_rows": 18360,
+            "draft_tested": 481,
+            "draft_accepted": 455,
+            "residual_draws": 26
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.735294117647059,
+              "kv_core_shared_ar": 0.9126431827600497,
+              "ffn_ar": 1.6781102362204725,
+              "acceptance": 0.992
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 2.953488372093023,
+              "kv_core_shared_ar": 1.0895218324982106,
+              "ffn_ar": 1.8863779527559055,
+              "acceptance": 0.9344262295081968
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 2.54,
+              "kv_core_shared_ar": 1.170566137333392,
+              "ffn_ar": 1.9559055118110236,
+              "acceptance": 0.9035087719298246
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.0238095238095237,
+              "kv_core_shared_ar": 1.0236683649837888,
+              "ffn_ar": 1.841023622047244,
+              "acceptance": 0.95
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 10253893632,
+          "prelude_coda_prefix_fraction": 0.7003126651284408,
+          "pivot_triggers": 49,
+          "pivot_hits": 16,
+          "handoff_replacements": 174,
+          "cycles": 169
+        },
+        {
+          "depth": 1,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 4.198347107438017,
+          "gamma_decode_macro": 4.452123397435898,
+          "gamma_legacy_pooled": 4.231404958677686,
+          "gamma_legacy_macro": 4.487179487179487,
+          "acceptance_pooled": 0.9222903885480572,
+          "alpha_mean": 0.9222903885480572,
+          "kv_core_shared_ar": 1.112019113434638,
+          "kv_scalar_executed_ar": 2.225739939114462,
+          "ffn_ar": 2.2166929133858266,
+          "coda_ffn_fraction": 0.38135834043762434,
+          "prelude_ffn_fraction": 0.026783177038931516,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13617474562488496,
+          "scalar_simulation_decode_s_mean": 39.95999721309636,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 3872,
+            "ideal_shared_prefix_bytes": 35459809280,
+            "executed_scalar_prefix_read_bytes": 70973882368,
+            "ffn_rows": 225216,
+            "core_ffn_rows": 133296,
+            "prelude_ffn_rows": 6032,
+            "coda_ffn_rows": 85888,
+            "lm_head_rows": 21472,
+            "adapter_rows": 22216,
+            "draft_tested": 489,
+            "draft_accepted": 451,
+            "residual_draws": 38
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 6.35,
+              "kv_core_shared_ar": 0.7799767923746374,
+              "ffn_ar": 1.7921259842519686,
+              "acceptance": 0.984
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.96875,
+              "kv_core_shared_ar": 1.0846406585540445,
+              "ffn_ar": 2.165511811023622,
+              "acceptance": 0.925
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.2564102564102564,
+              "kv_core_shared_ar": 1.3909893106937052,
+              "ffn_ar": 2.7409448818897637,
+              "acceptance": 0.8455284552845529
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 4.233333333333333,
+              "kv_core_shared_ar": 1.0080831072586516,
+              "ffn_ar": 2.168188976377953,
+              "acceptance": 0.9338842975206612
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 7366115328,
+          "prelude_coda_prefix_fraction": 0.7922686140290487,
+          "pivot_triggers": 52,
+          "pivot_hits": 17,
+          "handoff_replacements": 110,
+          "cycles": 121
+        },
+        {
+          "depth": 1,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 4.932038834951456,
+          "gamma_decode_macro": 5.388642376142376,
+          "gamma_legacy_pooled": 4.970873786407767,
+          "gamma_legacy_macro": 5.431072631072631,
+          "acceptance_pooled": 0.9287169042769857,
+          "alpha_mean": 0.9287169042769857,
+          "kv_core_shared_ar": 1.231949236361768,
+          "kv_scalar_executed_ar": 2.6188605156003133,
+          "ffn_ar": 2.569763779527559,
+          "coda_ffn_fraction": 0.38321179066062017,
+          "prelude_ffn_fraction": 0.028434857212893738,
+          "max_core_rows": 13,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.14200224715750664,
+          "scalar_simulation_decode_s_mean": 45.31405862723477,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 3296,
+            "ideal_shared_prefix_bytes": 39284113408,
+            "executed_scalar_prefix_read_bytes": 83509620736,
+            "ffn_rows": 261088,
+            "core_ffn_rows": 153612,
+            "prelude_ffn_rows": 7424,
+            "coda_ffn_rows": 100052,
+            "lm_head_rows": 25013,
+            "adapter_rows": 25602,
+            "draft_tested": 491,
+            "draft_accepted": 456,
+            "residual_draws": 35
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 8.466666666666667,
+              "kv_core_shared_ar": 0.7571073352673021,
+              "ffn_ar": 1.8311023622047244,
+              "acceptance": 0.984
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 4.535714285714286,
+              "kv_core_shared_ar": 1.2502569792412312,
+              "ffn_ar": 2.655511811023622,
+              "acceptance": 0.9256198347107438
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 1.5392337131042977,
+              "ffn_ar": 3.1815748031496063,
+              "acceptance": 0.8709677419354839
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 4.703703703703703,
+              "kv_core_shared_ar": 1.1149606299212598,
+              "ffn_ar": 2.6108661417322834,
+              "acceptance": 0.9338842975206612
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 6309543936,
+          "prelude_coda_prefix_fraction": 0.8393868821609934,
+          "pivot_triggers": 47,
+          "pivot_hits": 13,
+          "handoff_replacements": 80,
+          "cycles": 103
+        },
+        {
+          "depth": 1,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 5.237113402061856,
+          "gamma_decode_macro": 5.951039178213091,
+          "gamma_legacy_pooled": 5.278350515463917,
+          "gamma_legacy_macro": 5.997897754419494,
+          "acceptance_pooled": 0.9213709677419355,
+          "alpha_mean": 0.9213709677419355,
+          "kv_core_shared_ar": 1.2898030853810485,
+          "kv_scalar_executed_ar": 2.939141436847311,
+          "ffn_ar": 2.9487007874015747,
+          "coda_ffn_fraction": 0.37357971614350377,
+          "prelude_ffn_fraction": 0.030041256659145227,
+          "max_core_rows": 17,
+          "multi_bm16_tick_fraction": 0.23775773195876287,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1307966388994828,
+          "scalar_simulation_decode_s_mean": 52.253515660297126,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 3104,
+            "ideal_shared_prefix_bytes": 41128943616,
+            "executed_scalar_prefix_read_bytes": 93722664960,
+            "ffn_rows": 299588,
+            "core_ffn_rows": 178668,
+            "prelude_ffn_rows": 9000,
+            "coda_ffn_rows": 111920,
+            "lm_head_rows": 27980,
+            "adapter_rows": 29778,
+            "draft_tested": 496,
+            "draft_accepted": 457,
+            "residual_draws": 39
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 9.76923076923077,
+              "kv_core_shared_ar": 0.7468230418566101,
+              "ffn_ar": 2.0221259842519683,
+              "acceptance": 0.984
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 5.521739130434782,
+              "kv_core_shared_ar": 1.1674323550465282,
+              "ffn_ar": 2.703543307086614,
+              "acceptance": 0.9193548387096774
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 1.778159503805041,
+              "ffn_ar": 4.005590551181102,
+              "acceptance": 0.856
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 4.884615384615385,
+              "kv_core_shared_ar": 1.2149196056375307,
+              "ffn_ar": 3.063543307086614,
+              "acceptance": 0.9262295081967213
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 5845942272,
+          "prelude_coda_prefix_fraction": 0.857863058030846,
+          "pivot_triggers": 44,
+          "pivot_hits": 12,
+          "handoff_replacements": 95,
+          "cycles": 97
+        },
+        {
+          "depth": 2,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.3421052631578947,
+          "gamma_decode_macro": 3.3600718814223116,
+          "gamma_legacy_pooled": 3.3684210526315788,
+          "gamma_legacy_macro": 3.386529140331149,
+          "acceptance_pooled": 0.9673469387755103,
+          "alpha_mean": 0.9673469387755103,
+          "kv_core_shared_ar": 0.6736090737434329,
+          "kv_scalar_executed_ar": 1.455847066832796,
+          "ffn_ar": 1.4563976377952756,
+          "coda_ffn_fraction": 0.24023788605798474,
+          "prelude_ffn_fraction": 0.027897546800027033,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.14158958557527512,
+          "scalar_simulation_decode_s_mean": 25.545788138872012,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4864,
+            "ideal_shared_prefix_bytes": 21479890944,
+            "executed_scalar_prefix_read_bytes": 46423715840,
+            "ffn_rows": 147970,
+            "core_ffn_rows": 108294,
+            "prelude_ffn_rows": 4128,
+            "coda_ffn_rows": 35548,
+            "lm_head_rows": 8887,
+            "adapter_rows": 18049,
+            "draft_tested": 490,
+            "draft_accepted": 474,
+            "residual_draws": 16
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.735294117647059,
+              "kv_core_shared_ar": 0.6132615002072109,
+              "ffn_ar": 1.4062992125984253,
+              "acceptance": 0.9841269841269841
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.70021116678597,
+              "ffn_ar": 1.4866141732283464,
+              "acceptance": 0.9586776859504132
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.175,
+              "kv_core_shared_ar": 0.6969665244358422,
+              "ffn_ar": 1.5165354330708662,
+              "acceptance": 0.9421487603305785
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.4324324324324325,
+              "kv_core_shared_ar": 0.6374710514126911,
+              "ffn_ar": 1.4161417322834646,
+              "acceptance": 0.9836065573770492
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 9204006912,
+          "prelude_coda_prefix_fraction": 0.5715058825952296,
+          "pivot_triggers": 29,
+          "pivot_hits": 13,
+          "handoff_replacements": 157,
+          "cycles": 152
+        },
+        {
+          "depth": 2,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 5.237113402061856,
+          "gamma_decode_macro": 5.3937216292479455,
+          "gamma_legacy_pooled": 5.278350515463917,
+          "gamma_legacy_macro": 5.436191878297142,
+          "acceptance_pooled": 0.9633401221995926,
+          "alpha_mean": 0.9633401221995926,
+          "kv_core_shared_ar": 0.6156552902339084,
+          "kv_scalar_executed_ar": 1.6420238661031972,
+          "ffn_ar": 1.620964566929134,
+          "coda_ffn_fraction": 0.23853300139656325,
+          "prelude_ffn_fraction": 0.030748679336936063,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.14670070970896631,
+          "scalar_simulation_decode_s_mean": 27.845737905590795,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 3104,
+            "ideal_shared_prefix_bytes": 19631874048,
+            "executed_scalar_prefix_read_bytes": 52360478720,
+            "ffn_rows": 164690,
+            "core_ffn_rows": 120342,
+            "prelude_ffn_rows": 5064,
+            "coda_ffn_rows": 39284,
+            "lm_head_rows": 9821,
+            "adapter_rows": 20057,
+            "draft_tested": 491,
+            "draft_accepted": 473,
+            "residual_draws": 18
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 6.684210526315789,
+              "kv_core_shared_ar": 0.5027268959801078,
+              "ffn_ar": 1.5094488188976378,
+              "acceptance": 0.9841269841269841
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 4.233333333333333,
+              "kv_core_shared_ar": 0.6972362204724409,
+              "ffn_ar": 1.8031496062992125,
+              "acceptance": 0.9338842975206612
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 4.884615384615385,
+              "kv_core_shared_ar": 0.6326661681256324,
+              "ffn_ar": 1.7263779527559056,
+              "acceptance": 0.9508196721311475
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 5.7727272727272725,
+              "kv_core_shared_ar": 0.5293985310659697,
+              "ffn_ar": 1.4448818897637796,
+              "acceptance": 0.9836065573770492
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 5949751296,
+          "prelude_coda_prefix_fraction": 0.696934114315687,
+          "pivot_triggers": 31,
+          "pivot_hits": 12,
+          "handoff_replacements": 87,
+          "cycles": 97
+        },
+        {
+          "depth": 2,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 6.430379746835443,
+          "gamma_decode_macro": 6.7449278499278496,
+          "gamma_legacy_pooled": 6.481012658227848,
+          "gamma_legacy_macro": 6.798037518037518,
+          "acceptance_pooled": 0.9515151515151515,
+          "alpha_mean": 0.9515151515151515,
+          "kv_core_shared_ar": 0.6289183183260331,
+          "kv_scalar_executed_ar": 1.854193266624706,
+          "ffn_ar": 1.8294291338582678,
+          "coda_ffn_fraction": 0.23775757249690643,
+          "prelude_ffn_fraction": 0.03208694248668424,
+          "max_core_rows": 13,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13174483797047287,
+          "scalar_simulation_decode_s_mean": 31.262491169269197,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 2528,
+            "ideal_shared_prefix_bytes": 20054802432,
+            "executed_scalar_prefix_read_bytes": 59126087680,
+            "ffn_rows": 185870,
+            "core_ffn_rows": 135714,
+            "prelude_ffn_rows": 5964,
+            "coda_ffn_rows": 44192,
+            "lm_head_rows": 11048,
+            "adapter_rows": 22619,
+            "draft_tested": 495,
+            "draft_accepted": 471,
+            "residual_draws": 24
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 9.071428571428571,
+              "kv_core_shared_ar": 0.4669208454206382,
+              "ffn_ar": 1.604724409448819,
+              "acceptance": 0.9841269841269841
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 5.08,
+              "kv_core_shared_ar": 0.692655690765927,
+              "ffn_ar": 2.033464566929134,
+              "acceptance": 0.9344262295081968
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 5.7727272727272725,
+              "kv_core_shared_ar": 0.7045317380020235,
+              "ffn_ar": 2.0952755905511813,
+              "acceptance": 0.9112903225806451
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 7.055555555555555,
+              "kv_core_shared_ar": 0.5266724012439622,
+              "ffn_ar": 1.584251968503937,
+              "acceptance": 0.975609756097561
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 4825546752,
+          "prelude_coda_prefix_fraction": 0.7593819850201953,
+          "pivot_triggers": 33,
+          "pivot_hits": 14,
+          "handoff_replacements": 55,
+          "cycles": 79
+        },
+        {
+          "depth": 2,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 7.154929577464789,
+          "gamma_decode_macro": 7.837851731601732,
+          "gamma_legacy_pooled": 7.211267605633803,
+          "gamma_legacy_macro": 7.8995670995671,
+          "acceptance_pooled": 0.9495967741935484,
+          "alpha_mean": 0.9495967741935484,
+          "kv_core_shared_ar": 0.6567044739309708,
+          "kv_scalar_executed_ar": 2.0994842712360793,
+          "ffn_ar": 2.0297244094488187,
+          "coda_ffn_fraction": 0.23066627873145185,
+          "prelude_ffn_fraction": 0.03334303171370381,
+          "max_core_rows": 17,
+          "multi_bm16_tick_fraction": 0.4867957746478873,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13889244524762034,
+          "scalar_simulation_decode_s_mean": 35.04715690447483,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 2272,
+            "ideal_shared_prefix_bytes": 20940840960,
+            "executed_scalar_prefix_read_bytes": 66947870720,
+            "ffn_rows": 206220,
+            "core_ffn_rows": 151776,
+            "prelude_ffn_rows": 6876,
+            "coda_ffn_rows": 47568,
+            "lm_head_rows": 11892,
+            "adapter_rows": 25296,
+            "draft_tested": 496,
+            "draft_accepted": 471,
+            "residual_draws": 25
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 11.545454545454545,
+              "kv_core_shared_ar": 0.4107583920430999,
+              "ffn_ar": 1.6732283464566928,
+              "acceptance": 0.9841269841269841
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 5.291666666666667,
+              "kv_core_shared_ar": 0.7569105225483178,
+              "ffn_ar": 2.3885826771653544,
+              "acceptance": 0.9112903225806451
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 6.0476190476190474,
+              "kv_core_shared_ar": 0.7434733647120926,
+              "ffn_ar": 2.353937007874016,
+              "acceptance": 0.9349593495934959
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 8.466666666666667,
+              "kv_core_shared_ar": 0.5372751935419837,
+              "ffn_ar": 1.7031496062992126,
+              "acceptance": 0.967479674796748
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 4461035520,
+          "prelude_coda_prefix_fraction": 0.7869696098393939,
+          "pivot_triggers": 32,
+          "pivot_hits": 13,
+          "handoff_replacements": 46,
+          "cycles": 71
+        },
+        {
+          "depth": 4,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.5774647887323945,
+          "gamma_decode_macro": 3.5905094905094908,
+          "gamma_legacy_pooled": 3.6056338028169015,
+          "gamma_legacy_macro": 3.6187812187812187,
+          "acceptance_pooled": 0.9879032258064516,
+          "alpha_mean": 0.9879032258064516,
+          "kv_core_shared_ar": 0.4820796136208912,
+          "kv_scalar_executed_ar": 1.2970019652926745,
+          "ffn_ar": 1.286279527559055,
+          "coda_ffn_fraction": 0.13690831458610717,
+          "prelude_ffn_fraction": 0.029016114962582065,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1318767631892115,
+          "scalar_simulation_decode_s_mean": 22.008908199029975,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4544,
+            "ideal_shared_prefix_bytes": 15372443648,
+            "executed_scalar_prefix_read_bytes": 41358499840,
+            "ffn_rows": 130686,
+            "core_ffn_rows": 109002,
+            "prelude_ffn_rows": 3792,
+            "coda_ffn_rows": 17892,
+            "lm_head_rows": 4473,
+            "adapter_rows": 18167,
+            "draft_tested": 496,
+            "draft_accepted": 490,
+            "residual_draws": 6
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.44699544135930375,
+              "ffn_ar": 1.258740157480315,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.2564102564102564,
+              "kv_core_shared_ar": 0.5146084466714388,
+              "ffn_ar": 1.3300787401574803,
+              "acceptance": 0.9754098360655737
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 0.4728078124312673,
+              "ffn_ar": 1.2889763779527559,
+              "acceptance": 0.976
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 0.4638973069542778,
+              "ffn_ar": 1.2673228346456693,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 8607105024,
+          "prelude_coda_prefix_fraction": 0.4400951975439631,
+          "pivot_triggers": 12,
+          "pivot_hits": 3,
+          "handoff_replacements": 143,
+          "cycles": 142
+        },
+        {
+          "depth": 4,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 6.512820512820513,
+          "gamma_decode_macro": 6.569381508584295,
+          "gamma_legacy_pooled": 6.564102564102564,
+          "gamma_legacy_macro": 6.621108922037715,
+          "acceptance_pooled": 0.9919354838709677,
+          "alpha_mean": 0.9919354838709677,
+          "kv_core_shared_ar": 0.36065843727119756,
+          "kv_scalar_executed_ar": 1.3294368730009891,
+          "ffn_ar": 1.3175984251968504,
+          "coda_ffn_fraction": 0.13505841575283115,
+          "prelude_ffn_fraction": 0.030925986792960228,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13076010020449758,
+          "scalar_simulation_decode_s_mean": 22.7868048629025,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 2496,
+            "ideal_shared_prefix_bytes": 11500593152,
+            "executed_scalar_prefix_read_bytes": 42392776704,
+            "ffn_rows": 133868,
+            "core_ffn_rows": 111648,
+            "prelude_ffn_rows": 4140,
+            "coda_ffn_rows": 18080,
+            "lm_head_rows": 4520,
+            "adapter_rows": 18608,
+            "draft_tested": 496,
+            "draft_accepted": 492,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 7.470588235294118,
+              "kv_core_shared_ar": 0.3155275590551181,
+              "ffn_ar": 1.274488188976378,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 5.7727272727272725,
+              "kv_core_shared_ar": 0.39628489620615603,
+              "ffn_ar": 1.3939370078740156,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 6.684210526315789,
+              "kv_core_shared_ar": 0.343841112039766,
+              "ffn_ar": 1.2981102362204724,
+              "acceptance": 0.9919354838709677
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 6.35,
+              "kv_core_shared_ar": 0.3561198967776087,
+              "ffn_ar": 1.3038582677165353,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 4696571904,
+          "prelude_coda_prefix_fraction": 0.5916235065507689,
+          "pivot_triggers": 12,
+          "pivot_hits": 4,
+          "handoff_replacements": 70,
+          "cycles": 78
+        },
+        {
+          "depth": 4,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 6.512820512820513,
+          "gamma_decode_macro": 6.569381508584295,
+          "gamma_legacy_pooled": 6.564102564102564,
+          "gamma_legacy_macro": 6.621108922037715,
+          "acceptance_pooled": 0.9919354838709677,
+          "alpha_mean": 0.9919354838709677,
+          "kv_core_shared_ar": 0.36065843727119756,
+          "kv_scalar_executed_ar": 1.3294368730009891,
+          "ffn_ar": 1.3175984251968504,
+          "coda_ffn_fraction": 0.13505841575283115,
+          "prelude_ffn_fraction": 0.030925986792960228,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1324807582423091,
+          "scalar_simulation_decode_s_mean": 22.96880294184666,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 2496,
+            "ideal_shared_prefix_bytes": 11500593152,
+            "executed_scalar_prefix_read_bytes": 42392776704,
+            "ffn_rows": 133868,
+            "core_ffn_rows": 111648,
+            "prelude_ffn_rows": 4140,
+            "coda_ffn_rows": 18080,
+            "lm_head_rows": 4520,
+            "adapter_rows": 18608,
+            "draft_tested": 496,
+            "draft_accepted": 492,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 7.470588235294118,
+              "kv_core_shared_ar": 0.3155275590551181,
+              "ffn_ar": 1.274488188976378,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 5.7727272727272725,
+              "kv_core_shared_ar": 0.39628489620615603,
+              "ffn_ar": 1.3939370078740156,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 6.684210526315789,
+              "kv_core_shared_ar": 0.343841112039766,
+              "ffn_ar": 1.2981102362204724,
+              "acceptance": 0.9919354838709677
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 6.35,
+              "kv_core_shared_ar": 0.3561198967776087,
+              "ffn_ar": 1.3038582677165353,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 4696571904,
+          "prelude_coda_prefix_fraction": 0.5916235065507689,
+          "pivot_triggers": 12,
+          "pivot_hits": 4,
+          "handoff_replacements": 70,
+          "cycles": 78
+        },
+        {
+          "depth": 4,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 6.512820512820513,
+          "gamma_decode_macro": 6.569381508584295,
+          "gamma_legacy_pooled": 6.564102564102564,
+          "gamma_legacy_macro": 6.621108922037715,
+          "acceptance_pooled": 0.9919354838709677,
+          "alpha_mean": 0.9919354838709677,
+          "kv_core_shared_ar": 0.36065843727119756,
+          "kv_scalar_executed_ar": 1.3294368730009891,
+          "ffn_ar": 1.3175984251968504,
+          "coda_ffn_fraction": 0.13505841575283115,
+          "prelude_ffn_fraction": 0.030925986792960228,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13717250537592918,
+          "scalar_simulation_decode_s_mean": 22.966574433026835,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 2496,
+            "ideal_shared_prefix_bytes": 11500593152,
+            "executed_scalar_prefix_read_bytes": 42392776704,
+            "ffn_rows": 133868,
+            "core_ffn_rows": 111648,
+            "prelude_ffn_rows": 4140,
+            "coda_ffn_rows": 18080,
+            "lm_head_rows": 4520,
+            "adapter_rows": 18608,
+            "draft_tested": 496,
+            "draft_accepted": 492,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 7.470588235294118,
+              "kv_core_shared_ar": 0.3155275590551181,
+              "ffn_ar": 1.274488188976378,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 5.7727272727272725,
+              "kv_core_shared_ar": 0.39628489620615603,
+              "ffn_ar": 1.3939370078740156,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 6.684210526315789,
+              "kv_core_shared_ar": 0.343841112039766,
+              "ffn_ar": 1.2981102362204724,
+              "acceptance": 0.9919354838709677
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 6.35,
+              "kv_core_shared_ar": 0.3561198967776087,
+              "ffn_ar": 1.3038582677165353,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 4696571904,
+          "prelude_coda_prefix_fraction": 0.5916235065507689,
+          "pivot_triggers": 12,
+          "pivot_hits": 4,
+          "handoff_replacements": 70,
+          "cycles": 78
+        },
+        {
+          "depth": 8,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.708029197080292,
+          "gamma_decode_macro": 3.713329725829726,
+          "gamma_legacy_pooled": 3.7372262773722627,
+          "gamma_legacy_macro": 3.7425685425685424,
+          "acceptance_pooled": 0.9920318725099602,
+          "alpha_mean": 0.9920318725099602,
+          "kv_core_shared_ar": 0.3884867246406597,
+          "kv_scalar_executed_ar": 1.2908446904985165,
+          "ffn_ar": 1.2842125984251969,
+          "coda_ffn_fraction": 0.07373003464238634,
+          "prelude_ffn_fraction": 0.027897850945767803,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15151665452867746,
+          "scalar_simulation_decode_s_mean": 21.841492612846196,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4384,
+            "ideal_shared_prefix_bytes": 12387975168,
+            "executed_scalar_prefix_read_bytes": 41162158080,
+            "ffn_rows": 130476,
+            "core_ffn_rows": 117216,
+            "prelude_ffn_rows": 3640,
+            "coda_ffn_rows": 9620,
+            "lm_head_rows": 2405,
+            "adapter_rows": 19536,
+            "draft_tested": 502,
+            "draft_accepted": 498,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3703174471612101,
+              "ffn_ar": 1.2707086614173229,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.5277777777777777,
+              "kv_core_shared_ar": 0.4027616320687187,
+              "ffn_ar": 1.3135433070866143,
+              "acceptance": 0.976
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 0.3946175163858708,
+              "ffn_ar": 1.2836220472440945,
+              "acceptance": 0.992
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3673790776152981,
+              "ffn_ar": 1.2689763779527559,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 8274444288,
+          "prelude_coda_prefix_fraction": 0.3320583730766484,
+          "pivot_triggers": 4,
+          "pivot_hits": 2,
+          "handoff_replacements": 137,
+          "cycles": 137
+        },
+        {
+          "depth": 8,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.708029197080292,
+          "gamma_decode_macro": 3.713329725829726,
+          "gamma_legacy_pooled": 3.7372262773722627,
+          "gamma_legacy_macro": 3.7425685425685424,
+          "acceptance_pooled": 0.9920318725099602,
+          "alpha_mean": 0.9920318725099602,
+          "kv_core_shared_ar": 0.3884867246406597,
+          "kv_scalar_executed_ar": 1.2908446904985165,
+          "ffn_ar": 1.2842125984251969,
+          "coda_ffn_fraction": 0.07373003464238634,
+          "prelude_ffn_fraction": 0.027897850945767803,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13909832725767046,
+          "scalar_simulation_decode_s_mean": 22.586046793265268,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4384,
+            "ideal_shared_prefix_bytes": 12387975168,
+            "executed_scalar_prefix_read_bytes": 41162158080,
+            "ffn_rows": 130476,
+            "core_ffn_rows": 117216,
+            "prelude_ffn_rows": 3640,
+            "coda_ffn_rows": 9620,
+            "lm_head_rows": 2405,
+            "adapter_rows": 19536,
+            "draft_tested": 502,
+            "draft_accepted": 498,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3703174471612101,
+              "ffn_ar": 1.2707086614173229,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.5277777777777777,
+              "kv_core_shared_ar": 0.4027616320687187,
+              "ffn_ar": 1.3135433070866143,
+              "acceptance": 0.976
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 0.3946175163858708,
+              "ffn_ar": 1.2836220472440945,
+              "acceptance": 0.992
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3673790776152981,
+              "ffn_ar": 1.2689763779527559,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 8274444288,
+          "prelude_coda_prefix_fraction": 0.3320583730766484,
+          "pivot_triggers": 4,
+          "pivot_hits": 2,
+          "handoff_replacements": 137,
+          "cycles": 137
+        },
+        {
+          "depth": 8,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.708029197080292,
+          "gamma_decode_macro": 3.713329725829726,
+          "gamma_legacy_pooled": 3.7372262773722627,
+          "gamma_legacy_macro": 3.7425685425685424,
+          "acceptance_pooled": 0.9920318725099602,
+          "alpha_mean": 0.9920318725099602,
+          "kv_core_shared_ar": 0.3884867246406597,
+          "kv_scalar_executed_ar": 1.2908446904985165,
+          "ffn_ar": 1.2842125984251969,
+          "coda_ffn_fraction": 0.07373003464238634,
+          "prelude_ffn_fraction": 0.027897850945767803,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.14503752009477466,
+          "scalar_simulation_decode_s_mean": 22.872641838388517,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4384,
+            "ideal_shared_prefix_bytes": 12387975168,
+            "executed_scalar_prefix_read_bytes": 41162158080,
+            "ffn_rows": 130476,
+            "core_ffn_rows": 117216,
+            "prelude_ffn_rows": 3640,
+            "coda_ffn_rows": 9620,
+            "lm_head_rows": 2405,
+            "adapter_rows": 19536,
+            "draft_tested": 502,
+            "draft_accepted": 498,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3703174471612101,
+              "ffn_ar": 1.2707086614173229,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.5277777777777777,
+              "kv_core_shared_ar": 0.4027616320687187,
+              "ffn_ar": 1.3135433070866143,
+              "acceptance": 0.976
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 0.3946175163858708,
+              "ffn_ar": 1.2836220472440945,
+              "acceptance": 0.992
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3673790776152981,
+              "ffn_ar": 1.2689763779527559,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 8274444288,
+          "prelude_coda_prefix_fraction": 0.3320583730766484,
+          "pivot_triggers": 4,
+          "pivot_hits": 2,
+          "handoff_replacements": 137,
+          "cycles": 137
+        },
+        {
+          "depth": 8,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.708029197080292,
+          "gamma_decode_macro": 3.713329725829726,
+          "gamma_legacy_pooled": 3.7372262773722627,
+          "gamma_legacy_macro": 3.7425685425685424,
+          "acceptance_pooled": 0.9920318725099602,
+          "alpha_mean": 0.9920318725099602,
+          "kv_core_shared_ar": 0.3884867246406597,
+          "kv_scalar_executed_ar": 1.2908446904985165,
+          "ffn_ar": 1.2842125984251969,
+          "coda_ffn_fraction": 0.07373003464238634,
+          "prelude_ffn_fraction": 0.027897850945767803,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.13527504878584296,
+          "scalar_simulation_decode_s_mean": 22.180749570950866,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4384,
+            "ideal_shared_prefix_bytes": 12387975168,
+            "executed_scalar_prefix_read_bytes": 41162158080,
+            "ffn_rows": 130476,
+            "core_ffn_rows": 117216,
+            "prelude_ffn_rows": 3640,
+            "coda_ffn_rows": 9620,
+            "lm_head_rows": 2405,
+            "adapter_rows": 19536,
+            "draft_tested": 502,
+            "draft_accepted": 498,
+            "residual_draws": 4
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3703174471612101,
+              "ffn_ar": 1.2707086614173229,
+              "acceptance": 1.0
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.5277777777777777,
+              "kv_core_shared_ar": 0.4027616320687187,
+              "ffn_ar": 1.3135433070866143,
+              "acceptance": 0.976
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.6285714285714286,
+              "kv_core_shared_ar": 0.3946175163858708,
+              "ffn_ar": 1.2836220472440945,
+              "acceptance": 0.992
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.3673790776152981,
+              "ffn_ar": 1.2689763779527559,
+              "acceptance": 1.0
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 8274444288,
+          "prelude_coda_prefix_fraction": 0.3320583730766484,
+          "pivot_triggers": 4,
+          "pivot_hits": 2,
+          "handoff_replacements": 137,
+          "cycles": 137
+        }
+      ]
+    },
+    "huginn": {
+      "model": "/homes/ruoxi07/models/Huginn-3.5B",
+      "complete": true,
+      "git_sha": "f8e9566d1b44dbe45083fde2daa7c0be340d074a",
+      "selected_lcs": {
+        "d": 4,
+        "K": 8,
+        "policy": "dec0"
+      },
+      "aggregation": "Pooled gamma=32*sum(N-1)/sum(ticks); macro gamma is arithmetic per-prompt mean; costs=sum(raw costs)/sum(paired AR raw costs). Same 4x128 outputs.",
+      "traffic_scope": "ideal unique committed-prefix slot reads per tick; scalar read estimates separate; neither is a hardware HBM measurement",
+      "sampling_probability_arithmetic": "FP64 top-p membership, retained-logit softmax, residuals and acceptance uniforms; T=1 p=.7",
+      "greedy_accelerated_runs_exact": 24,
+      "greedy_accelerated_token_matches": 3072,
+      "sampling_runs_completed": 28,
+      "modes": {
+        "greedy": {
+          "AR": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 1.0,
+            "gamma_decode_macro": 1.0,
+            "gamma_legacy_pooled": 1.0078740157480315,
+            "gamma_legacy_macro": 1.0078740157480315,
+            "acceptance_pooled": null,
+            "alpha_mean": null,
+            "kv_core_shared_ar": 1.0,
+            "kv_scalar_executed_ar": 1.0,
+            "ffn_ar": 1.0,
+            "coda_ffn_fraction": 0.015151515151515152,
+            "prelude_ffn_fraction": 0.015151515151515152,
+            "max_core_rows": 1,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.18704460677690804,
+            "scalar_simulation_decode_s_mean": 16.61583169468213,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 16256,
+              "ideal_shared_prefix_bytes": 242528140800,
+              "executed_scalar_prefix_read_bytes": 242528140800,
+              "ffn_rows": 67056,
+              "core_ffn_rows": 65024,
+              "prelude_ffn_rows": 1016,
+              "coda_ffn_rows": 1016,
+              "lm_head_rows": 508,
+              "adapter_rows": 16256,
+              "draft_tested": 0,
+              "draft_accepted": 0,
+              "residual_draws": 0
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              }
+            ]
+          },
+          "LoopSpec-2": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 2.915351506456241,
+            "gamma_decode_macro": 2.986422941563779,
+            "gamma_legacy_pooled": 2.938307030129125,
+            "gamma_legacy_macro": 3.0099380828359346,
+            "acceptance_pooled": 0.702755905511811,
+            "alpha_mean": 0.702755905511811,
+            "kv_core_shared_ar": 3.2335125494847317,
+            "kv_scalar_executed_ar": 3.3386206452129783,
+            "ffn_ar": 3.242096158434741,
+            "coda_ffn_fraction": 0.029226962033467953,
+            "prelude_ffn_fraction": 0.025832329049410768,
+            "max_core_rows": 16,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.15972357417922467,
+            "scalar_simulation_decode_s_mean": 54.79799940192606,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 5576,
+              "ideal_shared_prefix_bytes": 784217786880,
+              "executed_scalar_prefix_read_bytes": 809709457920,
+              "ffn_rows": 217402,
+              "core_ffn_rows": 205432,
+              "prelude_ffn_rows": 5616,
+              "coda_ffn_rows": 6354,
+              "lm_head_rows": 3177,
+              "adapter_rows": 51358,
+              "draft_tested": 508,
+              "draft_accepted": 357,
+              "residual_draws": 151
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.819548872180451,
+                "kv_core_shared_ar": 2.42504315338961,
+                "ffn_ar": 2.5732522071104746,
+                "acceptance": 0.7952755905511811
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 2.853932584269663,
+                "kv_core_shared_ar": 3.169946268975903,
+                "ffn_ar": 3.3156764495347173,
+                "acceptance": 0.6929133858267716
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 2.738544474393531,
+                "kv_core_shared_ar": 3.3168983855930847,
+                "ffn_ar": 3.4467907420663324,
+                "acceptance": 0.6771653543307087
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 2.533665835411471,
+                "kv_core_shared_ar": 3.8729566096585866,
+                "ffn_ar": 3.6326652350274395,
+                "acceptance": 0.6456692913385826
+              }
+            ]
+          },
+          "LoopSpec-4": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.805243445692884,
+            "gamma_decode_macro": 3.836682203029847,
+            "gamma_legacy_pooled": 3.8352059925093633,
+            "gamma_legacy_macro": 3.866892299116696,
+            "acceptance_pooled": 0.8464566929133859,
+            "alpha_mean": 0.8464566929133859,
+            "kv_core_shared_ar": 1.50727366776565,
+            "kv_scalar_executed_ar": 1.5346517650788012,
+            "ffn_ar": 1.5638869005010738,
+            "coda_ffn_fraction": 0.02959911507800282,
+            "prelude_ffn_fraction": 0.02139832932829843,
+            "max_core_rows": 8,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.16574092220980674,
+            "scalar_simulation_decode_s_mean": 26.715119058266282,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4272,
+              "ideal_shared_prefix_bytes": 365556280320,
+              "executed_scalar_prefix_read_bytes": 372196239360,
+              "ffn_rows": 104868,
+              "core_ffn_rows": 99520,
+              "prelude_ffn_rows": 2244,
+              "coda_ffn_rows": 3104,
+              "lm_head_rows": 1552,
+              "adapter_rows": 24880,
+              "draft_tested": 508,
+              "draft_accepted": 430,
+              "residual_draws": 78
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.9076923076923076,
+                "kv_core_shared_ar": 1.4414532642879099,
+                "ffn_ar": 1.5353137675972321,
+                "acceptance": 0.8582677165354331
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 4.379310344827586,
+                "kv_core_shared_ar": 1.3478596201502726,
+                "ffn_ar": 1.421259842519685,
+                "acceptance": 0.889763779527559
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.6156583629893237,
+                "kv_core_shared_ar": 1.553199418488809,
+                "ffn_ar": 1.620973514674302,
+                "acceptance": 0.8267716535433071
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.4440677966101694,
+                "kv_core_shared_ar": 1.7721316146796235,
+                "ffn_ar": 1.6780004772130757,
+                "acceptance": 0.8110236220472441
+              }
+            ]
+          },
+          "LoopSpec-8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.2050473186119874,
+            "gamma_decode_macro": 3.2109642172651593,
+            "gamma_legacy_pooled": 3.230283911671924,
+            "gamma_legacy_macro": 3.2362474000782715,
+            "acceptance_pooled": 0.9232283464566929,
+            "alpha_mean": 0.9232283464566929,
+            "kv_core_shared_ar": 1.1256308704610332,
+            "kv_scalar_executed_ar": 1.135176176965935,
+            "ffn_ar": 1.1378847530422334,
+            "coda_ffn_fraction": 0.029723991507430998,
+            "prelude_ffn_fraction": 0.017430735760530523,
+            "max_core_rows": 4,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.1616903186077252,
+            "scalar_simulation_decode_s_mean": 19.151498682098463,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 5072,
+              "ideal_shared_prefix_bytes": 272997162240,
+              "executed_scalar_prefix_read_bytes": 275312167680,
+              "ffn_rows": 76302,
+              "core_ffn_rows": 72704,
+              "prelude_ffn_rows": 1330,
+              "coda_ffn_rows": 2268,
+              "lm_head_rows": 1134,
+              "adapter_rows": 18176,
+              "draft_tested": 508,
+              "draft_accepted": 469,
+              "residual_draws": 39
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.2987012987012987,
+                "kv_core_shared_ar": 1.1071096149836308,
+                "ffn_ar": 1.1194225721784776,
+                "acceptance": 0.937007874015748
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.3642384105960264,
+                "kv_core_shared_ar": 1.096313380480401,
+                "ffn_ar": 1.107134335480792,
+                "acceptance": 0.9448818897637795
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.175,
+                "kv_core_shared_ar": 1.124222376373525,
+                "ffn_ar": 1.1439990455738487,
+                "acceptance": 0.9212598425196851
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.0059171597633134,
+                "kv_core_shared_ar": 1.1932180812257853,
+                "ffn_ar": 1.1809830589358148,
+                "acceptance": 0.889763779527559
+              }
+            ]
+          },
+          "LoopSpec-2+8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 6.195121951219512,
+            "gamma_decode_macro": 6.364159547634792,
+            "gamma_legacy_pooled": 6.2439024390243905,
+            "gamma_legacy_macro": 6.414271040135853,
+            "acceptance_pooled": 0.7438271604938271,
+            "alpha_mean": 0.7438271604938271,
+            "kv_core_shared_ar": 2.6859034044102152,
+            "kv_scalar_executed_ar": 7.090972661264058,
+            "ffn_ar": 6.917412312097351,
+            "coda_ffn_fraction": 0.06529209621993128,
+            "prelude_ffn_fraction": 0.048480771967041356,
+            "max_core_rows": 189,
+            "multi_bm16_tick_fraction": 0.725609756097561,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.1644689372042194,
+            "scalar_simulation_decode_s_mean": 119.19712857506238,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2624,
+              "ideal_shared_prefix_bytes": 651407159040,
+              "executed_scalar_prefix_read_bytes": 1719760416000,
+              "ffn_rows": 463854,
+              "core_ffn_rows": 411080,
+              "prelude_ffn_rows": 22488,
+              "coda_ffn_rows": 30286,
+              "lm_head_rows": 15143,
+              "adapter_rows": 102770,
+              "draft_tested": 648,
+              "draft_accepted": 482,
+              "residual_draws": 26
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 7.9375,
+                "kv_core_shared_ar": 1.9425097968405054,
+                "ffn_ar": 4.8056549749463136,
+                "acceptance": 0.8211920529801324
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 6.430379746835443,
+                "kv_core_shared_ar": 2.5370196558323457,
+                "ffn_ar": 6.72357432593653,
+                "acceptance": 0.7484662576687117
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 6.083832335329341,
+                "kv_core_shared_ar": 2.7915722694925553,
+                "ffn_ar": 8.021116678596993,
+                "acceptance": 0.7289156626506024
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 5.004926108374384,
+                "kv_core_shared_ar": 3.3902049441334547,
+                "ffn_ar": 8.119303268909569,
+                "acceptance": 0.6845238095238095
+              }
+            ]
+          },
+          "LoopCache-M3": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 4.0,
+            "gamma_decode_macro": 4.0048295454545455,
+            "gamma_legacy_pooled": 4.031496062992126,
+            "gamma_legacy_macro": 4.036363636363636,
+            "acceptance_pooled": 0.9960629921259843,
+            "alpha_mean": 0.9960629921259843,
+            "kv_core_shared_ar": 1.082235133680619,
+            "kv_scalar_executed_ar": 2.4710869834037834,
+            "ffn_ar": 2.4605404438081604,
+            "coda_ffn_fraction": 0.10225826393687043,
+            "prelude_ffn_fraction": 0.018000654569257063,
+            "max_core_rows": 14,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.15959547110833228,
+            "scalar_simulation_decode_s_mean": 41.64745997020509,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4064,
+              "ideal_shared_prefix_bytes": 262472474880,
+              "executed_scalar_prefix_read_bytes": 599308131840,
+              "ffn_rows": 164994,
+              "core_ffn_rows": 145152,
+              "prelude_ffn_rows": 2970,
+              "coda_ffn_rows": 16872,
+              "lm_head_rows": 8436,
+              "adapter_rows": 36288,
+              "draft_tested": 508,
+              "draft_accepted": 506,
+              "residual_draws": 2
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.96875,
+                "kv_core_shared_ar": 1.0781178458343812,
+                "ffn_ar": 2.4339059890240993,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 4.233333333333333,
+                "kv_core_shared_ar": 1.0628931191220863,
+                "ffn_ar": 2.4800763540921023,
+                "acceptance": 0.984251968503937
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.96875,
+                "kv_core_shared_ar": 1.0635443648269365,
+                "ffn_ar": 2.4243617275113336,
+                "acceptance": 1.0
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.8484848484848486,
+                "kv_core_shared_ar": 1.1451448719335198,
+                "ffn_ar": 2.503817704605106,
+                "acceptance": 1.0
+              }
+            ]
+          },
+          "LCS-v2-d4-K8-dec0": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 4.0,
+            "gamma_decode_macro": 4.033991879580115,
+            "gamma_legacy_pooled": 4.031496062992126,
+            "gamma_legacy_macro": 4.06575559516736,
+            "acceptance_pooled": 0.9318181818181818,
+            "alpha_mean": 0.9318181818181818,
+            "kv_core_shared_ar": 0.4378713858511548,
+            "kv_scalar_executed_ar": 1.641900875529245,
+            "ffn_ar": 1.6720054879503699,
+            "coda_ffn_fraction": 0.1047824613353788,
+            "prelude_ffn_fraction": 0.027025098556877576,
+            "max_core_rows": 9,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": true,
+            "prefill_s_mean": 0.15808481024578214,
+            "scalar_simulation_decode_s_mean": 27.95173004886601,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4064,
+              "ideal_shared_prefix_bytes": 106196133120,
+              "executed_scalar_prefix_read_bytes": 398207166720,
+              "ffn_rows": 112118,
+              "core_ffn_rows": 97340,
+              "prelude_ffn_rows": 3030,
+              "coda_ffn_rows": 11748,
+              "lm_head_rows": 5874,
+              "adapter_rows": 24335,
+              "draft_tested": 484,
+              "draft_accepted": 451,
+              "residual_draws": 33
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.735294117647059,
+                "kv_core_shared_ar": 0.45335672107325653,
+                "ffn_ar": 1.6938678119780481,
+                "acceptance": 0.9327731092436975
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 4.703703703703703,
+                "kv_core_shared_ar": 0.3872663314294314,
+                "ffn_ar": 1.5843474111190647,
+                "acceptance": 0.943089430894309
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.8484848484848486,
+                "kv_core_shared_ar": 0.45115146103456844,
+                "ffn_ar": 1.6422094965402052,
+                "acceptance": 0.9411764705882353
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.8484848484848486,
+                "kv_core_shared_ar": 0.4947103162137434,
+                "ffn_ar": 1.7675972321641613,
+                "acceptance": 0.9105691056910569
+              }
+            ],
+            "protection_extra_core_ffn_fraction": 0.0,
+            "protected_draft_core_cells_fraction": 0.0,
+            "core_shared_prefix_bytes": 55418880000,
+            "prelude_coda_prefix_fraction": 0.47814597036807815,
+            "pivot_triggers": 53,
+            "pivot_hits": 13,
+            "handoff_replacements": 107,
+            "cycles": 127
+          }
+        },
+        "sampling": {
+          "AR": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 1.0,
+            "gamma_decode_macro": 1.0,
+            "gamma_legacy_pooled": 1.0078740157480315,
+            "gamma_legacy_macro": 1.0078740157480315,
+            "acceptance_pooled": null,
+            "alpha_mean": null,
+            "kv_core_shared_ar": 1.0,
+            "kv_scalar_executed_ar": 1.0,
+            "ffn_ar": 1.0,
+            "coda_ffn_fraction": 0.015151515151515152,
+            "prelude_ffn_fraction": 0.015151515151515152,
+            "max_core_rows": 1,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.17610213707666844,
+            "scalar_simulation_decode_s_mean": 16.42603858176153,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 16256,
+              "ideal_shared_prefix_bytes": 242528140800,
+              "executed_scalar_prefix_read_bytes": 242528140800,
+              "ffn_rows": 67056,
+              "core_ffn_rows": 65024,
+              "prelude_ffn_rows": 1016,
+              "coda_ffn_rows": 1016,
+              "lm_head_rows": 508,
+              "adapter_rows": 16256,
+              "draft_tested": 0,
+              "draft_accepted": 0,
+              "residual_draws": 0
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 1.0,
+                "kv_core_shared_ar": 1.0,
+                "ffn_ar": 1.0,
+                "acceptance": 0.0
+              }
+            ]
+          },
+          "LoopSpec-2": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 2.3779988297249854,
+            "gamma_decode_macro": 2.3974570609773314,
+            "gamma_legacy_pooled": 2.3967232299590404,
+            "gamma_legacy_macro": 2.4163346756306963,
+            "acceptance_pooled": 0.6200787401574803,
+            "alpha_mean": 0.6317099287000401,
+            "kv_core_shared_ar": 3.8231032086483547,
+            "kv_scalar_executed_ar": 3.943807463682169,
+            "ffn_ar": 3.8313946552135527,
+            "coda_ffn_fraction": 0.029067640258759603,
+            "prelude_ffn_fraction": 0.026444235125604277,
+            "max_core_rows": 16,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.16002652735915035,
+            "scalar_simulation_decode_s_mean": 65.31805679318495,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 6836,
+              "ideal_shared_prefix_bytes": 927210113280,
+              "executed_scalar_prefix_read_bytes": 956484291840,
+              "ffn_rows": 256918,
+              "core_ffn_rows": 242656,
+              "prelude_ffn_rows": 6794,
+              "coda_ffn_rows": 7468,
+              "lm_head_rows": 3734,
+              "adapter_rows": 60664,
+              "draft_tested": 508,
+              "draft_accepted": 315,
+              "residual_draws": 193
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 2.4423076923076925,
+                "kv_core_shared_ar": 3.736636421675792,
+                "ffn_ar": 3.7062753519446434,
+                "acceptance": 0.6299212598425197
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 2.2403528114663724,
+                "kv_core_shared_ar": 4.11943593810487,
+                "ffn_ar": 4.069673109043188,
+                "acceptance": 0.5905511811023622
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 2.738544474393531,
+                "kv_core_shared_ar": 3.408193059747569,
+                "ffn_ar": 3.4611071343354807,
+                "acceptance": 0.6771653543307087
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 2.168623265741729,
+                "kv_core_shared_ar": 3.9574499312504186,
+                "ffn_ar": 4.0885230255308995,
+                "acceptance": 0.5826771653543307
+              }
+            ]
+          },
+          "LoopSpec-4": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.3642384105960264,
+            "gamma_decode_macro": 3.3953123599619364,
+            "gamma_legacy_pooled": 3.390728476821192,
+            "gamma_legacy_macro": 3.422047102953763,
+            "acceptance_pooled": 0.8070866141732284,
+            "alpha_mean": 0.8090540801209171,
+            "kv_core_shared_ar": 1.6662012968352413,
+            "kv_scalar_executed_ar": 1.695029843233763,
+            "ffn_ar": 1.6946432832259604,
+            "coda_ffn_fraction": 0.029462494279981696,
+            "prelude_ffn_fraction": 0.02210567073814636,
+            "max_core_rows": 8,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.1622157881502062,
+            "scalar_simulation_decode_s_mean": 28.900984117994085,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4832,
+              "ideal_shared_prefix_bytes": 404100702720,
+              "executed_scalar_prefix_read_bytes": 411092436480,
+              "ffn_rows": 113636,
+              "core_ffn_rows": 107776,
+              "prelude_ffn_rows": 2512,
+              "coda_ffn_rows": 3348,
+              "lm_head_rows": 1674,
+              "adapter_rows": 26944,
+              "draft_tested": 508,
+              "draft_accepted": 410,
+              "residual_draws": 98
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.1455108359133126,
+                "kv_core_shared_ar": 1.8300358339728418,
+                "ffn_ar": 1.7852541159627773,
+                "acceptance": 0.7874015748031497
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.6156583629893237,
+                "kv_core_shared_ar": 1.640744194980154,
+                "ffn_ar": 1.617394416607015,
+                "acceptance": 0.8267716535433071
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.805243445692884,
+                "kv_core_shared_ar": 1.5191992167801893,
+                "ffn_ar": 1.5374612264376044,
+                "acceptance": 0.8503937007874016
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.0148367952522257,
+                "kv_core_shared_ar": 1.7846756238531007,
+                "ffn_ar": 1.8384633738964447,
+                "acceptance": 0.7637795275590551
+              }
+            ]
+          },
+          "LoopSpec-8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.282714054927302,
+            "gamma_decode_macro": 3.295822287225163,
+            "gamma_legacy_pooled": 3.308562197092084,
+            "gamma_legacy_macro": 3.321773643817487,
+            "acceptance_pooled": 0.9330708661417323,
+            "alpha_mean": 0.9203304825217512,
+            "kv_core_shared_ar": 1.1197132541577626,
+            "kv_scalar_executed_ar": 1.1291881978588112,
+            "ffn_ar": 1.121957766642806,
+            "coda_ffn_fraction": 0.02972060504559109,
+            "prelude_ffn_fraction": 0.01709333546003137,
+            "max_core_rows": 4,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.17202577413991094,
+            "scalar_simulation_decode_s_mean": 19.181352218030952,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4952,
+              "ideal_shared_prefix_bytes": 271561973760,
+              "executed_scalar_prefix_read_bytes": 273859914240,
+              "ffn_rows": 75234,
+              "core_ffn_rows": 71712,
+              "prelude_ffn_rows": 1286,
+              "coda_ffn_rows": 2236,
+              "lm_head_rows": 1118,
+              "adapter_rows": 17928,
+              "draft_tested": 508,
+              "draft_accepted": 474,
+              "residual_draws": 34
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.2356687898089174,
+                "kv_core_shared_ar": 1.1145268389362877,
+                "ffn_ar": 1.1317108088761632,
+                "acceptance": 0.9291338582677166
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.0059171597633134,
+                "kv_core_shared_ar": 1.1713685025509117,
+                "ffn_ar": 1.1808637556669053,
+                "acceptance": 0.8976377952755905
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.3642384105960264,
+                "kv_core_shared_ar": 1.1010455640092787,
+                "ffn_ar": 1.10498687664042,
+                "acceptance": 0.937007874015748
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.5774647887323945,
+                "kv_core_shared_ar": 1.0603485715364716,
+                "ffn_ar": 1.0702696253877357,
+                "acceptance": 0.968503937007874
+              }
+            ]
+          },
+          "LoopSpec-2+8": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 6.043122676579926,
+            "gamma_decode_macro": 6.294614487158713,
+            "gamma_legacy_pooled": 6.090706319702602,
+            "gamma_legacy_macro": 6.344178380758387,
+            "acceptance_pooled": 0.7289156626506024,
+            "alpha_mean": 0.724078679450499,
+            "kv_core_shared_ar": 3.074333425640972,
+            "kv_scalar_executed_ar": 9.102433612520398,
+            "ffn_ar": 8.812067525650203,
+            "coda_ffn_fraction": 0.06905713637794422,
+            "prelude_ffn_fraction": 0.05596867162405949,
+            "max_core_rows": 196,
+            "multi_bm16_tick_fraction": 0.7434944237918215,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.16047305369284004,
+            "scalar_simulation_decode_s_mean": 155.5704174702987,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 2690,
+              "ideal_shared_prefix_bytes": 745612369920,
+              "executed_scalar_prefix_read_bytes": 2207596300800,
+              "ffn_rows": 590902,
+              "core_ffn_rows": 517024,
+              "prelude_ffn_rows": 33072,
+              "coda_ffn_rows": 40806,
+              "lm_head_rows": 20403,
+              "adapter_rows": 129256,
+              "draft_tested": 664,
+              "draft_accepted": 484,
+              "residual_draws": 24
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 6.554838709677419,
+                "kv_core_shared_ar": 2.940513885395775,
+                "ffn_ar": 8.316392269148174,
+                "acceptance": 0.7294117647058823
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 7.416058394160584,
+                "kv_core_shared_ar": 2.753076390724641,
+                "ffn_ar": 8.074922452875208,
+                "acceptance": 0.7590361445783133
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 4.388768898488121,
+                "kv_core_shared_ar": 3.900837459750521,
+                "ffn_ar": 11.994989262705799,
+                "acceptance": 0.6494252873563219
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 6.818791946308725,
+                "kv_core_shared_ar": 2.5846581145963685,
+                "ffn_ar": 6.86196611787163,
+                "acceptance": 0.7857142857142857
+              }
+            ]
+          },
+          "LoopCache-M3": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.4324324324324325,
+            "gamma_decode_macro": 3.550358173572459,
+            "gamma_legacy_pooled": 3.4594594594594597,
+            "gamma_legacy_macro": 3.578313749742321,
+            "acceptance_pooled": 0.9468503937007874,
+            "alpha_mean": 0.9334124972209549,
+            "kv_core_shared_ar": 1.2127595281512173,
+            "kv_scalar_executed_ar": 2.68436047352077,
+            "ffn_ar": 2.687007874015748,
+            "coda_ffn_fraction": 0.10165390165390166,
+            "prelude_ffn_fraction": 0.01833721833721834,
+            "max_core_rows": 14,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.15990818466525525,
+            "scalar_simulation_decode_s_mean": 46.619747535442,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4736,
+              "ideal_shared_prefix_bytes": 294128313600,
+              "executed_scalar_prefix_read_bytes": 651032954880,
+              "ffn_rows": 180180,
+              "core_ffn_rows": 158560,
+              "prelude_ffn_rows": 3304,
+              "coda_ffn_rows": 18316,
+              "lm_head_rows": 9158,
+              "adapter_rows": 39640,
+              "draft_tested": 508,
+              "draft_accepted": 481,
+              "residual_draws": 27
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 3.8484848484848486,
+                "kv_core_shared_ar": 1.1240947461419903,
+                "ffn_ar": 2.499164877117633,
+                "acceptance": 0.952755905511811
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 4.233333333333333,
+                "kv_core_shared_ar": 1.106060606060606,
+                "ffn_ar": 2.500238606537819,
+                "acceptance": 0.9606299212598425
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.5277777777777777,
+                "kv_core_shared_ar": 1.2266909700954671,
+                "ffn_ar": 2.7915771892149843,
+                "acceptance": 0.952755905511811
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 2.5918367346938775,
+                "kv_core_shared_ar": 1.4491158683647212,
+                "ffn_ar": 2.9570508231925556,
+                "acceptance": 0.9212598425196851
+              }
+            ]
+          },
+          "LCS-v2-d4-K8-dec0": {
+            "n_runs": 4,
+            "n_tokens": 512,
+            "gamma_decode_pooled": 3.96875,
+            "gamma_decode_macro": 3.976531862745098,
+            "gamma_legacy_pooled": 4.0,
+            "gamma_legacy_macro": 4.007843137254902,
+            "acceptance_pooled": 0.9591002044989775,
+            "alpha_mean": 0.9434754989737097,
+            "kv_core_shared_ar": 0.43296897940842993,
+            "kv_scalar_executed_ar": 1.474465791311587,
+            "ffn_ar": 1.4712777380100215,
+            "coda_ffn_fraction": 0.10273875407975025,
+            "prelude_ffn_fraction": 0.02892821666768027,
+            "max_core_rows": 9,
+            "multi_bm16_tick_fraction": 0.0,
+            "greedy_exact": null,
+            "prefill_s_mean": 0.15846630814485252,
+            "scalar_simulation_decode_s_mean": 25.069154227618128,
+            "eos_positions_by_prompt": {
+              "0": [],
+              "1": [],
+              "2": [],
+              "3": []
+            },
+            "totals": {
+              "core_ticks": 4096,
+              "ideal_shared_prefix_bytes": 105007161600,
+              "executed_scalar_prefix_read_bytes": 357599447040,
+              "ffn_rows": 98658,
+              "core_ffn_rows": 85668,
+              "prelude_ffn_rows": 2854,
+              "coda_ffn_rows": 10136,
+              "lm_head_rows": 5068,
+              "adapter_rows": 21417,
+              "draft_tested": 489,
+              "draft_accepted": 469,
+              "residual_draws": 20
+            },
+            "per_prompt": [
+              {
+                "prompt_id": 0,
+                "gamma_decode": 4.233333333333333,
+                "kv_core_shared_ar": 0.42770221904080175,
+                "ffn_ar": 1.573490813648294,
+                "acceptance": 0.9354838709677419
+              },
+              {
+                "prompt_id": 1,
+                "gamma_decode": 3.96875,
+                "kv_core_shared_ar": 0.42725718319536726,
+                "ffn_ar": 1.4246003340491529,
+                "acceptance": 0.983739837398374
+              },
+              {
+                "prompt_id": 2,
+                "gamma_decode": 3.735294117647059,
+                "kv_core_shared_ar": 0.4328796119322948,
+                "ffn_ar": 1.4587210689572894,
+                "acceptance": 0.9504132231404959
+              },
+              {
+                "prompt_id": 3,
+                "gamma_decode": 3.96875,
+                "kv_core_shared_ar": 0.447202724577675,
+                "ffn_ar": 1.4282987353853496,
+                "acceptance": 0.9669421487603306
+              }
+            ],
+            "protection_extra_core_ffn_fraction": 0.0,
+            "protected_draft_core_cells_fraction": 0.0,
+            "core_shared_prefix_bytes": 59414446080,
+            "prelude_coda_prefix_fraction": 0.4341867242700521,
+            "pivot_triggers": 31,
+            "pivot_hits": 2,
+            "handoff_replacements": 231,
+            "cycles": 128
+          }
+        }
+      },
+      "comparisons": {
+        "greedy": {
+          "best_loopspec_by_pooled_gamma": "LoopSpec-2+8",
+          "lcs": "LCS-v2-d4-K8-dec0",
+          "comparisons": {
+            "LoopSpec-2+8": {
+              "kv_reduction_vs_lcs": 6.134000739028039,
+              "lcs_gamma_fraction": 0.6456692913385826,
+              "lcs_ffn_fraction": 0.24170967588939624
+            }
+          }
+        },
+        "sampling": {
+          "best_loopspec_by_pooled_gamma": "LoopSpec-2+8",
+          "lcs": "LCS-v2-d4-K8-dec0",
+          "comparisons": {
+            "LoopSpec-2+8": {
+              "kv_reduction_vs_lcs": 7.100585889181867,
+              "lcs_gamma_fraction": 0.65673828125,
+              "lcs_ffn_fraction": 0.1669616958480425
+            }
+          }
+        }
+      },
+      "sweep": [
+        {
+          "depth": 1,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 1.733788395904437,
+          "gamma_decode_macro": 1.7442415232793522,
+          "gamma_legacy_pooled": 1.7474402730375427,
+          "gamma_legacy_macro": 1.7579757085020242,
+          "acceptance_pooled": 0.7479338842975206,
+          "alpha_mean": 0.7479338842975206,
+          "kv_core_shared_ar": 1.4083235365320543,
+          "kv_scalar_executed_ar": 2.456830504017124,
+          "ffn_ar": 2.417173705559532,
+          "coda_ffn_fraction": 0.3229643522574436,
+          "prelude_ffn_fraction": 0.02269165751514628,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15598499833140522,
+          "scalar_simulation_decode_s_mean": 42.20459889282938,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 9376,
+            "ideal_shared_prefix_bytes": 341558088960,
+            "executed_scalar_prefix_read_bytes": 595850534400,
+            "ffn_rows": 162086,
+            "core_ffn_rows": 106060,
+            "prelude_ffn_rows": 3678,
+            "coda_ffn_rows": 52348,
+            "lm_head_rows": 26174,
+            "adapter_rows": 26515,
+            "draft_tested": 484,
+            "draft_accepted": 362,
+            "residual_draws": 122
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 1.984375,
+              "kv_core_shared_ar": 1.2260678717371631,
+              "ffn_ar": 2.136482939632546,
+              "acceptance": 0.8235294117647058
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 1.6933333333333334,
+              "kv_core_shared_ar": 1.3966308954873663,
+              "ffn_ar": 2.466595084705321,
+              "acceptance": 0.7154471544715447
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 1.6282051282051282,
+              "kv_core_shared_ar": 1.4466720537627267,
+              "ffn_ar": 2.512407539966595,
+              "acceptance": 0.7416666666666667
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 1.6710526315789473,
+              "kv_core_shared_ar": 1.5206162915050923,
+              "ffn_ar": 2.5532092579336676,
+              "acceptance": 0.7131147540983607
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 138095738880,
+          "prelude_coda_prefix_fraction": 0.595688864226628,
+          "pivot_triggers": 141,
+          "pivot_hits": 24,
+          "handoff_replacements": 376,
+          "cycles": 293
+        },
+        {
+          "depth": 1,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 1.8339350180505416,
+          "gamma_decode_macro": 1.8602809060133694,
+          "gamma_legacy_pooled": 1.848375451263538,
+          "gamma_legacy_macro": 1.874928787163081,
+          "acceptance_pooled": 0.7211155378486056,
+          "alpha_mean": 0.7211155378486056,
+          "kv_core_shared_ar": 1.8683240241950512,
+          "kv_scalar_executed_ar": 3.98760552243511,
+          "ffn_ar": 3.882456454306848,
+          "coda_ffn_fraction": 0.3161456852908866,
+          "prelude_ffn_fraction": 0.025366633121048466,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15613260632380843,
+          "scalar_simulation_decode_s_mean": 67.77149850828573,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 8864,
+            "ideal_shared_prefix_bytes": 453121152000,
+            "executed_scalar_prefix_read_bytes": 967106553600,
+            "ffn_rows": 260342,
+            "core_ffn_rows": 171432,
+            "prelude_ffn_rows": 6604,
+            "coda_ffn_rows": 82306,
+            "lm_head_rows": 41153,
+            "adapter_rows": 42858,
+            "draft_tested": 502,
+            "draft_accepted": 362,
+            "residual_draws": 140
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 2.189655172413793,
+              "kv_core_shared_ar": 1.537337623951797,
+              "ffn_ar": 3.394655213552851,
+              "acceptance": 0.76
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 1.5875,
+              "kv_core_shared_ar": 2.0788297586905746,
+              "ffn_ar": 4.421617752326414,
+              "acceptance": 0.6746031746031746
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 1.9242424242424243,
+              "kv_core_shared_ar": 1.6871111881867624,
+              "ffn_ar": 3.583512288236698,
+              "acceptance": 0.744
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 1.7397260273972603,
+              "kv_core_shared_ar": 2.020575093253958,
+              "ffn_ar": 4.13004056311143,
+              "acceptance": 0.7063492063492064
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 131377889280,
+          "prelude_coda_prefix_fraction": 0.7100601269657789,
+          "pivot_triggers": 136,
+          "pivot_hits": 16,
+          "handoff_replacements": 310,
+          "cycles": 277
+        },
+        {
+          "depth": 1,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 1.8273381294964028,
+          "gamma_decode_macro": 1.8531008969676888,
+          "gamma_legacy_pooled": 1.841726618705036,
+          "gamma_legacy_macro": 1.8676922426131035,
+          "acceptance_pooled": 0.7182539682539683,
+          "alpha_mean": 0.7182539682539683,
+          "kv_core_shared_ar": 2.4091884416903095,
+          "kv_scalar_executed_ar": 5.692667986840066,
+          "ffn_ar": 5.5006561679790025,
+          "coda_ffn_fraction": 0.31446216910847713,
+          "prelude_ffn_fraction": 0.026357455022610696,
+          "max_core_rows": 13,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15780791454017162,
+          "scalar_simulation_decode_s_mean": 96.55914855888113,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 8896,
+            "ideal_shared_prefix_bytes": 584295993600,
+            "executed_scalar_prefix_read_bytes": 1380632183040,
+            "ffn_rows": 368852,
+            "core_ffn_rows": 243140,
+            "prelude_ffn_rows": 9722,
+            "coda_ffn_rows": 115990,
+            "lm_head_rows": 57995,
+            "adapter_rows": 60785,
+            "draft_tested": 504,
+            "draft_accepted": 362,
+            "residual_draws": 142
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 2.189655172413793,
+              "kv_core_shared_ar": 1.994881782283357,
+              "ffn_ar": 4.757695060844667,
+              "acceptance": 0.7619047619047619
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 1.5875,
+              "kv_core_shared_ar": 2.6902327750336377,
+              "ffn_ar": 6.316392269148174,
+              "acceptance": 0.6746031746031746
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 1.8955223880597014,
+              "kv_core_shared_ar": 2.170965274139233,
+              "ffn_ar": 5.10498687664042,
+              "acceptance": 0.7380952380952381
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 1.7397260273972603,
+              "kv_core_shared_ar": 2.5852434730812344,
+              "ffn_ar": 5.823550465282748,
+              "acceptance": 0.6984126984126984
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 132023992320,
+          "prelude_coda_prefix_fraction": 0.7740460421325743,
+          "pivot_triggers": 133,
+          "pivot_hits": 14,
+          "handoff_replacements": 293,
+          "cycles": 278
+        },
+        {
+          "depth": 1,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 1.8078291814946619,
+          "gamma_decode_macro": 1.8289763177356462,
+          "gamma_legacy_pooled": 1.8220640569395017,
+          "gamma_legacy_macro": 1.8433777060642733,
+          "acceptance_pooled": 0.7182539682539683,
+          "alpha_mean": 0.7182539682539683,
+          "kv_core_shared_ar": 2.854558168616448,
+          "kv_scalar_executed_ar": 7.268687158962462,
+          "ffn_ar": 6.992871629682654,
+          "coda_ffn_fraction": 0.30781337302788997,
+          "prelude_ffn_fraction": 0.02710944864090217,
+          "max_core_rows": 17,
+          "multi_bm16_tick_fraction": 0.20184608540925267,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1738421757472679,
+          "scalar_simulation_decode_s_mean": 121.20793792791665,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 8992,
+            "ideal_shared_prefix_bytes": 692310685440,
+            "executed_scalar_prefix_read_bytes": 1762861182720,
+            "ffn_rows": 468914,
+            "core_ffn_rows": 311864,
+            "prelude_ffn_rows": 12712,
+            "coda_ffn_rows": 144338,
+            "lm_head_rows": 72169,
+            "adapter_rows": 77966,
+            "draft_tested": 504,
+            "draft_accepted": 362,
+            "residual_draws": 142
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 2.1166666666666667,
+              "kv_core_shared_ar": 2.3391834927267996,
+              "ffn_ar": 6.0520162252445715,
+              "acceptance": 0.7619047619047619
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 1.5875,
+              "kv_core_shared_ar": 3.26254491198785,
+              "ffn_ar": 8.1383917919351,
+              "acceptance": 0.6746031746031746
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 1.8955223880597014,
+              "kv_core_shared_ar": 2.5164872197910593,
+              "ffn_ar": 6.453471725125269,
+              "acceptance": 0.7380952380952381
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 1.7162162162162162,
+              "kv_core_shared_ar": 3.0305836933888823,
+              "ffn_ar": 7.327606776425674,
+              "acceptance": 0.6984126984126984
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 133397299200,
+          "prelude_coda_prefix_fraction": 0.8073158453199101,
+          "pivot_triggers": 126,
+          "pivot_hits": 11,
+          "handoff_replacements": 295,
+          "cycles": 281
+        },
+        {
+          "depth": 2,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 2.384976525821596,
+          "gamma_decode_macro": 2.391252800434067,
+          "gamma_legacy_pooled": 2.403755868544601,
+          "gamma_legacy_macro": 2.410081562642209,
+          "acceptance_pooled": 0.8881720430107527,
+          "alpha_mean": 0.8881720430107527,
+          "kv_core_shared_ar": 0.7603491667058538,
+          "kv_scalar_executed_ar": 1.6322317374561757,
+          "ffn_ar": 1.6251789549033644,
+          "coda_ffn_fraction": 0.1926076822844978,
+          "prelude_ffn_fraction": 0.026207124373726808,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1592791551956907,
+          "scalar_simulation_decode_s_mean": 28.115719517692924,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 6816,
+            "ideal_shared_prefix_bytes": 184406069760,
+            "executed_scalar_prefix_read_bytes": 395862128640,
+            "ffn_rows": 108978,
+            "core_ffn_rows": 85132,
+            "prelude_ffn_rows": 2856,
+            "coda_ffn_rows": 20990,
+            "lm_head_rows": 10495,
+            "adapter_rows": 21283,
+            "draft_tested": 465,
+            "draft_accepted": 413,
+            "residual_draws": 52
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 2.5918367346938775,
+              "kv_core_shared_ar": 0.694116091753887,
+              "ffn_ar": 1.5386542591267,
+              "acceptance": 0.905982905982906
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 2.309090909090909,
+              "kv_core_shared_ar": 0.7634968629675722,
+              "ffn_ar": 1.614889047959914,
+              "acceptance": 0.8859649122807017
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 2.3962264150943398,
+              "kv_core_shared_ar": 0.7465549643689103,
+              "ffn_ar": 1.6846814602720115,
+              "acceptance": 0.8823529411764706
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 2.267857142857143,
+              "kv_core_shared_ar": 0.8270351506911865,
+              "ffn_ar": 1.6624910522548317,
+              "acceptance": 0.8782608695652174
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 98748334080,
+          "prelude_coda_prefix_fraction": 0.4645060533608327,
+          "pivot_triggers": 90,
+          "pivot_hits": 20,
+          "handoff_replacements": 242,
+          "cycles": 213
+        },
+        {
+          "depth": 2,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 2.953488372093023,
+          "gamma_decode_macro": 2.9841740766482285,
+          "gamma_legacy_pooled": 2.9767441860465116,
+          "gamma_legacy_macro": 3.007671510322624,
+          "acceptance_pooled": 0.8669438669438669,
+          "alpha_mean": 0.8669438669438669,
+          "kv_core_shared_ar": 0.7886109790357161,
+          "kv_scalar_executed_ar": 2.18253086645523,
+          "ffn_ar": 2.1843235504652827,
+          "coda_ffn_fraction": 0.18840460975476542,
+          "prelude_ffn_fraction": 0.02913867496859468,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1602840442210436,
+          "scalar_simulation_decode_s_mean": 37.10437124141026,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5504,
+            "ideal_shared_prefix_bytes": 191260354560,
+            "executed_scalar_prefix_read_bytes": 529325153280,
+            "ffn_rows": 146472,
+            "core_ffn_rows": 114608,
+            "prelude_ffn_rows": 4268,
+            "coda_ffn_rows": 27596,
+            "lm_head_rows": 13798,
+            "adapter_rows": 28652,
+            "draft_tested": 481,
+            "draft_accepted": 417,
+            "residual_draws": 64
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.4324324324324325,
+              "kv_core_shared_ar": 0.6685733693607709,
+              "ffn_ar": 1.998568360773085,
+              "acceptance": 0.8833333333333333
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.7248515144584671,
+              "ffn_ar": 2.050823192555476,
+              "acceptance": 0.875
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 2.6458333333333335,
+              "kv_core_shared_ar": 0.8712004368713517,
+              "ffn_ar": 2.4022906227630636,
+              "acceptance": 0.85
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 2.760869565217391,
+              "kv_core_shared_ar": 0.8797465964236485,
+              "ffn_ar": 2.285612025769506,
+              "acceptance": 0.859504132231405
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 79181414400,
+          "prelude_coda_prefix_fraction": 0.5860019470205462,
+          "pivot_triggers": 86,
+          "pivot_hits": 14,
+          "handoff_replacements": 178,
+          "cycles": 172
+        },
+        {
+          "depth": 2,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.097560975609756,
+          "gamma_decode_macro": 3.159273018648019,
+          "gamma_legacy_pooled": 3.1219512195121952,
+          "gamma_legacy_macro": 3.184149184149184,
+          "acceptance_pooled": 0.8508064516129032,
+          "alpha_mean": 0.8508064516129032,
+          "kv_core_shared_ar": 0.909237556320722,
+          "kv_scalar_executed_ar": 2.879613770906374,
+          "ffn_ar": 2.8310665712240515,
+          "coda_ffn_fraction": 0.18640960809102403,
+          "prelude_ffn_fraction": 0.030193847450484618,
+          "max_core_rows": 13,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15645541960839182,
+          "scalar_simulation_decode_s_mean": 47.58842409274075,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5248,
+            "ideal_shared_prefix_bytes": 220515694080,
+            "executed_scalar_prefix_read_bytes": 698387374080,
+            "ffn_rows": 189840,
+            "core_ffn_rows": 148720,
+            "prelude_ffn_rows": 5732,
+            "coda_ffn_rows": 35388,
+            "lm_head_rows": 17694,
+            "adapter_rows": 37180,
+            "draft_tested": 496,
+            "draft_accepted": 422,
+            "residual_draws": 74
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.7027972854744509,
+              "ffn_ar": 2.425912670007158,
+              "acceptance": 0.8709677419354839
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.2564102564102564,
+              "kv_core_shared_ar": 0.8494234335381785,
+              "ffn_ar": 2.7573371510379383,
+              "acceptance": 0.848
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 2.6458333333333335,
+              "kv_core_shared_ar": 1.0136946623471503,
+              "ffn_ar": 3.161059413027917,
+              "acceptance": 0.8373983739837398
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 2.8863636363636362,
+              "kv_core_shared_ar": 1.0320101828344053,
+              "ffn_ar": 2.9799570508231925,
+              "acceptance": 0.8467741935483871
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 75721113600,
+          "prelude_coda_prefix_fraction": 0.65661802931573,
+          "pivot_triggers": 79,
+          "pivot_hits": 9,
+          "handoff_replacements": 160,
+          "cycles": 164
+        },
+        {
+          "depth": 2,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.0787878787878786,
+          "gamma_decode_macro": 3.1432376651126654,
+          "gamma_legacy_pooled": 3.103030303030303,
+          "gamma_legacy_macro": 3.167987567987568,
+          "acceptance_pooled": 0.8511066398390342,
+          "alpha_mean": 0.8511066398390342,
+          "kv_core_shared_ar": 1.0301612597031875,
+          "kv_scalar_executed_ar": 3.540760440777683,
+          "ffn_ar": 3.447029348604152,
+          "coda_ffn_fraction": 0.1832018135880663,
+          "prelude_ffn_fraction": 0.03115806596753539,
+          "max_core_rows": 17,
+          "multi_bm16_tick_fraction": 0.2609848484848485,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.16734932688996196,
+          "scalar_simulation_decode_s_mean": 58.77728665061295,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5280,
+            "ideal_shared_prefix_bytes": 249843095040,
+            "executed_scalar_prefix_read_bytes": 858734046720,
+            "ffn_rows": 231144,
+            "core_ffn_rows": 181596,
+            "prelude_ffn_rows": 7202,
+            "coda_ffn_rows": 42346,
+            "lm_head_rows": 21173,
+            "adapter_rows": 45399,
+            "draft_tested": 497,
+            "draft_accepted": 423,
+            "residual_draws": 74
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.8022478455549321,
+              "ffn_ar": 2.8514674302075877,
+              "acceptance": 0.8790322580645161
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.2564102564102564,
+              "kv_core_shared_ar": 0.9978594716399793,
+              "ffn_ar": 3.4316392269148173,
+              "acceptance": 0.848
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 2.6458333333333335,
+              "kv_core_shared_ar": 1.1061233325215791,
+              "ffn_ar": 3.8489620615604867,
+              "acceptance": 0.8306451612903226
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 2.8222222222222224,
+              "kv_core_shared_ar": 1.1621503083860756,
+              "ffn_ar": 3.656048675733715,
+              "acceptance": 0.8467741935483871
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 76172574720,
+          "prelude_coda_prefix_fraction": 0.6951183513484545,
+          "pivot_triggers": 75,
+          "pivot_hits": 6,
+          "handoff_replacements": 163,
+          "cycles": 165
+        },
+        {
+          "depth": 4,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 2.9364161849710984,
+          "gamma_decode_macro": 2.9399088015721597,
+          "gamma_legacy_pooled": 2.959537572254335,
+          "gamma_legacy_macro": 2.9630576897735152,
+          "acceptance_pooled": 0.941908713692946,
+          "alpha_mean": 0.941908713692946,
+          "kv_core_shared_ar": 0.49821497926561437,
+          "kv_scalar_executed_ar": 1.385920298449754,
+          "ffn_ar": 1.3956394655213553,
+          "coda_ffn_fraction": 0.10614835552326203,
+          "prelude_ffn_fraction": 0.024576325518774176,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.16106430301442742,
+          "scalar_simulation_decode_s_mean": 23.20709996507503,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5536,
+            "ideal_shared_prefix_bytes": 120831152640,
+            "executed_scalar_prefix_read_bytes": 336124673280,
+            "ffn_rows": 93586,
+            "core_ffn_rows": 81352,
+            "prelude_ffn_rows": 2300,
+            "coda_ffn_rows": 9934,
+            "lm_head_rows": 4967,
+            "adapter_rows": 20338,
+            "draft_tested": 482,
+            "draft_accepted": 454,
+            "residual_draws": 28
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 2.8222222222222224,
+              "kv_core_shared_ar": 0.5093454227312495,
+              "ffn_ar": 1.4138630398472918,
+              "acceptance": 0.9322033898305084
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.480419412869506,
+              "ffn_ar": 1.4211405392507754,
+              "acceptance": 0.9354838709677419
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 2.953488372093023,
+              "kv_core_shared_ar": 0.49177299416766906,
+              "ffn_ar": 1.367692674779289,
+              "acceptance": 0.95
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 2.8863636363636362,
+              "kv_core_shared_ar": 0.5291717949906359,
+              "ffn_ar": 1.3798616082080648,
+              "acceptance": 0.95
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 77637795840,
+          "prelude_coda_prefix_fraction": 0.3574687144522136,
+          "pivot_triggers": 48,
+          "pivot_hits": 14,
+          "handoff_replacements": 180,
+          "cycles": 173
+        },
+        {
+          "depth": 4,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 4.0,
+          "gamma_decode_macro": 4.033991879580115,
+          "gamma_legacy_pooled": 4.031496062992126,
+          "gamma_legacy_macro": 4.06575559516736,
+          "acceptance_pooled": 0.9318181818181818,
+          "alpha_mean": 0.9318181818181818,
+          "kv_core_shared_ar": 0.4378713858511548,
+          "kv_scalar_executed_ar": 1.641900875529245,
+          "ffn_ar": 1.6720054879503699,
+          "coda_ffn_fraction": 0.1047824613353788,
+          "prelude_ffn_fraction": 0.027025098556877576,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15693835949059576,
+          "scalar_simulation_decode_s_mean": 27.753398630651645,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4064,
+            "ideal_shared_prefix_bytes": 106196133120,
+            "executed_scalar_prefix_read_bytes": 398207166720,
+            "ffn_rows": 112118,
+            "core_ffn_rows": 97340,
+            "prelude_ffn_rows": 3030,
+            "coda_ffn_rows": 11748,
+            "lm_head_rows": 5874,
+            "adapter_rows": 24335,
+            "draft_tested": 484,
+            "draft_accepted": 451,
+            "residual_draws": 33
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.735294117647059,
+              "kv_core_shared_ar": 0.45335672107325653,
+              "ffn_ar": 1.6938678119780481,
+              "acceptance": 0.9327731092436975
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 4.703703703703703,
+              "kv_core_shared_ar": 0.3872663314294314,
+              "ffn_ar": 1.5843474111190647,
+              "acceptance": 0.943089430894309
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.45115146103456844,
+              "ffn_ar": 1.6422094965402052,
+              "acceptance": 0.9411764705882353
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.4947103162137434,
+              "ffn_ar": 1.7675972321641613,
+              "acceptance": 0.9105691056910569
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 55418880000,
+          "prelude_coda_prefix_fraction": 0.47814597036807815,
+          "pivot_triggers": 53,
+          "pivot_hits": 13,
+          "handoff_replacements": 107,
+          "cycles": 127
+        },
+        {
+          "depth": 4,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 4.0,
+          "gamma_decode_macro": 4.033991879580115,
+          "gamma_legacy_pooled": 4.031496062992126,
+          "gamma_legacy_macro": 4.06575559516736,
+          "acceptance_pooled": 0.9318181818181818,
+          "alpha_mean": 0.9318181818181818,
+          "kv_core_shared_ar": 0.4378713858511548,
+          "kv_scalar_executed_ar": 1.641900875529245,
+          "ffn_ar": 1.6720054879503699,
+          "coda_ffn_fraction": 0.1047824613353788,
+          "prelude_ffn_fraction": 0.027025098556877576,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15643603901844472,
+          "scalar_simulation_decode_s_mean": 28.487812877399847,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4064,
+            "ideal_shared_prefix_bytes": 106196133120,
+            "executed_scalar_prefix_read_bytes": 398207166720,
+            "ffn_rows": 112118,
+            "core_ffn_rows": 97340,
+            "prelude_ffn_rows": 3030,
+            "coda_ffn_rows": 11748,
+            "lm_head_rows": 5874,
+            "adapter_rows": 24335,
+            "draft_tested": 484,
+            "draft_accepted": 451,
+            "residual_draws": 33
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.735294117647059,
+              "kv_core_shared_ar": 0.45335672107325653,
+              "ffn_ar": 1.6938678119780481,
+              "acceptance": 0.9327731092436975
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 4.703703703703703,
+              "kv_core_shared_ar": 0.3872663314294314,
+              "ffn_ar": 1.5843474111190647,
+              "acceptance": 0.943089430894309
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.45115146103456844,
+              "ffn_ar": 1.6422094965402052,
+              "acceptance": 0.9411764705882353
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.4947103162137434,
+              "ffn_ar": 1.7675972321641613,
+              "acceptance": 0.9105691056910569
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 55418880000,
+          "prelude_coda_prefix_fraction": 0.47814597036807815,
+          "pivot_triggers": 53,
+          "pivot_hits": 13,
+          "handoff_replacements": 107,
+          "cycles": 127
+        },
+        {
+          "depth": 4,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 4.0,
+          "gamma_decode_macro": 4.033991879580115,
+          "gamma_legacy_pooled": 4.031496062992126,
+          "gamma_legacy_macro": 4.06575559516736,
+          "acceptance_pooled": 0.9318181818181818,
+          "alpha_mean": 0.9318181818181818,
+          "kv_core_shared_ar": 0.4378713858511548,
+          "kv_scalar_executed_ar": 1.641900875529245,
+          "ffn_ar": 1.6720054879503699,
+          "coda_ffn_fraction": 0.1047824613353788,
+          "prelude_ffn_fraction": 0.027025098556877576,
+          "max_core_rows": 9,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.16326479730196297,
+          "scalar_simulation_decode_s_mean": 28.162792033632286,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 4064,
+            "ideal_shared_prefix_bytes": 106196133120,
+            "executed_scalar_prefix_read_bytes": 398207166720,
+            "ffn_rows": 112118,
+            "core_ffn_rows": 97340,
+            "prelude_ffn_rows": 3030,
+            "coda_ffn_rows": 11748,
+            "lm_head_rows": 5874,
+            "adapter_rows": 24335,
+            "draft_tested": 484,
+            "draft_accepted": 451,
+            "residual_draws": 33
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.735294117647059,
+              "kv_core_shared_ar": 0.45335672107325653,
+              "ffn_ar": 1.6938678119780481,
+              "acceptance": 0.9327731092436975
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 4.703703703703703,
+              "kv_core_shared_ar": 0.3872663314294314,
+              "ffn_ar": 1.5843474111190647,
+              "acceptance": 0.943089430894309
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.45115146103456844,
+              "ffn_ar": 1.6422094965402052,
+              "acceptance": 0.9411764705882353
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.8484848484848486,
+              "kv_core_shared_ar": 0.4947103162137434,
+              "ffn_ar": 1.7675972321641613,
+              "acceptance": 0.9105691056910569
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 55418880000,
+          "prelude_coda_prefix_fraction": 0.47814597036807815,
+          "pivot_triggers": 53,
+          "pivot_hits": 13,
+          "handoff_replacements": 107,
+          "cycles": 127
+        },
+        {
+          "depth": 8,
+          "K": 4,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.1552795031055902,
+          "gamma_decode_macro": 3.1596189406442936,
+          "gamma_legacy_pooled": 3.1801242236024843,
+          "gamma_legacy_macro": 3.1844978299407054,
+          "acceptance_pooled": 0.9672131147540983,
+          "alpha_mean": 0.9672131147540983,
+          "kv_core_shared_ar": 0.4075408374218651,
+          "kv_scalar_executed_ar": 1.3625046371526055,
+          "ffn_ar": 1.3630994989262706,
+          "coda_ffn_fraction": 0.05654019517745394,
+          "prelude_ffn_fraction": 0.022143451052470352,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15769436163827777,
+          "scalar_simulation_decode_s_mean": 22.634658688213676,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5152,
+            "ideal_shared_prefix_bytes": 98840121600,
+            "executed_scalar_prefix_read_bytes": 330445716480,
+            "ffn_rows": 91404,
+            "core_ffn_rows": 84212,
+            "prelude_ffn_rows": 2024,
+            "coda_ffn_rows": 5168,
+            "lm_head_rows": 2584,
+            "adapter_rows": 21053,
+            "draft_tested": 488,
+            "draft_accepted": 472,
+            "residual_draws": 16
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.4092671769837124,
+              "ffn_ar": 1.3403722261989979,
+              "acceptance": 0.9834710743801653
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.3421052631578947,
+              "kv_core_shared_ar": 0.38927369555983926,
+              "ffn_ar": 1.3310665712240515,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.0238095238095237,
+              "kv_core_shared_ar": 0.4219762770984461,
+              "ffn_ar": 1.3725841088045811,
+              "acceptance": 0.9586776859504132
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.175,
+              "kv_core_shared_ar": 0.41768675253068843,
+              "ffn_ar": 1.4083750894774516,
+              "acceptance": 0.9512195121951219
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 73196175360,
+          "prelude_coda_prefix_fraction": 0.2594487524386049,
+          "pivot_triggers": 32,
+          "pivot_hits": 14,
+          "handoff_replacements": 152,
+          "cycles": 161
+        },
+        {
+          "depth": 8,
+          "K": 8,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.1552795031055902,
+          "gamma_decode_macro": 3.1596189406442936,
+          "gamma_legacy_pooled": 3.1801242236024843,
+          "gamma_legacy_macro": 3.1844978299407054,
+          "acceptance_pooled": 0.9672131147540983,
+          "alpha_mean": 0.9672131147540983,
+          "kv_core_shared_ar": 0.4075408374218651,
+          "kv_scalar_executed_ar": 1.3625046371526055,
+          "ffn_ar": 1.3630994989262706,
+          "coda_ffn_fraction": 0.05654019517745394,
+          "prelude_ffn_fraction": 0.022143451052470352,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15888416930101812,
+          "scalar_simulation_decode_s_mean": 23.02725128957536,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5152,
+            "ideal_shared_prefix_bytes": 98840121600,
+            "executed_scalar_prefix_read_bytes": 330445716480,
+            "ffn_rows": 91404,
+            "core_ffn_rows": 84212,
+            "prelude_ffn_rows": 2024,
+            "coda_ffn_rows": 5168,
+            "lm_head_rows": 2584,
+            "adapter_rows": 21053,
+            "draft_tested": 488,
+            "draft_accepted": 472,
+            "residual_draws": 16
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.4092671769837124,
+              "ffn_ar": 1.3403722261989979,
+              "acceptance": 0.9834710743801653
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.3421052631578947,
+              "kv_core_shared_ar": 0.38927369555983926,
+              "ffn_ar": 1.3310665712240515,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.0238095238095237,
+              "kv_core_shared_ar": 0.4219762770984461,
+              "ffn_ar": 1.3725841088045811,
+              "acceptance": 0.9586776859504132
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.175,
+              "kv_core_shared_ar": 0.41768675253068843,
+              "ffn_ar": 1.4083750894774516,
+              "acceptance": 0.9512195121951219
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 73196175360,
+          "prelude_coda_prefix_fraction": 0.2594487524386049,
+          "pivot_triggers": 32,
+          "pivot_hits": 14,
+          "handoff_replacements": 152,
+          "cycles": 161
+        },
+        {
+          "depth": 8,
+          "K": 12,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.1552795031055902,
+          "gamma_decode_macro": 3.1596189406442936,
+          "gamma_legacy_pooled": 3.1801242236024843,
+          "gamma_legacy_macro": 3.1844978299407054,
+          "acceptance_pooled": 0.9672131147540983,
+          "alpha_mean": 0.9672131147540983,
+          "kv_core_shared_ar": 0.4075408374218651,
+          "kv_scalar_executed_ar": 1.3625046371526055,
+          "ffn_ar": 1.3630994989262706,
+          "coda_ffn_fraction": 0.05654019517745394,
+          "prelude_ffn_fraction": 0.022143451052470352,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.15635307505726814,
+          "scalar_simulation_decode_s_mean": 22.567319224355742,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5152,
+            "ideal_shared_prefix_bytes": 98840121600,
+            "executed_scalar_prefix_read_bytes": 330445716480,
+            "ffn_rows": 91404,
+            "core_ffn_rows": 84212,
+            "prelude_ffn_rows": 2024,
+            "coda_ffn_rows": 5168,
+            "lm_head_rows": 2584,
+            "adapter_rows": 21053,
+            "draft_tested": 488,
+            "draft_accepted": 472,
+            "residual_draws": 16
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.4092671769837124,
+              "ffn_ar": 1.3403722261989979,
+              "acceptance": 0.9834710743801653
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.3421052631578947,
+              "kv_core_shared_ar": 0.38927369555983926,
+              "ffn_ar": 1.3310665712240515,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.0238095238095237,
+              "kv_core_shared_ar": 0.4219762770984461,
+              "ffn_ar": 1.3725841088045811,
+              "acceptance": 0.9586776859504132
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.175,
+              "kv_core_shared_ar": 0.41768675253068843,
+              "ffn_ar": 1.4083750894774516,
+              "acceptance": 0.9512195121951219
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 73196175360,
+          "prelude_coda_prefix_fraction": 0.2594487524386049,
+          "pivot_triggers": 32,
+          "pivot_hits": 14,
+          "handoff_replacements": 152,
+          "cycles": 161
+        },
+        {
+          "depth": 8,
+          "K": 16,
+          "policy": "dec0",
+          "n_runs": 4,
+          "n_tokens": 512,
+          "gamma_decode_pooled": 3.1552795031055902,
+          "gamma_decode_macro": 3.1596189406442936,
+          "gamma_legacy_pooled": 3.1801242236024843,
+          "gamma_legacy_macro": 3.1844978299407054,
+          "acceptance_pooled": 0.9672131147540983,
+          "alpha_mean": 0.9672131147540983,
+          "kv_core_shared_ar": 0.4075408374218651,
+          "kv_scalar_executed_ar": 1.3625046371526055,
+          "ffn_ar": 1.3630994989262706,
+          "coda_ffn_fraction": 0.05654019517745394,
+          "prelude_ffn_fraction": 0.022143451052470352,
+          "max_core_rows": 5,
+          "multi_bm16_tick_fraction": 0.0,
+          "greedy_exact": true,
+          "prefill_s_mean": 0.1566311261849478,
+          "scalar_simulation_decode_s_mean": 22.729051332804374,
+          "eos_positions_by_prompt": {
+            "0": [],
+            "1": [],
+            "2": [],
+            "3": []
+          },
+          "totals": {
+            "core_ticks": 5152,
+            "ideal_shared_prefix_bytes": 98840121600,
+            "executed_scalar_prefix_read_bytes": 330445716480,
+            "ffn_rows": 91404,
+            "core_ffn_rows": 84212,
+            "prelude_ffn_rows": 2024,
+            "coda_ffn_rows": 5168,
+            "lm_head_rows": 2584,
+            "adapter_rows": 21053,
+            "draft_tested": 488,
+            "draft_accepted": 472,
+            "residual_draws": 16
+          },
+          "per_prompt": [
+            {
+              "prompt_id": 0,
+              "gamma_decode": 3.097560975609756,
+              "kv_core_shared_ar": 0.4092671769837124,
+              "ffn_ar": 1.3403722261989979,
+              "acceptance": 0.9834710743801653
+            },
+            {
+              "prompt_id": 1,
+              "gamma_decode": 3.3421052631578947,
+              "kv_core_shared_ar": 0.38927369555983926,
+              "ffn_ar": 1.3310665712240515,
+              "acceptance": 0.975609756097561
+            },
+            {
+              "prompt_id": 2,
+              "gamma_decode": 3.0238095238095237,
+              "kv_core_shared_ar": 0.4219762770984461,
+              "ffn_ar": 1.3725841088045811,
+              "acceptance": 0.9586776859504132
+            },
+            {
+              "prompt_id": 3,
+              "gamma_decode": 3.175,
+              "kv_core_shared_ar": 0.41768675253068843,
+              "ffn_ar": 1.4083750894774516,
+              "acceptance": 0.9512195121951219
+            }
+          ],
+          "protection_extra_core_ffn_fraction": 0.0,
+          "protected_draft_core_cells_fraction": 0.0,
+          "core_shared_prefix_bytes": 73196175360,
+          "prelude_coda_prefix_fraction": 0.2594487524386049,
+          "pivot_triggers": 32,
+          "pivot_hits": 14,
+          "handoff_replacements": 152,
+          "cycles": 161
+        }
+      ]
+    }
+  },
+  "ouro_reference": {
+    "native_gate": {
+      "match": 64,
+      "max_logit_diff": 0.0
+    },
+    "method": "LCS_4_dec2_early_pivot",
+    "R": 4,
+    "source": "Ouro original experiment; no rerun in this task",
+    "sampling_lossless_status": "not validated: stale proposal q on identical handoff redraw (see counterexample)",
+    "cost_note": "Original counts full-prefix load units rather than byte-weighted prefix lengths, normalized by N*R including prefill first token. R32 primary cost ratios use paired decode-only AR and byte-weighted prefix lengths.",
+    "greedy": {
+      "original_avg": {
+        "gamma_tok_per_4steps": 3.279,
+        "kv_loads_norm_ar": 0.3159,
+        "ffn_norm_ar": 1.3281,
+        "mean_active_rows": 4.3405,
+        "lm_head_per_tok": 4.4433,
+        "accept_rate": 0.9456,
+        "all_exact_match": true,
+        "pivot_hits_total": 21,
+        "pivot_trig_total": 31
+      },
+      "gamma_decode_pooled": 3.2356687898089174,
+      "gamma_legacy_pooled": 3.261146496815287
+    },
+    "sampling_T1_p07": {
+      "original_avg": {
+        "gamma_tok_per_4steps": 3.1424,
+        "kv_loads_norm_ar": 0.33,
+        "ffn_norm_ar": 1.3481,
+        "mean_active_rows": 4.2218,
+        "lm_head_per_tok": 4.5215,
+        "accept_rate": 0.9379,
+        "pivot_hits_total": 16,
+        "pivot_trig_total": 28
+      },
+      "gamma_decode_pooled": 3.097560975609756,
+      "gamma_legacy_pooled": 3.1219512195121952
+    }
+  },
+  "ouro_sampling_audit": {
+    "reference_script": "/homes/ruoxi07/experiments/loopspec-codesign-20261201/scripts/exp1c_lcs_v2_and_quant_sim.py",
+    "lines": "368-374",
+    "finding": "On handoff redraw matching the old token, original script retains old proposal probabilities; the latest draw came from new proposal. Counterexample proves the generic update rule is not lossless. Magnitude of bias in recorded Ouro runs is not measured.",
+    "target": [
+      0.5,
+      0.5
+    ],
+    "old_proposal": [
+      0.8,
+      0.2
+    ],
+    "refined_proposal": [
+      0.2,
+      0.8
+    ],
+    "old_rule_output": [
+      0.3800000000000001,
+      0.6200000000000001
+    ],
+    "always_refresh_q_output": [
+      0.5000000000000001,
+      0.5000000000000001
+    ],
+    "reference_script_sha256": "960992b7a4f12845af3e59944141d83ac5c052f9d33841d42cb39823cf7008c9"
+  },
+  "gpu_cleanup": "A12 GPUs1/2/3/6 all 0 MiB after task; other jobs untouched",
+  "scope": "Real model closed-loop scalar execution. Core-shared KV counters model a fused schedule; no measured HBM traffic or fused speedup."
+}

@@ -1,0 +1,62 @@
+{
+  "analytic_max_errors": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "monte_carlo": [
+    {
+      "n": 100000,
+      "target": [
+        0.2,
+        0.3,
+        0.5
+      ],
+      "observed": [
+        0.20044,
+        0.29922,
+        0.50034
+      ],
+      "accepted": 0.49966
+    },
+    {
+      "n": 100000,
+      "target": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "observed": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "accepted": 0.0
+    },
+    {
+      "n": 100000,
+      "target": [
+        0.25,
+        0.25,
+        0.5
+      ],
+      "observed": [
+        0.2508,
+        0.24923,
+        0.49997
+      ],
+      "accepted": 1.0
+    }
+  ],
+  "passed": true,
+  "covers": [
+    "overlap",
+    "disjoint",
+    "identical"
+  ],
+  "retained_logits_regression": {
+    "cases": 100,
+    "identical_distributions": true,
+    "max_mass_error": 0.0
+  }
+}

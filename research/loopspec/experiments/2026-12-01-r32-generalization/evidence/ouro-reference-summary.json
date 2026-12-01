@@ -1,0 +1,40 @@
+{
+  "native_gate": {
+    "match": 64,
+    "max_logit_diff": 0.0
+  },
+  "method": "LCS_4_dec2_early_pivot",
+  "R": 4,
+  "source": "Ouro original experiment; no rerun in this task",
+  "sampling_lossless_status": "not validated: stale proposal q on identical handoff redraw (see counterexample)",
+  "cost_note": "Original counts full-prefix load units rather than byte-weighted prefix lengths, normalized by N*R including prefill first token. R32 primary cost ratios use paired decode-only AR and byte-weighted prefix lengths.",
+  "greedy": {
+    "original_avg": {
+      "gamma_tok_per_4steps": 3.279,
+      "kv_loads_norm_ar": 0.3159,
+      "ffn_norm_ar": 1.3281,
+      "mean_active_rows": 4.3405,
+      "lm_head_per_tok": 4.4433,
+      "accept_rate": 0.9456,
+      "all_exact_match": true,
+      "pivot_hits_total": 21,
+      "pivot_trig_total": 31
+    },
+    "gamma_decode_pooled": 3.2356687898089174,
+    "gamma_legacy_pooled": 3.261146496815287
+  },
+  "sampling_T1_p07": {
+    "original_avg": {
+      "gamma_tok_per_4steps": 3.1424,
+      "kv_loads_norm_ar": 0.33,
+      "ffn_norm_ar": 1.3481,
+      "mean_active_rows": 4.2218,
+      "lm_head_per_tok": 4.5215,
+      "accept_rate": 0.9379,
+      "pivot_hits_total": 16,
+      "pivot_trig_total": 28
+    },
+    "gamma_decode_pooled": 3.097560975609756,
+    "gamma_legacy_pooled": 3.1219512195121952
+  }
+}

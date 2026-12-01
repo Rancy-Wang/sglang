@@ -1,0 +1,26 @@
+{
+  "reference_script": "/homes/ruoxi07/experiments/loopspec-codesign-20261201/scripts/exp1c_lcs_v2_and_quant_sim.py",
+  "lines": "368-374",
+  "finding": "On handoff redraw matching the old token, original script retains old proposal probabilities; the latest draw came from new proposal. Counterexample proves the generic update rule is not lossless. Magnitude of bias in recorded Ouro runs is not measured.",
+  "target": [
+    0.5,
+    0.5
+  ],
+  "old_proposal": [
+    0.8,
+    0.2
+  ],
+  "refined_proposal": [
+    0.2,
+    0.8
+  ],
+  "old_rule_output": [
+    0.3800000000000001,
+    0.6200000000000001
+  ],
+  "always_refresh_q_output": [
+    0.5000000000000001,
+    0.5000000000000001
+  ],
+  "reference_script_sha256": "960992b7a4f12845af3e59944141d83ac5c052f9d33841d42cb39823cf7008c9"
+}

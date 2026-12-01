@@ -1,0 +1,22 @@
+{
+  "raven": {
+    "passed": true,
+    "probes": 256,
+    "configurations_per_probe": 200,
+    "measured_config_probe_pairs": 51200,
+    "per_prompt_mean_cosine_negative_entries": 0,
+    "max_matrix_asymmetry": 0,
+    "max_diagonal_error": 5.960464477539062e-07,
+    "file_sha256": "7a305d3ff20c926369735852f9bc9abf9e8ccc23e9aec0bbce2bca6e80be9817"
+  },
+  "huginn": {
+    "passed": true,
+    "probes": 256,
+    "configurations_per_probe": 200,
+    "measured_config_probe_pairs": 51200,
+    "per_prompt_mean_cosine_negative_entries": 0,
+    "max_matrix_asymmetry": 0,
+    "max_diagonal_error": 8.344650268554688e-07,
+    "file_sha256": "1c39e891e1e592d645e5999db37a6d37e29b93a80783338ed4ab8e8cc7274a4a"
+  }
+}
