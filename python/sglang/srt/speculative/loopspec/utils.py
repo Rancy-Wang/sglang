@@ -43,6 +43,8 @@ class RequestContext:
             worker.req_to_token_pool.req_to_token[row], len(prefix))
         self.pending_mapping_commit = None
         self.mapping_released = False
+        self.state_free = list(range(self.mapping_base, self.mapping_base + worker.width))[::-1]
+        self.state_live = {}
         self.owned, self.materialized, self.logits = set(), {}, {}
         self.decisions = {}
         self.accepted, self.proposed = [0, 0], [0, 0]
@@ -139,6 +141,8 @@ class RequestContext:
             self.worker.mapping_bank.release(self.mapping_base)
             self.mapping_released = True
         live = {lane.uid for lane in lanes}
+        for uid in self.state_live.keys() - live:
+            self.state_free.append(self.state_live.pop(uid))
         self.logits = {key: value for key, value in self.logits.items() if key in live}
         self.peak_slots = max(self.peak_slots,
             self.committed_length * self.total + sum(self.materialized.values()))

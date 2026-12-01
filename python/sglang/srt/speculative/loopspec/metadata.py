@@ -13,7 +13,7 @@ import triton.language as tl
 
 
 @triton.jit
-def _update_mapping(Control, Mapping, Values, Lengths,
+def _update_mapping(Control, Mapping, Values, Lengths, StateRows, Fresh,
                     STRIDE: tl.constexpr, CAPACITY: tl.constexpr,
                     PACKET: tl.constexpr, TAIL: tl.constexpr,
                     COUNT: tl.constexpr, BLOCK: tl.constexpr):
@@ -33,7 +33,7 @@ def _update_mapping(Control, Mapping, Values, Lengths,
     tl.store(Mapping + bank * STRIDE + commit_pos, commit_slot,
              valid & (commit_pos >= 0))
     for k in tl.static_range(TAIL):
-        value = tl.load(ptr + 9 + k, active & (base + k <= position), 0)
+        value = tl.load(ptr + 11 + k, active & (base + k <= position), 0)
         tl.store(Mapping + bank * STRIDE + base + k, value,
                  active & (base + k <= position))
     tl.store(Values + output, token, active)
@@ -42,6 +42,8 @@ def _update_mapping(Control, Mapping, Values, Lengths,
     tl.store(Values + 3 * CAPACITY + output, position, active)
     tl.store(Values + 4 * CAPACITY + output, depth, active)
     tl.store(Lengths + output, position + 1, active)
+    tl.store(StateRows + output, tl.load(ptr + 9, valid, 0), active)
+    tl.store(Fresh + output, tl.load(ptr + 10, valid, 0), active)
 
 
 class MappingBank:
@@ -49,16 +51,25 @@ class MappingBank:
         self.mapping, self.width = mapping, width
         self.capacity = mapping.shape[0] - 1
         self.tail = total + 1
-        self.packet = 9 + self.tail
+        self.packet = 11 + self.tail
         self.free = list(range(1, self.capacity - width + 2, width))[::-1]
         self.host = torch.empty((self.capacity, self.packet), dtype=torch.int64,
                                 pin_memory=True)
         self.host_array = self.host.numpy()
         self.control = torch.empty_like(self.host, device=mapping.device)
-        self.values = torch.empty((5, self.capacity), dtype=torch.int64,
+        self.values = torch.zeros((5, self.capacity), dtype=torch.int64,
                                   device=mapping.device)
-        self.lengths = torch.empty(self.capacity, dtype=torch.int32,
+        self.lengths = torch.ones(self.capacity, dtype=torch.int32,
                                    device=mapping.device)
+        self.state_rows = torch.zeros(self.capacity, dtype=torch.int64, device=mapping.device)
+        self.fresh = torch.zeros(self.capacity, dtype=torch.bool, device=mapping.device)
+        self.hidden_bank = None
+        self.prepare_graph = None
+        self.prepared_hidden = None
+        self.host_array[:] = 0
+        self.host_array[:, 0] = -1
+        self.host_array[:, 6] = -1
+        self.control.copy_(self.host)
         self.copied = torch.cuda.Event()
         self.copy_pending = False
 
@@ -100,28 +111,88 @@ class MappingBank:
                     suffix = suffix + (lane.slot,)
                     if len(suffix) > self.tail:
                         raise RuntimeError("LoopSpec branch tail exceeds recurrence bound")
+                    state_row = 0
+                    if self.hidden_bank is not None:
+                        if lane.state_row is None:
+                            if not context.state_free:
+                                raise RuntimeError("LoopSpec hidden bank exhausted")
+                            lane.state_row = context.state_free.pop()
+                            context.state_live[lane.uid] = lane.state_row
+                        state_row = lane.state_row
                     position = len(lane.prefix)
                     length_sum += position + 1
                     packet.append((output, bank, lane.token, position, lane.slot,
                                    lane.depth, commit_pos, commit_slot,
-                                   context.committed_length, *suffix,
+                                   context.committed_length, state_row, lane.depth == 0, *suffix,
                                    *([0] * (self.tail - len(suffix)))))
                 else:
                     packet.append((-1, bank, 0, 0, 0, 0, commit_pos,
-                                   commit_slot, 0, *([0] * self.tail)))
+                                   commit_slot, 0, 0, 0, *([0] * self.tail)))
             context.pending_mapping_commit = None
         count = len(packet)
         self.host_array[:count] = packet
-        self.control[:count].copy_(self.host[:count], non_blocking=True)
+        self.host_array[count:, 0] = -1
+        self.host_array[count:, 6] = -1
+        self.control.copy_(self.host, non_blocking=True)
         self.copied.record()
         self.copy_pending = True
-        self.update(count)
+        if self.hidden_bank is None:
+            self.update(count)
+        elif self.prepare_graph is None:
+            self.run_preparation()
+        else:
+            self.prepare_graph.replay()
         return self.values[:, :len(rows)], self.lengths[:len(rows)], length_sum
 
     def update(self, count):
         # Fixed-address buffers and bounded launch; this entry point is also
         # directly capturable/replayable in the CUDA graph lifecycle oracle.
         _update_mapping[(triton.cdiv(count, 128),)](
-            self.control, self.mapping, self.values, self.lengths,
+            self.control, self.mapping, self.values, self.lengths, self.state_rows, self.fresh,
             self.mapping.stride(0), self.capacity, self.packet, self.tail,
             count, 128)
+
+    def bind_prepare(self, prepare, hidden_size, dtype):
+        """Bind the embedding-only Ouro prelude. Other model preludes must opt in
+        only after proving they do not write KV for the inactive/padded rows.
+        """
+        self.prepare_embedding = prepare
+        self.hidden_bank = torch.zeros((self.capacity + 1, hidden_size),
+                                       dtype=dtype, device=self.mapping.device)
+
+    def run_preparation(self):
+        self.update(self.capacity)
+        embedding = self.prepare_embedding()
+        self.prepared_hidden = torch.where(
+            self.fresh[:, None], embedding, self.hidden_bank[self.state_rows])
+
+    def capture_prepare(self, communication=None):
+        from contextlib import nullcontext
+        stream = torch.cuda.Stream(device=self.mapping.device)
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            for _ in range(3):
+                self.run_preparation()
+        stream.synchronize()
+        self.prepare_graph = torch.cuda.CUDAGraph()
+        context = communication(stream=stream) if communication else nullcontext()
+        with context:
+            # Separate pool: core/post graphs must not overwrite this output.
+            with torch.cuda.graph(self.prepare_graph, stream=stream):
+                self.run_preparation()
+        torch.cuda.current_stream().wait_stream(stream)
+
+    def save_hidden(self, hidden):
+        rows, width = hidden.shape
+        _scatter_hidden[(rows, triton.cdiv(width, 256))](
+            hidden, self.hidden_bank, self.state_rows, hidden.stride(0), width, 256)
+
+
+@triton.jit
+def _scatter_hidden(Source, Bank, Rows, STRIDE: tl.constexpr,
+                    WIDTH: tl.constexpr, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    col = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
+    destination = tl.load(Rows + row)
+    value = tl.load(Source + row * STRIDE + col, col < WIDTH, 0)
+    tl.store(Bank + destination * WIDTH + col, value, col < WIDTH)

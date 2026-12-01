@@ -56,3 +56,21 @@
 6. 验证：新CLI静态检查与本地diff → Git同步 → 同卡4/5 AR/orig/fixed同配置重跑 → 接受/token审计；候选1 native profile仅作瓶颈诊断，不签发native正确性或正式性能结论。
 
 原版native相对AR：BS1两次128全部相同；BS8每次8条中5条不一致，首分歧0-based11/17/43/51/65/81/103/111等，详见原始JSON。仅因已有数值分歧进入第2轮，不改名重置预算。已用轮次2/10。
+
+- native三方完整审计落盘native-correctness.json：18条各128 tokens，AR/orig exact8/18，AR/fixed10/18，orig/fixed8/18；接受计数完整但不相同，严格gate失败。BS1均通过，差异在BS8，不能把GPU mapping oracle通过描述为native服务无损。
+- native profile原版BS8 L2048：完整prepare_rows在148个8-request step上的CPU中位10.750672/10.7587065ms（TP1/0），GPU stream中位10.731424/10.739776ms。此前约7ms是不同历史trace，采用本次配对实测；GPU stream包含主机供给空隙，不等于kernel busy。
+- 候选1 native profile总driver PID908022，orig端口31424，fixed31425，日志profile/{orig,fixed}-r1-native。仅诊断瓶颈，不作为native正式正确性性能验收。
+- 候选2 invariant sequence PID913565，等待fixed profile完成后Git pull（要求python树仍与f7857f331一致），依次AR/orig/fixed，端口31431/31432/31433，目录correctness/{ar,orig,fixed}-r2-invariant。wrapper日志invariant-sequence.log，各方法独立exit，禁止未看到结果就报通过。
+- FP32 lm-head配置在当前CUDA/BF16路径保持BF16权重/hidden，仅torch.mm(..., out_dtype=float32)输出FP32；invariant hook覆盖该op。模型/R4/KV仍为BF16，浮点readout口径与native不同，须披露。
+
+## 候选3/10（本地开始，候选2远端冻结验证继续）
+
+1. 目的：候选1完整prepare_rows仍1.19–1.20ms，且fresh prepare子区间0.356–0.362ms；不以mapping kernel单项快冒充完整<0.3ms。
+2. 步骤：引入GPU hidden bank、稳定lane state-row租约；prepare图融合metadata kernel、Ouro embedding与state gather/select；core后一次scatter保存hidden；移除fresh逐lane克隆/拼接；先CUDA生命周期oracle再模型/Profiler。
+3. 范围：metadata.py、worker.py、pipeline.py、utils.py及本任务oracle；仅当前已支持的Ouro无pre-attention/无injection路径；不改sampling/target算法。
+4. 标准：沿用BS1/8三方128token与接受计数、fork/prune/commit/reuse及图回放，完整CPU/GPU prepare_rows中位<0.3ms。所有旧失败保留。
+5. 风险：hidden bank过早回收、core graph共享pool覆盖、prepare图padding访问、TP embedding collective捕获；必须稳定state-row和顺序scatter，endpoint readout在共享pool复用前复制。
+6. 验证：扩展独立oracle到state内容与复用，普通/graph精确一致；本地静态→Git→同GPU4/5；候选2结束前不推送/拉取本轮runtime代码，避免改变其冻结测试。已用轮次3/10（本轮验证待执行）。
+
+- 候选2服务与严格分析均exit0：18条×128 tokens，AR/orig/fixed全部精确一致，原版/修复版18组接受统计完全一致；结果invariant-correctness-r2.json，远端冻结提交46d11c5b23360263b3ee75b0cc96b3f99cdba6f1，runtime与d6d440026相同。全使用A12 GPU4/5。native失败仍有效；后续正式矩阵使用该已验收数值配置。
+- 候选3本地CPU oracle六case及compileall/diff-check通过；GPU hidden-state graph/TP模型及性能待验。

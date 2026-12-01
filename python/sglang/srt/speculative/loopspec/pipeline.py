@@ -22,6 +22,7 @@ class Lane:
     origin: int | None = None
     depth: int = 0
     slot: int | None = None
+    state_row: int | None = None
     hidden: Any = None
     injected: Any = None
     proposals: dict = field(default_factory=dict)

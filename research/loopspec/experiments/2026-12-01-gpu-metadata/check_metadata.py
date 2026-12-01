@@ -33,6 +33,9 @@ class Owner:
         self.materialized, self.owned = {}, set()
         self.produced = [self.target(1)]
         self.released = False
+        self.state_live = {}
+        self.state_free = []
+        self.expected_states = {}
         self.total = total
         self.accepted = self.rejected = 0
         self.pipeline = Pipeline(self, self.target(1), SlotPrefix(self.committed_slots, len(prefix)), 160, total, depths)
@@ -72,6 +75,9 @@ class Owner:
         self.owned -= freed
         for slot in freed:
             self.materialized.pop(slot)
+        live = {lane.uid for lane in lanes}
+        for uid in self.state_live.keys() - live:
+            self.state_free.append(self.state_live.pop(uid))
         if not lanes and not self.released:
             assert not self.owned
             if self.bank:
@@ -88,6 +94,10 @@ def run(cuda, bs, length, depths):
         MappingBank = load('metadata').MappingBank
         mapping = torch.full((bs * width + 1, length + 512), -777, dtype=torch.int32, device='cuda')
         bank = MappingBank(mapping, width, 4)
+        embeddings_cpu = ((torch.arange(512) % 7)[:, None] + torch.arange(16)[None, :] / 16).to(torch.bfloat16)
+        embeddings = embeddings_cpu.cuda()
+        bank.bind_prepare(lambda: embeddings[bank.values[0]], 16, torch.bfloat16)
+        bank.capture_prepare()
     next_slot = bs * length + 1
     frames, graphs, max_tail = 0, {}, 0
     for wave in range(3):
@@ -95,6 +105,7 @@ def run(cuda, bs, length, depths):
         if bank:
             for owner in owners:
                 owner.mapping_base = bank.acquire(torch.tensor(owner.committed_slots, dtype=torch.int32, device='cuda'), length)
+                owner.state_free = list(range(owner.mapping_base, owner.mapping_base + width))[::-1]
         while any(o.pipeline.lanes for o in owners):
             selected = [o for o in owners if o.pipeline.lanes and rng.random() < .8]
             if not selected:
@@ -143,6 +154,15 @@ def run(cuda, bs, length, depths):
                     assert [actual[k][i] for k in (0, 2, 3, 4)] == [lane.token, lane.slot, len(expected)-1, lane.depth]
                     assert lens[i] == len(expected)
                 assert torch.all(saved[0] == -777), 'padding row was modified'
+                expected = torch.stack([o.expected_states.get(lane.uid, embeddings_cpu[lane.token]) for o,lane in rows])
+                torch.testing.assert_close(bank.prepared_hidden[:len(rows)].cpu(), expected, rtol=0, atol=0)
+                # Independent recurrence oracle; exactly representable increments
+                # still exercise BF16 storage, row permutations and bank reuse.
+                increments = torch.tensor([lane.depth + 1 for _,lane in rows], dtype=torch.bfloat16)[:,None]
+                expected_next = expected + increments
+                bank.save_hidden(bank.prepared_hidden[:len(rows)] + increments.cuda())
+                for (o,lane), value in zip(rows, expected_next):
+                    o.expected_states[lane.uid] = value.clone()
             else:
                 for o in selected:
                     o.pending_mapping_commit = None
@@ -158,7 +178,7 @@ def run(cuda, bs, length, depths):
             assert not o.owned and o.released
         if bank:
             assert len(bank.free) == bs and len(set(bank.free)) == bs
-    return dict(bs=bs, input_length=length, depths=depths, frames=frames, max_tail=max_tail, graph_shapes=sorted(graphs), passed=True)
+    return dict(bs=bs, input_length=length, depths=depths, frames=frames, max_tail=max_tail, graph_shapes=sorted(graphs), hidden_state_graph=cuda, passed=True)
 
 
 def main():
