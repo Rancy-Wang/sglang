@@ -190,3 +190,10 @@ a34c7e6d6eb9ccbbf8b561e11309d08807d07627：publication oracle与cycle oracle均e
 1800ee3ed8：单卡A10 GPU1 sweep exit0，60个模型形状/M组合、360个tile配置均与冻结invariant GEMM FP32结果逐bit相同。大M核心线性层和LM head有显著hot kernel改善，小M按实测保守选型；完整结果保存evidence/r15/linear-tiles.json。这不是端到端速度结论。
 A12第14轮greedy γ BS1/8=3.175/2.983847，sampling=3.256410/3.064857；Host BS8中位TP0/1=.318074/.309164ms。只有该次sampling γ达标，greedy/Host仍失败。同前缀audit驱动执行完成，数值差异待独立汇总；其约522tok/s是teacher forcing诊断，绝不可填性能表。A12原4/5释放为0MiB。
 第16轮范围：将测得的A100 TP2 M/N tile接入linear.matmul，BK64保持；未知设备/形状回退原16×64。LM head只替换局部GEMM，保持LogitsProcessor既有TP gather、softcap、FP32输出和prefill原路径。激活标志从模块可变global移入ForwardContext.use_lcs_v2_linear，防止跨forward泄漏。风险：LM head dispatch或上下文作用域错误、hot benchmark不能预测全模型缓存。验证：120组linear oracle+bias/graph mutation+嵌套forward恢复，原cycle oracle，真实TP2 greedy/sampling/同前缀audit及相同A12矩阵；不改算法/γ定义/基线配置。
+
+### 第16轮初验 / 第17轮同步元数据路径
+
+06d6847549：A10 linear120组、bias/graph mutation/forward作用域及cycle oracle通过；真实TP2 greedy完成，sampling继续。A12启动完整r16-diagnostic矩阵，独立clone冻结该SHA，不能在其运行时更新。A10单卡测试前GPU0已重新空闲，故仍使用原0/1功能卡组。
+第14轮同前缀审计汇总：BS1/8共254/2032位置，argmax分叉0/10，10处均在既有proxy ULP阈值内；完整共同top4中心化漂移最大1.659235/3.428397，仍不能称full logits一致。ULP使用LCS raw-logit幅值，因为AR接口仅提供logprob；这只是proxy并列检验，不能冒称已保存AR原始logits。
+
+第17轮目的：去掉同步LCS中无消费者的FutureMap副本，而非减少合法状态发布。依据：LCS配置强制disable_overlap、拒绝mixed_chunk；recurrent路径在run_batch提前返回，跳过resolve_seq_lens_cpu；LoopSpecInput.prepare_for_decode直接使用自有GPU bonus/new_seq_lens。范围：policy声明uses_recurrent_future_map=False，coordinator仅在该模式跳过FutureMap写入/事件及future_indices，仍保存独立GPU relay和CPU output；其他算法默认原路径。风险：隐藏的relay消费者、prefill转decode生命周期；源码调用点已审查，batch合并/过滤保留直接状态。验证publication oracle含callback有/无两条路径、真实TP2 greedy/sampling/Host及后续全矩阵。所有门槛保持，不改R16冻结测量。

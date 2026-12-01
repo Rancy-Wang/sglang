@@ -14,7 +14,7 @@ from sglang.srt.managers.scheduler_components.recurrent import RecurrentSchedule
 from sglang.srt.speculative.lcs_v2_worker import Context, LCSV2Worker
 
 
-def check():
+def check(publish):
     worker = LCSV2Worker.__new__(LCSV2Worker)
     worker.host_timing = False
     worker.use_graphs = True
@@ -61,7 +61,7 @@ def check():
     capture.replay()
     counts, host = worker._wait_counts(graph, 3)
     outputs = worker._publish_cycle(planned, graph, counts, host,
-                                    coordinator._publish_recurrent)
+                                    coordinator._publish_recurrent if publish else None)
     # Replay and pinned staging reuse must leave every queued result intact.
     source.fill_(-777)
     capture.replay()
@@ -69,10 +69,13 @@ def check():
     torch.cuda.synchronize()
     assert worker.reservations is None
     assert torch.cat(freed).tolist() == [3, 4, 10, 11, 12]
-    assert [name for name, _, _ in calls] == ['tokens', 'lengths']
-    assert all(rows.tolist() == [7, 3, 5] for _, rows, _ in calls)
-    assert calls[0][2].tolist() == [11, 23, 30]
-    assert calls[1][2].tolist() == [22, 34, 41]
+    if publish:
+        assert [name for name, _, _ in calls] == ['tokens', 'lengths']
+        assert all(rows.tolist() == [7, 3, 5] for _, rows, _ in calls)
+        assert calls[0][2].tolist() == [11, 23, 30]
+        assert calls[1][2].tolist() == [22, 34, 41]
+    else:
+        assert not calls
     assert len(outputs) == 2
     first, second = [result for _, result in outputs]
     assert first.next_token_ids.tolist() == [10, 11, 99, 99, 20, 21, 22, 23]
@@ -89,13 +92,13 @@ def check():
     assert [c.req.kv.kv_allocated_len for c in contexts] == [22, 34, 41]
     assert [c.generated for c in contexts] == [2, 4, 1]
     return dict(passed=True, active_requests=3, graph_bucket=4,
-                native_batches=2, graph_and_staging_reuse=True)
+                native_batches=2, graph_and_staging_reuse=True,future_map=publish)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    result = check()
+    result = [check(publish) for publish in (False,True)]
     args.output.write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(result))

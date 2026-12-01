@@ -34,6 +34,10 @@ class Context:
 
 
 class LCSV2Worker(BaseSpecWorker):
+    # The validated synchronous/no-mixed-chunk path carries owned lengths and
+    # tokens directly in LoopSpecInput. No forward consumes FutureMap here.
+    uses_recurrent_future_map = False
+
     def __init__(self,server_args,gpu_id,nccl_port,target_worker):
         super().__init__()
         self._target_worker = target_worker

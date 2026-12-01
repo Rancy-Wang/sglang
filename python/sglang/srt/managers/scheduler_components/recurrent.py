@@ -35,6 +35,9 @@ class RecurrentScheduler:
         self.executor = self.runner.recurrent_runner
         self.total = self.runner.model.config.total_ut_steps
         self.policy = getattr(scheduler.model_worker, "recurrent_policy", None)
+        self.use_future_map = getattr(self.policy, "uses_recurrent_future_map", True)
+        if not self.use_future_map:
+            assert not scheduler.enable_overlap
         self.pending = []
         self.completed = []
         self.chunks = deque()
@@ -225,7 +228,7 @@ class RecurrentScheduler:
             if self.policy and carrier.forward_mode.is_decode():
                 finished = self.policy.forward_recurrent(
                     [work.batch for work in works],
-                    self._publish_recurrent,
+                    self._publish_recurrent if self.use_future_map else None,
                 )
             else:
                 used_graph = self._advance(works)
@@ -244,18 +247,21 @@ class RecurrentScheduler:
                     result = s.tp_worker.sample_generation(result, work.forward)
                     if self.policy:
                         result = self.policy.finish_recurrent_prefill(batch, result)
-                    s.future_map.publish(batch.req_pool_indices,
-                        result.new_seq_lens if self.policy else batch.seq_lens + 1)
+                    if self.use_future_map:
+                        s.future_map.publish(batch.req_pool_indices,
+                            result.new_seq_lens if self.policy else batch.seq_lens + 1)
                     finished.append((batch, result))
             for batch, result in finished:
                 if result.recurrent_host_ready:
-                    # LCS completed one batched readback and relay publication.
+                    # LCS completed one batched readback; owned draft state
+                    # carries the next token and length without another copy.
                     # Per-request D2H/events would repeat that completed work.
                     assert result.delay_sample_func is None
                     assert result.next_token_ids.is_cpu and result.accept_lens.is_cpu
                 elif result.delay_sample_func is None:
                     result.copy_done = s.device_module.Event()
-                    s._relay_forward_payload(batch, batch.req_pool_indices, result)
+                    if self.use_future_map:
+                        s._relay_forward_payload(batch, batch.req_pool_indices, result)
                     s.copy_stream.wait_stream(s.forward_stream)
                     with s.copy_stream_ctx:
                         result.copy_to_cpu(batch.return_logprob, batch.return_hidden_states)
@@ -268,7 +274,7 @@ class RecurrentScheduler:
                 batch.input_ids = None
                 if self.policy:
                     batch.spec_info = result.next_draft_input
-                    batch.spec_info.future_indices = batch.req_pool_indices
+                    batch.spec_info.future_indices = batch.req_pool_indices if self.use_future_map else None
                     batch.seq_lens = result.new_seq_lens
                     batch.seq_lens_cpu = None
                     batch.seq_lens_sum = None

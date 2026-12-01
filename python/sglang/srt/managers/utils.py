@@ -53,7 +53,7 @@ class GenerationBatchResult:
     # retain their own output metadata; partial rows never receive fake tokens.
     recurrent_outputs: Optional[List[Any]] = dataclasses.field(default=None, kw_only=True)
     # Native recurrent policy has completed one batched D2H into owned CPU
-    # outputs, and supplied GPU lengths/bonus tokens to its publish callback.
+    # outputs and retained owned GPU lengths/bonus tokens for the next step.
     recurrent_host_ready: bool = dataclasses.field(default=False, kw_only=True)
     logits_output: Optional[LogitsProcessorOutput] = None
     pp_hidden_states_proxy_tensors: Optional[PPProxyTensors] = None
