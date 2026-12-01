@@ -19,7 +19,7 @@ def load(path):
         return json.load(f)
 
 
-def filter_cycles(source, destination, summary_path):
+def filter_cycles(source, destination, summary_path, decoupled_layers):
     trace = load(source)
     events = trace["traceEvents"]
     cycles = sorted(
@@ -52,9 +52,13 @@ def filter_cycles(source, destination, summary_path):
     ]
     kernels = [e for e in gpu if e["cat"] == "kernel"]
     counts = Counter(e["name"] for e in kernels)
-    # Four 48-layer ticks plus one extra shallow split for 2 layers x 3 ticks.
+    # Four 48-layer ticks plus one extra shallow split per protected layer.
     mq = sum(v for k, v in counts.items() if "_bf16_paged_mq_stage1" in k)
-    assert mq == 198 * len(cycles), (mq, len(cycles), "Incomplete graph correlation")
+    assert mq == (192 + 3 * decoupled_layers) * len(cycles), (
+        mq,
+        len(cycles),
+        "Incomplete graph correlation",
+    )
     groups = defaultdict(lambda: dict(count=0, gpu_ms=0.0))
     for event in kernels:
         name = event["name"].lower()
@@ -123,5 +127,6 @@ if __name__ == "__main__":
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--decoupled-layers", type=int, default=4)
     args = parser.parse_args()
-    filter_cycles(args.input, args.output, args.summary)
+    filter_cycles(args.input, args.output, args.summary, args.decoupled_layers)

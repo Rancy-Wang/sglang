@@ -34,9 +34,14 @@ class Spec(msgspec.Struct):
     ] = None
     speculative_draft_depth: A[
         Optional[list[int]],
-        Arg(help="LoopSpec readout depths: one depth, or first and second depths.", nargs="+"),
+        Arg(
+            help="LoopSpec readout depths: one depth, or first and second depths.",
+            nargs="+",
+        ),
     ] = None
-    lcs_decoupled_layers: A[int, "LCS-v2 draft-only shallow KV0 protection layer count."] = 2
+    lcs_decoupled_layers: A[
+        int, "LCS-v2 draft-only shallow KV0 protection layer count."
+    ] = 4
     uno_lora_path: A[Optional[str], "Path to the UNO draft LoRA checkpoint."] = None
     speculative_draft_model_path: A[
         Optional[str],

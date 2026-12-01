@@ -20,4 +20,4 @@ exec "${PYTHON:-python}" -m sglang.launch_server \
     --disable-overlap-schedule --cuda-graph-backend-decode full \
     --cuda-graph-bs-decode 1 2 4 8 16 32 --cuda-graph-backend-prefill disabled \
     --decode-log-interval 10 --ouro-decode-profile optimized --triton-attention-num-kv-splits 8 \
-    --enable-fp32-lm-head --speculative-algorithm LCS_V2 --lcs-decoupled-layers 2 "$@"
+    --enable-fp32-lm-head --speculative-algorithm LCS_V2 --lcs-decoupled-layers 4 "$@"

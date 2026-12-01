@@ -242,7 +242,7 @@ def main():
     p.add_argument('--model',type=Path,default=Path('/homes/ruoxi07/models/Ouro-2.6B-Thinking'))
     p.add_argument('--dataset',type=Path,default=Path('/homes/ruoxi07/experiments/loopspec/tp2-20261106/aime25-matharena.jsonl'))
     p.add_argument('--draft',type=Path)
-    p.add_argument('--lcs-decoupled-layers',type=int,default=2)
+    p.add_argument('--lcs-decoupled-layers',type=int,default=4)
     p.add_argument('--audit-reference',type=Path)
     p.add_argument('--audit-tensors',type=Path)
     p.add_argument('--gpus',default='0,1')

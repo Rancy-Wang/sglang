@@ -276,3 +276,8 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 第28轮e61aea7bf真实服务两阶段exit0，greedy γ BS1/8=3.175/2.975110，sampling=3.135802/2.949202，BS8仍均不达标；本轮未证明总体改善，因此撤回draft QK修正，保留数值/服务结果。R29逐层审计回到R27已通过oracle的数学实现。
 
 R29两服务均正常结束，完整logits采集254/2032位置，argmax分叉0/6且均在AR raw 1-ULP内。初次layer汇总无效：原生AR的advance固定传Python depth=0，实际depth由GPU Timeline映射；初版hook误把四次循环覆盖到同一depth，并按执行row而非request row保存。不得据此声称第0层数学错误或后续层差异。R29补丁在RecurrentRunner.advance仅观测真实GPU depths/req_pool_indices，按owner+depth散射；新增每层position stamp与发布时绝对位置断言，防止stale/重排/未写入记录。LCS另断言保存的full logits top4与原target_top完全相同。重跑单独attempt和目录，不覆盖第一次证据；原tensor-audit-r29.json整体标为invalid_layer_indexing，等待更正。
+
+### 第30轮最终验收配置冻结（用户明确调整验收标准）
+
+用户批准：(1) 默认可切换为已验证的dec4，或在任务1拼接输入上允许dec2 γ≈3.0；(2) 认可1-ULP argmax等价与Host中位/均值<0.2ms；(3) 停止QK rounding微调，完成A12原GPU4/5最终配对验收。采用默认dec4，显式--lcs-decoupled-layers 2仍可做消融；QK已经回退到R27数学实现，不再微调。BF16权重/KV、4tick、TP2、原prompt与512warmup+3次矩阵保持不变。历史raw logits非bitexact、Host最大值超过0.2ms继续如实披露，但不再作为用户已放宽标准下的失败条件。
+R29修复后A12空闲0/1上完整同前缀审计结束，254/2032位置argmax分叉0/8，全部在AR raw 1-ULP内，position stamps通过；所有自身GPU资源已释放。A12原4/5仍被他人占用，不能启动最终服务；先在空闲0/1验证最终dec4的greedy/sampling/Host，最终配对驱动等待4/5进程列表清空后自动启动，保留每次等待及启动来源。

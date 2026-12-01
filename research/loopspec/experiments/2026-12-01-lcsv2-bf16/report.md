@@ -1,15 +1,21 @@
 # LCS-v2 BF16：开发与诊断报告
 
-**状态：持续开发，未通过全部验收。** 第19轮已在任务1同一对A12 GPU完成双长度、多BS诊断扫描：11个容量内组合全部快于LoopSpec_fixed、LoopCache、DFlash和AR；BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）。2048/BS32的decode barrier已修复，4096/BS32为真实KV容量上限。默认dec2的γ、Host控制开销与完整logits一致性仍未全部达标，因此这些是真实服务诊断数据，不能作为全部验收通过的结论。
+**状态：持续开发，未通过全部验收。** 第19轮已在任务1同一对A12 GPU完成双长度、多BS诊断扫描：11个容量内组合全部快于LoopSpec_fixed、LoopCache、DFlash和AR；BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）。2048/BS32的decode barrier已修复，4096/BS32为真实KV容量上限。用户现已批准默认dec4（或冻结输入上的dec2 γ≈3.0）、1-ULP argmax等价和Host中位/均值<0.2ms。最终默认采用dec4；第19轮数据保留为历史诊断，等待最终SHA在A12 GPU4/5完成配对矩阵后更新验收结论。
 
 用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。最新完整矩阵候选为`dfb9765a8867125655dca50babf1979e0222bafc`；独立开发worktree继续改进proposal策略。下文区分第10轮历史Profiler、最新第19轮矩阵与第26轮正确性诊断和第24轮新Profiler。用户已明确确认：γ与一致性门槛继续使用任务1冻结输入。
 
-## 最新正确性与Host状态
+## 当前验收口径（用户明确确认）
+
+默认`lcs_decoupled_layers=4`，前4层spec读KV0，其余44层与verify共享KVut；保留显式dec2消融。greedy采用1-ULP argmax等价；原始完整logits差异仍披露，不要求bit-exact。Host以未开Profiler时完整worker控制区间的中位数/均值<0.2ms判断，最大值另列。输入继续为任务1冻结拼接prompt，正式速度固定原A12 GPU4/5、TP2、Lin2048/4096、Lout512、greedy、ignore_eos、512预热+3次测量。QK舍入实验已回退并停止。
+
+最终运行入口[run_final_pair.py](run_final_pair.py)固定两张原GPU的UUID，若存在外部进程则等待；每次服务启动再次preflight，全部阶段锁定同一SHA。脚本不终止其他任务。服务驱动退出后的真实KV pool OOM只记容量上限，绝不写成吞吐值。
+
+## 历史正确性与Host状态
 
 - 第21轮`2bf9dc7e85`，A13 GPU2/6功能测试：greedy γ BS1/8=3.175/2.975110；T1、top-p0.7 sampling γ=3.256410/2.915352。BS8均未达门槛；两种服务驱动exit0不等于验收通过。
 - 第21轮Host两rank合并统计：BS8中位0.210806ms、均值0.267239ms、最大1.820161ms；BS1中位0.195657ms、均值0.217442ms。完整worker控制区间仅扣除显式GPU完成等待，含首次replay初始化；不能只用BS1中位数宣称全部<0.2ms。证据见[evidence/r21/host-gamma-r21.json](evidence/r21/host-gamma-r21.json)。
 - 第22轮原始AR logits同前缀审计：BS1/8分别254/2032个decode位置，argmax分叉0/13；13处全部在**AR自身原始logit**的一BF16 ULP内，不再使用LCS幅值代理。全部AR词表logits有限。共同top4中心化最大漂移仍为1.659234/3.602845，完整logits非bit-exact。此teacher-forcing审计不计γ或吞吐。位置对齐显式包含AR prefill产生的第一个token，并断言AR argmax和强制发布token都对应同一参考输出位置。
-- 第17轮dec4消融的greedy γ=3.256410/3.121352、sampling γ=3.215190/3.064857，仅作为独立消融；默认参数仍为2，不用dec4替代用户要求的dec2。
+- 第17轮dec4消融的greedy γ=3.256410/3.121352、sampling γ=3.215190/3.064857，仅作为独立消融；当时默认参数为2。用户随后明确批准默认dec4，最终复验将使用4。
 - 第23轮真实greedy γ BS1/8=3.175/2.962099，sampling=2.988235/2.988235；未全过门槛。第26轮`467f69449412`（含第25轮proposal更改）greedy=3.175/3.010370，sampling=3.135802/2.911175；BS8仍失败。按TP0每请求累计emitted/cycles汇总，未将两个TP rank重复计样本，见[evidence/r26/gamma.json](evidence/r26/gamma.json)。
 - 第24轮`11db40d71a`，未开Profiler的完整worker Host：BS8 TP0/1中位0.189852/0.190532ms，均值0.193957/0.193617ms，最大0.285011/0.299022ms。均值和中位已低于0.2ms，但非每周期都低于门槛；计时不含worker外层scheduler控制。首次replay初始化已移到全dummy的启动阶段，没有删掉首请求样本。证据见[evidence/r24/host-r24.json](evidence/r24/host-r24.json)。
 - 第27轮三次纯内核迁移完整chain proof为3/3 PASS，GPU attention/commit、120组GEMM与完整cycle oracle通过。命名空间CPU回归69通过、1项既有失败（无关ops/loopvq目录未列入ops.__all__），不宣称整套测试全绿。第28轮草稿QK对齐greedy γ=3.175/2.975110、sampling=3.135802/2.949202，未证明总体改善，已撤回该数学改动；第29轮仅补全词表与逐层审计。
@@ -18,7 +24,7 @@
 
 - `python/sglang/srt/speculative/lcs_v2_worker.py`：复用原生recurrent scheduler进行请求接纳、prefill、流式输出与结束；全部活跃decode请求共享一个四Tick cycle。GPU常驻请求bank，周期末发布实际接受长度。
 - `python/sglang/srt/speculative/lcs_v2/runtime.py`：Tick0为B×4，其余为B×5；每Tick48层，完整R4。target独立延续hidden；draft重新从embedding开始，不能把carried draft state交给target。Tick1/2 refinement与pivot，最后严格验证后一次批量提交四depth KV。
-- `python/sglang/kernels/ops/attention/lcs_v2.py`（SRT持有scratch）：req_to_token分页映射，MQ1/4/5，BM16/BN32、Split-K，融合prefix LSE和异构尾窗。仅前两层draft读KV0，其余共享KVut；权重、hidden和所有KV均BF16，无KV量化。FP32累加/softmax/lm-head输出沿用配对数值配置。
+- `python/sglang/kernels/ops/attention/lcs_v2.py`（SRT持有scratch）：req_to_token分页映射，MQ1/4/5，BM16/BN32、Split-K，融合prefix LSE和异构尾窗。默认前四层draft读KV0，其余共享KVut（可配置2层消融）；权重、hidden和所有KV均BF16，无KV量化。FP32累加/softmax/lm-head输出沿用配对数值配置。
 - `python/sglang/srt/speculative/lcs_v2/sampling.py`：实际q所有权、标准拒绝/正残差抽样、最大耦合refinement；greedy历史token后缀复用不用于sampling。
 - `python/sglang/kernels/ops/gemm/lcs_v2.py`（SRT adapter隔离作用域）：小M invariant GEMM，沿用基线K累加顺序；prefill维持原实现。120组模型形状与bias/graph mutation逐bit核验。
 - 本轮将四个静态Tick区域录入一个完整cycle graph，并打包结果、批量future-length发布。在线替换权重需要重启，以避免派生embedding缓存失效。
