@@ -306,3 +306,5 @@ fixed同卡矩阵已完成11个有效点，4096/BS32为申请512 token、availab
 LoopCache同卡矩阵完成并经新版审计器核验：11个有效点的实际batch等于请求BS，TP双rank计数一致，CUDA Graph实际执行；4096/BS32为invalid_decode_barrier，不能赋予有效吞吐。LCS在11个有效decode点全部领先，倍率1.258821–2.568569。整请求E2E有5个点慢于LoopCache：2048/BS16、32，4096/BS4、8、16。两种口径必须分开报告，不能宣称整请求全面领先。LoopCache阶段cleanup两卡均0MiB，驱动随后启动DFlash；完整suite尚未结束。审计与逐点比值保存evidence/final-a10/loopcache及lcs-vs-loopcache.json。
 
 报告工具补充：compare_five_systems保留各系统三次实测的min/max范围、完整启动来源，并强制五系统物理GPU UUID及公共模型/TP/dtype/长度配置一致，防止跨卡混比。plot_five_systems生成decode/E2E双口径×双输入长度的PNG/SVG/PDF，误差棒表示三次范围而非置信区间，OOM/无效点保持缺口。用历史R19的同A12配对数据验证43个比较、范围包含中位数及跨卡输入拒绝，完成排版视检；预览仅在/tmp且标注历史SHA。最终图必须从本次A10完整五系统数据重新生成。以上只改本地报告工具，不更新运行中远端checkout。
+
+最终A10延迟分解：对5个LCS整请求E2E慢于LoopCache的有效cell，逐项读取三次测量的TTFT/TPOT中位数。LCS均有更低TPOT但更高TTFT：例如4096/BS16为33731.83ms vs 7496.22ms，TPOT为33.80ms vs 41.67ms。这解释了为何decode提升未全部转化为整请求收益，但TTFT含接纳与prefill，不能仅凭此推断具体kernel原因。原始中位数保存evidence/final-a10/loopcache-latency-diagnosis.json，不改源码或计时口径。

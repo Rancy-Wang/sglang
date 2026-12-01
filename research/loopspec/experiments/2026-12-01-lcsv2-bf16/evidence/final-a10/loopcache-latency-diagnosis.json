@@ -1,0 +1,86 @@
+{
+  "scope": "Final A10 GPU 0/1 matched matrix, 512-token warmup plus three 512-token repeats; measured medians.",
+  "interpretation": "These five cells have faster LCS decode and lower TPOT but longer TTFT and slower whole-request E2E. TTFT includes admission and prefill; this comparison does not attribute its GPU kernel or CPU causes.",
+  "rows": [
+    {
+      "length": 2048,
+      "bs": 16,
+      "lcs": {
+        "ttft_ms_median": 16467.14740880998,
+        "tpot_ms_median": 24.08354649426864,
+        "decode_tokens_s_median": 656.2077302818594,
+        "e2e_tokens_s_median": 274.07921485807344
+      },
+      "loopcache": {
+        "ttft_ms_median": 3619.5088291715365,
+        "tpot_ms_median": 35.74872320338377,
+        "decode_tokens_s_median": 411.30074774612456,
+        "e2e_tokens_s_median": 348.6481926147922
+      }
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "lcs": {
+        "ttft_ms_median": 33553.18825926224,
+        "tpot_ms_median": 38.672891498254906,
+        "decode_tokens_s_median": 838.5554059973579,
+        "e2e_tokens_s_median": 298.7306734604094
+      },
+      "loopcache": {
+        "ttft_ms_median": 6833.839155631722,
+        "tpot_ms_median": 58.374073205773406,
+        "decode_tokens_s_median": 510.8165699331311,
+        "e2e_tokens_s_median": 421.7700448240364
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "lcs": {
+        "ttft_ms_median": 8468.437002273276,
+        "tpot_ms_median": 13.915843462230685,
+        "decode_tokens_s_median": 272.4297194713207,
+        "e2e_tokens_s_median": 126.65725595958612
+      },
+      "loopcache": {
+        "ttft_ms_median": 2114.3397798296064,
+        "tpot_ms_median": 23.85167587514777,
+        "decode_tokens_s_median": 163.8578794338,
+        "e2e_tokens_s_median": 140.3654135249155
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "lcs": {
+        "ttft_ms_median": 17071.633494575508,
+        "tpot_ms_median": 20.059421922216,
+        "decode_tokens_s_median": 369.75961482409696,
+        "e2e_tokens_s_median": 143.33960432806455
+      },
+      "loopcache": {
+        "ttft_ms_median": 4049.6408279868774,
+        "tpot_ms_median": 30.417904430688697,
+        "decode_tokens_s_median": 243.12723888889124,
+        "e2e_tokens_s_median": 196.3054640600445
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "lcs": {
+        "ttft_ms_median": 33731.83223430533,
+        "tpot_ms_median": 33.795966950396476,
+        "decode_tokens_s_median": 453.27255877809887,
+        "e2e_tokens_s_median": 155.46809352932368
+      },
+      "loopcache": {
+        "ttft_ms_median": 7496.221244422486,
+        "tpot_ms_median": 41.66929391128468,
+        "decode_tokens_s_median": 360.0771678977508,
+        "e2e_tokens_s_median": 271.2345693156834
+      }
+    }
+  ]
+}
