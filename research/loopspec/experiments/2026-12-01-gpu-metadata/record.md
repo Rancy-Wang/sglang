@@ -98,3 +98,26 @@
 5. 风险：全表额外显存、TP shard padding、在线权重更新失效；通过原模型embedding算子分块生成以保持分片语义，表固定地址更新，load_weights标记刷新。更新路径的限制如实报告。
 6. 验证：静态与CPU → Git → CUDA生命周期复验 → 同GPU4/5三方128-token验收 → 完整BS8/16 profiler；候选4结束前不拉取新runtime。已用5/10。
 - 只读检查发现在线更新含direct/IPC路径，会绕过model.load_weights，单一epoch hook不能保证刷新。采用仓库既有`_derived_weight_cache_error`协议阻止该常驻表存在时的在线权重替换，要求重启worker重建；避免引入跨所有更新后端的刷新改动。当前任务固定checkpoint不受影响，此限制必须在报告披露。表49152×2048×BF16=192MiB/TP rank；仅TP>1复制。
+
+### 候选5验收与正式矩阵启动
+
+- 发布提交55bd66a5b0a3f2021b73a24831d2593417b521d9，全部本地静态检查exit0。metadata/prefix/state bank与候选4相同，其eager+graph lifecycle证据复用；本轮改动路径由实际TP2模型再验证。
+- fixed-r5-invariant 18条×128 tokens三方精确相同，接受统计完整且精确一致，analyze_correctness exit0。每rank额外embedding表0.1875GiB，运行时日志确认。
+- 同GPU4/5 profile：BS8共151个完整8-request step/rank；CPU中位TP0/1=0.286569/0.284759ms，GPU stream中位0.267839998/0.266400009ms，预先定义的中位数门槛通过。CPU均值0.310243/0.308708ms、P95 0.333589/0.337769ms、最大2.579079/2.490579ms；不能声称每一步或均值均<0.3ms。完整原始统计保留。
+- BS16共92个完整step/rank；CPU中位0.380133/0.383223ms，GPU stream中位0.360688/0.362768ms。与同invariant配置orig-r3-invariant的约20ms比较；旧native profile仅附录诊断。
+- 阶段一按记录的中位数口径达标，停止runtime迭代。正式矩阵冻结remote HEAD55bd66a5b，A12 GPU4/5，脚本run_service.py phase=matrix，r5-invariant(ar/fixed/dflash)、r5-official(loopcache)。完整512-token预热后3轮，每cell单次batch envelope。
+- 启动序列PID962730：r5-validation.exit=0后AR自动开始，AR端口31441；后续序列PID969210等待AR退出0，再fixed31442、DFlash31443、官方LoopCache31444。任何错误停止自动后续，由当前任务分析；不会把缺失数据当通过。
+- preflight.json逐服务保存主机RAM/swap、GPU占用进程、端口与GPU UUID，launch.json保存精确参数和环境。12月1日08:33 A12可用RAM1.9TiB、swap427MiB；前轮清理后GPU4/5均0MiB。
+
+### AR矩阵完成及容量边界
+
+- ar-r5-invariant：11个可行cell各完整512-token预热+3轮，主矩阵2048输入BS1/2/4/8/16/32的decode中位20.0912/38.1840/71.1106/131.0396/228.6043/373.3509 tok/s；4096输入BS1/2/4/8/16中位18.7962/35.4209/65.6415/115.0035/189.22（精确值见JSON）。
+- 4096、BS32预热发生明确KV pool OOM：2026-12-01 09:21:30两rank在alloc_token_slots申请512 slots时Available full tokens=0，RuntimeError: Out of memory. Try to lower your batch size.；并非CUDA显存分配OutOfMemoryError。客户端空stream后assert，driver exit1，execution.json仍保留passed=false，不改写失败为通过。此点为用户要求的容量边界，没有三轮有效吞吐。
+- 该服务退出后GPU4/5均0MiB；AR后续自动序列因exit1停止，分析确认为预期容量边界后手动开始fixed全矩阵，PID1016817、端口31442，runtime仍55bd66a5b，未改源码/参数。
+- AR完整原始数据下载evidence/ar-matrix-r5.tar.gz并解压；审计11可行cell长度/停止均正确、重复输出一致。相同请求在不同BS间完整512 tokens均一致（ar-batch-invariance.json）。collect_matrix基于明确server错误证据标记kv_pool_oom；原execution失败记录保留。
+- 后处理继续按既有交付计划完善：三轮峰值显存最大值、无效/回退点实际width、完整512-token跨系统审计、可复现Markdown生成。它们不改变冻结的实验runtime或计时口径。
+
+### LoopSpec_fixed矩阵进展
+
+- 2048→512、BS1/2/4/8/16/32均完成完整预热和三轮：decode中位约53.31/90.72/146.35/201.27/285.09/350.64 tok/s（最终以原始JSON精确数值为准）。BS32相对AR约0.94×，保留该性能交叉，不筛除不利结果。
+- 4096→512、BS1/2/4/8/16已完成三轮；BS16中位219.4969 tok/s。中途审计已完成的前10个cell，共234条完整512-token序列全部与对应AR精确一致；最终全部cell还需统一审计。
