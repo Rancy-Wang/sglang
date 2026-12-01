@@ -295,3 +295,7 @@ R29修复后A12空闲0/1上完整同前缀审计结束，254/2032位置argmax分
 
 用户明确允许其他GPU跑矩阵。重新检查A10>A11>A12后，A10 GPU0/1均空闲0MiB，优先选择它们；A11全部占用，A12原4/5仍占用。只终止本任务A12等待进程1436054（核实无子服务），未终止任何GPU任务。新卡组固定GPU-28724466-676c-013c-747a-ae88ed3f11ec / GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f。
 验收驱动增加显式卡号/UUID及四基线路径，所有源码SHA仍冻结、每阶段检查空闲并清理。顺序为LCS、LoopSpec_fixed、LoopCache、DFlash、AR完整矩阵，然后正确性/Host、采样、同前缀AR审计和Profiler；不把A10结果与旧A12结果拼成配对加速比。四基线复用任务1源码55bd66a5b0（LoopCache官方e8bb649c26）和原驱动/环境。新root独立保存原fixture副本并断言token IDs/模板完全一致。风险为基线参数或环境漏传，通过启动参数逐项核对、静态检查与真实启动验证；不改变任何运行算法、量化、prompt或计时公式。
+
+首次A10驱动164397e58在打印主机名时将nodename属性误写成函数，在模型启动前退出。修正为5eae4d46b，通过五次矩阵和五次验证/Profiler命令的无GPU控制流程检查后，以新attempt final-a10-r31b启动；旧失败日志保留。该提交与0ab88db24的python/sglang无差异。
+
+A10最终LCS矩阵已完成：2048的BS1/2/4/8/16/32为125.238/196.359/330.769/495.495/656.208/838.555 tok/s（decode中位）；4096的BS1/2/4/8/16为121.210/188.273/272.430/369.760/453.273 tok/s，BS32真实KV pool OOM。精确数值以evidence/final-a10/lcs/capacity-results.json为准。逐项核对11个有效cell的512-token预热和3次正式测量，282条正式请求共144384输出tokens；从原始SSE重算decode和整请求吞吐全部一致，无重入或提前结束。申请512个KV token时可用数为0，原execution退出1保留，单独capacity-results标记OOM。LCS cleanup快照GPU0/1均0MiB，随后同卡fixed基线已自动启动；这是LCS阶段清理，不代表全部验收完成后已释放。

@@ -1,0 +1,22 @@
+{
+  "lines": [
+    "[2026-12-01 15:50:15 TP0] Out of memory. Try to lower your batch size.",
+    "Try to allocate 512 tokens.",
+    "Available full tokens: 0 (full_available_size=0 + full_evictable_size_=0)",
+    "[2026-12-01 15:50:15 TP1] Out of memory. Try to lower your batch size.",
+    "Try to allocate 512 tokens.",
+    "Available full tokens: 0 (full_available_size=0 + full_evictable_size_=0)",
+    "RuntimeError: Out of memory. Try to lower your batch size.",
+    "Try to allocate 512 tokens.",
+    "Available full tokens: 0 (full_available_size=0 + full_evictable_size_=0)",
+    "RuntimeError: Out of memory. Try to lower your batch size.",
+    "Try to allocate 512 tokens.",
+    "Available full tokens: 0 (full_available_size=0 + full_evictable_size_=0)"
+  ],
+  "exit": {
+    "passed": false,
+    "error": "AssertionError({'rid': 'lcs-l4096-b32-warmup-0', 'input_tokens': 4096, 'output_ids': [], 'events': [], 'sent': 4114752.163279476, 'meta': None})",
+    "phase": "matrix",
+    "sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e"
+  }
+}

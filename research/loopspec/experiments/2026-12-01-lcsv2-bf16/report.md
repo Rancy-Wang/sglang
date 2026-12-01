@@ -2,6 +2,8 @@
 
 **状态：运行最终验收，尚未完成。** 用户已批准默认dec4、1-ULP argmax等价和Host中位/均值<0.2ms，并明确允许更换GPU。最终选择优先级最高且空闲的A10 GPU0/1，五系统全部在这同一对卡上重新测量；不将A10的LCS结果与A12旧基线计算配对加速比。算法冻结于0ab88db24，实际被测checkout为5eae4d46b；两者的python/sglang完全相同，后续提交仅包含验收驱动及证据。运行目录为远端a10-final，attempt为final-a10-r31b。
 
+最终LCS扫描已完成11个有效点和4096/BS32真实KV容量边界，详见[实测结果](evidence/final-a10/lcs/capacity-results.json)与[原始输出和SSE计时核验](evidence/final-a10/lcs/raw-measurement-audit.json)。四基线仍在同卡重跑，最终正确性、Host与Profiler尚待完成；当前不发布最终五系统加速比。
+
 第19轮A12历史诊断中，11个容量内组合的decode全部快于四个基线，BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）；这些数值不是最终dec4验收结果，且部分大BS的整请求E2E仍慢于LoopCache。最终报告将并列展示decode与整请求吞吐。
 
 用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。最新完整矩阵候选为`dfb9765a8867125655dca50babf1979e0222bafc`；独立开发worktree继续改进proposal策略。下文区分第10轮历史Profiler、最新第19轮矩阵与第26轮正确性诊断和第24轮新Profiler。用户已明确确认：γ与一致性门槛继续使用任务1冻结输入。

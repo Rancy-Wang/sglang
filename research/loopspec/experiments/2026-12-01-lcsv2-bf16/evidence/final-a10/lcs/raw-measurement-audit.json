@@ -1,0 +1,101 @@
+{
+  "source_sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+  "valid_cells": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "warmup_tokens": 512,
+      "repeats": 3,
+      "request_output_tokens": 512,
+      "output_and_sse_timing_verified": true
+    }
+  ],
+  "measured_requests": 282,
+  "measured_output_tokens": 144384,
+  "capacity": {
+    "length": 4096,
+    "bs": 32,
+    "status": "kv_pool_oom"
+  },
+  "passed": true
+}
