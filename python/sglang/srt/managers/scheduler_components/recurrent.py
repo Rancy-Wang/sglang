@@ -41,7 +41,8 @@ class RecurrentScheduler:
         self.pending = []
         self.completed = []
         self.chunks = deque()
-        self.last_was_prefill = False
+        self.prefill_steps = 0
+        self.decode_steps = getattr(self.policy, "recurrent_decode_steps", 1)
 
     def inflight_batches(self):
         return ([w.batch for w in self.pending] + self.completed
@@ -104,12 +105,15 @@ class RecurrentScheduler:
         self.pending = [w for w in self.pending if w.batch.reqs]
         prefills = [w for w in self.pending if w.batch.forward_mode.is_extend()]
         decodes = [w for w in self.pending if w.batch.forward_mode.is_decode()]
-        if prefills and (not decodes or not self.last_was_prefill):
+        # Balance core work, not dispatch calls: an LCS dispatch contains four
+        # complete recurrent steps. Give pending prefills the same four steps
+        # between decode cycles, retaining the one-step default for AR/LoopSpec.
+        if prefills and (not decodes or self.prefill_steps < self.decode_steps):
             selected = [prefills[0]]
-            self.last_was_prefill = True
+            self.prefill_steps += 1
         else:
             selected = decodes
-            self.last_was_prefill = False
+            self.prefill_steps = 0
         if not selected:
             return NextBatchPlan(batch_to_run=None, running_batch=running)
         # Rotate partial prefill work to avoid monopolizing all R loops.

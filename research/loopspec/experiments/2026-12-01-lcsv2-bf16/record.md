@@ -197,3 +197,11 @@ A12第14轮greedy γ BS1/8=3.175/2.983847，sampling=3.256410/3.064857；Host BS
 第14轮同前缀审计汇总：BS1/8共254/2032位置，argmax分叉0/10，10处均在既有proxy ULP阈值内；完整共同top4中心化漂移最大1.659235/3.428397，仍不能称full logits一致。ULP使用LCS raw-logit幅值，因为AR接口仅提供logprob；这只是proxy并列检验，不能冒称已保存AR原始logits。
 
 第17轮目的：去掉同步LCS中无消费者的FutureMap副本，而非减少合法状态发布。依据：LCS配置强制disable_overlap、拒绝mixed_chunk；recurrent路径在run_batch提前返回，跳过resolve_seq_lens_cpu；LoopSpecInput.prepare_for_decode直接使用自有GPU bonus/new_seq_lens。范围：policy声明uses_recurrent_future_map=False，coordinator仅在该模式跳过FutureMap写入/事件及future_indices，仍保存独立GPU relay和CPU output；其他算法默认原路径。风险：隐藏的relay消费者、prefill转decode生命周期；源码调用点已审查，batch合并/过滤保留直接状态。验证publication oracle含callback有/无两条路径、真实TP2 greedy/sampling/Host及后续全矩阵。所有门槛保持，不改R16冻结测量。
+
+### 第17轮初验与dec4消融 / 第18轮prefill工作预算
+
+2d6143e26d：publication oracle两路径通过；默认dec2 A10 greedy γ BS1/8=3.175/2.915352、sampling=3.256410/3.055639。Host BS8中位TP0/1=.29081/.28902ms，publish约.134ms，仍未达.2ms。该时段prepare/replay成本比先前更高，不以跨时段差额冒称纯发布优化收益。
+按用户预留的参数运行dec4消融（默认仍dec2）：greedy γ BS1/8=3.256410/3.121352，通过该次γ阈值；sampling尚在运行。dec4不是“仅第0/1层”的dec2交付，不以其结果替代默认方案验收。
+R16 A12矩阵2048/BS16三次约607tok/s，已超过fixed该点1.7×底线；BS32仍decode barrier无效，双长度扫描未全部结束。
+
+第18轮目的：修复4-Tick策略与native prefill调度单位不一致造成的首token接纳过慢。范围仅scheduler prefill工作预算：AR/LoopSpec仍每decode调度1个core step对应1步prefill；LCS一个decode调度执行4步，因此在两个cycle之间允许4步pending prefill。保持chunked_prefill_size512、请求输入、输出512、物理卡和其他setting；没有强制全请求prefill完才decode。风险：prefill/streaming公平性、入队/完成时批次变化；以真实128token功能及完整矩阵BS32 barrier核验，不靠调整计时分母。R16矩阵clone继续冻结；本轮在dev worktree单独验证。
