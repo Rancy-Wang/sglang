@@ -1,0 +1,2509 @@
+{
+  "systems": {
+    "loopcache": {
+      "directory": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/matrix/loopcache-final-a10-r31b",
+      "launch": {
+        "command": [
+          "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/loopcache-env/bin/python",
+          "/homes/ruoxi07/repo/sglang-gpu-metadata/research/loopspec/experiments/2026-12-01-gpu-metadata/observe_loopcache.py",
+          "--model-path",
+          "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+          "--trust-remote-code",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "31544",
+          "--tp-size",
+          "2",
+          "--dtype",
+          "bfloat16",
+          "--context-length",
+          "8192",
+          "--max-running-requests",
+          "32",
+          "--mem-fraction-static",
+          ".85",
+          "--disable-radix-cache",
+          "--chunked-prefill-size",
+          "512",
+          "--random-seed",
+          "0",
+          "--stream-interval",
+          "1",
+          "--loopcache-method",
+          "3",
+          "--loopcache-model",
+          "ouro-2.6b-thinking"
+        ],
+        "sha": "e8bb649c260dce7ece85958ce1288b131596c74e",
+        "repo": "/homes/ruoxi07/repo/LoopCache-official",
+        "gpu": "index, uuid, name, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, NVIDIA A100-SXM4-80GB, 0 MiB\n",
+        "math_profile": "native",
+        "env": {
+          "PYTHONPATH": "/homes/ruoxi07/repo/LoopCache-official:/homes/ruoxi07/repo/LoopCache-official/sglang",
+          "CUDA_VISIBLE_DEVICES": "0,1",
+          "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+          "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+          "PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin:/homes/ruoxi07/anaconda3/condabin:/homes/ruoxi07/.nvm/versions/node/v24.18.0/bin:/homes/ruoxi07/.local/bin:/homes/ruoxi07/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+          "SPECVQ_GEMM_FULL_PRECISION": null,
+          "SPECVQ_INVARIANT_MATH": null,
+          "SGLANG_ENABLE_COLOCATED_BATCH_GEN": null
+        },
+        "metric": "client wall decode after all first tokens; not kernel-only"
+      },
+      "execution": {
+        "passed": true,
+        "phase": "matrix",
+        "sha": "e8bb649c260dce7ece85958ce1288b131596c74e"
+      },
+      "gpu_after": {
+        "snapshot": "index, uuid, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, 0 MiB\n"
+      }
+    }
+  },
+  "cells": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 1,
+          "output_tokens": 512,
+          "peak_gpu_memory_gib": 6.130859375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 511,
+          "decode_start": 4116452.77742726,
+          "decode_end": 4116463.25782108,
+          "tokens_before_decode_barrier": [
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 10.480393819976598,
+          "decode_tokens_s": 48.757709755714224,
+          "e2e_seconds": 11.194686061702669,
+          "e2e_tokens_s": 45.73598555403587,
+          "tpot_ms": 20.50957694711663,
+          "ttft_ms": 714.2922417260706
+        },
+        {
+          "label": "measure-1",
+          "bs": 1,
+          "output_tokens": 512,
+          "peak_gpu_memory_gib": 6.130859375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 511,
+          "decode_start": 4116463.974972022,
+          "decode_end": 4116474.451549553,
+          "tokens_before_decode_barrier": [
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 10.476577530615032,
+          "decode_tokens_s": 48.77547066365303,
+          "e2e_seconds": 11.183028742671013,
+          "e2e_tokens_s": 45.78366127651669,
+          "tpot_ms": 20.502108670479515,
+          "ttft_ms": 706.4512120559812
+        },
+        {
+          "label": "measure-2",
+          "bs": 1,
+          "output_tokens": 512,
+          "peak_gpu_memory_gib": 6.130859375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 511,
+          "decode_start": 4116475.164259365,
+          "decode_end": 4116485.645667655,
+          "tokens_before_decode_barrier": [
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 10.481408290099353,
+          "decode_tokens_s": 48.75299061507662,
+          "e2e_seconds": 11.183546083047986,
+          "e2e_tokens_s": 45.78154336718739,
+          "tpot_ms": 20.51156221154472,
+          "ttft_ms": 702.1377929486334
+        }
+      ],
+      "decode_tokens_s_median": 48.757709755714224,
+      "e2e_tokens_s_median": 45.78154336718739,
+      "tpot_ms_median": 20.50957694711663,
+      "ttft_ms_median": 706.4512120559812,
+      "peak_gpu_memory_gib_median": 6.130859375,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.291479820627803,
+          "acceptance_rate": null,
+          "actual_batches": [
+            1
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 223,
+          "graph_enabled": true,
+          "emitted": 511,
+          "active_cycles": 223,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5728699551569507,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.291479820627803,
+          "acceptance_rate": null,
+          "actual_batches": [
+            1
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 223,
+          "graph_enabled": true,
+          "emitted": 511,
+          "active_cycles": 223,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5728699551569507,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.291479820627803,
+          "acceptance_rate": null,
+          "actual_batches": [
+            1
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 223,
+          "graph_enabled": true,
+          "emitted": 511,
+          "active_cycles": 223,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5728699551569507,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 1,
+        "output_tokens": 512,
+        "peak_gpu_memory_gib": 6.138671875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 511,
+        "decode_start": 4116441.071805397,
+        "decode_end": 4116452.052221878,
+        "tokens_before_decode_barrier": [
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.980416480917484,
+        "decode_tokens_s": 46.53739690912914,
+        "e2e_seconds": 11.752444731071591,
+        "e2e_tokens_s": 43.565403770532406,
+        "tpot_ms": 21.4880948745939,
+        "ttft_ms": 772.0282501541078
+      },
+      "peak_gpu_memory_gib_max": 6.130859375,
+      "peak_workload_gpu_memory_gib_max": 6.138671875,
+      "prefill_and_admission_seconds_median": 0.7064512120559812,
+      "decode_seconds_median": 10.480393819976598,
+      "e2e_seconds_median": 11.183546083047986,
+      "gamma_median": 2.291479820627803,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        1
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 2,
+          "output_tokens": 1024,
+          "peak_gpu_memory_gib": 9.09375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 1022,
+          "decode_start": 4116499.35277156,
+          "decode_end": 4116510.953419746,
+          "tokens_before_decode_barrier": [
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.600648185703903,
+          "decode_tokens_s": 88.09852549958933,
+          "e2e_seconds": 12.329744627699256,
+          "e2e_tokens_s": 83.05119294194819,
+          "tpot_ms": 21.988381390184628,
+          "ttft_ms": 729.0649169590324
+        },
+        {
+          "label": "measure-1",
+          "bs": 2,
+          "output_tokens": 1024,
+          "peak_gpu_memory_gib": 9.09375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 1022,
+          "decode_start": 4116511.710577817,
+          "decode_end": 4116523.383750091,
+          "tokens_before_decode_barrier": [
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.673172273673117,
+          "decode_tokens_s": 87.55117940861282,
+          "e2e_seconds": 12.41968729486689,
+          "e2e_tokens_s": 82.44974093858414,
+          "tpot_ms": 22.12637263749327,
+          "ttft_ms": 746.479116147384
+        },
+        {
+          "label": "measure-2",
+          "bs": 2,
+          "output_tokens": 1024,
+          "peak_gpu_memory_gib": 9.09375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 1022,
+          "decode_start": 4116524.106817692,
+          "decode_end": 4116535.766715467,
+          "tokens_before_decode_barrier": [
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.659897774923593,
+          "decode_tokens_s": 87.65085421228723,
+          "e2e_seconds": 12.37082070717588,
+          "e2e_tokens_s": 82.77542971793403,
+          "tpot_ms": 22.100542384471357,
+          "ttft_ms": 710.9004678204656
+        }
+      ],
+      "decode_tokens_s_median": 87.65085421228723,
+      "e2e_tokens_s_median": 82.77542971793403,
+      "tpot_ms_median": 22.100542384471357,
+      "ttft_ms_median": 729.0649169590324,
+      "peak_gpu_memory_gib_median": 9.09375,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.2265795206971677,
+          "acceptance_rate": null,
+          "actual_batches": [
+            2
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 237,
+          "graph_enabled": true,
+          "emitted": 1022,
+          "active_cycles": 459,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5566448801742919,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.2265795206971677,
+          "acceptance_rate": null,
+          "actual_batches": [
+            2
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 237,
+          "graph_enabled": true,
+          "emitted": 1022,
+          "active_cycles": 459,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5566448801742919,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.2265795206971677,
+          "acceptance_rate": null,
+          "actual_batches": [
+            2
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 237,
+          "graph_enabled": true,
+          "emitted": 1022,
+          "active_cycles": 459,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5566448801742919,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 2,
+        "output_tokens": 1024,
+        "peak_gpu_memory_gib": 9.078125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1022,
+        "decode_start": 4116486.5383977,
+        "decode_end": 4116498.611342199,
+        "tokens_before_decode_barrier": [
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.072944499086589,
+        "decode_tokens_s": 84.65209130028902,
+        "e2e_seconds": 12.945057505276054,
+        "e2e_tokens_s": 79.1035497202423,
+        "tpot_ms": 22.910386316183,
+        "ttft_ms": 872.0886816736311
+      },
+      "peak_gpu_memory_gib_max": 9.09375,
+      "peak_workload_gpu_memory_gib_max": 9.09375,
+      "prefill_and_admission_seconds_median": 0.7290964419953525,
+      "decode_seconds_median": 11.659897774923593,
+      "e2e_seconds_median": 12.37082070717588,
+      "gamma_median": 2.2265795206971677,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        2
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 4,
+          "output_tokens": 2048,
+          "peak_gpu_memory_gib": 12.54296875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 2044,
+          "decode_start": 4116550.341833727,
+          "decode_end": 4116562.183627315,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.841793587896973,
+          "decode_tokens_s": 172.6089873825441,
+          "e2e_seconds": 12.854174697771668,
+          "e2e_tokens_s": 159.32567030966447,
+          "tpot_ms": 22.87922041384055,
+          "ttft_ms": 1012.3421648750082
+        },
+        {
+          "label": "measure-1",
+          "bs": 4,
+          "output_tokens": 2048,
+          "peak_gpu_memory_gib": 12.54296875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 2044,
+          "decode_start": 4116563.201690125,
+          "decode_end": 4116575.052790882,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.851100757252425,
+          "decode_tokens_s": 172.47343026335756,
+          "e2e_seconds": 12.85671756695956,
+          "e2e_tokens_s": 159.2941580410189,
+          "tpot_ms": 22.89640361674626,
+          "ttft_ms": 1005.5735898204148
+        },
+        {
+          "label": "measure-2",
+          "bs": 4,
+          "output_tokens": 2048,
+          "peak_gpu_memory_gib": 12.54296875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 2044,
+          "decode_start": 4116576.077592492,
+          "decode_end": 4116587.950457918,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.872865425888449,
+          "decode_tokens_s": 172.15726167864378,
+          "e2e_seconds": 12.882533647119999,
+          "e2e_tokens_s": 158.97493894439376,
+          "tpot_ms": 22.938783115155104,
+          "ttft_ms": 1009.5368012553081
+        }
+      ],
+      "decode_tokens_s_median": 172.47343026335756,
+      "e2e_tokens_s_median": 159.2941580410189,
+      "tpot_ms_median": 22.89640361674626,
+      "ttft_ms_median": 1009.5368012553081,
+      "peak_gpu_memory_gib_median": 12.54296875,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.2314410480349345,
+          "acceptance_rate": null,
+          "actual_batches": [
+            4
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 232,
+          "graph_enabled": true,
+          "emitted": 2044,
+          "active_cycles": 916,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5578602620087336,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.2314410480349345,
+          "acceptance_rate": null,
+          "actual_batches": [
+            4
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 232,
+          "graph_enabled": true,
+          "emitted": 2044,
+          "active_cycles": 916,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5578602620087336,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.2314410480349345,
+          "acceptance_rate": null,
+          "actual_batches": [
+            4
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 232,
+          "graph_enabled": true,
+          "emitted": 2044,
+          "active_cycles": 916,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5578602620087336,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 4,
+        "output_tokens": 2048,
+        "peak_gpu_memory_gib": 15.4375,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2044,
+        "decode_start": 4116536.873692254,
+        "decode_end": 4116549.315042158,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.441349904052913,
+        "decode_tokens_s": 164.2908539477813,
+        "e2e_seconds": 13.517611962277442,
+        "e2e_tokens_s": 151.5060504558938,
+        "tpot_ms": 24.050604378432766,
+        "ttft_ms": 1076.20592310559
+      },
+      "peak_gpu_memory_gib_max": 12.54296875,
+      "peak_workload_gpu_memory_gib_max": 15.4375,
+      "prefill_and_admission_seconds_median": 1.00966822123155,
+      "decode_seconds_median": 11.851100757252425,
+      "e2e_seconds_median": 12.85671756695956,
+      "gamma_median": 2.2314410480349345,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        4
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 8,
+          "output_tokens": 4096,
+          "peak_gpu_memory_gib": 21.208984375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 4088,
+          "decode_start": 4116608.028827833,
+          "decode_end": 4116623.389555953,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 15.360728119965643,
+          "decode_tokens_s": 266.1332176491347,
+          "e2e_seconds": 17.31347096292302,
+          "e2e_tokens_s": 236.5787893583919,
+          "tpot_ms": 27.263907370988623,
+          "ttft_ms": 1952.6791397947818
+        },
+        {
+          "label": "measure-1",
+          "bs": 8,
+          "output_tokens": 4096,
+          "peak_gpu_memory_gib": 21.208984375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 4088,
+          "decode_start": 4116625.353499387,
+          "decode_end": 4116640.695733347,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 15.34223396005109,
+          "decode_tokens_s": 266.45402557701493,
+          "e2e_seconds": 17.284686535131186,
+          "e2e_tokens_s": 236.97276729172182,
+          "tpot_ms": 27.23148950888664,
+          "ttft_ms": 1942.372887104284
+        },
+        {
+          "label": "measure-2",
+          "bs": 8,
+          "output_tokens": 4096,
+          "peak_gpu_memory_gib": 21.208984375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 4088,
+          "decode_start": 4116642.65468746,
+          "decode_end": 4116657.975597462,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 15.320910002104938,
+          "decode_tokens_s": 266.82488177519156,
+          "e2e_seconds": 17.26166898617521,
+          "e2e_tokens_s": 237.28875830491637,
+          "tpot_ms": 27.19615827999834,
+          "ttft_ms": 1940.6959942425601
+        }
+      ],
+      "decode_tokens_s_median": 266.45402557701493,
+      "e2e_tokens_s_median": 236.97276729172182,
+      "tpot_ms_median": 27.23148950888664,
+      "ttft_ms_median": 1942.372887104284,
+      "peak_gpu_memory_gib_median": 21.208984375,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.213318895506226,
+          "acceptance_rate": null,
+          "actual_batches": [
+            8
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 257,
+          "graph_enabled": true,
+          "emitted": 4088,
+          "active_cycles": 1847,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5533297238765565,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.213318895506226,
+          "acceptance_rate": null,
+          "actual_batches": [
+            8
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 257,
+          "graph_enabled": true,
+          "emitted": 4088,
+          "active_cycles": 1847,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5533297238765565,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.213318895506226,
+          "acceptance_rate": null,
+          "actual_batches": [
+            8
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 257,
+          "graph_enabled": true,
+          "emitted": 4088,
+          "active_cycles": 1847,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5533297238765565,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 8,
+        "output_tokens": 4096,
+        "peak_gpu_memory_gib": 28.95703125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 4088,
+        "decode_start": 4116590.054728946,
+        "decode_end": 4116606.040580021,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 15.985851075034589,
+        "decode_tokens_s": 255.72614062346096,
+        "e2e_seconds": 18.069372654426843,
+        "e2e_tokens_s": 226.68191521284027,
+        "tpot_ms": 28.485612898432592,
+        "ttft_ms": 2083.446875505615
+      },
+      "peak_gpu_memory_gib_max": 21.208984375,
+      "peak_workload_gpu_memory_gib_max": 28.95703125,
+      "prefill_and_admission_seconds_median": 1.9424525750800967,
+      "decode_seconds_median": 15.34223396005109,
+      "e2e_seconds_median": 17.284686535131186,
+      "gamma_median": 2.213318895506226,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        8
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 16,
+          "output_tokens": 8192,
+          "peak_gpu_memory_gib": 37.2421875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 8176,
+          "decode_start": 4116686.034802705,
+          "decode_end": 4116705.900580029,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 19.865777323953807,
+          "decode_tokens_s": 411.56204797189196,
+          "e2e_seconds": 23.49370696209371,
+          "e2e_tokens_s": 348.6891197382138,
+          "tpot_ms": 35.72471753032076,
+          "ttft_ms": 3627.714759815717
+        },
+        {
+          "label": "measure-1",
+          "bs": 16,
+          "output_tokens": 8192,
+          "peak_gpu_memory_gib": 37.2421875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 8176,
+          "decode_start": 4116709.549507067,
+          "decode_end": 4116729.449620159,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 19.900113091804087,
+          "decode_tokens_s": 410.8519364830799,
+          "e2e_seconds": 23.519776151049882,
+          "e2e_tokens_s": 348.30263465897497,
+          "tpot_ms": 35.795117888910376,
+          "ttft_ms": 3619.5088291715365
+        },
+        {
+          "label": "measure-2",
+          "bs": 16,
+          "output_tokens": 8192,
+          "peak_gpu_memory_gib": 37.2421875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 8176,
+          "decode_start": 4116733.096515566,
+          "decode_end": 4116752.97491366,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 19.878398093860596,
+          "decode_tokens_s": 411.30074774612456,
+          "e2e_seconds": 23.496464841999114,
+          "e2e_tokens_s": 348.6481926147922,
+          "tpot_ms": 35.74872320338377,
+          "ttft_ms": 3617.8704848280177
+        }
+      ],
+      "decode_tokens_s_median": 411.30074774612456,
+      "e2e_tokens_s_median": 348.6481926147922,
+      "tpot_ms_median": 35.74872320338377,
+      "ttft_ms_median": 3619.5088291715365,
+      "peak_gpu_memory_gib_median": 37.2421875,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.1872659176029963,
+          "acceptance_rate": null,
+          "actual_batches": [
+            16
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 258,
+          "graph_enabled": true,
+          "emitted": 8176,
+          "active_cycles": 3738,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5468164794007491,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.1872659176029963,
+          "acceptance_rate": null,
+          "actual_batches": [
+            16
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 258,
+          "graph_enabled": true,
+          "emitted": 8176,
+          "active_cycles": 3738,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5468164794007491,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.1872659176029963,
+          "acceptance_rate": null,
+          "actual_batches": [
+            16
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 258,
+          "graph_enabled": true,
+          "emitted": 8176,
+          "active_cycles": 3738,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5468164794007491,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 16,
+        "output_tokens": 8192,
+        "peak_gpu_memory_gib": 53.01953125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 8176,
+        "decode_start": 4116661.790589373,
+        "decode_end": 4116682.3392431,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 20.54865372693166,
+        "decode_tokens_s": 397.8849470456693,
+        "e2e_seconds": 24.24254494300112,
+        "e2e_tokens_s": 337.91831753889556,
+        "tpot_ms": 37.064039373475104,
+        "ttft_ms": 3693.7275172094814
+      },
+      "peak_gpu_memory_gib_max": 37.2421875,
+      "peak_workload_gpu_memory_gib_max": 53.01953125,
+      "prefill_and_admission_seconds_median": 3.619663059245795,
+      "decode_seconds_median": 19.878398093860596,
+      "e2e_seconds_median": 23.496464841999114,
+      "gamma_median": 2.1872659176029963,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        16
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 32,
+          "output_tokens": 16384,
+          "peak_gpu_memory_gib": 69.26171875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 16352,
+          "decode_start": 4116799.700058264,
+          "decode_end": 4116831.699911374,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 31.999853109940886,
+          "decode_tokens_s": 511.0023456613988,
+          "e2e_seconds": 38.83262789295986,
+          "e2e_tokens_s": 421.91324381037646,
+          "tpot_ms": 58.343615957155116,
+          "ttft_ms": 6832.389477844117
+        },
+        {
+          "label": "measure-1",
+          "bs": 32,
+          "output_tokens": 16384,
+          "peak_gpu_memory_gib": 69.26171875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 16352,
+          "decode_start": 4116838.585077325,
+          "decode_end": 4116870.605777654,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 32.02070032898337,
+          "decode_tokens_s": 510.6696553166601,
+          "e2e_seconds": 38.85580844199285,
+          "e2e_tokens_s": 421.66153934126436,
+          "tpot_ms": 58.3840635616946,
+          "ttft_ms": 6834.758302517002
+        },
+        {
+          "label": "measure-2",
+          "bs": 32,
+          "output_tokens": 16384,
+          "peak_gpu_memory_gib": 69.26171875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 16352,
+          "decode_start": 4116877.488336065,
+          "decode_end": 4116909.499827004,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 32.01149093918502,
+          "decode_tokens_s": 510.8165699331311,
+          "e2e_seconds": 38.845812311861664,
+          "e2e_tokens_s": 421.7700448240364,
+          "tpot_ms": 58.374073205773406,
+          "ttft_ms": 6833.839155631722
+        }
+      ],
+      "decode_tokens_s_median": 510.8165699331311,
+      "e2e_tokens_s_median": 421.7700448240364,
+      "tpot_ms_median": 58.374073205773406,
+      "ttft_ms_median": 6833.839155631722,
+      "peak_gpu_memory_gib_median": 69.26171875,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.1928389432747752,
+          "acceptance_rate": null,
+          "actual_batches": [
+            32
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 16352,
+          "active_cycles": 7457,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5482097358186938,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.1928389432747752,
+          "acceptance_rate": null,
+          "actual_batches": [
+            32
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 16352,
+          "active_cycles": 7457,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5482097358186938,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.1928389432747752,
+          "acceptance_rate": null,
+          "actual_batches": [
+            32
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 16352,
+          "active_cycles": 7457,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5482097358186938,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 32,
+        "output_tokens": 16384,
+        "peak_gpu_memory_gib": 77.4765625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 16352,
+        "decode_start": 4116760.297318764,
+        "decode_end": 4116792.816399763,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 32.51908099884167,
+        "decode_tokens_s": 502.8432384230802,
+        "e2e_seconds": 39.80403382470831,
+        "e2e_tokens_s": 411.61657313811367,
+        "tpot_ms": 59.36171014082081,
+        "ttft_ms": 7284.629335888894
+      },
+      "peak_gpu_memory_gib_max": 69.26171875,
+      "peak_workload_gpu_memory_gib_max": 77.4765625,
+      "prefill_and_admission_seconds_median": 6.834321372676641,
+      "decode_seconds_median": 32.01149093918502,
+      "e2e_seconds_median": 38.845812311861664,
+      "gamma_median": 2.1928389432747752,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        32
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 1,
+          "output_tokens": 512,
+          "peak_gpu_memory_gib": 8.57421875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 511,
+          "decode_start": 4116923.395567891,
+          "decode_end": 4116933.615149832,
+          "tokens_before_decode_barrier": [
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 10.219581940677017,
+          "decode_tokens_s": 50.00204538368306,
+          "e2e_seconds": 11.65733014466241,
+          "e2e_tokens_s": 43.920862980313856,
+          "tpot_ms": 19.99918187999416,
+          "ttft_ms": 1437.748203985393
+        },
+        {
+          "label": "measure-1",
+          "bs": 1,
+          "output_tokens": 512,
+          "peak_gpu_memory_gib": 8.57421875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 511,
+          "decode_start": 4116935.040715586,
+          "decode_end": 4116945.267311106,
+          "tokens_before_decode_barrier": [
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 10.226595520041883,
+          "decode_tokens_s": 49.96775310009593,
+          "e2e_seconds": 11.641433734912425,
+          "e2e_tokens_s": 43.98083703938651,
+          "tpot_ms": 20.01290708423069,
+          "ttft_ms": 1414.8382148705423
+        },
+        {
+          "label": "measure-2",
+          "bs": 1,
+          "output_tokens": 512,
+          "peak_gpu_memory_gib": 8.57421875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 511,
+          "decode_start": 4116946.70015158,
+          "decode_end": 4116956.917745711,
+          "tokens_before_decode_barrier": [
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 10.217594130896032,
+          "decode_tokens_s": 50.0117731682877,
+          "e2e_seconds": 11.64004075480625,
+          "e2e_tokens_s": 43.98610028823067,
+          "tpot_ms": 19.99529184128382,
+          "ttft_ms": 1422.4466239102185
+        }
+      ],
+      "decode_tokens_s_median": 50.00204538368306,
+      "e2e_tokens_s_median": 43.98083703938651,
+      "tpot_ms_median": 19.99918187999416,
+      "ttft_ms_median": 1422.4466239102185,
+      "peak_gpu_memory_gib_median": 8.57421875,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.365740740740741,
+          "acceptance_rate": null,
+          "actual_batches": [
+            1
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 216,
+          "graph_enabled": true,
+          "emitted": 511,
+          "active_cycles": 216,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5914351851851852,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.365740740740741,
+          "acceptance_rate": null,
+          "actual_batches": [
+            1
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 216,
+          "graph_enabled": true,
+          "emitted": 511,
+          "active_cycles": 216,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5914351851851852,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.365740740740741,
+          "acceptance_rate": null,
+          "actual_batches": [
+            1
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 216,
+          "graph_enabled": true,
+          "emitted": 511,
+          "active_cycles": 216,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5914351851851852,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 1,
+        "output_tokens": 512,
+        "peak_gpu_memory_gib": 69.283203125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 511,
+        "decode_start": 4116911.014985665,
+        "decode_end": 4116921.947302618,
+        "tokens_before_decode_barrier": [
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.93231695285067,
+        "decode_tokens_s": 46.74215010448938,
+        "e2e_seconds": 12.391585336066782,
+        "e2e_tokens_s": 41.31836130037209,
+        "tpot_ms": 21.393966639629493,
+        "ttft_ms": 1459.2683832161129
+      },
+      "peak_gpu_memory_gib_max": 8.57421875,
+      "peak_workload_gpu_memory_gib_max": 69.283203125,
+      "prefill_and_admission_seconds_median": 1.4224466239102185,
+      "decode_seconds_median": 10.219581940677017,
+      "e2e_seconds_median": 11.641433734912425,
+      "gamma_median": 2.365740740740741,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        1
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 2,
+          "output_tokens": 1024,
+          "peak_gpu_memory_gib": 12.373046875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 1022,
+          "decode_start": 4116971.665957425,
+          "decode_end": 4116983.04569614,
+          "tokens_before_decode_barrier": [
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.379738715011626,
+          "decode_tokens_s": 89.80874039329433,
+          "e2e_seconds": 12.801614169031382,
+          "e2e_tokens_s": 79.98991271563058,
+          "tpot_ms": 21.646703253527505,
+          "ttft_ms": 1421.8466090969741
+        },
+        {
+          "label": "measure-1",
+          "bs": 2,
+          "output_tokens": 1024,
+          "peak_gpu_memory_gib": 12.373046875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 1022,
+          "decode_start": 4116984.468433505,
+          "decode_end": 4116995.851422283,
+          "tokens_before_decode_barrier": [
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.382988777942955,
+          "decode_tokens_s": 89.78309826504879,
+          "e2e_seconds": 12.794070252683014,
+          "e2e_tokens_s": 80.03707809758662,
+          "tpot_ms": 21.653081094499846,
+          "ttft_ms": 1411.0593348741531
+        },
+        {
+          "label": "measure-2",
+          "bs": 2,
+          "output_tokens": 1024,
+          "peak_gpu_memory_gib": 12.373046875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 1022,
+          "decode_start": 4116997.277894295,
+          "decode_end": 4117008.661047727,
+          "tokens_before_decode_barrier": [
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 11.383153432048857,
+          "decode_tokens_s": 89.78179957783894,
+          "e2e_seconds": 12.797965624835342,
+          "e2e_tokens_s": 80.01271686594131,
+          "tpot_ms": 21.65310020255993,
+          "ttft_ms": 1414.7927179001272
+        }
+      ],
+      "decode_tokens_s_median": 89.78309826504879,
+      "e2e_tokens_s_median": 80.01271686594131,
+      "tpot_ms_median": 21.653081094499846,
+      "ttft_ms_median": 1414.7927179001272,
+      "peak_gpu_memory_gib_median": 12.373046875,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.286353467561521,
+          "acceptance_rate": null,
+          "actual_batches": [
+            2
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 230,
+          "graph_enabled": true,
+          "emitted": 1022,
+          "active_cycles": 447,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5715883668903803,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.286353467561521,
+          "acceptance_rate": null,
+          "actual_batches": [
+            2
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 230,
+          "graph_enabled": true,
+          "emitted": 1022,
+          "active_cycles": 447,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5715883668903803,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.286353467561521,
+          "acceptance_rate": null,
+          "actual_batches": [
+            2
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 230,
+          "graph_enabled": true,
+          "emitted": 1022,
+          "active_cycles": 447,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5715883668903803,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 2,
+        "output_tokens": 1024,
+        "peak_gpu_memory_gib": 12.37109375,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1022,
+        "decode_start": 4116958.408422553,
+        "decode_end": 4116970.231941711,
+        "tokens_before_decode_barrier": [
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 11.823519158177078,
+        "decode_tokens_s": 86.437885905838,
+        "e2e_seconds": 13.296862500254065,
+        "e2e_tokens_s": 77.01064818715199,
+        "tpot_ms": 22.514652750598824,
+        "ttft_ms": 1473.314022179693
+      },
+      "peak_gpu_memory_gib_max": 12.373046875,
+      "peak_workload_gpu_memory_gib_max": 12.373046875,
+      "prefill_and_admission_seconds_median": 1.414812192786485,
+      "decode_seconds_median": 11.382988777942955,
+      "e2e_seconds_median": 12.797965624835342,
+      "gamma_median": 2.286353467561521,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        2
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 4,
+          "output_tokens": 2048,
+          "peak_gpu_memory_gib": 19.25390625,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 2044,
+          "decode_start": 4117025.991877663,
+          "decode_end": 4117038.47141983,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 12.479542166925967,
+          "decode_tokens_s": 163.78805990312142,
+          "e2e_seconds": 14.592927572783083,
+          "e2e_tokens_s": 140.34195604586398,
+          "tpot_ms": 23.86350184747377,
+          "ttft_ms": 2113.3454783121124
+        },
+        {
+          "label": "measure-1",
+          "bs": 4,
+          "output_tokens": 2048,
+          "peak_gpu_memory_gib": 19.25390625,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 2044,
+          "decode_start": 4117040.677287979,
+          "decode_end": 4117053.148906097,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 12.471618117764592,
+          "decode_tokens_s": 163.89212536010248,
+          "e2e_seconds": 14.58599281264469,
+          "e2e_tokens_s": 140.40868018422276,
+          "tpot_ms": 23.846820190251822,
+          "ttft_ms": 2114.3397798296064
+        },
+        {
+          "label": "measure-2",
+          "bs": 4,
+          "output_tokens": 2048,
+          "peak_gpu_memory_gib": 19.25390625,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 2044,
+          "decode_start": 4117055.278762101,
+          "decode_end": 4117067.752986759,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 12.47422465775162,
+          "decode_tokens_s": 163.8578794338,
+          "e2e_seconds": 14.590488843154162,
+          "e2e_tokens_s": 140.3654135249155,
+          "tpot_ms": 23.85167587514777,
+          "ttft_ms": 2116.2308527855203
+        }
+      ],
+      "decode_tokens_s_median": 163.8578794338,
+      "e2e_tokens_s_median": 140.3654135249155,
+      "tpot_ms_median": 23.85167587514777,
+      "ttft_ms_median": 2114.3397798296064,
+      "peak_gpu_memory_gib_median": 19.25390625,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.286353467561521,
+          "acceptance_rate": null,
+          "actual_batches": [
+            4
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 229,
+          "graph_enabled": true,
+          "emitted": 2044,
+          "active_cycles": 894,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5715883668903803,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.286353467561521,
+          "acceptance_rate": null,
+          "actual_batches": [
+            4
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 229,
+          "graph_enabled": true,
+          "emitted": 2044,
+          "active_cycles": 894,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5715883668903803,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.286353467561521,
+          "acceptance_rate": null,
+          "actual_batches": [
+            4
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 229,
+          "graph_enabled": true,
+          "emitted": 2044,
+          "active_cycles": 894,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5715883668903803,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 4,
+        "output_tokens": 2048,
+        "peak_gpu_memory_gib": 23.015625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2044,
+        "decode_start": 4117010.857891157,
+        "decode_end": 4117023.864081038,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 13.006189881358296,
+        "decode_tokens_s": 157.15594025961857,
+        "e2e_seconds": 15.185104092117399,
+        "e2e_tokens_s": 134.8690129205712,
+        "tpot_ms": 24.89297023592535,
+        "ttft_ms": 2178.8820509100333
+      },
+      "peak_gpu_memory_gib_max": 19.25390625,
+      "peak_workload_gpu_memory_gib_max": 23.015625,
+      "prefill_and_admission_seconds_median": 2.114374694880098,
+      "decode_seconds_median": 12.47422465775162,
+      "e2e_seconds_median": 14.590488843154162,
+      "gamma_median": 2.286353467561521,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        4
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 8,
+          "output_tokens": 4096,
+          "peak_gpu_memory_gib": 32.861328125,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 4088,
+          "decode_start": 4117093.311838152,
+          "decode_end": 4117110.1260792,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 16.8142410479486,
+          "decode_tokens_s": 243.12723888889124,
+          "e2e_seconds": 20.865440601017326,
+          "e2e_tokens_s": 196.3054640600445,
+          "tpot_ms": 30.417904430688697,
+          "ttft_ms": 4051.136070745997
+        },
+        {
+          "label": "measure-1",
+          "bs": 8,
+          "output_tokens": 4096,
+          "peak_gpu_memory_gib": 32.861328125,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 4088,
+          "decode_start": 4117114.191817731,
+          "decode_end": 4117131.013626431,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 16.821808699984103,
+          "decode_tokens_s": 243.01786287724596,
+          "e2e_seconds": 20.868643031921238,
+          "e2e_tokens_s": 196.2753396919315,
+          "tpot_ms": 30.43399074542247,
+          "ttft_ms": 4046.7601781128906
+        },
+        {
+          "label": "measure-2",
+          "bs": 8,
+          "output_tokens": 4096,
+          "peak_gpu_memory_gib": 32.861328125,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 4088,
+          "decode_start": 4117135.082125893,
+          "decode_end": 4117151.890212514,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 16.808086621109396,
+          "decode_tokens_s": 243.21626203816987,
+          "e2e_seconds": 20.857816813979298,
+          "e2e_tokens_s": 196.37721610704648,
+          "tpot_ms": 30.40917243554718,
+          "ttft_ms": 4049.6408279868774
+        }
+      ],
+      "decode_tokens_s_median": 243.12723888889124,
+      "e2e_tokens_s_median": 196.3054640600445,
+      "tpot_ms_median": 30.417904430688697,
+      "ttft_ms_median": 4049.6408279868774,
+      "peak_gpu_memory_gib_median": 32.861328125,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.2073434125269977,
+          "acceptance_rate": null,
+          "actual_batches": [
+            8
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 4088,
+          "active_cycles": 1852,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5518358531317494,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.2073434125269977,
+          "acceptance_rate": null,
+          "actual_batches": [
+            8
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 4088,
+          "active_cycles": 1852,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5518358531317494,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.2073434125269977,
+          "acceptance_rate": null,
+          "actual_batches": [
+            8
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 4088,
+          "active_cycles": 1852,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5518358531317494,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 8,
+        "output_tokens": 4096,
+        "peak_gpu_memory_gib": 43.607421875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 4088,
+        "decode_start": 4117071.851872609,
+        "decode_end": 4117089.24215412,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 17.390281511005014,
+        "decode_tokens_s": 235.07382542444807,
+        "e2e_seconds": 21.46767730312422,
+        "e2e_tokens_s": 190.79847075043855,
+        "tpot_ms": 31.55156134590397,
+        "ttft_ms": 4077.3307105409913
+      },
+      "peak_gpu_memory_gib_max": 32.861328125,
+      "peak_workload_gpu_memory_gib_max": 43.607421875,
+      "prefill_and_admission_seconds_median": 4.049730192869902,
+      "decode_seconds_median": 16.8142410479486,
+      "e2e_seconds_median": 20.865440601017326,
+      "gamma_median": 2.2073434125269977,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        8
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "status": "ok",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 16,
+          "output_tokens": 8192,
+          "peak_gpu_memory_gib": 60.103515625,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 8176,
+          "decode_start": 4117190.59014921,
+          "decode_end": 4117213.317527366,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 22.72737815603614,
+          "decode_tokens_s": 359.7423312036785,
+          "e2e_seconds": 30.284427430015057,
+          "e2e_tokens_s": 270.50205981047753,
+          "tpot_ms": 41.71628520819231,
+          "ttft_ms": 7556.907171674538
+        },
+        {
+          "label": "measure-1",
+          "bs": 16,
+          "output_tokens": 8192,
+          "peak_gpu_memory_gib": 60.103515625,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 8176,
+          "decode_start": 4117220.837477803,
+          "decode_end": 4117243.525706472,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 22.688228668645024,
+          "decode_tokens_s": 360.3630816406208,
+          "e2e_seconds": 30.179976576939225,
+          "e2e_tokens_s": 271.4382491025383,
+          "tpot_ms": 41.63442368205881,
+          "ttft_ms": 7491.622566973092
+        },
+        {
+          "label": "measure-2",
+          "bs": 16,
+          "output_tokens": 8192,
+          "peak_gpu_memory_gib": 60.103515625,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 8176,
+          "decode_start": 4117251.052108218,
+          "decode_end": 4117273.758352126,
+          "tokens_before_decode_barrier": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": true,
+          "decode_seconds": 22.706243908032775,
+          "decode_tokens_s": 360.0771678977508,
+          "e2e_seconds": 30.202639806084335,
+          "e2e_tokens_s": 271.2345693156834,
+          "tpot_ms": 41.66929391128468,
+          "ttft_ms": 7496.221244422486
+        }
+      ],
+      "decode_tokens_s_median": 360.0771678977508,
+      "e2e_tokens_s_median": 271.2345693156834,
+      "tpot_ms_median": 41.66929391128468,
+      "ttft_ms_median": 7496.221244422486,
+      "peak_gpu_memory_gib_median": 60.103515625,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.183177570093458,
+          "acceptance_rate": null,
+          "actual_batches": [
+            16
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 8176,
+          "active_cycles": 3745,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5457943925233645,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.183177570093458,
+          "acceptance_rate": null,
+          "actual_batches": [
+            16
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 8176,
+          "active_cycles": 3745,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5457943925233645,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.183177570093458,
+          "acceptance_rate": null,
+          "actual_batches": [
+            16
+          ],
+          "actual_widths": [
+            5
+          ],
+          "graph_calls": 254,
+          "graph_enabled": true,
+          "emitted": 8176,
+          "active_cycles": 3745,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5457943925233645,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 16,
+        "output_tokens": 8192,
+        "peak_gpu_memory_gib": 73.642578125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 8176,
+        "decode_start": 4117159.794421414,
+        "decode_end": 4117183.005663898,
+        "tokens_before_decode_barrier": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 23.2112424839288,
+        "decode_tokens_s": 352.24309968158616,
+        "e2e_seconds": 31.089416285045445,
+        "e2e_tokens_s": 263.4980317703969,
+        "tpot_ms": 42.65928079177983,
+        "ttft_ms": 7877.957984339446
+      },
+      "peak_gpu_memory_gib_max": 60.103515625,
+      "peak_workload_gpu_memory_gib_max": 73.642578125,
+      "prefill_and_admission_seconds_median": 7.49639589805156,
+      "decode_seconds_median": 22.706243908032775,
+      "e2e_seconds_median": 30.202639806084335,
+      "gamma_median": 2.183177570093458,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        16
+      ],
+      "speedup_vs_ar": null,
+      "e2e_speedup_vs_ar": null,
+      "speedup_vs_fixed": null,
+      "e2e_speedup_vs_fixed": null
+    },
+    {
+      "length": 4096,
+      "bs": 32,
+      "status": "invalid_decode_barrier",
+      "repeats": [
+        {
+          "label": "measure-0",
+          "bs": 32,
+          "output_tokens": 16384,
+          "peak_gpu_memory_gib": 66.79296875,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 7154,
+          "decode_start": 4117376.079785803,
+          "decode_end": 4117398.010554353,
+          "tokens_before_decode_barrier": [
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": false,
+          "decode_seconds": 21.930768549907953,
+          "decode_tokens_s": null,
+          "e2e_seconds": 61.58740732865408,
+          "e2e_tokens_s": 266.0284092260724,
+          "tpot_ms": 43.1365465824269,
+          "ttft_ms": 22019.04512119654
+        },
+        {
+          "label": "measure-1",
+          "bs": 32,
+          "output_tokens": 16384,
+          "peak_gpu_memory_gib": 66.83203125,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 7154,
+          "decode_start": 4117437.68566505,
+          "decode_end": 4117459.670100098,
+          "tokens_before_decode_barrier": [
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": false,
+          "decode_seconds": 21.98443504795432,
+          "decode_tokens_s": null,
+          "e2e_seconds": 61.60931544797495,
+          "e2e_tokens_s": 265.9338101854941,
+          "tpot_ms": 43.120059808696816,
+          "ttft_ms": 22021.483037489816
+        },
+        {
+          "label": "measure-2",
+          "bs": 32,
+          "output_tokens": 16384,
+          "peak_gpu_memory_gib": 66.87109375,
+          "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+          "pure_decode_tokens": 7154,
+          "decode_start": 4117499.304709179,
+          "decode_end": 4117521.270928688,
+          "tokens_before_decode_barrier": [
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            512,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "decode_valid": false,
+          "decode_seconds": 21.966219509020448,
+          "decode_tokens_s": null,
+          "e2e_seconds": 61.55003946367651,
+          "e2e_tokens_s": 266.1899186867126,
+          "tpot_ms": 43.10952694105839,
+          "ttft_ms": 21986.09769648465
+        }
+      ],
+      "decode_tokens_s_median": null,
+      "e2e_tokens_s_median": null,
+      "tpot_ms_median": null,
+      "ttft_ms_median": null,
+      "peak_gpu_memory_gib_median": 66.83203125,
+      "system": "loopcache",
+      "acceptance_repeats": [
+        {
+          "gamma": 2.1901955531743904,
+          "acceptance_rate": null,
+          "actual_batches": [
+            18,
+            14
+          ],
+          "actual_widths": [
+            5,
+            5
+          ],
+          "graph_calls": 505,
+          "graph_enabled": true,
+          "emitted": 16352,
+          "active_cycles": 7466,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5475488882935976,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.1901955531743904,
+          "acceptance_rate": null,
+          "actual_batches": [
+            18,
+            14
+          ],
+          "actual_widths": [
+            5,
+            5
+          ],
+          "graph_calls": 505,
+          "graph_enabled": true,
+          "emitted": 16352,
+          "active_cycles": 7466,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5475488882935976,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        },
+        {
+          "gamma": 2.1901955531743904,
+          "acceptance_rate": null,
+          "actual_batches": [
+            18,
+            14
+          ],
+          "actual_widths": [
+            5,
+            5
+          ],
+          "graph_calls": 505,
+          "graph_enabled": true,
+          "emitted": 16352,
+          "active_cycles": 7466,
+          "phases_per_cycle": 4,
+          "gamma_per_core_phase": 0.5475488882935976,
+          "definition": "method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability"
+        }
+      ],
+      "warmup": {
+        "label": "warmup",
+        "bs": 32,
+        "output_tokens": 16384,
+        "peak_gpu_memory_gib": 79.24609375,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 7154,
+        "decode_start": 4117314.355491021,
+        "decode_end": 4117336.372710207,
+        "tokens_before_decode_barrier": [
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": false,
+        "decode_seconds": 22.017219185829163,
+        "decode_tokens_s": null,
+        "e2e_seconds": 62.577565104234964,
+        "e2e_tokens_s": 261.81907162270215,
+        "tpot_ms": 43.19573215001291,
+        "ttft_ms": 22939.089987776242
+      },
+      "peak_gpu_memory_gib_max": 66.87109375,
+      "peak_workload_gpu_memory_gib_max": 79.24609375,
+      "prefill_and_admission_seconds_median": 39.62488040002063,
+      "decode_seconds_median": 21.966219509020448,
+      "e2e_seconds_median": 61.58740732865408,
+      "gamma_median": 2.1901955531743904,
+      "acceptance_rate_median": null,
+      "actual_widths": [
+        5
+      ],
+      "actual_batches": [
+        14,
+        18
+      ]
+    }
+  ],
+  "limits": [
+    {
+      "system": "loopcache",
+      "length": 2048,
+      "max_no_fallback_bs": 32,
+      "boundaries": []
+    },
+    {
+      "system": "loopcache",
+      "length": 4096,
+      "max_no_fallback_bs": 16,
+      "boundaries": [
+        {
+          "bs": 32,
+          "status": "invalid_decode_barrier"
+        }
+      ]
+    }
+  ],
+  "all_cells_accounted": true,
+  "definitions": {
+    "decode": "client wall interval after all first tokens, remaining output tokens / duration; not GPU kernel-only",
+    "e2e": "all output tokens / first submission to final response",
+    "tpot": "mean per-request elapsed after first token / remaining tokens",
+    "prefill_and_admission": "submission to all-first-token barrier; includes queue, prefill and some early decode, not pure GPU prefill compute",
+    "memory": "max per-device nvidia-smi used sampled at 250 ms; includes reserved KV and graphs; steady max and workload max including full warmup both retained",
+    "gamma": "algorithm-specific; definitions retained per repeat, not directly interchangeable"
+  }
+}

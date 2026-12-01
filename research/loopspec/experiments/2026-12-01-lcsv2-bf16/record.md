@@ -302,3 +302,5 @@ A10最终LCS矩阵已完成：2048的BS1/2/4/8/16/32为125.238/196.359/330.769/4
 
 fixed同卡矩阵已完成11个有效点，4096/BS32为申请512 token、available=0的真实KV OOM。当前驱动已进入LoopCache。核对发现冻结基线55bd66a5b0中的旧collect_matrix.py尚无任务1后来补充的OOM/双rank审计逻辑，单独汇总将BS32误标missing；原始日志、execution、l4096-b32目录均完整。用被测主repo已有的新版collect_matrix.py重新审计，all_cells_accounted=true，双rank计数及全部测量检查通过。保留旧fixed-matrix-audit.json，正确结果为fixed-matrix-audit-current.json。最终四基线需使用同一新版审计器重新汇总，保留旧结果，不改任何原始测量。
 交付驱动本地修正为从自身repo加载新版审计器，同时继续从冻结基线repo加载原run_service.py。此修正仅改变事后分析；运行中的远端checkout保持5eae4d46b，待整个suite结束才同步。当前运行末尾产生的旧paired-baselines.json必须保留并用新版另生成paired-baselines-audited.json，最终五系统报告引用后者。
+
+LoopCache同卡矩阵完成并经新版审计器核验：11个有效点的实际batch等于请求BS，TP双rank计数一致，CUDA Graph实际执行；4096/BS32为invalid_decode_barrier，不能赋予有效吞吐。LCS在11个有效decode点全部领先，倍率1.258821–2.568569。整请求E2E有5个点慢于LoopCache：2048/BS16、32，4096/BS4、8、16。两种口径必须分开报告，不能宣称整请求全面领先。LoopCache阶段cleanup两卡均0MiB，驱动随后启动DFlash；完整suite尚未结束。审计与逐点比值保存evidence/final-a10/loopcache及lcs-vs-loopcache.json。

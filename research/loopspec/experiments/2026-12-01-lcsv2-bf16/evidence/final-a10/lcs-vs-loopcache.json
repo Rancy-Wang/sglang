@@ -1,0 +1,142 @@
+{
+  "scope": "Same-pair LCS versus official LoopCache; native numerical configuration differs as in task one",
+  "source_shas": {
+    "lcs": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+    "loopcache": "e8bb649c260dce7ece85958ce1288b131596c74e"
+  },
+  "all_11_valid_decode_points_faster": true,
+  "whole_request_slower_cells": [
+    {
+      "length": 2048,
+      "bs": 16
+    },
+    {
+      "length": 2048,
+      "bs": 32
+    },
+    {
+      "length": 4096,
+      "bs": 4
+    },
+    {
+      "length": 4096,
+      "bs": 8
+    },
+    {
+      "length": 4096,
+      "bs": 16
+    }
+  ],
+  "ratios": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "lcs_decode": 125.2375419467246,
+      "loopcache_decode": 48.757709755714224,
+      "decode_speedup": 2.568569003224095,
+      "lcs_e2e": 99.8782472493488,
+      "loopcache_e2e": 45.78154336718739,
+      "e2e_speedup": 2.181626915638971
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "lcs_decode": 196.35874864223624,
+      "loopcache_decode": 87.65085421228723,
+      "decode_speedup": 2.2402377068301282,
+      "lcs_e2e": 140.15480787800502,
+      "loopcache_e2e": 82.77542971793403,
+      "e2e_speedup": 1.693193358894025
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "lcs_decode": 330.76913674344325,
+      "loopcache_decode": 172.47343026335756,
+      "decode_speedup": 1.917797635487256,
+      "lcs_e2e": 195.6970775170176,
+      "loopcache_e2e": 159.2941580410189,
+      "e2e_speedup": 1.2285263937088313
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "lcs_decode": 495.49539779712586,
+      "loopcache_decode": 266.45402557701493,
+      "decode_speedup": 1.8595905868718414,
+      "lcs_e2e": 242.6250733618567,
+      "loopcache_e2e": 236.97276729172182,
+      "e2e_speedup": 1.0238521334528565
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "lcs_decode": 656.2077302818594,
+      "loopcache_decode": 411.30074774612456,
+      "decode_speedup": 1.5954450213810545,
+      "lcs_e2e": 274.07921485807344,
+      "loopcache_e2e": 348.6481926147922,
+      "e2e_speedup": 0.7861197065228813
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "lcs_decode": 838.5554059973579,
+      "loopcache_decode": 510.8165699331311,
+      "decode_speedup": 1.6415978951253083,
+      "lcs_e2e": 298.7306734604094,
+      "loopcache_e2e": 421.7700448240364,
+      "e2e_speedup": 0.7082785444970152
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "lcs_decode": 121.2097061374544,
+      "loopcache_decode": 50.00204538368306,
+      "decode_speedup": 2.4240949586635954,
+      "lcs_e2e": 80.5964503521418,
+      "loopcache_e2e": 43.98083703938651,
+      "e2e_speedup": 1.8325356172726914
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "lcs_decode": 188.27335163592338,
+      "loopcache_decode": 89.78309826504879,
+      "decode_speedup": 2.096979891249925,
+      "lcs_e2e": 106.76037781294171,
+      "loopcache_e2e": 80.01271686594131,
+      "e2e_speedup": 1.334292622406701
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "lcs_decode": 272.4297194713207,
+      "loopcache_decode": 163.8578794338,
+      "decode_speedup": 1.6625976145467247,
+      "lcs_e2e": 126.65725595958612,
+      "loopcache_e2e": 140.3654135249155,
+      "e2e_speedup": 0.902339492179132
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "lcs_decode": 369.75961482409696,
+      "loopcache_decode": 243.12723888889124,
+      "decode_speedup": 1.5208481637595388,
+      "lcs_e2e": 143.33960432806455,
+      "loopcache_e2e": 196.3054640600445,
+      "e2e_speedup": 0.7301865234083391
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "lcs_decode": 453.27255877809887,
+      "loopcache_decode": 360.0771678977508,
+      "decode_speedup": 1.2588206062174212,
+      "lcs_e2e": 155.46809352932368,
+      "loopcache_e2e": 271.2345693156834,
+      "e2e_speedup": 0.5731868689214836
+    }
+  ]
+}
