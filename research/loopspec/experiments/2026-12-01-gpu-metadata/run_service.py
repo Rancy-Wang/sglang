@@ -81,11 +81,11 @@ def command(a):
               '--context-length','8192','--max-running-requests','32',
               '--mem-fraction-static','.85','--disable-radix-cache',
               '--chunked-prefill-size','512','--random-seed','0',
-              '--stream-interval','1','--return-output-ids']
+              '--stream-interval','1']
     if a.system == 'loopcache':
         return [a.server_python,str(HERE/'observe_loopcache.py'),*common,
                 '--loopcache-method','3','--loopcache-model','ouro-2.6b-thinking']
-    cmd = [a.server_python,'-m','sglang.launch_server',*common,
+    cmd = [a.server_python,'-m','sglang.launch_server',*common,'--return-output-ids',
            '--attention-backend','triton','--sampling-backend','pytorch','--page-size','1',
            '--incremental-streaming-output','--disable-overlap-schedule',
            '--cuda-graph-backend-decode','full','--cuda-graph-bs-decode','1','2','4','8','16','32',
@@ -130,6 +130,39 @@ def generate(url, ids, rid, count, barrier):
     assert final['meta_info']['finish_reason']['type'] == 'length', final
     return dict(rid=rid,input_tokens=len(ids),output_ids=output,events=events,sent=sent,meta=final['meta_info'])
 
+def generate_batch(url, inputs, prefix, count):
+    """One batch envelope, including for the official adapter's fixed groups."""
+    sent = time.perf_counter()
+    rows = [dict(rid=f'{prefix}-{i}', input_tokens=len(ids), output_ids=[],
+                 events=[], sent=sent, meta=None) for i, ids in enumerate(inputs)]
+    with http(url, '/generate', dict(rid=[r['rid'] for r in rows], input_ids=inputs,
+              stream=True, sampling_params=dict(temperature=0, top_k=1,
+              ignore_eos=True, max_new_tokens=count))) as response:
+        for line in response:
+            if not line.startswith(b'data:'):
+                continue
+            raw = line[5:].strip()
+            if raw == b'[DONE]':
+                break
+            event = json.loads(raw)
+            if 'error' in event:
+                raise RuntimeError(event)
+            row = rows[event['index']]
+            meta = event['meta_info']
+            assert meta['id'] == row['rid'], (meta['id'], row['rid'])
+            current, n = event.get('output_ids', []), meta['completion_tokens']
+            if len(current) == n:
+                row['output_ids'] = current
+            else:
+                row['output_ids'].extend(current)
+            assert len(row['output_ids']) == n, (row['rid'], n)
+            row['events'].append(dict(time=time.perf_counter(), tokens=n))
+            row['meta'] = meta
+    for row in rows:
+        assert len(row['output_ids']) == count, row
+        assert row['meta']['finish_reason']['type'] == 'length', row['meta']
+    return rows
+
 def measure(a, inputs, label, count, directory):
     bs = len(inputs)
     barrier = threading.Barrier(bs)
@@ -142,11 +175,16 @@ def measure(a, inputs, label, count, directory):
             finished.wait(.25)
     watcher = threading.Thread(target=monitor, daemon=True)
     watcher.start()
-    with ThreadPoolExecutor(max_workers=bs) as pool:
-        futures = [pool.submit(generate,a.url,ids,f'{a.system}-{label}-{i}',count,barrier) for i,ids in enumerate(inputs)]
-        rows = [f.result() for f in futures]
-    finished.set()
-    watcher.join(timeout=5)
+    try:
+        if a.phase == 'matrix':
+            rows = generate_batch(a.url, inputs, f'{a.system}-{directory.name}-{label}', count)
+        else:
+            with ThreadPoolExecutor(max_workers=bs) as pool:
+                futures = [pool.submit(generate,a.url,ids,f'{a.system}-{label}-{i}',count,barrier) for i,ids in enumerate(inputs)]
+                rows = [f.result() for f in futures]
+    finally:
+        finished.set()
+        watcher.join(timeout=5)
     save(directory/(label+'-memory.json'),memory)
     save(directory/(label+'.json'),rows)
     starts = [next(e['time'] for e in r['events'] if e['tokens']>0) for r in rows]
@@ -199,6 +237,8 @@ def main():
     source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=a.repo,text=True).strip()
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,OMP_NUM_THREADS='4')
     env['PYTHONPATH']=str(a.repo/'python') if a.system!='loopcache' else str(a.repo)+':'+str(a.repo/'sglang')
+    if a.phase == 'matrix' and a.system != 'loopcache':
+        env['SGLANG_ENABLE_COLOCATED_BATCH_GEN'] = '1'
     if a.math_profile == 'invariant' and a.system != 'loopcache':
         env.update(SPECVQ_GEMM_FULL_PRECISION='1',SPECVQ_INVARIANT_MATH='1')
         env['PYTHONPATH']=str(REPO/'research/loopspec/experiments/2026-11-30-specvq/hooks')+':'+env['PYTHONPATH']
@@ -213,7 +253,7 @@ def main():
         s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         s.bind(('127.0.0.1',a.port))
     cmd=command(a)
-    save(out/'launch.json',dict(command=cmd,sha=source,repo=str(a.repo),gpu=gpu,math_profile=a.math_profile,env={k:env.get(k) for k in ('PYTHONPATH','CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH','CUDA_HOME','PATH','SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH')},metric='client wall decode after all first tokens; not kernel-only'))
+    save(out/'launch.json',dict(command=cmd,sha=source,repo=str(a.repo),gpu=gpu,math_profile=a.math_profile,env={k:env.get(k) for k in ('PYTHONPATH','CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH','CUDA_HOME','PATH','SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH','SGLANG_ENABLE_COLOCATED_BATCH_GEN')},metric='client wall decode after all first tokens; not kernel-only'))
     proc=None
     try:
         with (out/'server.log').open('w') as log:
@@ -241,7 +281,7 @@ def main():
                     cell=out/f'l{length}-b{bs}';cell.mkdir()
                     inputs=data['input_ids'][str(length)][:bs]
                     offset=(out/'server.log').stat().st_size
-                    measure(a,inputs,'warmup',64,cell)
+                    measure(a,inputs,'warmup',512 if a.phase=='matrix' else 64,cell)
                     if a.phase=='profile':
                         trace=cell/'trace';trace.mkdir()
                         with http(a.url,'/start_profile',dict(output_dir=str(trace),activities=['CPU','GPU'],profile_id=f'b{bs}',with_stack=False,record_shapes=False,detailed_annotations=True)) as r:r.read()

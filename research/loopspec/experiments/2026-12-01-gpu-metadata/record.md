@@ -74,3 +74,6 @@
 
 - 候选2服务与严格分析均exit0：18条×128 tokens，AR/orig/fixed全部精确一致，原版/修复版18组接受统计完全一致；结果invariant-correctness-r2.json，远端冻结提交46d11c5b23360263b3ee75b0cc96b3f99cdba6f1，runtime与d6d440026相同。全使用A12 GPU4/5。native失败仍有效；后续正式矩阵使用该已验收数值配置。
 - 候选3本地CPU oracle六case及compileall/diff-check通过；GPU hidden-state graph/TP模型及性能待验。
+
+- 候选3提交4277248d13778922f42997acffb372708ce36601；CUDA oracle六case（含hidden bank + prepare graph）exit0，真实模型18×128三方exact及接受统计全部通过（invariant-correctness-r3.json，exit0）。orig/fixed配对profile正在同GPU4/5执行，目录profile/{orig,fixed}-r3-invariant；性能门槛尚待结果。
+- 矩阵采集前完善同一计划内驱动：单次batch envelope提交整个BS，原生SGLang使用已有COLOCATED_BATCH_GEN防拆分；官方frontend原生批量提交。各cell具有唯一request IDs，完整512-token预热后另三次512-token测量。避免官方固定batch分组与短预热不同graph shape污染指标；不改变当前已冻结correctness/profile请求路径。采集脚本compileall/diff-check exit0，真实矩阵验证待执行。
