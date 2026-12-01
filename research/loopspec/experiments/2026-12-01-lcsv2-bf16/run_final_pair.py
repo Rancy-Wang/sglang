@@ -161,7 +161,7 @@ def main():
         elif system == "dflash":
             command += ["--draft", str(args.draft)]
         print(
-            f"Starting {system} {phase} on {os.uname().nodename()} GPU {args.gpus} at {revisions[str(repo)]}",
+            f"Starting {system} {phase} on {os.uname().nodename} GPU {args.gpus} at {revisions[str(repo)]}",
             flush=True,
         )
         result = subprocess.run(command, env=env)
