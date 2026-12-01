@@ -1,0 +1,190 @@
+{
+  "attempt": "final-precheck",
+  "gamma": {
+    "correctness": {
+      "1": {
+        "requests": 2,
+        "cycles": 78,
+        "emitted": 254,
+        "gamma": 3.2564102564102564
+      },
+      "8": {
+        "requests": 16,
+        "cycles": 654,
+        "emitted": 2032,
+        "gamma": 3.1070336391437308
+      }
+    },
+    "sampling": {
+      "1": {
+        "requests": 2,
+        "cycles": 88,
+        "emitted": 254,
+        "gamma": 2.8863636363636362
+      },
+      "8": {
+        "requests": 16,
+        "cycles": 675,
+        "emitted": 2032,
+        "gamma": 3.0103703703703704
+      }
+    }
+  },
+  "host": {
+    "by_rank_and_active_bs": {
+      "1": {
+        "1": {
+          "n": 99,
+          "median_ms": 0.18087,
+          "mean_ms": 0.18513721212121212,
+          "max_ms": 0.391008
+        },
+        "2": {
+          "n": 4,
+          "median_ms": 0.2448845,
+          "mean_ms": 0.24845899999999999,
+          "max_ms": 0.294228
+        },
+        "3": {
+          "n": 3,
+          "median_ms": 0.240169,
+          "mean_ms": 0.24687533333333334,
+          "max_ms": 0.299819
+        },
+        "4": {
+          "n": 4,
+          "median_ms": 0.2273945,
+          "mean_ms": 0.23034625,
+          "max_ms": 0.248378
+        },
+        "8": {
+          "n": 64,
+          "median_ms": 0.1947535,
+          "mean_ms": 0.20220078125,
+          "max_ms": 0.305708
+        },
+        "7": {
+          "n": 11,
+          "median_ms": 0.204349,
+          "mean_ms": 0.20381727272727274,
+          "max_ms": 0.24122
+        },
+        "5": {
+          "n": 3,
+          "median_ms": 0.21012,
+          "mean_ms": 0.20731966666666668,
+          "max_ms": 0.22305
+        }
+      },
+      "0": {
+        "1": {
+          "n": 99,
+          "median_ms": 0.1835,
+          "mean_ms": 0.19427618181818182,
+          "max_ms": 0.685698
+        },
+        "2": {
+          "n": 4,
+          "median_ms": 0.23461900000000002,
+          "mean_ms": 0.25022925,
+          "max_ms": 0.322769
+        },
+        "3": {
+          "n": 3,
+          "median_ms": 0.24612,
+          "mean_ms": 0.24448899999999998,
+          "max_ms": 0.286859
+        },
+        "4": {
+          "n": 4,
+          "median_ms": 0.23332,
+          "mean_ms": 0.2289145,
+          "max_ms": 0.237938
+        },
+        "8": {
+          "n": 64,
+          "median_ms": 0.1942145,
+          "mean_ms": 0.197024328125,
+          "max_ms": 0.290148
+        },
+        "7": {
+          "n": 11,
+          "median_ms": 0.19545,
+          "mean_ms": 0.19836372727272727,
+          "max_ms": 0.21717
+        },
+        "5": {
+          "n": 3,
+          "median_ms": 0.20509,
+          "mean_ms": 0.19613633333333333,
+          "max_ms": 0.206709
+        }
+      }
+    },
+    "all_ranks_by_active_bs": {
+      "1": {
+        "n": 198,
+        "median_ms": 0.181834,
+        "mean_ms": 0.18970669696969697,
+        "max_ms": 0.685698
+      },
+      "2": {
+        "n": 8,
+        "median_ms": 0.24468450000000003,
+        "mean_ms": 0.249344125,
+        "max_ms": 0.322769
+      },
+      "3": {
+        "n": 6,
+        "median_ms": 0.24314449999999999,
+        "mean_ms": 0.24568216666666667,
+        "max_ms": 0.299819
+      },
+      "4": {
+        "n": 8,
+        "median_ms": 0.23126,
+        "mean_ms": 0.229630375,
+        "max_ms": 0.248378
+      },
+      "8": {
+        "n": 128,
+        "median_ms": 0.1945885,
+        "mean_ms": 0.1996125546875,
+        "max_ms": 0.305708
+      },
+      "7": {
+        "n": 22,
+        "median_ms": 0.1998545,
+        "mean_ms": 0.2010905,
+        "max_ms": 0.24122
+      },
+      "5": {
+        "n": 6,
+        "median_ms": 0.2058995,
+        "mean_ms": 0.201728,
+        "max_ms": 0.22305
+      }
+    },
+    "all_cycles": {
+      "n": 376,
+      "median_ms": 0.1893045,
+      "mean_ms": 0.19694835372340425,
+      "max_ms": 0.685698
+    },
+    "scope": "Full worker control interval excluding explicit GPU completion wait; Profiler and logit tracing disabled; all cycles retained, including first request and partial batches. Outer scheduler is outside this span."
+  },
+  "service_warmup_counters": {
+    "correctness": {
+      "f56ecfc03fb1461e8b95ed0104b87f18": {
+        "cycles": 4,
+        "emitted": 7
+      }
+    },
+    "sampling": {
+      "45b292aca939497bb40d0388421bf0be": {
+        "cycles": 4,
+        "emitted": 7
+      }
+    }
+  }
+}

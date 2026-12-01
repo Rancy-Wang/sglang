@@ -286,3 +286,7 @@ R29修复后A12空闲0/1上完整同前缀审计结束，254/2032位置argmax分
 
 最终配置预检查9a465a21b（A12空闲0/1）greedy γ BS1/8=3.256410/3.107034，sampling BS8=3.010370，但BS1=2.886364。第25轮historical q补全改变了采样轨迹，未保住此前dec4的BS1门槛。本轮仅把sampling.finish恢复为第17/21轮已验证的策略：仅保留精确验证root通过的当前chain及其实际q，否则下一块只含exact correction。删除不再使用的archive_probs分配/拷贝，greedy候选规则、所有QK/PV/softmax算子、4tick、Host/allocator路径完全不变。不是新QK或草稿策略搜索。
 验证已有eager/graph生命周期、三/五token联合分布与top-p.7联合分布，然后只重跑T1/top-p.7预检查；greedy数学未变，最终原卡组仍完整测量。完整配对runner尚未启动，A12 GPU4/5仍有外部任务，未触碰。恢复后重新冻结最终SHA，保留失败预检查证据。
+
+第31轮最终源码冻结为0ab88db247009f4e3813a8ea9057963737dd8a4e。cycle oracle通过；A12 GPU0/1采样预检查exit0，BS1 γ=254/79=3.215189873，BS8 γ=2032/666=3.051051051，均达到3.0。18条输出均128tokens、非空、无Unicode替换字符，抽查为正常数学推理；服务日志无NaN/Inf提示，此检查不声称监测每层全部hidden。预检查后0/1均0MiB。小型证据见evidence/r31-precheck，先前失败候选汇总另存evidence/final-precheck。
+
+同SHA的final-r31驱动已自动进入原GPU4/5等待状态，两卡UUID锁定，未启动矩阵、未占用任何GPU。汇总脚本compare_five_systems.py仅处理已有JSON，分别生成decode和whole-request E2E五系统表；用第19轮12个容量点验证43个有效基线比较，全部decode领先，但whole-request存在6个较慢比较。该验证不属于最终第31轮吞吐。后续报告文件可以本地整理，远端被测checkout保持0ab88db24直至全部阶段结束。
