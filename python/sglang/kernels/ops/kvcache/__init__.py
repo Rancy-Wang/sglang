@@ -11,7 +11,26 @@ from typing import TYPE_CHECKING, Optional
 
 from sglang.kernels.registry import register_kernel
 from sglang.kernels.selector import get_kernel
-from sglang.kernels.spec import FormatSignature, KernelBackend, KernelSpec
+from sglang.kernels.spec import (
+    CapabilityRequirement,
+    FormatSignature,
+    KernelBackend,
+    KernelSpec,
+)
+
+register_kernel(
+    KernelSpec(
+        op="kvcache.commit_verified_tail",
+        backend=KernelBackend.TRITON,
+        target="sglang.kernels.ops.kvcache.recurrent_tail:commit_verified_tail",
+        capabilities=frozenset({CapabilityRequirement.cuda(min_sm=(8, 0))}),
+        format_signature=FormatSignature(
+            supported_dtypes=("bfloat16",),
+            in_place=True,
+            description="Commit accepted BF16 tails from four recurrent depths into paged KV storage.",
+        ),
+    )
+)
 
 if TYPE_CHECKING:
     import torch

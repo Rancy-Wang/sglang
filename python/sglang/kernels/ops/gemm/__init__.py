@@ -14,6 +14,20 @@ from sglang.kernels.spec import (
     KernelSpec,
 )
 
+register_kernel(
+    KernelSpec(
+        op="gemm.lcs_v2_matmul",
+        backend=KernelBackend.TRITON,
+        target="sglang.kernels.ops.gemm.lcs_v2:matmul",
+        capabilities=frozenset({CapabilityRequirement.cuda(min_sm=(8, 0))}),
+        format_signature=FormatSignature(
+            supported_dtypes=("bfloat16",),
+            in_place=False,
+            description="Small-row BF16 GEMM with invariant K reduction; BF16 or FP32 output.",
+        ),
+    )
+)
+
 if TYPE_CHECKING:
     import torch
 

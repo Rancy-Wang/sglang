@@ -19,6 +19,20 @@ from sglang.kernels.spec import (
     KernelSpec,
 )
 
+register_kernel(
+    KernelSpec(
+        op="attention.paged_mq_bf16",
+        backend=KernelBackend.TRITON,
+        target="sglang.kernels.ops.attention.lcs_v2:paged_mq_bf16",
+        capabilities=frozenset({CapabilityRequirement.cuda(min_sm=(8, 0))}),
+        format_signature=FormatSignature(
+            supported_dtypes=("bfloat16",),
+            in_place=True,
+            description="BF16 paged prefix attention for 1, 4 or 5 query rows, with causal recurrent tails and FP32 split scratch.",
+        ),
+    )
+)
+
 if TYPE_CHECKING:
     import torch
 

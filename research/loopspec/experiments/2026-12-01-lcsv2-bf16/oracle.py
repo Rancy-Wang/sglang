@@ -158,7 +158,7 @@ def attention(device):
 
 
 def commit(device):
-    m = module('lcs_commit','python/sglang/srt/layers/attention/lcs_v2.py')
+    from sglang.kernels.ops.kvcache import recurrent_tail as m
     b,layers,h,d,size = 4,3,8,128,64
     k = [torch.full((size*4+1,h,d),-7.,device=device,dtype=torch.bfloat16) for _ in range(layers)]
     v = [torch.full_like(x,-9.) for x in k]

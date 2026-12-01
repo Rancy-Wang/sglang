@@ -241,6 +241,9 @@ def test_reclassified_public_entry_points_are_inventoried():
     root = Path(K.__file__).resolve().parent / "ops"
     targets = {spec.target for spec in K.registry.all_specs()}
     modules = (
+        "attention.lcs_v2",
+        "gemm.lcs_v2",
+        "kvcache.recurrent_tail",
         "attention.dllm_kv_pack",
         "attention.gemma_qkv_norm_rope",
         "attention.minicpm_sala.get_block_table",
