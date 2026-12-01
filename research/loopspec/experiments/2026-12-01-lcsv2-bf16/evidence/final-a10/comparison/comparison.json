@@ -1,0 +1,2461 @@
+{
+  "source_sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+  "launch": {
+    "command": [
+      "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python",
+      "-m",
+      "sglang.launch_server",
+      "--model-path",
+      "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+      "--trust-remote-code",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "31544",
+      "--tp-size",
+      "2",
+      "--dtype",
+      "bfloat16",
+      "--context-length",
+      "8192",
+      "--max-running-requests",
+      "32",
+      "--mem-fraction-static",
+      ".85",
+      "--disable-radix-cache",
+      "--chunked-prefill-size",
+      "512",
+      "--random-seed",
+      "0",
+      "--stream-interval",
+      "1",
+      "--return-output-ids",
+      "--attention-backend",
+      "triton",
+      "--sampling-backend",
+      "pytorch",
+      "--page-size",
+      "1",
+      "--incremental-streaming-output",
+      "--disable-overlap-schedule",
+      "--cuda-graph-backend-decode",
+      "full",
+      "--cuda-graph-bs-decode",
+      "1",
+      "2",
+      "4",
+      "8",
+      "16",
+      "32",
+      "--cuda-graph-backend-prefill",
+      "disabled",
+      "--decode-log-interval",
+      "10",
+      "--ouro-decode-profile",
+      "optimized",
+      "--triton-attention-num-kv-splits",
+      "8",
+      "--speculative-algorithm",
+      "LCS_V2",
+      "--lcs-decoupled-layers",
+      "4",
+      "--enable-fp32-lm-head"
+    ],
+    "sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+    "repo": "/homes/ruoxi07/repo/sglang-lcsv2-bf16",
+    "gpu": "index, uuid, name, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, NVIDIA A100-SXM4-80GB, 0 MiB\n",
+    "math_profile": "invariant",
+    "env": {
+      "PYTHONPATH": "/homes/ruoxi07/repo/sglang-lcsv2-bf16/research/loopspec/experiments/2026-11-30-specvq/hooks:/homes/ruoxi07/repo/sglang-lcsv2-bf16/python",
+      "CUDA_VISIBLE_DEVICES": "0,1",
+      "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+      "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+      "PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin:/homes/ruoxi07/anaconda3/condabin:/homes/ruoxi07/.nvm/versions/node/v24.18.0/bin:/homes/ruoxi07/.local/bin:/homes/ruoxi07/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+      "SPECVQ_GEMM_FULL_PRECISION": "1",
+      "SPECVQ_INVARIANT_MATH": "1",
+      "SGLANG_ENABLE_COLOCATED_BATCH_GEN": "1",
+      "SGLANG_LCS_AUDIT_REFERENCE": null,
+      "SGLANG_LCS_TRACE_LOGITS": null
+    },
+    "metric": "client wall decode after all first tokens; not kernel-only"
+  },
+  "baseline_launches": {
+    "ar": {
+      "command": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python",
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "--trust-remote-code",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "31544",
+        "--tp-size",
+        "2",
+        "--dtype",
+        "bfloat16",
+        "--context-length",
+        "8192",
+        "--max-running-requests",
+        "32",
+        "--mem-fraction-static",
+        ".85",
+        "--disable-radix-cache",
+        "--chunked-prefill-size",
+        "512",
+        "--random-seed",
+        "0",
+        "--stream-interval",
+        "1",
+        "--return-output-ids",
+        "--attention-backend",
+        "triton",
+        "--sampling-backend",
+        "pytorch",
+        "--page-size",
+        "1",
+        "--incremental-streaming-output",
+        "--disable-overlap-schedule",
+        "--cuda-graph-backend-decode",
+        "full",
+        "--cuda-graph-bs-decode",
+        "1",
+        "2",
+        "4",
+        "8",
+        "16",
+        "32",
+        "--cuda-graph-backend-prefill",
+        "disabled",
+        "--decode-log-interval",
+        "10",
+        "--ouro-decode-profile",
+        "optimized",
+        "--triton-attention-num-kv-splits",
+        "8",
+        "--enable-fp32-lm-head"
+      ],
+      "sha": "55bd66a5b0a3f2021b73a24831d2593417b521d9",
+      "repo": "/homes/ruoxi07/repo/sglang-gpu-metadata",
+      "gpu": "index, uuid, name, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, NVIDIA A100-SXM4-80GB, 0 MiB\n",
+      "math_profile": "invariant",
+      "env": {
+        "PYTHONPATH": "/homes/ruoxi07/repo/sglang-gpu-metadata/research/loopspec/experiments/2026-11-30-specvq/hooks:/homes/ruoxi07/repo/sglang-gpu-metadata/python",
+        "CUDA_VISIBLE_DEVICES": "0,1",
+        "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+        "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+        "PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin:/homes/ruoxi07/anaconda3/condabin:/homes/ruoxi07/.nvm/versions/node/v24.18.0/bin:/homes/ruoxi07/.local/bin:/homes/ruoxi07/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+        "SPECVQ_GEMM_FULL_PRECISION": "1",
+        "SPECVQ_INVARIANT_MATH": "1",
+        "SGLANG_ENABLE_COLOCATED_BATCH_GEN": "1"
+      },
+      "metric": "client wall decode after all first tokens; not kernel-only"
+    },
+    "dflash": {
+      "command": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python",
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "--trust-remote-code",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "31544",
+        "--tp-size",
+        "2",
+        "--dtype",
+        "bfloat16",
+        "--context-length",
+        "8192",
+        "--max-running-requests",
+        "32",
+        "--mem-fraction-static",
+        ".85",
+        "--disable-radix-cache",
+        "--chunked-prefill-size",
+        "512",
+        "--random-seed",
+        "0",
+        "--stream-interval",
+        "1",
+        "--return-output-ids",
+        "--attention-backend",
+        "triton",
+        "--sampling-backend",
+        "pytorch",
+        "--page-size",
+        "1",
+        "--incremental-streaming-output",
+        "--disable-overlap-schedule",
+        "--cuda-graph-backend-decode",
+        "full",
+        "--cuda-graph-bs-decode",
+        "1",
+        "2",
+        "4",
+        "8",
+        "16",
+        "32",
+        "--cuda-graph-backend-prefill",
+        "disabled",
+        "--decode-log-interval",
+        "10",
+        "--speculative-algorithm",
+        "DFLASH",
+        "--speculative-draft-model-path",
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking-DFlash",
+        "--speculative-dflash-block-size",
+        "16",
+        "--enable-fp32-lm-head"
+      ],
+      "sha": "55bd66a5b0a3f2021b73a24831d2593417b521d9",
+      "repo": "/homes/ruoxi07/repo/sglang-gpu-metadata",
+      "gpu": "index, uuid, name, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, NVIDIA A100-SXM4-80GB, 0 MiB\n",
+      "math_profile": "invariant",
+      "env": {
+        "PYTHONPATH": "/homes/ruoxi07/repo/sglang-gpu-metadata/research/loopspec/experiments/2026-11-30-specvq/hooks:/homes/ruoxi07/repo/sglang-gpu-metadata/python",
+        "CUDA_VISIBLE_DEVICES": "0,1",
+        "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+        "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+        "PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin:/homes/ruoxi07/anaconda3/condabin:/homes/ruoxi07/.nvm/versions/node/v24.18.0/bin:/homes/ruoxi07/.local/bin:/homes/ruoxi07/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+        "SPECVQ_GEMM_FULL_PRECISION": "1",
+        "SPECVQ_INVARIANT_MATH": "1",
+        "SGLANG_ENABLE_COLOCATED_BATCH_GEN": "1"
+      },
+      "metric": "client wall decode after all first tokens; not kernel-only"
+    },
+    "loopcache": {
+      "command": [
+        "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/loopcache-env/bin/python",
+        "/homes/ruoxi07/repo/sglang-gpu-metadata/research/loopspec/experiments/2026-12-01-gpu-metadata/observe_loopcache.py",
+        "--model-path",
+        "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "--trust-remote-code",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "31544",
+        "--tp-size",
+        "2",
+        "--dtype",
+        "bfloat16",
+        "--context-length",
+        "8192",
+        "--max-running-requests",
+        "32",
+        "--mem-fraction-static",
+        ".85",
+        "--disable-radix-cache",
+        "--chunked-prefill-size",
+        "512",
+        "--random-seed",
+        "0",
+        "--stream-interval",
+        "1",
+        "--loopcache-method",
+        "3",
+        "--loopcache-model",
+        "ouro-2.6b-thinking"
+      ],
+      "sha": "e8bb649c260dce7ece85958ce1288b131596c74e",
+      "repo": "/homes/ruoxi07/repo/LoopCache-official",
+      "gpu": "index, uuid, name, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, NVIDIA A100-SXM4-80GB, 0 MiB\n",
+      "math_profile": "native",
+      "env": {
+        "PYTHONPATH": "/homes/ruoxi07/repo/LoopCache-official:/homes/ruoxi07/repo/LoopCache-official/sglang",
+        "CUDA_VISIBLE_DEVICES": "0,1",
+        "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+        "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+        "PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin:/homes/ruoxi07/anaconda3/condabin:/homes/ruoxi07/.nvm/versions/node/v24.18.0/bin:/homes/ruoxi07/.local/bin:/homes/ruoxi07/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+        "SPECVQ_GEMM_FULL_PRECISION": null,
+        "SPECVQ_INVARIANT_MATH": null,
+        "SGLANG_ENABLE_COLOCATED_BATCH_GEN": null
+      },
+      "metric": "client wall decode after all first tokens; not kernel-only"
+    },
+    "fixed": {
+      "command": [
+        "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python",
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "--trust-remote-code",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "31544",
+        "--tp-size",
+        "2",
+        "--dtype",
+        "bfloat16",
+        "--context-length",
+        "8192",
+        "--max-running-requests",
+        "32",
+        "--mem-fraction-static",
+        ".85",
+        "--disable-radix-cache",
+        "--chunked-prefill-size",
+        "512",
+        "--random-seed",
+        "0",
+        "--stream-interval",
+        "1",
+        "--return-output-ids",
+        "--attention-backend",
+        "triton",
+        "--sampling-backend",
+        "pytorch",
+        "--page-size",
+        "1",
+        "--incremental-streaming-output",
+        "--disable-overlap-schedule",
+        "--cuda-graph-backend-decode",
+        "full",
+        "--cuda-graph-bs-decode",
+        "1",
+        "2",
+        "4",
+        "8",
+        "16",
+        "32",
+        "--cuda-graph-backend-prefill",
+        "disabled",
+        "--decode-log-interval",
+        "10",
+        "--ouro-decode-profile",
+        "optimized",
+        "--triton-attention-num-kv-splits",
+        "8",
+        "--speculative-algorithm",
+        "LOOPSPEC",
+        "--speculative-draft-depth",
+        "1",
+        "--enable-fp32-lm-head"
+      ],
+      "sha": "55bd66a5b0a3f2021b73a24831d2593417b521d9",
+      "repo": "/homes/ruoxi07/repo/sglang-gpu-metadata",
+      "gpu": "index, uuid, name, memory.used [MiB]\n0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0 MiB\n1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, NVIDIA A100-SXM4-80GB, 0 MiB\n",
+      "math_profile": "invariant",
+      "env": {
+        "PYTHONPATH": "/homes/ruoxi07/repo/sglang-gpu-metadata/research/loopspec/experiments/2026-11-30-specvq/hooks:/homes/ruoxi07/repo/sglang-gpu-metadata/python",
+        "CUDA_VISIBLE_DEVICES": "0,1",
+        "LD_LIBRARY_PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/lib",
+        "CUDA_HOME": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13",
+        "PATH": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13/bin:/homes/ruoxi07/anaconda3/condabin:/homes/ruoxi07/.nvm/versions/node/v24.18.0/bin:/homes/ruoxi07/.local/bin:/homes/ruoxi07/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+        "SPECVQ_GEMM_FULL_PRECISION": "1",
+        "SPECVQ_INVARIANT_MATH": "1",
+        "SGLANG_ENABLE_COLOCATED_BATCH_GEN": "1"
+      },
+      "metric": "client wall decode after all first tokens; not kernel-only"
+    }
+  },
+  "physical_gpu_pair": [
+    "GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f",
+    "GPU-28724466-676c-013c-747a-ae88ed3f11ec"
+  ],
+  "rows": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              19.305192183566252,
+              19.34808089397686
+            ],
+            "e2e_tokens_s": [
+              18.60486913460579,
+              18.628853554026044
+            ],
+            "ttft_ms": [
+              1047.9570981115103,
+              1082.731693983078
+            ],
+            "tpot_ms": [
+              51.68471258104489,
+              51.799536129521705
+            ],
+            "peak_gpu_memory_gib": [
+              68.4609375,
+              68.4609375
+            ]
+          },
+          "decode_tokens_s": 19.32901032538782,
+          "e2e_tokens_s": 18.606327855057156,
+          "ttft_ms": 1073.3582051470876,
+          "tpot_ms": 51.7357062346096,
+          "peak_gpu_memory_gib": 68.4609375
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              23.011207744627193,
+              23.026386654207993
+            ],
+            "e2e_tokens_s": [
+              21.993458732874345,
+              22.013563933721525
+            ],
+            "ttft_ms": [
+              1051.8172970041633,
+              1081.8401761353016
+            ],
+            "tpot_ms": [
+              43.42843777520141,
+              43.457084525843136
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 23.020290139138687,
+          "e2e_tokens_s": 22.012246797948244,
+          "ttft_ms": 1067.84748705104,
+          "tpot_ms": 43.43993902578221,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              48.75299061507662,
+              48.77547066365303
+            ],
+            "e2e_tokens_s": [
+              45.73598555403587,
+              45.78366127651669
+            ],
+            "ttft_ms": [
+              702.1377929486334,
+              714.2922417260706
+            ],
+            "tpot_ms": [
+              20.502108670479515,
+              20.51156221154472
+            ],
+            "peak_gpu_memory_gib": [
+              6.130859375,
+              6.130859375
+            ]
+          },
+          "decode_tokens_s": 48.757709755714224,
+          "e2e_tokens_s": 45.78154336718739,
+          "ttft_ms": 706.4512120559812,
+          "tpot_ms": 20.50957694711663,
+          "peak_gpu_memory_gib": 6.130859375
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              51.72369767737747,
+              52.01871362192505
+            ],
+            "e2e_tokens_s": [
+              46.61264631507037,
+              47.01593922885992
+            ],
+            "ttft_ms": [
+              1066.5360316634178,
+              1115.8844530582428
+            ],
+            "tpot_ms": [
+              19.22385100231537,
+              19.33349789176756
+            ],
+            "peak_gpu_memory_gib": [
+              68.962890625,
+              68.96484375
+            ]
+          },
+          "decode_tokens_s": 51.78309492087675,
+          "e2e_tokens_s": 46.61338382296287,
+          "ttft_ms": 1104.7261622734368,
+          "tpot_ms": 19.311321610420823,
+          "peak_gpu_memory_gib": 68.962890625
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              125.19599073661597,
+              125.2538386679564
+            ],
+            "e2e_tokens_s": [
+              99.80472503659867,
+              99.96328789350316
+            ],
+            "ttft_ms": [
+              1042.1650661155581,
+              1048.4172869473696
+            ],
+            "tpot_ms": [
+              7.98378724863647,
+              7.987476229201091
+            ],
+            "peak_gpu_memory_gib": [
+              69.314453125,
+              69.314453125
+            ]
+          },
+          "decode_tokens_s": 125.2375419467246,
+          "e2e_tokens_s": 99.8782472493488,
+          "ttft_ms": 1045.995176769793,
+          "tpot_ms": 7.984826150815023,
+          "peak_gpu_memory_gib": 69.314453125
+        }
+      }
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              36.99106937043459,
+              37.00333767860769
+            ],
+            "e2e_tokens_s": [
+              34.3312726179844,
+              34.39488180926857
+            ],
+            "ttft_ms": [
+              2081.2010359950364,
+              2128.3979173749685
+            ],
+            "tpot_ms": [
+              54.15693512131732,
+              54.178958955091474
+            ],
+            "peak_gpu_memory_gib": [
+              68.462890625,
+              68.462890625
+            ]
+          },
+          "decode_tokens_s": 36.99438571997152,
+          "e2e_tokens_s": 34.363694075379165,
+          "ttft_ms": 2111.589712789282,
+          "tpot_ms": 54.163393145791616,
+          "peak_gpu_memory_gib": 68.462890625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              38.221636054780674,
+              38.27156809532982
+            ],
+            "e2e_tokens_s": [
+              35.42375095552115,
+              35.539777744162926
+            ],
+            "ttft_ms": [
+              1563.8315179385245,
+              1630.6491533759981
+            ],
+            "tpot_ms": [
+              48.191669631709296,
+              48.24989547072718
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 38.22266045176141,
+          "e2e_tokens_s": 35.49176409120868,
+          "ttft_ms": 1606.3011998776346,
+          "tpot_ms": 48.19386292963404,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              87.55117940861282,
+              88.09852549958933
+            ],
+            "e2e_tokens_s": [
+              82.44974093858414,
+              83.05119294194819
+            ],
+            "ttft_ms": [
+              710.9004678204656,
+              746.479116147384
+            ],
+            "tpot_ms": [
+              21.988381390184628,
+              22.12637263749327
+            ],
+            "peak_gpu_memory_gib": [
+              9.09375,
+              9.09375
+            ]
+          },
+          "decode_tokens_s": 87.65085421228723,
+          "e2e_tokens_s": 82.77542971793403,
+          "ttft_ms": 729.0649169590324,
+          "tpot_ms": 22.100542384471357,
+          "peak_gpu_memory_gib": 9.09375
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              88.3460903778052,
+              88.57728438711388
+            ],
+            "e2e_tokens_s": [
+              74.5433322328256,
+              74.765490828206
+            ],
+            "ttft_ms": [
+              2073.032373096794,
+              2083.821485750377
+            ],
+            "tpot_ms": [
+              22.027859864337277,
+              22.09906852321149
+            ],
+            "peak_gpu_memory_gib": [
+              68.96484375,
+              68.96484375
+            ]
+          },
+          "decode_tokens_s": 88.46688684964526,
+          "e2e_tokens_s": 74.71459004562878,
+          "ttft_ms": 2078.344087349251,
+          "tpot_ms": 22.05676615462363,
+          "peak_gpu_memory_gib": 68.96484375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              196.3143576327019,
+              196.38482984580565
+            ],
+            "e2e_tokens_s": [
+              139.586344136956,
+              140.26518094769048
+            ],
+            "ttft_ms": [
+              2018.69981107302,
+              2059.2265320010483
+            ],
+            "tpot_ms": [
+              9.698979317806588,
+              9.70817226260434
+            ],
+            "peak_gpu_memory_gib": [
+              69.314453125,
+              69.314453125
+            ]
+          },
+          "decode_tokens_s": 196.35874864223624,
+          "e2e_tokens_s": 140.15480787800502,
+          "ttft_ms": 2026.9007561728358,
+          "tpot_ms": 9.703644092965675,
+          "peak_gpu_memory_gib": 69.314453125
+        }
+      }
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              68.76311564808167,
+              68.91203408343085
+            ],
+            "e2e_tokens_s": [
+              60.105381312812504,
+              60.215622185911684
+            ],
+            "ttft_ms": [
+              4138.78388539888,
+              4163.711086497642
+            ],
+            "tpot_ms": [
+              58.33105439545292,
+              58.44938124273949
+            ],
+            "peak_gpu_memory_gib": [
+              68.462890625,
+              68.462890625
+            ]
+          },
+          "decode_tokens_s": 68.7967071998661,
+          "e2e_tokens_s": 60.16300342440066,
+          "ttft_ms": 4161.65802476462,
+          "tpot_ms": 58.43466995584682,
+          "peak_gpu_memory_gib": 68.462890625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              75.68126798298812,
+              75.7522488671487
+            ],
+            "e2e_tokens_s": [
+              65.15021335159423,
+              65.30333471561
+            ],
+            "ttft_ms": [
+              2718.2478819740936,
+              2764.3365911208093
+            ],
+            "tpot_ms": [
+              50.185058484174704,
+              50.29590720804718
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 75.71036028447693,
+          "e2e_tokens_s": 65.27656374931166,
+          "ttft_ms": 2748.264676425606,
+          "tpot_ms": 50.26274124605111,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              172.15726167864378,
+              172.6089873825441
+            ],
+            "e2e_tokens_s": [
+              158.97493894439376,
+              159.32567030966447
+            ],
+            "ttft_ms": [
+              1005.5735898204148,
+              1012.3421648750082
+            ],
+            "tpot_ms": [
+              22.87922041384055,
+              22.938783115155104
+            ],
+            "peak_gpu_memory_gib": [
+              12.54296875,
+              12.54296875
+            ]
+          },
+          "decode_tokens_s": 172.47343026335756,
+          "e2e_tokens_s": 159.2941580410189,
+          "ttft_ms": 1009.5368012553081,
+          "tpot_ms": 22.89640361674626,
+          "peak_gpu_memory_gib": 12.54296875
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              144.05128022172755,
+              144.70058510266122
+            ],
+            "e2e_tokens_s": [
+              109.66980851666291,
+              111.17256074715287
+            ],
+            "ttft_ms": [
+              4082.791298162192,
+              4270.9910065168515
+            ],
+            "tpot_ms": [
+              26.017498472384716,
+              26.143893761261424
+            ],
+            "peak_gpu_memory_gib": [
+              68.966796875,
+              68.966796875
+            ]
+          },
+          "decode_tokens_s": 144.66773224006508,
+          "e2e_tokens_s": 111.15489701113374,
+          "ttft_ms": 4086.4624365931377,
+          "tpot_ms": 26.033612831136658,
+          "peak_gpu_memory_gib": 68.966796875
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              330.6658437447009,
+              331.6860333315284
+            ],
+            "e2e_tokens_s": [
+              194.06851605397372,
+              196.7097833863996
+            ],
+            "ttft_ms": [
+              4040.7826581504196,
+              4155.9307085117325
+            ],
+            "tpot_ms": [
+              11.526998149781486,
+              11.598390642573616
+            ],
+            "peak_gpu_memory_gib": [
+              69.31640625,
+              69.31640625
+            ]
+          },
+          "decode_tokens_s": 330.76913674344325,
+          "e2e_tokens_s": 195.6970775170176,
+          "ttft_ms": 4105.7367521570995,
+          "tpot_ms": 11.547318557887877,
+          "peak_gpu_memory_gib": 69.31640625
+        }
+      }
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              127.55931909361433,
+              127.87913896393665
+            ],
+            "e2e_tokens_s": [
+              100.61418924151529,
+              100.81161851753329
+            ],
+            "ttft_ms": [
+              8200.487790862098,
+              8261.625951447058
+            ],
+            "tpot_ms": [
+              63.20799842789867,
+              63.366156998076775
+            ],
+            "peak_gpu_memory_gib": [
+              68.462890625,
+              68.462890625
+            ]
+          },
+          "decode_tokens_s": 127.68516731435537,
+          "e2e_tokens_s": 100.67142261095744,
+          "ttft_ms": 8225.97808012506,
+          "tpot_ms": 63.293782677141486,
+          "peak_gpu_memory_gib": 68.462890625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              130.35242208342476,
+              130.5023599986732
+            ],
+            "e2e_tokens_s": [
+              101.80875954853764,
+              102.65100598184466
+            ],
+            "ttft_ms": [
+              4848.063510726206,
+              5031.8829251336865
+            ],
+            "tpot_ms": [
+              55.7489959176114,
+              56.0311675727834
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 130.49179351159822,
+          "e2e_tokens_s": 102.47432575629873,
+          "ttft_ms": 4900.668246264104,
+          "tpot_ms": 55.78199562577006,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              266.1332176491347,
+              266.82488177519156
+            ],
+            "e2e_tokens_s": [
+              236.5787893583919,
+              237.28875830491637
+            ],
+            "ttft_ms": [
+              1940.6959942425601,
+              1952.6791397947818
+            ],
+            "tpot_ms": [
+              27.19615827999834,
+              27.263907370988623
+            ],
+            "peak_gpu_memory_gib": [
+              21.208984375,
+              21.208984375
+            ]
+          },
+          "decode_tokens_s": 266.45402557701493,
+          "e2e_tokens_s": 236.97276729172182,
+          "ttft_ms": 1942.372887104284,
+          "tpot_ms": 27.23148950888664,
+          "peak_gpu_memory_gib": 21.208984375
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              197.65329174045291,
+              198.32786664010072
+            ],
+            "e2e_tokens_s": [
+              138.40561009702085,
+              138.7318330114901
+            ],
+            "ttft_ms": [
+              8399.100090726279,
+              8498.927946784534
+            ],
+            "tpot_ms": [
+              34.27783625076002,
+              34.377353931795405
+            ],
+            "peak_gpu_memory_gib": [
+              68.966796875,
+              68.966796875
+            ]
+          },
+          "decode_tokens_s": 197.8833710322287,
+          "e2e_tokens_s": 138.71528955336836,
+          "ttft_ms": 8454.802480526268,
+          "tpot_ms": 34.31790282311002,
+          "peak_gpu_memory_gib": 68.966796875
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              495.40629248452746,
+              495.8693821272963
+            ],
+            "e2e_tokens_s": [
+              241.34297159292316,
+              243.67862891978675
+            ],
+            "ttft_ms": [
+              8108.720128249843,
+              8255.535038828384
+            ],
+            "tpot_ms": [
+              15.300070937907911,
+              15.33359715634403
+            ],
+            "peak_gpu_memory_gib": [
+              69.31640625,
+              69.31640625
+            ]
+          },
+          "decode_tokens_s": 495.49539779712586,
+          "e2e_tokens_s": 242.6250733618567,
+          "ttft_ms": 8177.569925726857,
+          "tpot_ms": 15.31275824305133,
+          "peak_gpu_memory_gib": 69.31640625
+        }
+      }
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              224.79957654594233,
+              225.7306439386053
+            ],
+            "e2e_tokens_s": [
+              150.56656495662583,
+              152.3864187997186
+            ],
+            "ttft_ms": [
+              16424.52854011208,
+              17037.72599674994
+            ],
+            "tpot_ms": [
+              72.44528584149684,
+              72.63361203890666
+            ],
+            "peak_gpu_memory_gib": [
+              68.486328125,
+              68.486328125
+            ]
+          },
+          "decode_tokens_s": 225.010935682036,
+          "e2e_tokens_s": 151.63886796133454,
+          "ttft_ms": 16752.96920031542,
+          "tpot_ms": 72.5629992174566,
+          "peak_gpu_memory_gib": 68.486328125
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              236.4291911731586,
+              236.79850494003858
+            ],
+            "e2e_tokens_s": [
+              158.3005055602783,
+              158.3984489886154
+            ],
+            "ttft_ms": [
+              9117.254260519985,
+              9176.69199957163
+            ],
+            "tpot_ms": [
+              72.77492824165012,
+              72.82730514514432
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 236.7873709441524,
+          "e2e_tokens_s": 158.32872864635775,
+          "ttft_ms": 9140.731585241156,
+          "tpot_ms": 72.80602703728019,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              410.8519364830799,
+              411.56204797189196
+            ],
+            "e2e_tokens_s": [
+              348.30263465897497,
+              348.6891197382138
+            ],
+            "ttft_ms": [
+              3617.8704848280177,
+              3627.714759815717
+            ],
+            "tpot_ms": [
+              35.72471753032076,
+              35.795117888910376
+            ],
+            "peak_gpu_memory_gib": [
+              37.2421875,
+              37.2421875
+            ]
+          },
+          "decode_tokens_s": 411.30074774612456,
+          "e2e_tokens_s": 348.6481926147922,
+          "ttft_ms": 3619.5088291715365,
+          "tpot_ms": 35.74872320338377,
+          "peak_gpu_memory_gib": 37.2421875
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              283.37456440425,
+              284.3492068950443
+            ],
+            "e2e_tokens_s": [
+              173.87755290753196,
+              175.24552107135813
+            ],
+            "ttft_ms": [
+              17038.588258466916,
+              17317.45794933522
+            ],
+            "tpot_ms": [
+              50.651754362705944,
+              50.9479865785474
+            ],
+            "peak_gpu_memory_gib": [
+              68.98828125,
+              68.98828125
+            ]
+          },
+          "decode_tokens_s": 283.6117556637358,
+          "e2e_tokens_s": 175.2410545758754,
+          "ttft_ms": 17111.98266246356,
+          "tpot_ms": 50.795865946503106,
+          "peak_gpu_memory_gib": 68.98828125
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              656.005859942005,
+              656.8212101995091
+            ],
+            "e2e_tokens_s": [
+              273.5508205177746,
+              275.3407738521941
+            ],
+            "ttft_ms": [
+              16350.756549858488,
+              16497.994778503198
+            ],
+            "tpot_ms": [
+              24.043568612111425,
+              24.13893536234652
+            ],
+            "peak_gpu_memory_gib": [
+              69.3359375,
+              69.3359375
+            ]
+          },
+          "decode_tokens_s": 656.2077302818594,
+          "e2e_tokens_s": 274.07921485807344,
+          "ttft_ms": 16467.14740880998,
+          "tpot_ms": 24.08354649426864,
+          "peak_gpu_memory_gib": 69.3359375
+        }
+      }
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              368.58841807563925,
+              369.6981081823236
+            ],
+            "e2e_tokens_s": [
+              206.67100347031754,
+              207.86463637498213
+            ],
+            "ttft_ms": [
+              32552.43032956787,
+              33103.00546993676
+            ],
+            "tpot_ms": [
+              89.18341263748114,
+              89.48001351518809
+            ],
+            "peak_gpu_memory_gib": [
+              68.525390625,
+              68.525390625
+            ]
+          },
+          "decode_tokens_s": 368.85884656158396,
+          "e2e_tokens_s": 206.99616520080585,
+          "ttft_ms": 32828.43841979047,
+          "tpot_ms": 89.36774678813765,
+          "peak_gpu_memory_gib": 68.525390625
+        },
+        "dflash": {
+          "status": "invalid_decode_barrier",
+          "ranges": {},
+          "decode_tokens_s": null,
+          "e2e_tokens_s": null,
+          "ttft_ms": null,
+          "tpot_ms": null,
+          "peak_gpu_memory_gib": null
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              510.6696553166601,
+              511.0023456613988
+            ],
+            "e2e_tokens_s": [
+              421.66153934126436,
+              421.91324381037646
+            ],
+            "ttft_ms": [
+              6832.389477844117,
+              6834.758302517002
+            ],
+            "tpot_ms": [
+              58.343615957155116,
+              58.3840635616946
+            ],
+            "peak_gpu_memory_gib": [
+              69.26171875,
+              69.26171875
+            ]
+          },
+          "decode_tokens_s": 510.8165699331311,
+          "e2e_tokens_s": 421.7700448240364,
+          "ttft_ms": 6833.839155631722,
+          "tpot_ms": 58.374073205773406,
+          "peak_gpu_memory_gib": 69.26171875
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              349.7840832881467,
+              350.8859329743041
+            ],
+            "e2e_tokens_s": [
+              196.64601558696222,
+              197.56194071266182
+            ],
+            "ttft_ms": [
+              34938.900674445904,
+              35465.76522270334
+            ],
+            "tpot_ms": [
+              84.53829447838383,
+              84.7889066211856
+            ],
+            "peak_gpu_memory_gib": [
+              69.02734375,
+              69.02734375
+            ]
+          },
+          "decode_tokens_s": 350.3331621967766,
+          "e2e_tokens_s": 196.98110098706178,
+          "ttft_ms": 35268.36940374051,
+          "tpot_ms": 84.61701749064099,
+          "peak_gpu_memory_gib": 69.02734375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              837.373444752531,
+              838.9144585878297
+            ],
+            "e2e_tokens_s": [
+              297.75113069968535,
+              302.7639892055983
+            ],
+            "ttft_ms": [
+              32851.99420036224,
+              33739.575974366744
+            ],
+            "tpot_ms": [
+              38.6212109516039,
+              38.68832767402495
+            ],
+            "peak_gpu_memory_gib": [
+              69.376953125,
+              69.376953125
+            ]
+          },
+          "decode_tokens_s": 838.5554059973579,
+          "e2e_tokens_s": 298.7306734604094,
+          "ttft_ms": 33553.18825926224,
+          "tpot_ms": 38.672891498254906,
+          "peak_gpu_memory_gib": 69.376953125
+        }
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              18.101462582709843,
+              18.140628924125327
+            ],
+            "e2e_tokens_s": [
+              16.750699542941323,
+              16.911222064683923
+            ],
+            "ttft_ms": [
+              2106.940165627748,
+              2336.1245589330792
+            ],
+            "tpot_ms": [
+              55.12488040974666,
+              55.24415474333991
+            ],
+            "peak_gpu_memory_gib": [
+              68.525390625,
+              68.525390625
+            ]
+          },
+          "decode_tokens_s": 18.138204291596168,
+          "e2e_tokens_s": 16.87814773085897,
+          "ttft_ms": 2162.5029030255973,
+          "tpot_ms": 55.13224925266291,
+          "peak_gpu_memory_gib": 68.525390625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              18.897683669608888,
+              18.94416887913824
+            ],
+            "e2e_tokens_s": [
+              17.50314760201703,
+              17.584545116151144
+            ],
+            "ttft_ms": [
+              2127.3748162202537,
+              2220.5969491042197
+            ],
+            "tpot_ms": [
+              52.786691587257934,
+              52.916538210880965
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 18.933568082902447,
+          "e2e_tokens_s": 17.537492002235368,
+          "ttft_ms": 2211.530501022935,
+          "tpot_ms": 52.816246553285886,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              49.96775310009593,
+              50.0117731682877
+            ],
+            "e2e_tokens_s": [
+              43.920862980313856,
+              43.98610028823067
+            ],
+            "ttft_ms": [
+              1414.8382148705423,
+              1437.748203985393
+            ],
+            "tpot_ms": [
+              19.99529184128382,
+              20.01290708423069
+            ],
+            "peak_gpu_memory_gib": [
+              8.57421875,
+              8.57421875
+            ]
+          },
+          "decode_tokens_s": 50.00204538368306,
+          "e2e_tokens_s": 43.98083703938651,
+          "ttft_ms": 1422.4466239102185,
+          "tpot_ms": 19.99918187999416,
+          "peak_gpu_memory_gib": 8.57421875
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              50.5098632707786,
+              50.800850464429
+            ],
+            "e2e_tokens_s": [
+              41.58607168166944,
+              42.018260683338816
+            ],
+            "ttft_ms": [
+              2087.475412990898,
+              2194.9785533361137
+            ],
+            "tpot_ms": [
+              19.684709819970532,
+              19.79811338310489
+            ],
+            "peak_gpu_memory_gib": [
+              69.02734375,
+              69.02734375
+            ]
+          },
+          "decode_tokens_s": 50.605568776314485,
+          "e2e_tokens_s": 41.95741155464835,
+          "ttft_ms": 2143.963291775435,
+          "tpot_ms": 19.76067109175624,
+          "peak_gpu_memory_gib": 69.02734375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              120.7848718879714,
+              121.34430027527584
+            ],
+            "e2e_tokens_s": [
+              79.69915607545283,
+              80.92121057959166
+            ],
+            "ttft_ms": [
+              2111.3081239163876,
+              2193.4960950165987
+            ],
+            "tpot_ms": [
+              8.24101336223826,
+              8.27918251987306
+            ],
+            "peak_gpu_memory_gib": [
+              69.376953125,
+              69.376953125
+            ]
+          },
+          "decode_tokens_s": 121.2097061374544,
+          "e2e_tokens_s": 80.5964503521418,
+          "ttft_ms": 2141.479264013469,
+          "tpot_ms": 8.250164379294663,
+          "peak_gpu_memory_gib": 69.376953125
+        }
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              34.45100890623114,
+              34.487443097262386
+            ],
+            "e2e_tokens_s": [
+              30.14314906843357,
+              30.374126906350572
+            ],
+            "ttft_ms": [
+              4015.770914265886,
+              4264.243479818106
+            ],
+            "tpot_ms": [
+              58.08791310349643,
+              58.151709263480896
+            ],
+            "peak_gpu_memory_gib": [
+              68.525390625,
+              68.525390625
+            ]
+          },
+          "decode_tokens_s": 34.47908802078128,
+          "e2e_tokens_s": 30.281306010705993,
+          "ttft_ms": 4086.6930230986327,
+          "tpot_ms": 58.10770702524631,
+          "peak_gpu_memory_gib": 68.525390625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              24.50152836143057,
+              24.54655905432319
+            ],
+            "e2e_tokens_s": [
+              22.25713178487376,
+              22.291131532453246
+            ],
+            "ttft_ms": [
+              3172.5849204231054,
+              3297.067241044715
+            ],
+            "tpot_ms": [
+              68.67719025473218,
+              68.81047454216096
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 24.509312212164904,
+          "e2e_tokens_s": 22.26166252498144,
+          "ttft_ms": 3211.4990721456707,
+          "tpot_ms": 68.7598102300477,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              89.78179957783894,
+              89.80874039329433
+            ],
+            "e2e_tokens_s": [
+              79.98991271563058,
+              80.03707809758662
+            ],
+            "ttft_ms": [
+              1411.0593348741531,
+              1421.8466090969741
+            ],
+            "tpot_ms": [
+              21.646703253527505,
+              21.65310020255993
+            ],
+            "peak_gpu_memory_gib": [
+              12.373046875,
+              12.373046875
+            ]
+          },
+          "decode_tokens_s": 89.78309826504879,
+          "e2e_tokens_s": 80.01271686594131,
+          "ttft_ms": 1414.7927179001272,
+          "tpot_ms": 21.653081094499846,
+          "peak_gpu_memory_gib": 12.373046875
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              76.83001945581165,
+              76.97578397270854
+            ],
+            "e2e_tokens_s": [
+              58.06768106648274,
+              58.11580373657067
+            ],
+            "ttft_ms": [
+              4252.367734909058,
+              4262.501530582085
+            ],
+            "tpot_ms": [
+              24.378156725958775,
+              24.419653927907348
+            ],
+            "peak_gpu_memory_gib": [
+              69.02734375,
+              69.02734375
+            ]
+          },
+          "decode_tokens_s": 76.91820734608365,
+          "e2e_tokens_s": 58.07213953585882,
+          "ttft_ms": 4261.357894632965,
+          "tpot_ms": 24.405622979673446,
+          "peak_gpu_memory_gib": 69.02734375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              188.2730895089794,
+              188.63801244986902
+            ],
+            "e2e_tokens_s": [
+              105.74277866977891,
+              106.7936465525748
+            ],
+            "ttft_ms": [
+              4087.9306313581765,
+              4179.9238082021475
+            ],
+            "tpot_ms": [
+              10.214281300768082,
+              10.23769272999827
+            ],
+            "peak_gpu_memory_gib": [
+              69.376953125,
+              69.376953125
+            ]
+          },
+          "decode_tokens_s": 188.27335163592338,
+          "e2e_tokens_s": 106.76037781294171,
+          "ttft_ms": 4099.632342346013,
+          "tpot_ms": 10.228994176695725,
+          "peak_gpu_memory_gib": 69.376953125
+        }
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              63.60048051509602,
+              63.760560228949686
+            ],
+            "e2e_tokens_s": [
+              50.44263512528879,
+              50.797624161605796
+            ],
+            "ttft_ms": [
+              8073.493546573445,
+              8283.739873790182
+            ],
+            "tpot_ms": [
+              63.00982529135264,
+              63.153224663923766
+            ],
+            "peak_gpu_memory_gib": [
+              68.525390625,
+              68.525390625
+            ]
+          },
+          "decode_tokens_s": 63.658646469062475,
+          "e2e_tokens_s": 50.555531815143716,
+          "ttft_ms": 8221.051248372532,
+          "tpot_ms": 63.09875593964492,
+          "peak_gpu_memory_gib": 68.525390625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              49.899337501625276,
+              49.91091301478525
+            ],
+            "e2e_tokens_s": [
+              41.302964307250534,
+              41.43361427633966
+            ],
+            "ttft_ms": [
+              5292.8041241830215,
+              5425.401182146743
+            ],
+            "tpot_ms": [
+              75.49885445007409,
+              75.62361170110381
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 49.90745320018909,
+          "e2e_tokens_s": 41.328371193315654,
+          "ttft_ms": 5355.990971555002,
+          "tpot_ms": 75.54688292679444,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              163.78805990312142,
+              163.89212536010248
+            ],
+            "e2e_tokens_s": [
+              140.34195604586398,
+              140.40868018422276
+            ],
+            "ttft_ms": [
+              2113.3454783121124,
+              2116.2308527855203
+            ],
+            "tpot_ms": [
+              23.846820190251822,
+              23.86350184747377
+            ],
+            "peak_gpu_memory_gib": [
+              19.25390625,
+              19.25390625
+            ]
+          },
+          "decode_tokens_s": 163.8578794338,
+          "e2e_tokens_s": 140.3654135249155,
+          "ttft_ms": 2114.3397798296064,
+          "tpot_ms": 23.85167587514777,
+          "peak_gpu_memory_gib": 19.25390625
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              124.64563361903602,
+              124.81803918812177
+            ],
+            "e2e_tokens_s": [
+              81.22090275501772,
+              82.17699506118171
+            ],
+            "ttft_ms": [
+              8341.895865858532,
+              8599.751367466524
+            ],
+            "tpot_ms": [
+              30.451533062713416,
+              30.521738659836526
+            ],
+            "peak_gpu_memory_gib": [
+              69.02734375,
+              69.02734375
+            ]
+          },
+          "decode_tokens_s": 124.67717352027185,
+          "e2e_tokens_s": 81.85154177792778,
+          "ttft_ms": 8405.458058346994,
+          "tpot_ms": 30.516451268198075,
+          "peak_gpu_memory_gib": 69.02734375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              272.4128764656482,
+              272.6150270484991
+            ],
+            "e2e_tokens_s": [
+              125.85157024002311,
+              128.43791538992988
+            ],
+            "ttft_ms": [
+              8250.272617908195,
+              8577.66500953585
+            ],
+            "tpot_ms": [
+              13.912307796088538,
+              13.924785800835886
+            ],
+            "peak_gpu_memory_gib": [
+              69.376953125,
+              69.376953125
+            ]
+          },
+          "decode_tokens_s": 272.4297194713207,
+          "e2e_tokens_s": 126.65725595958612,
+          "ttft_ms": 8468.437002273276,
+          "tpot_ms": 13.915843462230685,
+          "peak_gpu_memory_gib": 69.376953125
+        }
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              113.75122589076746,
+              113.94861086020757
+            ],
+            "e2e_tokens_s": [
+              77.94213469961619,
+              78.04911633882455
+            ],
+            "ttft_ms": [
+              16154.01481866138,
+              16257.223932887428
+            ],
+            "tpot_ms": [
+              70.80250834978283,
+              70.90084955990204
+            ],
+            "peak_gpu_memory_gib": [
+              68.525390625,
+              68.525390625
+            ]
+          },
+          "decode_tokens_s": 113.93387020582408,
+          "e2e_tokens_s": 78.02075988029243,
+          "ttft_ms": 16181.019419338554,
+          "tpot_ms": 70.81125964754153,
+          "peak_gpu_memory_gib": 68.525390625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              87.41897461785533,
+              87.45750025260674
+            ],
+            "e2e_tokens_s": [
+              63.54649074324456,
+              63.88231840448384
+            ],
+            "ttft_ms": [
+              9725.300729623996,
+              10000.525441544596
+            ],
+            "tpot_ms": [
+              84.80348766265608,
+              85.21963225257512
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 87.4323213703424,
+          "e2e_tokens_s": 63.633940126980164,
+          "ttft_ms": 9763.059473480098,
+          "tpot_ms": 84.91729233352879,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              243.01786287724596,
+              243.21626203816987
+            ],
+            "e2e_tokens_s": [
+              196.2753396919315,
+              196.37721610704648
+            ],
+            "ttft_ms": [
+              4046.7601781128906,
+              4051.136070745997
+            ],
+            "tpot_ms": [
+              30.40917243554718,
+              30.43399074542247
+            ],
+            "peak_gpu_memory_gib": [
+              32.861328125,
+              32.861328125
+            ]
+          },
+          "decode_tokens_s": 243.12723888889124,
+          "e2e_tokens_s": 196.3054640600445,
+          "ttft_ms": 4049.6408279868774,
+          "tpot_ms": 30.417904430688697,
+          "peak_gpu_memory_gib": 32.861328125
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              164.1157450917629,
+              164.50252707667346
+            ],
+            "e2e_tokens_s": [
+              96.16322414499412,
+              96.71940716620799
+            ],
+            "ttft_ms": [
+              16995.495808136184,
+              17231.574203178752
+            ],
+            "tpot_ms": [
+              42.57189332705297,
+              42.660621192954196
+            ],
+            "peak_gpu_memory_gib": [
+              69.02734375,
+              69.02734375
+            ]
+          },
+          "decode_tokens_s": 164.1917494694118,
+          "e2e_tokens_s": 96.53360580657922,
+          "ttft_ms": 17125.253905309364,
+          "tpot_ms": 42.64041264003795,
+          "peak_gpu_memory_gib": 69.02734375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              369.67515325032815,
+              369.9973368149051
+            ],
+            "e2e_tokens_s": [
+              142.4722785390544,
+              144.60282156798257
+            ],
+            "ttft_ms": [
+              16830.81983483862,
+              17269.691264780704
+            ],
+            "tpot_ms": [
+              20.031557264628432,
+              20.077074334114688
+            ],
+            "peak_gpu_memory_gib": [
+              69.376953125,
+              69.376953125
+            ]
+          },
+          "decode_tokens_s": 369.75961482409696,
+          "e2e_tokens_s": 143.33960432806455,
+          "ttft_ms": 17071.633494575508,
+          "tpot_ms": 20.059421922216,
+          "peak_gpu_memory_gib": 69.376953125
+        }
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "systems": {
+        "ar": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              186.6729456736845,
+              187.309226451541
+            ],
+            "e2e_tokens_s": [
+              105.64060327792328,
+              106.28950406055922
+            ],
+            "ttft_ms": [
+              32331.403663614765,
+              32942.39787617698
+            ],
+            "tpot_ms": [
+              86.69936517430078,
+              86.99083276355681
+            ],
+            "peak_gpu_memory_gib": [
+              68.525390625,
+              68.525390625
+            ]
+          },
+          "decode_tokens_s": 187.30560246996185,
+          "e2e_tokens_s": 106.28624138357799,
+          "ttft_ms": 32477.678477123845,
+          "tpot_ms": 86.72072607510151,
+          "peak_gpu_memory_gib": 68.525390625
+        },
+        "dflash": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              158.06659820969483,
+              158.3113755032331
+            ],
+            "e2e_tokens_s": [
+              94.39948805677966,
+              95.54816151591095
+            ],
+            "ttft_ms": [
+              18114.36843255069,
+              18641.685361828422
+            ],
+            "tpot_ms": [
+              114.3928108997839,
+              115.37511510363964
+            ],
+            "peak_gpu_memory_gib": [
+              69.716796875,
+              69.716796875
+            ]
+          },
+          "decode_tokens_s": 158.08690547863284,
+          "e2e_tokens_s": 94.60621745565217,
+          "ttft_ms": 18533.746969420463,
+          "tpot_ms": 115.22024703366316,
+          "peak_gpu_memory_gib": 69.716796875
+        },
+        "loopcache": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              359.7423312036785,
+              360.3630816406208
+            ],
+            "e2e_tokens_s": [
+              270.50205981047753,
+              271.4382491025383
+            ],
+            "ttft_ms": [
+              7491.622566973092,
+              7556.907171674538
+            ],
+            "tpot_ms": [
+              41.63442368205881,
+              41.71628520819231
+            ],
+            "peak_gpu_memory_gib": [
+              60.103515625,
+              60.103515625
+            ]
+          },
+          "decode_tokens_s": 360.0771678977508,
+          "e2e_tokens_s": 271.2345693156834,
+          "ttft_ms": 7496.221244422486,
+          "tpot_ms": 41.66929391128468,
+          "peak_gpu_memory_gib": 60.103515625
+        },
+        "fixed": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              216.9772233102968,
+              217.60633834621942
+            ],
+            "e2e_tokens_s": [
+              112.09075914663487,
+              112.89252129543561
+            ],
+            "ttft_ms": [
+              34174.741807364626,
+              34604.04219501652
+            ],
+            "tpot_ms": [
+              66.95683177074403,
+              67.20655626986894
+            ],
+            "peak_gpu_memory_gib": [
+              69.02734375,
+              69.02734375
+            ]
+          },
+          "decode_tokens_s": 217.2939477930843,
+          "e2e_tokens_s": 112.44429293796381,
+          "ttft_ms": 34499.04965507449,
+          "tpot_ms": 67.01510564207442,
+          "peak_gpu_memory_gib": 69.02734375
+        },
+        "lcs": {
+          "status": "ok",
+          "ranges": {
+            "decode_tokens_s": [
+              453.01808788113726,
+              453.2792202043512
+            ],
+            "e2e_tokens_s": [
+              154.78006318536362,
+              156.4078770381702
+            ],
+            "ttft_ms": [
+              33444.50705999043,
+              33996.04867125163
+            ],
+            "tpot_ms": [
+              33.79287300060718,
+              33.85803171957719
+            ],
+            "peak_gpu_memory_gib": [
+              69.376953125,
+              69.376953125
+            ]
+          },
+          "decode_tokens_s": 453.27255877809887,
+          "e2e_tokens_s": 155.46809352932368,
+          "ttft_ms": 33731.83223430533,
+          "tpot_ms": 33.795966950396476,
+          "peak_gpu_memory_gib": 69.376953125
+        }
+      }
+    },
+    {
+      "length": 4096,
+      "bs": 32,
+      "systems": {
+        "ar": {
+          "status": "kv_pool_oom",
+          "ranges": {},
+          "decode_tokens_s": null,
+          "e2e_tokens_s": null,
+          "ttft_ms": null,
+          "tpot_ms": null,
+          "peak_gpu_memory_gib": null
+        },
+        "dflash": {
+          "status": "invalid_decode_barrier",
+          "ranges": {},
+          "decode_tokens_s": null,
+          "e2e_tokens_s": null,
+          "ttft_ms": null,
+          "tpot_ms": null,
+          "peak_gpu_memory_gib": null
+        },
+        "loopcache": {
+          "status": "invalid_decode_barrier",
+          "ranges": {},
+          "decode_tokens_s": null,
+          "e2e_tokens_s": null,
+          "ttft_ms": null,
+          "tpot_ms": null,
+          "peak_gpu_memory_gib": null
+        },
+        "fixed": {
+          "status": "kv_pool_oom",
+          "ranges": {},
+          "decode_tokens_s": null,
+          "e2e_tokens_s": null,
+          "ttft_ms": null,
+          "tpot_ms": null,
+          "peak_gpu_memory_gib": null
+        },
+        "lcs": {
+          "status": "kv_pool_oom",
+          "ranges": {},
+          "decode_tokens_s": null,
+          "e2e_tokens_s": null,
+          "ttft_ms": null,
+          "tpot_ms": null,
+          "peak_gpu_memory_gib": null
+        }
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "baseline": "ar",
+      "decode_speedup": 6.479252679700342,
+      "e2e_speedup": 5.367972016154823
+    },
+    {
+      "length": 2048,
+      "bs": 1,
+      "baseline": "dflash",
+      "decode_speedup": 5.440311185904559,
+      "e2e_speedup": 4.537394486175688
+    },
+    {
+      "length": 2048,
+      "bs": 1,
+      "baseline": "loopcache",
+      "decode_speedup": 2.568569003224095,
+      "e2e_speedup": 2.181626915638971
+    },
+    {
+      "length": 2048,
+      "bs": 1,
+      "baseline": "fixed",
+      "decode_speedup": 2.418502450231767,
+      "e2e_speedup": 2.1426946309816364
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "baseline": "ar",
+      "decode_speedup": 5.307798597564804,
+      "e2e_speedup": 4.0785722155064486
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "baseline": "dflash",
+      "decode_speedup": 5.137233942416152,
+      "e2e_speedup": 3.9489389008060436
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "baseline": "loopcache",
+      "decode_speedup": 2.2402377068301282,
+      "e2e_speedup": 1.693193358894025
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "baseline": "fixed",
+      "decode_speedup": 2.2195733978517818,
+      "e2e_speedup": 1.8758693287671309
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "baseline": "ar",
+      "decode_speedup": 4.80792105038549,
+      "e2e_speedup": 3.2527810511143396
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "baseline": "dflash",
+      "decode_speedup": 4.368875481514009,
+      "e2e_speedup": 2.997968432722245
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "baseline": "loopcache",
+      "decode_speedup": 1.917797635487256,
+      "e2e_speedup": 1.2285263937088313
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "baseline": "fixed",
+      "decode_speedup": 2.286405763204728,
+      "e2e_speedup": 1.7605799004736225
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "baseline": "ar",
+      "decode_speedup": 3.8806026433535354,
+      "e2e_speedup": 2.410068985510179
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "baseline": "dflash",
+      "decode_speedup": 3.7971383829059397,
+      "e2e_speedup": 2.3676669406819046
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "baseline": "loopcache",
+      "decode_speedup": 1.8595905868718414,
+      "e2e_speedup": 1.0238521334528565
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "baseline": "fixed",
+      "decode_speedup": 2.503976939610686,
+      "e2e_speedup": 1.7490867383332735
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "baseline": "ar",
+      "decode_speedup": 2.9163370584314605,
+      "e2e_speedup": 1.8074469860059836
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "baseline": "dflash",
+      "decode_speedup": 2.7712953088052554,
+      "e2e_speedup": 1.7310769637407712
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "baseline": "loopcache",
+      "decode_speedup": 1.5954450213810545,
+      "e2e_speedup": 0.7861197065228813
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "baseline": "fixed",
+      "decode_speedup": 2.313753633893413,
+      "e2e_speedup": 1.5640125855291709
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "baseline": "ar",
+      "decode_speedup": 2.2733775096196704,
+      "e2e_speedup": 1.4431700856419847
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "baseline": "loopcache",
+      "decode_speedup": 1.6415978951253083,
+      "e2e_speedup": 0.7082785444970152
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "baseline": "fixed",
+      "decode_speedup": 2.3935941454676066,
+      "e2e_speedup": 1.5165448459953057
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "baseline": "ar",
+      "decode_speedup": 6.682563730612162,
+      "e2e_speedup": 4.775195219128471
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "baseline": "dflash",
+      "decode_speedup": 6.401841724007121,
+      "e2e_speedup": 4.595665693924126
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "baseline": "loopcache",
+      "decode_speedup": 2.4240949586635954,
+      "e2e_speedup": 1.8325356172726914
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "baseline": "fixed",
+      "decode_speedup": 2.3951851361106646,
+      "e2e_speedup": 1.9209109276716745
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "baseline": "ar",
+      "decode_speedup": 5.460508454354912,
+      "e2e_speedup": 3.5256199906039867
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "baseline": "dflash",
+      "decode_speedup": 7.6817068551795655,
+      "e2e_speedup": 4.795705518091387
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "baseline": "loopcache",
+      "decode_speedup": 2.096979891249925,
+      "e2e_speedup": 1.334292622406701
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "baseline": "fixed",
+      "decode_speedup": 2.447708522233383,
+      "e2e_speedup": 1.8384095827400766
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "baseline": "ar",
+      "decode_speedup": 4.279539930270416,
+      "e2e_speedup": 2.5053095361098827
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "baseline": "dflash",
+      "decode_speedup": 5.458698090214079,
+      "e2e_speedup": 3.0646563680707395
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "baseline": "loopcache",
+      "decode_speedup": 1.6625976145467247,
+      "e2e_speedup": 0.902339492179132
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "baseline": "fixed",
+      "decode_speedup": 2.185080971754826,
+      "e2e_speedup": 1.547402201698548
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "baseline": "ar",
+      "decode_speedup": 3.245387997055818,
+      "e2e_speedup": 1.837198260411602
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "baseline": "dflash",
+      "decode_speedup": 4.229095247944793,
+      "e2e_speedup": 2.2525652826468616
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "baseline": "loopcache",
+      "decode_speedup": 1.5208481637595388,
+      "e2e_speedup": 0.7301865234083391
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "baseline": "fixed",
+      "decode_speedup": 2.2519987515754045,
+      "e2e_speedup": 1.4848674006363003
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "baseline": "ar",
+      "decode_speedup": 2.419962632195105,
+      "e2e_speedup": 1.4627301850693222
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "baseline": "dflash",
+      "decode_speedup": 2.8672365836104214,
+      "e2e_speedup": 1.643317931003861
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "baseline": "loopcache",
+      "decode_speedup": 1.2588206062174212,
+      "e2e_speedup": 0.5731868689214836
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "baseline": "fixed",
+      "decode_speedup": 2.0859879595437354,
+      "e2e_speedup": 1.382623248074461
+    }
+  ],
+  "decode_not_slower_than_fixed": true,
+  "decode_peak_fixed_at_least_1_7": true,
+  "slower_decode": [],
+  "slower_whole_request": [
+    {
+      "length": 2048,
+      "bs": 16,
+      "baseline": "loopcache",
+      "decode_speedup": 1.5954450213810545,
+      "e2e_speedup": 0.7861197065228813
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "baseline": "loopcache",
+      "decode_speedup": 1.6415978951253083,
+      "e2e_speedup": 0.7082785444970152
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "baseline": "loopcache",
+      "decode_speedup": 1.6625976145467247,
+      "e2e_speedup": 0.902339492179132
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "baseline": "loopcache",
+      "decode_speedup": 1.5208481637595388,
+      "e2e_speedup": 0.7301865234083391
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "baseline": "loopcache",
+      "decode_speedup": 1.2588206062174212,
+      "e2e_speedup": 0.5731868689214836
+    }
+  ],
+  "definitions": {
+    "decode": "client wall interval after all first tokens, remaining output tokens / duration; not GPU kernel-only",
+    "e2e": "all output tokens / first submission to final response",
+    "tpot": "mean per-request elapsed after first token / remaining tokens",
+    "prefill_and_admission": "submission to all-first-token barrier; includes queue, prefill and some early decode, not pure GPU prefill compute",
+    "memory": "max per-device nvidia-smi used sampled at 250 ms; includes reserved KV and graphs; steady max and workload max including full warmup both retained",
+    "gamma": "algorithm-specific; definitions retained per repeat, not directly interchangeable"
+  }
+}

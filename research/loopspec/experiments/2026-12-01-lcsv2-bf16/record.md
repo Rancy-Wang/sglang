@@ -312,3 +312,5 @@ LoopCache同卡矩阵完成并经新版审计器核验：11个有效点的实际
 报告整理计划：主报告改以最终A10同卡证据为中心；现有历史报告原文归档development-history.md，保留旧失败与限制。当前仅填已完成三系统，DFlash/AR与最终功能/Host/Profile明确待完成。后续由完整审计结果更新，不用历史数据补空缺；此整理不改变运行行为。
 
 DFlash最终同卡矩阵已结束，新版审计器all_cells_accounted=true：10个有效点，2048/4096的BS32均invalid_decode_barrier。所有12个组合共378条正式请求均完成512tokens；不能将无效BS32的原始整请求时间冒充完整BS32并发decode。LCS对10个有效点decode倍率2.771295–7.681707，整请求E2E也全部领先。GPU UUID与公共启动参数一致；服务cleanup两卡均0MiB，随后AR自动启动。证据见evidence/final-a10/dflash及lcs-vs-dflash.json。
+
+最终五系统矩阵收齐：AR11个有效点，4096/BS32真实KV OOM，cleanup两卡0MiB。使用当前新版collect_matrix生成独立paired-baselines-audited.json，all_cells_accounted=true，旧paired-baselines.json保留且不用于结论。五系统60个cell中54有效、3KV OOM、3invalid_decode_barrier；43个有效基线比较全部LCS decode领先，AR倍率2.273378–6.682564。fixed全BS不慢且四个BS8/16≥1.7门槛通过；整请求E2E仍有5个LoopCache较慢点。正式A10图重新生成PNG/SVG/PDF，视检通过，三次min/max不是CI；源码及GPU UUID/公共参数断言通过。驱动继续最终correctness/sampling/audit/profile，矩阵完成不等于全部验收完成。

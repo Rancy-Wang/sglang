@@ -1,10 +1,10 @@
 {
   "status": "incomplete_not_accepted",
   "runtime_sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
-  "baseline_source": null,
+  "baseline_source": "evidence/final-a10/paired-baselines-audited.json",
   "baseline_runtime_sha": "55bd66a5b0a3f2021b73a24831d2593417b521d9",
   "loopcache_runtime_sha": "e8bb649c260dce7ece85958ce1288b131596c74e",
-  "evaluation_kind": "four_final_matrices_complete_ar_and_functional_gates_pending",
+  "evaluation_kind": "all_five_final_matrices_complete_functional_gates_pending",
   "host": "A10",
   "gpus": "0,1",
   "remote_root": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final",
@@ -1060,8 +1060,6 @@
     }
   ],
   "pending": [
-    "same_pair_ar_matrix",
-    "aggregate_four_baselines_with_current_auditor",
     "final_greedy_sampling_host",
     "final_same_prefix_ulp_audit",
     "final_profiler",
@@ -1073,7 +1071,8 @@
     "lcs",
     "fixed",
     "loopcache",
-    "dflash"
+    "dflash",
+    "ar"
   ],
   "audited_baseline_parts": {
     "fixed": "evidence/final-a10/fixed/fixed-matrix-audit-current.json",
@@ -1083,5 +1082,11 @@
   "known_limitations": [
     "Five valid cells have slower LCS whole-request E2E than LoopCache despite faster decode; see evidence/final-a10/loopcache-latency-diagnosis.json.",
     "DFlash BS32 is invalid_decode_barrier at both input lengths; no valid throughput is assigned."
-  ]
+  ],
+  "comparison_source": "evidence/final-a10/comparison/comparison.json",
+  "matrix_decode_gates": {
+    "all_43_comparable_points_faster": true,
+    "all_fixed_points_not_slower": true,
+    "all_four_fixed_bs8_bs16_at_least_1_7": true
+  }
 }
