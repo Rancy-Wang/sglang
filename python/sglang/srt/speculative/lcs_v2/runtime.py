@@ -13,7 +13,6 @@ from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMo
 from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
 from sglang.srt.runtime_context import get_parallel
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
-from .linear import decode_linear
 from .sampling import probabilities, draw, reject_sample, verify_block
 
 
@@ -183,7 +182,7 @@ class CycleGraph:
         r = 4 if tick == 0 else 5
         fb = self.forward_batches[r]
         fb.positions.copy_(self.positions.flatten())
-        with decode_linear(), forward_context(ForwardContext(self.runner.attn_backend)):
+        with forward_context(ForwardContext(self.runner.attn_backend,use_lcs_v2_linear=True)):
             hidden = self.model.model.advance_loop(hidden.view(-1,self.hidden_dim),fb.positions,fb,tick)
             logits = self.model.logits_processor(fb.input_ids,hidden,self.model.lm_head,fb).next_token_logits
         self.hidden.copy_(hidden.view(self.batch,r,-1)[:,:4])

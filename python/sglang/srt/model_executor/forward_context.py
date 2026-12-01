@@ -38,6 +38,7 @@ class ForwardContext:
     write time — use dataclasses.replace for per-call overrides."""
 
     attn_backend: AttentionBackend
+    use_lcs_v2_linear: bool = False
 
 
 _current: Optional[ForwardContext] = None

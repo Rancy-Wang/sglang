@@ -184,3 +184,9 @@ a34c7e6d6eb9ccbbf8b561e11309d08807d07627：publication oracle与cycle oracle均e
 第12轮完整A12诊断矩阵已收尾：10个有效cell、2048/BS32 invalid_decode_barrier、4096/BS32 KV pool OOM（申请512、available0）。BS8两长度相对fixed=1.9301×/1.8841×；BS16=1.6114×/1.5985×，4096/BS16低于LoopCache。报告已更新真实五系统诊断表，验收仍失败。A12原4/5释放为0MiB。
 
 第15轮仅新增GEMM tile sweep诊断，无服务算法修改。依据历史Profiler GEMM占43–44%，比较BM16/32/64、BN32/64/128，固定BK64/K累加顺序；对每个模型形状与实际M逐FP32 bit核对，通过者才计三次独立hot graph kernel中位值。禁止把microbenchmark当服务吞吐。风险为热cache偏差/低occupancy/不同tile数值差，后续选型必须重跑linear oracle和真实TP2。A10 GPU0在本任务结束后被其他进程占用，单卡诊断改用核对空闲的GPU1，不接触占用卡；A12独立clone可同时复核第14轮的真实正确性/审计。
+
+### 第15轮结果 / 第16轮GEMM选型
+
+1800ee3ed8：单卡A10 GPU1 sweep exit0，60个模型形状/M组合、360个tile配置均与冻结invariant GEMM FP32结果逐bit相同。大M核心线性层和LM head有显著hot kernel改善，小M按实测保守选型；完整结果保存evidence/r15/linear-tiles.json。这不是端到端速度结论。
+A12第14轮greedy γ BS1/8=3.175/2.983847，sampling=3.256410/3.064857；Host BS8中位TP0/1=.318074/.309164ms。只有该次sampling γ达标，greedy/Host仍失败。同前缀audit驱动执行完成，数值差异待独立汇总；其约522tok/s是teacher forcing诊断，绝不可填性能表。A12原4/5释放为0MiB。
+第16轮范围：将测得的A100 TP2 M/N tile接入linear.matmul，BK64保持；未知设备/形状回退原16×64。LM head只替换局部GEMM，保持LogitsProcessor既有TP gather、softcap、FP32输出和prefill原路径。激活标志从模块可变global移入ForwardContext.use_lcs_v2_linear，防止跨forward泄漏。风险：LM head dispatch或上下文作用域错误、hot benchmark不能预测全模型缓存。验证：120组linear oracle+bias/graph mutation+嵌套forward恢复，原cycle oracle，真实TP2 greedy/sampling/同前缀audit及相同A12矩阵；不改算法/γ定义/基线配置。

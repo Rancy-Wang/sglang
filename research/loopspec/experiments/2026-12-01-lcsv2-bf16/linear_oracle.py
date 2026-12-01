@@ -2,11 +2,13 @@
 import argparse
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import torch
 import triton
 from sglang.srt.batch_invariant_ops.batch_invariant_ops import _matmul_persistent_triton
-from sglang.srt.speculative.lcs_v2.linear import matmul
+from sglang.srt.speculative.lcs_v2.linear import matmul, LMHeadMethod
+from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
 
 
 def check():
@@ -36,6 +38,22 @@ def check():
     torch.cuda.current_stream().wait_stream(stream)
     x.normal_();graph.replay()
     assert torch.equal(out,_matmul_persistent_triton(x,weight.T,torch.bfloat16,bias))
+    # The head keeps FP32 output only in the LCS forward scope. Nested ordinary
+    # forwards must restore the original path without leakage.
+    calls=[]
+    def original(hidden,head,bias):
+        calls.append(True)
+        return _matmul_persistent_triton(hidden,head.weight.T,torch.float32,bias)
+    head=SimpleNamespace(weight=weight)
+    compute=LMHeadMethod(original,True)
+    reference=original(x,head,bias)
+    calls.clear()
+    with forward_context(ForwardContext(None,use_lcs_v2_linear=True)):
+        assert torch.equal(compute(x,head,bias),reference) and not calls
+        with forward_context(ForwardContext(None)):
+            assert torch.equal(compute(x,head,bias),reference) and len(calls)==1
+        assert torch.equal(compute(x,head,bias),reference) and len(calls)==1
+    assert torch.equal(compute(x,head,bias),reference) and len(calls)==2
     timings=dict(kind='hot standalone CUDA graph, not serving throughput',
         baseline_ms=triton.testing.do_bench_cudagraph(lambda:_matmul_persistent_triton(x,weight.T,torch.bfloat16),rep=100),
         small_rows_ms=triton.testing.do_bench_cudagraph(lambda:matmul(x,weight.T,torch.bfloat16),rep=100))
