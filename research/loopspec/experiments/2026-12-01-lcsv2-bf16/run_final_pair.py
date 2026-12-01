@@ -222,10 +222,7 @@ def main():
         subprocess.run(
             [
                 sys.executable,
-                str(
-                    args.baseline_repo
-                    / "research/loopspec/experiments/2026-12-01-gpu-metadata/collect_matrix.py"
-                ),
+                str(HERE.parent / "2026-12-01-gpu-metadata/collect_matrix.py"),
                 "--root",
                 str(args.root),
                 "--output",

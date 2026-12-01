@@ -1,0 +1,99 @@
+{
+  "scope": "LCS versus fixed decode gate only; other systems and functional/profile gates pending",
+  "source_shas": {
+    "lcs": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+    "fixed": "55bd66a5b0a3f2021b73a24831d2593417b521d9"
+  },
+  "all_11_valid_decode_points_faster": true,
+  "all_four_bs8_bs16_decode_points_at_least_1_7": true,
+  "ratios": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "lcs_decode": 125.2375419467246,
+      "fixed_decode": 51.78309492087675,
+      "decode_speedup": 2.418502450231767,
+      "e2e_speedup": 2.1426946309816364
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "lcs_decode": 196.35874864223624,
+      "fixed_decode": 88.46688684964526,
+      "decode_speedup": 2.2195733978517818,
+      "e2e_speedup": 1.8758693287671309
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "lcs_decode": 330.76913674344325,
+      "fixed_decode": 144.66773224006508,
+      "decode_speedup": 2.286405763204728,
+      "e2e_speedup": 1.7605799004736225
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "lcs_decode": 495.49539779712586,
+      "fixed_decode": 197.8833710322287,
+      "decode_speedup": 2.503976939610686,
+      "e2e_speedup": 1.7490867383332735
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "lcs_decode": 656.2077302818594,
+      "fixed_decode": 283.6117556637358,
+      "decode_speedup": 2.313753633893413,
+      "e2e_speedup": 1.5640125855291709
+    },
+    {
+      "length": 2048,
+      "bs": 32,
+      "lcs_decode": 838.5554059973579,
+      "fixed_decode": 350.3331621967766,
+      "decode_speedup": 2.3935941454676066,
+      "e2e_speedup": 1.5165448459953057
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "lcs_decode": 121.2097061374544,
+      "fixed_decode": 50.605568776314485,
+      "decode_speedup": 2.3951851361106646,
+      "e2e_speedup": 1.9209109276716745
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "lcs_decode": 188.27335163592338,
+      "fixed_decode": 76.91820734608365,
+      "decode_speedup": 2.447708522233383,
+      "e2e_speedup": 1.8384095827400766
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "lcs_decode": 272.4297194713207,
+      "fixed_decode": 124.67717352027185,
+      "decode_speedup": 2.185080971754826,
+      "e2e_speedup": 1.547402201698548
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "lcs_decode": 369.75961482409696,
+      "fixed_decode": 164.1917494694118,
+      "decode_speedup": 2.2519987515754045,
+      "e2e_speedup": 1.4848674006363003
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "lcs_decode": 453.27255877809887,
+      "fixed_decode": 217.2939477930843,
+      "decode_speedup": 2.0859879595437354,
+      "e2e_speedup": 1.382623248074461
+    }
+  ]
+}

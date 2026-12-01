@@ -299,3 +299,6 @@ R29修复后A12空闲0/1上完整同前缀审计结束，254/2032位置argmax分
 首次A10驱动164397e58在打印主机名时将nodename属性误写成函数，在模型启动前退出。修正为5eae4d46b，通过五次矩阵和五次验证/Profiler命令的无GPU控制流程检查后，以新attempt final-a10-r31b启动；旧失败日志保留。该提交与0ab88db24的python/sglang无差异。
 
 A10最终LCS矩阵已完成：2048的BS1/2/4/8/16/32为125.238/196.359/330.769/495.495/656.208/838.555 tok/s（decode中位）；4096的BS1/2/4/8/16为121.210/188.273/272.430/369.760/453.273 tok/s，BS32真实KV pool OOM。精确数值以evidence/final-a10/lcs/capacity-results.json为准。逐项核对11个有效cell的512-token预热和3次正式测量，282条正式请求共144384输出tokens；从原始SSE重算decode和整请求吞吐全部一致，无重入或提前结束。申请512个KV token时可用数为0，原execution退出1保留，单独capacity-results标记OOM。LCS cleanup快照GPU0/1均0MiB，随后同卡fixed基线已自动启动；这是LCS阶段清理，不代表全部验收完成后已释放。
+
+fixed同卡矩阵已完成11个有效点，4096/BS32为申请512 token、available=0的真实KV OOM。当前驱动已进入LoopCache。核对发现冻结基线55bd66a5b0中的旧collect_matrix.py尚无任务1后来补充的OOM/双rank审计逻辑，单独汇总将BS32误标missing；原始日志、execution、l4096-b32目录均完整。用被测主repo已有的新版collect_matrix.py重新审计，all_cells_accounted=true，双rank计数及全部测量检查通过。保留旧fixed-matrix-audit.json，正确结果为fixed-matrix-audit-current.json。最终四基线需使用同一新版审计器重新汇总，保留旧结果，不改任何原始测量。
+交付驱动本地修正为从自身repo加载新版审计器，同时继续从冻结基线repo加载原run_service.py。此修正仅改变事后分析；运行中的远端checkout保持5eae4d46b，待整个suite结束才同步。当前运行末尾产生的旧paired-baselines.json必须保留并用新版另生成paired-baselines-audited.json，最终五系统报告引用后者。
