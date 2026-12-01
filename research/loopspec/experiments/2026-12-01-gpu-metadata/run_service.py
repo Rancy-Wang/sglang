@@ -97,6 +97,8 @@ def command(a):
     elif a.system == 'dflash':
         cmd += ['--speculative-algorithm','DFLASH','--speculative-draft-model-path',str(a.draft),
                 '--speculative-dflash-block-size','16']
+    if a.math_profile == 'invariant':
+        cmd += ['--enable-fp32-lm-head']
     return cmd
 
 def generate(url, ids, rid, count, barrier):
@@ -189,6 +191,7 @@ def main():
     p.add_argument('--port',type=int,default=31421)
     p.add_argument('--server-python',default=sys.executable)
     p.add_argument('--attempt',default='r1')
+    p.add_argument('--math-profile',choices=['native','invariant'],default='native')
     a=p.parse_args();a.url=f'http://127.0.0.1:{a.port}'
     a.root.mkdir(parents=True,exist_ok=True)
     data=fixture(a)
@@ -196,6 +199,9 @@ def main():
     source=subprocess.check_output(['git','rev-parse','HEAD'],cwd=a.repo,text=True).strip()
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=a.gpus,OMP_NUM_THREADS='4')
     env['PYTHONPATH']=str(a.repo/'python') if a.system!='loopcache' else str(a.repo)+':'+str(a.repo/'sglang')
+    if a.math_profile == 'invariant' and a.system != 'loopcache':
+        env.update(SPECVQ_GEMM_FULL_PRECISION='1',SPECVQ_INVARIANT_MATH='1')
+        env['PYTHONPATH']=str(REPO/'research/loopspec/experiments/2026-11-30-specvq/hooks')+':'+env['PYTHONPATH']
     if a.phase=='profile':
         env.update(SGLANG_RECURRENT_TRACE='1',SGLANG_PROFILE_V2='0')
     else:
@@ -204,9 +210,10 @@ def main():
     assert not occupancy.strip(),occupancy
     gpu=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-gpu=index,uuid,name,memory.used','--format=csv'],text=True)
     with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         s.bind(('127.0.0.1',a.port))
     cmd=command(a)
-    save(out/'launch.json',dict(command=cmd,sha=source,repo=str(a.repo),gpu=gpu,env={k:env.get(k) for k in ('PYTHONPATH','CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH','CUDA_HOME','PATH')},metric='client wall decode after all first tokens; not kernel-only'))
+    save(out/'launch.json',dict(command=cmd,sha=source,repo=str(a.repo),gpu=gpu,math_profile=a.math_profile,env={k:env.get(k) for k in ('PYTHONPATH','CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH','CUDA_HOME','PATH','SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH')},metric='client wall decode after all first tokens; not kernel-only'))
     proc=None
     try:
         with (out/'server.log').open('w') as log:

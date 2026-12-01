@@ -45,3 +45,14 @@
 
 - AR r1-env2已完成BS1/8各两次128 tokens，exit0；源码f7857f331，GPU4/5，graph True，BF16 pool full-depth capacity87107。原版自动接续因端口TIME_WAIT导致bind失败（ss确认无listener，无GPU进程），改用独立空闲端口31422重试，固定版接续31423；纯基础设施重试，不改变候选/采样/模型配置。
 - 原版/固定版序列driver PID902533，日志orig-correctness-port2-driver.log及fixed-correctness-port3-driver.log。完整输出/采样/输入均留在任务目录，不以AR生成完成宣称token gate通过。
+
+## 候选2/10（开始，数值配置明确分离）
+
+1. 目的：候选1 metadata CUDA oracle通过，但默认cuBLAS原版本身在BS8不满足AR token-exact；不能以元数据oracle或吞吐改善代替硬门槛。
+2. 步骤：保留全部native反例；服务驱动显式math-profile，使用仓库已验证的invariant GEMM/full BF16 reduction/FP32 lm-head配置，为AR、orig、fixed建立同配置新基线；继续完整128-token与接受计数核验。
+3. 范围：本任务run_service.py配置及记录；使用既有2026-11-30-specvq/hooks/sitecustomize.py（不修改该历史hook）；修端口复用检查。metadata实现仍a5f2b435d未变。
+4. 成功标准：仍BS1/8至少128 tokens三方精确一致、orig/fixed接受计数一致；prepare_rows仍<0.3ms；四系统矩阵所有配置明确，invariant通过不等价于native通过。
+5. 风险：invariant GEMM和FP32最终head改变浮点实现与性能；模型权重/KV仍BF16、R4、RoPE/MLP融合保持，必须披露且禁止将invariant正确性配给native性能。官方LoopCache用其锁定实现单独记录数值路径。
+6. 验证：新CLI静态检查与本地diff → Git同步 → 同卡4/5 AR/orig/fixed同配置重跑 → 接受/token审计；候选1 native profile仅作瓶颈诊断，不签发native正确性或正式性能结论。
+
+原版native相对AR：BS1两次128全部相同；BS8每次8条中5条不一致，首分歧0-based11/17/43/51/65/81/103/111等，详见原始JSON。仅因已有数值分歧进入第2轮，不改名重置预算。已用轮次2/10。
