@@ -3,7 +3,7 @@
 ## Identity and budget
 
 - User requests both Huginn-3.5B and Raven-Llama-3.2, R=32, exact forward gate, Part A and Part B, full JSON/report and release of task GPU allocations.
-- Status: in progress; candidate 4/10 GPU Part A running, candidate 5/10 Part B prepared (not yet GPU-tested). No promotion authorized.
+- Status: in progress; Part A complete, candidate 5/10 Part B short greedy/sampling tests passed, full d/K sweep running. No promotion authorized.
 - Local branch: loopspec-test; starting SHA: 1fd5341571b1c5b092a3f9b62ed21cd1e8b6ac7d.
 - Official LoopSpec reference: 41aa710ed7c9ce908cffa03597be5d1df19d7b56.
 - Official LoopCache reference: e8bb649c260dce7ece85958ce1288b131596c74e (read-only /tmp/loopspec-r32-reference/LoopCache).
@@ -77,3 +77,18 @@
 - Verification: small-distribution exact rejection-law test; paired 4x128 AR greedy, all candidate outputs exact, sampling closed-loop gamma and residual accounting. Use same per-position native initial-state table as Part A. Keep gamma legacy (N outputs including prefill's first token) and decode-only (N-1) separately; AR normalized ratios use paired decode counts. Track ideal unique-prefix reads and physically executed scalar read estimates separately; include prelude/coda/readout and tile row counts.
 - Pending implementation/testing; round4 Part A continues unchanged, wrappers 904743/904745 on A12 GPUs1/2, synchronized SHA 071f5d8cc7d67c91b36fda7c848df64b86f2dd03.
 
+### Candidate 4 completion
+
+- Both Part A processes exited 0. Each model: 4x256 true generated tokens; 256 probes; all full-depth scalar probe comparisons have max_logit_diff=0.0, all native explicit-state 64-token checks pass. No EOS in the 256-token trajectories.
+- Remote full JSON: /homes/ruoxi07/experiments/loopspec/2026-12-01-r32-generalization/{raven-a,huginn-a}/part-a.json. Local full data and plots: workspace reports/r32-generalization-20261201/ (19–20 MiB JSON each, kept outside Git).
+- Mean L0 K(0,31): Raven .9517774582, Huginn .7970539331; V(0,31): .6241016984 and .3236998618. All mean core K/V matrix entries positive (Raven min K .94781 / V .61734; Huginn min K .76766 / V .32343). Ouro L0 anticorrelation does not reproduce on these prompts.
+- Source31/d4/target-coda: Raven dec0 alpha .9915 vs native-core .9718; Huginn dec0 .9479 vs native-core .8248. Protecting L0/L01 lowers Huginn alpha. Full distributions and coda-native control retained; no conclusion inferred from cosine alone.
+- Verified HF revisions from local download metadata: Huginn bb6621b65e90b6a4b9b29ef88dc83866d450470c; Raven a5f6f126e9d9302445346844f1d7d29d111a06eb.
+
+### Candidate 5 validation in progress
+
+- Source 46d11c5b23360263b3ee75b0cc96b3f99cdba6f1, native engine unchanged. Local py_compile exit0; a trailing blank line warning in record.md was subsequently removed (documentation only).
+- Analytic rejection-law errors all0; 100000 Monte Carlo draws each for overlap/disjoint/identical supports pass. Remote r5-sampling-law.json, exit0.
+- Smoke: BOTH models, prompt0 x32, AR / LoopSpec d4 / LoopSpec(2,8) / LoopCache / LCS d4 K8 L0 / LCS d2 K16 early_r1, both greedy and sampling, all 12 runs/model completed, exit0; every greedy output exactly matches AR. Smoke wrappers Raven921674/Huginn921676 ended.
+- Raven sweep wrapper925245 GPU1; Huginn sweep wrapper recorded in live session98353 GPU2. Commands closed_loop.py --model <model> --part-a-dir <task>/{raven,huginn}-a --out <task>/r5-{raven,huginn}-sweep.json --stage sweep. Sixteen d/K configurations, each four prompts x128, greedy; AR paired per prompt. After passing, run --stage full --selection <sweep.json> to execute all baselines and selected LCS in both modes, four prompts x128.
+- GPUs4/5/7 belong to others; never terminate or clear them. Keep X5/A12 SSH sessions alive. Only this task's model processes release allocations on exit.
