@@ -1,0 +1,154 @@
+[
+  {
+    "trace": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b16/trace/b16-TP-0.trace.json.gz",
+    "metadata": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b16/trace/b16-recurrent-932872.jsonl",
+    "bs": 16,
+    "tp_rank": 0,
+    "cpu_profiler_annotation": {
+      "n": 113,
+      "mean_ms": 20.185514504424777,
+      "median_ms": 20.086602,
+      "p95_ms": 22.647031,
+      "min_ms": 16.942176,
+      "max_ms": 25.327579
+    },
+    "cpu_outer_instrumented": {
+      "n": 113,
+      "mean_ms": 20.239308380530975,
+      "median_ms": 20.141271,
+      "p95_ms": 22.699691,
+      "min_ms": 16.996886,
+      "max_ms": 25.385719
+    },
+    "gpu_stream": {
+      "n": 113,
+      "mean_ms": 20.219948490109065,
+      "median_ms": 20.121152877807617,
+      "p95_ms": 22.680896759033203,
+      "min_ms": 16.976287841796875,
+      "max_ms": 25.364864349365234
+    },
+    "pairing": "same PID, CPU user_annotation only, sorted call order, exact all-call count equality; full-B filter from parent step",
+    "parser": {
+      "name": "ijson",
+      "version": "3.4.0",
+      "streaming": true
+    },
+    "trace_sha256": "03e5a31f156e3fe5c5f784b0b59aa75aa014bddd4b64b7a622adf0b88736d29c",
+    "metadata_sha256": "3bda3beab3a4b37582f3c9d1f4b3e5adfc1092a6abd0b013680de7ded5f2cd98"
+  },
+  {
+    "trace": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b16/trace/b16-TP-1.trace.json.gz",
+    "metadata": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b16/trace/b16-recurrent-932884.jsonl",
+    "bs": 16,
+    "tp_rank": 1,
+    "cpu_profiler_annotation": {
+      "n": 113,
+      "mean_ms": 19.934092955752213,
+      "median_ms": 19.949113,
+      "p95_ms": 22.288372,
+      "min_ms": 16.744137,
+      "max_ms": 24.922871
+    },
+    "cpu_outer_instrumented": {
+      "n": 113,
+      "mean_ms": 19.990550628318584,
+      "median_ms": 20.000933,
+      "p95_ms": 22.350102,
+      "min_ms": 16.800836,
+      "max_ms": 24.98209
+    },
+    "gpu_stream": {
+      "n": 113,
+      "mean_ms": 19.970021374457705,
+      "median_ms": 19.982431411743164,
+      "p95_ms": 22.32784080505371,
+      "min_ms": 16.779104232788086,
+      "max_ms": 24.961055755615234
+    },
+    "pairing": "same PID, CPU user_annotation only, sorted call order, exact all-call count equality; full-B filter from parent step",
+    "parser": {
+      "name": "ijson",
+      "version": "3.4.0",
+      "streaming": true
+    },
+    "trace_sha256": "7cfe5bdb310de1d195e6cdf5302c7b5af946815159442405d6441d91379244c0",
+    "metadata_sha256": "91b64f44ad91d13a9d3265cc87ccbbbb959d9afb926231e8548cf1e501bc9fa9"
+  },
+  {
+    "trace": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b8/trace/b8-TP-0.trace.json.gz",
+    "metadata": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b8/trace/b8-recurrent-932872.jsonl",
+    "bs": 8,
+    "tp_rank": 0,
+    "cpu_profiler_annotation": {
+      "n": 146,
+      "mean_ms": 10.76824547260274,
+      "median_ms": 10.807962499999999,
+      "p95_ms": 12.680884,
+      "min_ms": 7.496527,
+      "max_ms": 15.140614
+    },
+    "cpu_outer_instrumented": {
+      "n": 146,
+      "mean_ms": 10.824055130136987,
+      "median_ms": 10.863177499999999,
+      "p95_ms": 12.737963,
+      "min_ms": 7.547377,
+      "max_ms": 15.195683
+    },
+    "gpu_stream": {
+      "n": 146,
+      "mean_ms": 10.802103454119539,
+      "median_ms": 10.844799995422363,
+      "p95_ms": 12.717984199523926,
+      "min_ms": 7.529151916503906,
+      "max_ms": 15.177791595458984
+    },
+    "pairing": "same PID, CPU user_annotation only, sorted call order, exact all-call count equality; full-B filter from parent step",
+    "parser": {
+      "name": "ijson",
+      "version": "3.4.0",
+      "streaming": true
+    },
+    "trace_sha256": "1bacbe8d2275ac4d66446ef027d85517d395f4a092f45b03658ef9dc3d11e352",
+    "metadata_sha256": "9602bafcfa0e38687ca8cddf6aff65cc8a2efa44bf21ef12b867458060c1a33d"
+  },
+  {
+    "trace": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b8/trace/b8-TP-1.trace.json.gz",
+    "metadata": "/homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata/profile/orig-r3-invariant/l2048-b8/trace/b8-recurrent-932884.jsonl",
+    "bs": 8,
+    "tp_rank": 1,
+    "cpu_profiler_annotation": {
+      "n": 146,
+      "mean_ms": 10.64497056849315,
+      "median_ms": 10.679428,
+      "p95_ms": 12.501335,
+      "min_ms": 7.517757,
+      "max_ms": 15.145093000000001
+    },
+    "cpu_outer_instrumented": {
+      "n": 146,
+      "mean_ms": 10.699668938356165,
+      "median_ms": 10.7328525,
+      "p95_ms": 12.566735,
+      "min_ms": 7.568916,
+      "max_ms": 15.200793
+    },
+    "gpu_stream": {
+      "n": 146,
+      "mean_ms": 10.679888656694596,
+      "median_ms": 10.713600158691406,
+      "p95_ms": 12.540608406066895,
+      "min_ms": 7.551328182220459,
+      "max_ms": 15.182111740112305
+    },
+    "pairing": "same PID, CPU user_annotation only, sorted call order, exact all-call count equality; full-B filter from parent step",
+    "parser": {
+      "name": "ijson",
+      "version": "3.4.0",
+      "streaming": true
+    },
+    "trace_sha256": "2d6c5dce8442913643f3cb2db99e38e80304a73e3a8d4d23336ce554d0e49cab",
+    "metadata_sha256": "fd6e090947158472d538f3a2e5b5df2a69584892828f5866e6ab7da3fc1e3a2c"
+  }
+]

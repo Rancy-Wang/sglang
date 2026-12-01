@@ -1,0 +1,24 @@
+{
+  "host": "a12.mit.edu",
+  "checked_at_utc": "2026-12-01T11:04:04.252959+00:00",
+  "matrix_gpu_indices": [
+    4,
+    5
+  ],
+  "gpus": [
+    {
+      "index": 4,
+      "uuid": "GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0
+    },
+    {
+      "index": 5,
+      "uuid": "GPU-77884f42-7b1e-cd9f-5040-d63776da5190",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0
+    }
+  ],
+  "gpu_processes": "",
+  "passed": true
+}

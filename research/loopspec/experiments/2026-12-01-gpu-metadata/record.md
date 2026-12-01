@@ -151,3 +151,4 @@
 - 最终报告并列三轮测量与含预热峰值：后者可能包含上一配置残留缓存与释放/重建过渡（如LoopCache从2048/BS32切换至4096/BS1）。不把NVML预分配差异解释为KV压缩，也不把250ms采样峰值当作无限时间分辨率的真实瞬时上界。
 - 本任务共6/10轮，其中推理实现第5轮达标，第6轮为后处理/报告验证。全部推理实测仍固定55bd66a5b；官方固定e8bb649c。没有继续修改runtime，也没有晋升loopspec正式分支。
 - 最终同步发现同一loopspec-test分支新增LCS-V2开发提交（至dcc19c874），保留其提交并重放本任务后处理提交；本任务LoopSpec模块相对实测55bd未再变化。远端GPU实验checkout保持55bd冻结，新的报告/审计工具在`/homes/ruoxi07/repo/sglang-gpu-metadata-report`独立Git工作树同步，不用后续公共模块源码替换原始实测版本。最终结果以launch.json的实测SHA为准。
+- 最终审计工具提交991d862bc26a1c370b6027383f30616f5fb815e1；results.json记录该提交、所有审计脚本SHA256、源trace SHA256、模型config与输入fixture哈希。report.md含48格表、两种显存口径、完整profiling与复现命令；throughput.png/svg已目视检查。最终JSON/报告48行/代码哈希/附件存在性校验exit0。仅小型汇总和图表进Git，原始日志、完整请求/内存样本与输入fixture保留远端任务目录和本地evidence。

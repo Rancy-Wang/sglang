@@ -1,0 +1,121 @@
+{
+  "cuda": true,
+  "passed": true,
+  "cases": [
+    {
+      "bs": 1,
+      "input_length": 2048,
+      "depths": [
+        1
+      ],
+      "frames": 1053,
+      "max_tail": 3,
+      "graph_shapes": [
+        4
+      ],
+      "hidden_state_graph": true,
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 2048,
+      "depths": [
+        1
+      ],
+      "frames": 1362,
+      "max_tail": 3,
+      "graph_shapes": [
+        4,
+        8,
+        12,
+        16,
+        20,
+        24,
+        28,
+        32
+      ],
+      "hidden_state_graph": true,
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 8192,
+      "depths": [
+        1
+      ],
+      "frames": 1362,
+      "max_tail": 3,
+      "graph_shapes": [
+        4,
+        8,
+        12,
+        16,
+        20,
+        24,
+        28,
+        32
+      ],
+      "hidden_state_graph": true,
+      "passed": true
+    },
+    {
+      "bs": 1,
+      "input_length": 2048,
+      "depths": [
+        1,
+        2
+      ],
+      "frames": 865,
+      "max_tail": 3,
+      "graph_shapes": [
+        15
+      ],
+      "hidden_state_graph": true,
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 2048,
+      "depths": [
+        1,
+        2
+      ],
+      "frames": 1128,
+      "max_tail": 3,
+      "graph_shapes": [
+        15,
+        30,
+        45,
+        60,
+        75,
+        90,
+        105,
+        120
+      ],
+      "hidden_state_graph": true,
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 8192,
+      "depths": [
+        1,
+        2
+      ],
+      "frames": 1128,
+      "max_tail": 3,
+      "graph_shapes": [
+        15,
+        30,
+        45,
+        60,
+        75,
+        90,
+        105,
+        120
+      ],
+      "hidden_state_graph": true,
+      "passed": true
+    }
+  ]
+}
