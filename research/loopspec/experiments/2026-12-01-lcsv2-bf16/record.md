@@ -253,3 +253,9 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 
 第24轮A13 GPU3/4真实Host重试完成：BS8 TP0/1中位.189852/.190532ms、均值.193957/.193617ms，首次replay毫秒级峰值消失；最大.285011/.299022ms仍保留。随后同SHA profiler正在导出，不能将历史GPU清理当作当前释放。第25轮尚未部署。
 第26轮只扩展已有SGLANG_LCS_TRACE_LOGITS诊断字段，记录原有archive/current chain的tokens、base和length。目的是在下一周期同一实际前缀上比较第一个draft位置的候选命中，定位greedy来源选择错误，而不是盲目改变优先级。只在既有诊断开关下CPU回读/写日志，正式吞吐关闭；不增加正常生成kernel或修改proposal策略。本轮与第25轮一起验证，但分开提交以保持行为/观测边界。
+
+### 第27轮算子命名空间整理（与算法调优分离）
+
+第26轮远端主clone冻结467f694494做联合分布及真实trace/sampling；dev checkout仍11db40d71a用于已完成Profiler源码映射。新改动仅在本地进行。
+按kernel-organization要求，把callable attention、KV commit和GEMM入口归入sglang.kernels.ops对应group；runtime继续持有Graph scratch/request state，模型dispatch仍在SRT。先在原位置将PagedMQAttention调用体的partial/lse/splits显式传参，随后纯移动函数/更新导入，再独立添加lazy KernelSpec。严格按mechanical-refactor-verify分开prepare/move/postpare，搬迁体用重放proof核验，不在搬迁里改变数学、布局、split或tile。
+风险为导入/注册入口错位、scratch所有权变化、Triton编译路径变化；通过语法/namespace inventory/注册检查与GPU oracle再验证。源码定位和文档另作最小更新，历史profile和matrix保留原SHA，不用新布局冒充旧实测。

@@ -110,17 +110,24 @@ class PagedMQAttention:
         self.lse = torch.empty((batch, rows, heads, self.splits), device=device, dtype=torch.float32)
 
     def __call__(self, q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out):
+        return PagedMQAttention.paged_mq_bf16(
+            q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out,
+            self.partial, self.lse, self.splits)
+
+    @staticmethod
+    def paged_mq_bf16(q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out,
+                      partial, lse, splits):
         b, qr, h, d = q.shape
         if any(x.dtype != torch.bfloat16 for x in (q, k, v, vk, vv, sk, sv)):
             raise ValueError("LCS-v2 requires BF16 Q/K/V, including temporary tails")
-        _bf16_paged_mq_stage1[(b, h, self.splits)](
-            q, k, v, table, rows, depth_map, lengths, self.partial, self.lse,
+        _bf16_paged_mq_stage1[(b, h, splits)](
+            q, k, v, table, rows, depth_map, lengths, partial, lse,
             *q.stride()[:3], *k.stride()[:2], table.stride(0), qr, h, d,
-            self.splits, d ** -.5, num_warps=4, num_stages=3)
+            splits, d ** -.5, num_warps=4, num_stages=3)
         _merge_splits_and_tail_kernel[(b, qr * h)](
-            q, self.partial, self.lse, vk, vv, sk, sv, mask, out,
+            q, partial, lse, vk, vv, sk, sv, mask, out,
             *q.stride()[:3], *out.stride()[:3], *mask.stride()[:2], qr, h, d,
-            self.splits, d ** -.5, num_warps=4)
+            splits, d ** -.5, num_warps=4)
         return out
 
 
