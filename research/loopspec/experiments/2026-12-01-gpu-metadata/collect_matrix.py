@@ -60,13 +60,19 @@ def acceptance(system, rows, counts, official):
     # TP rank must be known for independent accounting; no averaging duplicated ranks.
     assert selected and all(r['tp_rank'] == 0 for r in selected), ('missing official rank accounting', rids)
     assert {rid for r in selected for rid in r['rids']} == rids
+    peers=[r for r in official if r['tp_rank']==1 and set(r['rids']).issubset(rids) and r['rids']]
+    fields=('rids','calls','emitted','active_cycles','method','batch','capacity','width','cycles_per_call','graph_enabled','graph_calls')
+    canonical=lambda group:sorted([json.dumps({k:r[k] for k in fields},sort_keys=True) for r in group])
+    assert canonical(selected)==canonical(peers), ('official TP count disagreement',rids)
+    assert all(r['graph_enabled'] and r['graph_calls']>0 for r in selected), ('official graph not exercised',rids)
     emitted = sum(r['emitted'] for r in selected)
     cycles = sum(r['active_cycles'] for r in selected)
     return dict(gamma=emitted/cycles, acceptance_rate=None,
                 actual_batches=[r['batch'] for r in selected], actual_widths=[r['width'] for r in selected],
                 graph_calls=sum(r['graph_calls'] for r in selected), graph_enabled=all(r['graph_enabled'] for r in selected),
                 emitted=emitted, active_cycles=cycles,
-                definition='verified outputs per active recurrent cycle; official implementation exposes no draft accepted/tested probability')
+                phases_per_cycle=4, gamma_per_core_phase=emitted/(4*cycles),
+                definition='method 3 verified outputs per complete depth=4 cyclic cycle (BatchDecoder.cycle runs four tick phases); official implementation exposes no draft accepted/tested probability')
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--root',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
@@ -107,8 +113,12 @@ def main():
                             row['status']='retraction'
                         metrics.append(acceptance(system,rows,counts,official))
                     row['acceptance_repeats']=metrics
+                    warmup=read(cell/'warmup-summary.json')
+                    assert warmup and warmup['peak_gpu_memory_gib']>0
+                    row['warmup']=warmup
                     row['peak_gpu_memory_gib_median']=statistics.median(r['peak_gpu_memory_gib'] for r in summary['repeats'])
                     row['peak_gpu_memory_gib_max']=max(r['peak_gpu_memory_gib'] for r in summary['repeats'])
+                    row['peak_workload_gpu_memory_gib_max']=max(warmup['peak_gpu_memory_gib'],row['peak_gpu_memory_gib_max'])
                     row['prefill_and_admission_seconds_median']=statistics.median(r['e2e_seconds']-r['decode_seconds'] for r in summary['repeats'])
                     row['decode_seconds_median']=statistics.median(r['decode_seconds'] for r in summary['repeats'])
                     row['e2e_seconds_median']=statistics.median(r['e2e_seconds'] for r in summary['repeats'])
@@ -144,7 +154,7 @@ def main():
                 definitions=dict(decode='client wall interval after all first tokens, remaining output tokens / duration; not GPU kernel-only',
                 e2e='all output tokens / first submission to final response',tpot='mean per-request elapsed after first token / remaining tokens',
                 prefill_and_admission='submission to all-first-token barrier; includes queue, prefill and some early decode, not pure GPU prefill compute',
-                memory='max per-device nvidia-smi used sampled at 250 ms; includes reserved KV and graphs',
+                memory='max per-device nvidia-smi used sampled at 250 ms; includes reserved KV and graphs; steady max and workload max including full warmup both retained',
                 gamma='algorithm-specific; definitions retained per repeat, not directly interchangeable'))
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(output,indent=2)+'\n')
     print(json.dumps(dict(all_cells_accounted=output['all_cells_accounted'],limits=limits),indent=2))

@@ -29,7 +29,7 @@ def main():
             ax.set_title(f'Input {length}, output 512 — '+('pure decode' if row==0 else 'end-to-end'))
             ax.grid(alpha=.2)
     axes[0,0].legend(frameon=False)
-    fig.suptitle('Ouro-2.6B-Thinking BF16 · A12, same A100-80GB pair · TP=2\nMedians of 3 runs; whiskers show min/max, not confidence intervals',fontsize=13)
+    fig.suptitle('Ouro-2.6B-Thinking · BF16 weights/KV · A12, same A100-80GB pair · TP=2\nMedians of 3 runs; whiskers show min/max, not confidence intervals\nLength-aligned comparison; numerical paths and outputs differ (see report)',fontsize=12)
     a.output.parent.mkdir(parents=True,exist_ok=True)
     fig.savefig(a.output,dpi=180)
     fig.savefig(a.output.with_suffix('.svg'))

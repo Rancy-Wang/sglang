@@ -121,3 +121,33 @@
 
 - 2048→512、BS1/2/4/8/16/32均完成完整预热和三轮：decode中位约53.31/90.72/146.35/201.27/285.09/350.64 tok/s（最终以原始JSON精确数值为准）。BS32相对AR约0.94×，保留该性能交叉，不筛除不利结果。
 - 4096→512、BS1/2/4/8/16已完成三轮；BS16中位219.4969 tok/s。中途审计已完成的前10个cell，共234条完整512-token序列全部与对应AR精确一致；最终全部cell还需统一审计。
+- 最终fixed容量边界：4096/BS32预热在2026-12-01 09:52:05申请512 slots失败，Available full tokens=0，driver exit1，和AR一样为KV pool OOM；服务退出GPU4/5均0MiB。全部11个可行cell最终282/282条×512 tokens与AR精确一致，三轮重复无分歧；collect_matrix/audit_tokens exit0。
+
+### DFlash矩阵与交付后处理
+
+- DFlash driver PID1049244，端口31443，A12 GPU4/5，原生运行提交仍55bd66a5b，block_size16、hf_reference target、同invariant数值配置。启动日志确认target/draft KV均BF16，target verify及draft CUDA Graph已捕获。首点输出与优化AR存在分歧，不将四系统长度对齐实测冒称四系统token-exact。
+- 2048/BS1/2/4/8/16三轮decode中位约23.28/38.60/76.07/130.89/237.76 tok/s。BS32预热及三轮均出现首token barrier之前已有请求生成满512 tokens；日志29条运行、3条排队，无OOM/retraction证据，记为invalid_decode_barrier，不计为完整BS32吞吐。继续4096矩阵。
+- 后处理代码a322ee6315e98a52dc91761417617091c09a1a23已经loopspec-test发布，新增逐token审计、独立CPU profiler annotation审计、Markdown与PNG/SVG图表生成；静态检查/AR+fixed真实数据审计/报告和绘图烟测exit0。raw evidence不进Git。发布前保留同分支其他研究提交；`git diff 55bd66a5b..a322ee631 -- python`为空，实验仍保持远端原HEAD，未中途pull。
+
+## 候选6/10（后处理内存适配，推理代码保持候选5）
+
+1. 目的：本地18GiB RAM，单rank profiler trace解压约1GiB；在本地解析以避免远端吞吐测量期间进行大型CPU解析，同时控制内存。
+2. 步骤：复制已有原始profile到本地（远端保留）；在隔离Python环境安装ijson；流式读取traceEvents，仅保留同名CPU user_annotation；仍按PID、全调用数和顺序逐条对应recurrent metadata；生成CPU body及外层计时并列表。
+3. 范围：本任务analyze_profiler_cpu.py及报告/记录；不改变推理源码、服务配置、计时边界或GPU实验数据。原始trace和tar不进入Git。
+4. 成功标准：原版/修复版BS8/16两rank全部调用数严格匹配，内层duration不超过外层，完整BS筛选相同，全部统计落盘；既有token和性能门槛不变。
+5. 风险：流式数值类型差异、事件筛选漏项、跨rank错配；use_float=True且保留严格PID/count/order断言，禁止用丢失事件的结果签发门槛。
+6. 验证：静态检查；本地真实trace解析（记录时间/峰值RSS/退出码）；完整矩阵到齐后统一collect/audit/render。新增后处理验证保守计入总预算，当前6/10；运行时metadata候选仍第5轮、55bd66a5b。
+
+- 原版/修复版8个rank×BS trace全部配对通过（退出0），解析分别47.20/45.04秒，最大RSS69,074,944/67,977,216 bytes。BS8完整函数CPU body均值TP0/1=0.262873/0.261795ms，中位0.239949/0.238499ms，P95 0.287789/0.285619ms；最大2.45132/2.4344ms，保留尾部抖动。外层含测量event开销的CPU均值约0.31ms仍并列保留。
+- LoopCache已按原计划在GPU4/5启动method3（driver PID1109058），官方tracked源未修改；运行确认width5、图回放。新数据表明预热/首次capture峰值高于正式测量，后处理collect_matrix与报告同时保留三轮steady峰值和含完整预热的workload峰值，源测量与计时定义不变。官方BatchDecoder.cycle内部range(depth)四个tick phase，补充γ的准确单位，并核对两TP的算法计数。
+
+### 全矩阵完成与候选6验收
+
+- 四系统48个配置全部有测量或明确边界：43个有效配置各完整512-token预热+3轮测量；AR/LoopSpec在4096、BS32为KV pool OOM（2点），DFlash两长度BS32及LoopCache 4096/BS32为invalid_decode_barrier（3点）。本次没有CUDA allocation OOM或KV retraction，不伪造其边界。原driver execution失败与服务错误日志仍保留。
+- 官方LoopCache全部实际width=5；2048/BS32为真实batch32、decode中位532.605167 tok/s；4096/BS32为18+14两组，末组首token之前前组已结束。其method3完整cycle含4个core phase，γ保留原单位并另存γ/4。TP0/1所有算法计数、实际图回放核对通过。
+- 正式输出最终审计：LoopSpec对AR为282/282条完整512 tokens相同；DFlash为12/186，LoopCache为6/282；前128精确相同分别282/282、120/186、111/282。各系统自身三轮重复完全一致。只对LoopSpec签发与本次invariant AR相同输出的验收，不将其他两套系统称为token-exact加速。
+- 终检2026-12-01T11:04:04.252959+00:00：A12 GPU4/5对应原UUID，均0MiB、无计算进程，final-gpu-cleanup.json passed=true。保留SSH会话，不终止他人进程。
+- collect_matrix、audit_tokens、finalize_results、render_report、plot_results均使用真实全量数据验证exit0；图表已目视检查。finalize严格校验48个唯一坐标、相同GPU UUID/TP2/BF16/model/R4/输入模板fixture、CUDA graph证据、全部正确性/生命周期门槛、CPU trace同调用配对和显存终检；记录脚本及原始trace SHA256。
+- 最终报告并列三轮测量与含预热峰值：后者可能包含上一配置残留缓存与释放/重建过渡（如LoopCache从2048/BS32切换至4096/BS1）。不把NVML预分配差异解释为KV压缩，也不把250ms采样峰值当作无限时间分辨率的真实瞬时上界。
+- 本任务共6/10轮，其中推理实现第5轮达标，第6轮为后处理/报告验证。全部推理实测仍固定55bd66a5b；官方固定e8bb649c。没有继续修改runtime，也没有晋升loopspec正式分支。
+- 最终同步发现同一loopspec-test分支新增LCS-V2开发提交（至dcc19c874），保留其提交并重放本任务后处理提交；本任务LoopSpec模块相对实测55bd未再变化。远端GPU实验checkout保持55bd冻结，新的报告/审计工具在`/homes/ruoxi07/repo/sglang-gpu-metadata-report`独立Git工作树同步，不用后续公共模块源码替换原始实测版本。最终结果以launch.json的实测SHA为准。
