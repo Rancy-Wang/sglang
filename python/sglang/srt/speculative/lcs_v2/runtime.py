@@ -1,0 +1,282 @@
+"""Graph-resident four-tick LCS state and exact target publication.
+
+The first four rows ALWAYS continue their own target recurrence. The fifth row
+is initialized from a token embedding each tick and may read a different prefix
+only in the configured shallow layers. Draft hidden state never enters target.
+"""
+from contextlib import nullcontext
+import torch
+
+from sglang.srt.layers.attention.lcs_v2 import PagedMQAttention, commit_verified_tail
+from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode, CaptureHiddenMode
+from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
+from sglang.srt.runtime_context import get_parallel
+from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
+from .sampling import probabilities, draw, reject_sample, verify_block
+
+
+class RequestBank:
+    def __init__(self, size, vocab, device):
+        self.dummy = size
+        n = size + 1
+        self.tokens = torch.zeros((n,4),device=device,dtype=torch.int64)
+        self.proposals = torch.zeros((n,3,vocab),device=device,dtype=torch.float32)
+        self.width = torch.ones(n,device=device,dtype=torch.int64)
+        self.lengths = torch.zeros(n,device=device,dtype=torch.int64)
+        self.remaining = torch.zeros_like(self.lengths)
+        self.temperature = torch.zeros((n,1,1),device=device)
+        self.top_p = torch.ones((n,1,1),device=device)
+        self.eos = torch.full((n,8),-1,device=device,dtype=torch.int64)
+
+
+class CycleGraph:
+    def __init__(self, worker, batch, greedy, capture=True):
+        self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
+        self.model = self.runner.model
+        self.pool = self.runner.token_to_kv_pool
+        self.table = worker.req_to_token_pool.req_to_token
+        self.depth_map = self.pool.timeline.maps['core']
+        self.batch, self.greedy = batch, greedy
+        self.device = self.runner.device
+        self.layers = self.model.config.num_hidden_layers
+        self.heads = self.pool.head_num
+        self.dim = self.pool.head_dim
+        self.vocab = self.model.config.vocab_size
+        self.hidden_dim = self.model.config.hidden_size
+        self.bank_ids = torch.full((batch,),self.bank.dummy,device=self.device,dtype=torch.int64)
+        self.req_rows = torch.zeros(batch,device=self.device,dtype=torch.int64)
+        self.slots = torch.zeros((batch,4),device=self.device,dtype=torch.int64)
+        self.uniforms = torch.zeros((batch,4,8,2),device=self.device,dtype=torch.float32)
+        self.hidden = torch.zeros((batch,4,self.hidden_dim),device=self.device,dtype=torch.bfloat16)
+        shape = (4,self.layers,batch,4,self.heads,self.dim)
+        self.ver_k, self.ver_v = [torch.zeros(shape,device=self.device,dtype=torch.bfloat16) for _ in range(2)]
+        self.spec_k, self.spec_v = [torch.zeros(shape[1:],device=self.device,dtype=torch.bfloat16) for _ in range(2)]
+        self.q_out = {r:torch.empty((batch,r,self.heads,self.dim),device=self.device,dtype=torch.bfloat16) for r in (4,5)}
+        self.attention = {r:PagedMQAttention(batch,r,self.heads,self.dim,self.table.shape[1],self.device)
+                          for r in (1,4,5)}
+        self.arange4 = torch.arange(4,device=self.device)
+        self.arange3 = torch.arange(3,device=self.device)
+        self.batch_indices = torch.arange(batch,device=self.device)
+        self.graphs = []
+        self.capture = capture
+        # SGLang's timeline folds recurrence into token addresses, not layers.
+        self.k_ptrs = torch.tensor([self.pool.get_key_buffer(l).data_ptr() for l in range(self.layers)],device=self.device,dtype=torch.uint64)
+        self.v_ptrs = torch.tensor([self.pool.get_value_buffer(l).data_ptr() for l in range(self.layers)],device=self.device,dtype=torch.uint64)
+        self.forward_batches = {}
+        for r in (4,5):
+            self.forward_batches[r] = ForwardBatch(
+                forward_mode=ForwardMode.DECODE,batch_size=batch*r,
+                input_ids=torch.zeros(batch*r,device=self.device,dtype=torch.int64),
+                req_pool_indices=torch.zeros(batch*r,device=self.device,dtype=torch.int64),
+                seq_lens=torch.ones(batch*r,device=self.device,dtype=torch.int32),
+                seq_lens_sum=batch*r, out_cache_loc=torch.zeros(batch*r,device=self.device,dtype=torch.int64),
+                positions=torch.zeros(batch*r,device=self.device,dtype=torch.int64),
+                capture_hidden_mode=CaptureHiddenMode.NULL,spec_algorithm=SpeculativeAlgorithm.NONE)
+            self.forward_batches[r].lcs_v2_attention = self.attend
+        if capture:
+            self._capture()
+
+    def _capture(self):
+        from sglang.srt.distributed.parallel_state import graph_capture
+        from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
+        stream = torch.cuda.Stream(device=self.device)
+        stream.wait_stream(torch.cuda.current_stream())
+        # Each tick owns its intermediate graph outputs until the next tick has
+        # consumed them. Separate pools prevent cross-tick scratch aliasing.
+        with torch.cuda.stream(stream), model_capture_mode():
+            for _ in range(2):
+                for tick in range(4):
+                    self.run_tick(tick)
+        stream.synchronize()
+        for tick in range(4):
+            graph = torch.cuda.CUDAGraph()
+            communication = graph_capture(stream=stream) if get_parallel().tp_size > 1 else nullcontext()
+            with communication, model_capture_mode(), torch.cuda.graph(graph,stream=stream):
+                self.run_tick(tick)
+            self.graphs.append(graph)
+        torch.cuda.current_stream().wait_stream(stream)
+
+    def attend(self,q,k,v,layer_id):
+        tick, l = self.tick, layer_id % self.layers
+        r = 4 if tick == 0 else 5
+        q,k,v = [x.view(self.batch,r,self.heads,self.dim) for x in (q,k,v)]
+        self.ver_k[tick,l].copy_(k[:,:4])
+        self.ver_v[tick,l].copy_(v[:,:4])
+        if tick:
+            self.spec_k[l,:,tick-1].copy_(k[:,4])
+            self.spec_v[l,:,tick-1].copy_(v[:,4])
+        out = self.q_out[r]
+        def invoke(rows, qs, os, depth, mask):
+            self.attention[rows](qs,self.pool.get_key_buffer(l),self.pool.get_value_buffer(l),
+                self.table,self.req_rows,self.depth_map[depth],self.lengths,
+                self.ver_k[depth,l],self.ver_v[depth,l],self.spec_k[l],self.spec_v[l],mask,os)
+        if tick and l < self.worker.decoupled_layers:
+            invoke(4,q[:,:4],out[:,:4],tick,self.tail_mask[:,:4])
+            invoke(1,q[:,4:],out[:,4:],0,self.tail_mask[:,4:])
+        else:
+            invoke(r,q,out,tick,self.tail_mask)
+        return out.view(self.batch*r,-1)
+
+    def distribution(self,logits):
+        if self.greedy:
+            return logits.argmax(-1)
+        return probabilities(logits,self.temperature,self.top_p)
+
+    def sample(self,law,tick,index):
+        return law if self.greedy else draw(law,self.uniforms[:,tick,index,0])
+
+    def last(self,tensor,index):
+        return tensor[self.batch_indices,index]
+
+    def _mask(self,tick):
+        vr = self.arange4[None,:,None]
+        vt = self.arange4[None,None,:]
+        verify_mask = (vt <= vr) & (vt < self.width[:,None,None])
+        empty = torch.zeros_like(verify_mask)
+        mask = torch.cat((verify_mask,empty),-1)
+        if tick:
+            vm = self.arange4[None,:] < self.base[:,None]
+            sm = ((self.arange4[None,:] >= self.start[:,None]) & (self.arange4[None,:] <= tick-1))
+            mask = torch.cat((mask,torch.cat((vm,sm),-1)[:,None,:]),1)
+        self.tail_mask = mask
+
+    def run_tick(self,tick):
+        self.tick = tick
+        if tick == 0:
+            self.tokens = self.bank.tokens[self.bank_ids]
+            self.remaining = self.bank.remaining[self.bank_ids]
+            self.width = torch.minimum(self.bank.width[self.bank_ids],self.remaining).clamp_min(1)
+            self.lengths = self.bank.lengths[self.bank_ids]
+            self.temperature = self.bank.temperature[self.bank_ids]
+            self.top_p = self.bank.top_p[self.bank_ids]
+            if not self.greedy:
+                self.proposals = self.bank.proposals[self.bank_ids]
+            hidden = torch.nn.functional.embedding(self.tokens,self.worker.embedding_table)
+            self.positions = self.lengths[:,None] + self.arange4[None,:]
+            self.base = self.width.clone()
+            self.start = torch.zeros_like(self.width)
+            self.pivot = torch.full_like(self.width,-1)
+            self.spec_len = torch.ones_like(self.width)
+            self.chain = torch.zeros_like(self.tokens)
+            if not self.greedy:
+                self.chain_probs = torch.zeros((self.batch,4,self.vocab),device=self.device)
+        else:
+            draft_token = self.last(self.chain,self.spec_len-1)
+            hidden = torch.cat((self.hidden,torch.nn.functional.embedding(draft_token,self.worker.embedding_table)[:,None,:]),1)
+            spec_position = self.lengths + self.base + tick-1-self.start
+            self.positions = torch.cat((self.lengths[:,None]+self.arange4[None,:],spec_position[:,None]),1)
+        self._mask(tick)
+        r = 4 if tick == 0 else 5
+        fb = self.forward_batches[r]
+        fb.positions.copy_(self.positions.flatten())
+        with forward_context(ForwardContext(self.runner.attn_backend)):
+            hidden = self.model.model.advance_loop(hidden.view(-1,self.hidden_dim),fb.positions,fb,tick)
+            logits = self.model.logits_processor(fb.input_ids,hidden,self.model.lm_head,fb).next_token_logits
+        self.hidden.copy_(hidden.view(self.batch,r,-1)[:,:4])
+        law = self.distribution(logits.view(self.batch,r,self.vocab))
+        if tick == 0:
+            root = self.last(law,self.width-1)
+            self.chain[:,0] = self.sample(root,0,0)
+            if not self.greedy:
+                self.chain_probs[:,0] = root
+        elif tick < 3:
+            self.refine(law,tick)
+        else:
+            self.append(law[:,4],tick)
+            self.finish(law[:,:4])
+
+    def append(self,law,tick):
+        token = self.sample(law,tick,4)
+        self.chain.scatter_(1,self.spec_len[:,None],token[:,None])
+        if not self.greedy:
+            self.chain_probs.scatter_(1,self.spec_len[:,None,None].expand(-1,1,self.vocab),law[:,None,:])
+        self.spec_len = self.spec_len + 1
+
+    def refine(self,law,tick):
+        if self.greedy:
+            mismatch = law[:,:3] != self.tokens[:,1:]
+        else:
+            ref = law[:,:3].gather(-1,self.tokens[:,1:,None]).squeeze(-1)
+            old = self.proposals.gather(-1,self.tokens[:,1:,None]).squeeze(-1)
+            mismatch = ref < .35 * old
+        mismatch &= (self.arange3[None,:] < self.width[:,None]-1) & (self.pivot[:,None] < 0)
+        j = torch.where(mismatch,self.arange3[None,:],4).amin(-1)
+        pivot_now = j < 3
+        safe_j = j.clamp_max(2)
+        root_law = self.last(law,self.width-1)
+        root = self.sample(root_law,tick,0)
+        if self.greedy:
+            pivot_law = self.last(law,safe_j)
+            replacement = pivot_law
+        else:
+            p = self.last(law,safe_j)
+            q = self.last(self.proposals,safe_j)
+            residual = (p-q).clamp_min(0)
+            mass = residual.sum(-1,keepdim=True)
+            pivot_law = torch.where(mass > 0,residual/mass.clamp_min(1.e-30),p)
+            replacement = self.sample(pivot_law,tick,1)
+        handoff = (self.pivot < 0) & ~pivot_now
+        reset = pivot_now | (handoff & (root != self.chain[:,0]))
+        self.append(law[:,4],tick)
+        new_root = torch.where(pivot_now,replacement,root)
+        self.chain[:,0] = torch.where(reset,new_root,self.chain[:,0])
+        if not self.greedy:
+            # Matching redraws retain descendants, but MUST replace root q.
+            chosen = torch.where(pivot_now[:,None],pivot_law,root_law)
+            self.chain_probs[:,0] = torch.where((pivot_now|handoff)[:,None],chosen,self.chain_probs[:,0])
+        self.spec_len = torch.where(reset,1,self.spec_len)
+        self.start = torch.where(reset,tick,self.start)
+        self.base = torch.where(pivot_now,j+1,self.base)
+        self.pivot = torch.where(pivot_now,j,self.pivot)
+
+    def finish(self,law):
+        if self.greedy:
+            mismatch = (law[:,:3] != self.tokens[:,1:]) & (self.arange3[None,:] < self.width[:,None]-1)
+            reject = torch.where(mismatch,self.arange3[None,:],4).amin(-1)
+            count = torch.minimum(reject+1,self.width)
+            rejected = torch.where(reject<3,reject,-1)
+            correction = self.last(law,count-1)
+            output = torch.cat((self.tokens[:,1:],correction[:,None]),1)
+            output.scatter_(1,(count-1)[:,None],correction[:,None])
+            reuse = ((rejected == self.pivot) & (self.chain[:,0] == correction))
+        else:
+            output,count,rejected = verify_block(law,self.proposals,self.tokens,self.width,self.uniforms[:,3,:4,:])
+            correction = self.last(output,count-1)
+            # Handoff root is itself a proposal, verified against final p.
+            root_p = self.last(law,self.width-1)
+            root_ok,root_token = reject_sample(root_p,self.chain_probs[:,0],self.chain[:,0],
+                                                self.uniforms[:,3,5,0],self.uniforms[:,3,5,1])
+            handoff = (rejected < 0) & (self.pivot < 0)
+            correction = torch.where(handoff,root_token,correction)
+            output.scatter_(1,(count-1)[:,None],correction[:,None])
+            reuse = (handoff & root_ok) | ((rejected >= 0) & (rejected == self.pivot) & (self.chain[:,0] == correction))
+        # Exact stop/length clipping BEFORE publishing any KV slots.
+        eos = self.bank.eos[self.bank_ids]
+        stop = (output[:,:,None] == eos[:,None,:]).any(-1)
+        stop &= self.arange4[None,:] < count[:,None]
+        stop_count = torch.where(stop,self.arange4[None,:]+1,4).amin(-1)
+        count = torch.minimum(torch.minimum(count,stop_count),self.remaining)
+        active = self.bank_ids != self.bank.dummy
+        count = torch.where(active,count,0)
+        next_tokens = self.chain.clone()
+        next_tokens[:,0] = correction
+        next_width = torch.where(reuse,self.spec_len,1)
+        commit_verified_tail(self.k_ptrs,self.v_ptrs,self.ver_k,self.ver_v,self.slots,count,
+                             self.depth_map,self.table,self.req_rows,self.lengths)
+        self.new_lengths = self.lengths + count
+        self.bank.tokens.index_copy_(0,self.bank_ids,next_tokens)
+        self.bank.width.index_copy_(0,self.bank_ids,next_width)
+        self.bank.lengths.index_copy_(0,self.bank_ids,self.new_lengths)
+        self.bank.remaining.index_copy_(0,self.bank_ids,self.remaining-count)
+        if not self.greedy:
+            self.bank.proposals.index_copy_(0,self.bank_ids,self.chain_probs[:,1:])
+        self.output, self.counts = output,count
+        self.correction = correction
+
+    def replay(self):
+        if self.capture:
+            for graph in self.graphs:
+                graph.replay()
+        else:
+            for tick in range(4):
+                self.run_tick(tick)

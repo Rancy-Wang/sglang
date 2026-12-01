@@ -45,6 +45,7 @@ class SpeculativeAlgorithm(Enum):
     STANDALONE = auto()
     NGRAM = auto()
     LOOPSPEC = auto()
+    LCS_V2 = auto()
     NONE = auto()
 
     @classmethod
@@ -132,6 +133,9 @@ class SpeculativeAlgorithm(Enum):
 
     def is_ngram(self) -> bool:
         return self == SpeculativeAlgorithm.NGRAM
+
+    def is_lcs_v2(self) -> bool:
+        return self == SpeculativeAlgorithm.LCS_V2
 
     def is_loopspec(self) -> bool:
         return self == SpeculativeAlgorithm.LOOPSPEC
@@ -267,6 +271,10 @@ class SpeculativeAlgorithm(Enum):
             _handle_eagle_family(server_args)
         elif self.is_ngram():
             _handle_ngram(server_args)
+        elif self.is_lcs_v2():
+            from sglang.srt.speculative.lcs_v2.config import handle_server_args
+
+            handle_server_args(server_args)
         elif self.is_loopspec():
             from sglang.srt.speculative.loopspec.config import handle_server_args
 
@@ -315,6 +323,11 @@ class SpeculativeAlgorithm(Enum):
         assert not self.is_none(), (
             "Cannot create worker for NONE speculative algorithm."
         )
+
+        if self.is_lcs_v2():
+            from sglang.srt.speculative.lcs_v2_worker import LCSV2Worker
+
+            return LCSV2Worker
 
         if self.is_loopspec():
             from sglang.srt.speculative.loopspec.worker import LoopSpecWorker

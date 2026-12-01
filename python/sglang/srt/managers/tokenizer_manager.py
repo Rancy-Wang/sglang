@@ -1577,6 +1577,11 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
 
             validate_request(sampling_params, obj)
 
+        if get_spec().speculative_algorithm == "LCS_V2":
+            from sglang.srt.speculative.lcs_v2.config import validate_request
+
+            validate_request(sampling_params, obj)
+
         # Build return object
         if isinstance(obj, GenerateReqInput):
             session_params = (

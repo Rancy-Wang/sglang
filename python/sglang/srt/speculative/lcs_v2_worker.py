@@ -1,0 +1,208 @@
+"""Native SGLang LCS-v2 worker: one batch-wide four-tick cycle per dispatch.
+
+The ordinary scheduler owns admission, prefill, streaming and completion.
+This worker owns only uncommitted reservations and GPU speculation state.
+"""
+import logging
+import time
+from dataclasses import dataclass
+import torch
+
+from sglang.srt.layers.logits_processor import LogitsProcessorOutput
+from sglang.srt.managers.utils import GenerationBatchResult
+from sglang.srt.runtime_context import get_exec, get_parallel, get_spec
+from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
+from sglang.srt.speculative.loopspec.info import LoopSpecInput
+from sglang.srt.speculative.loopspec.utils import split_batch
+from sglang.srt.speculative.lcs_v2.runtime import RequestBank, CycleGraph
+from sglang.srt.utils.recurrent_trace import span
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Context:
+    req: object
+    row: int
+    length: int
+    greedy: bool
+    cycles: int = 0
+    generated: int = 0
+
+
+class LCSV2Worker(BaseSpecWorker):
+    def __init__(self,server_args,gpu_id,nccl_port,target_worker):
+        super().__init__()
+        self._target_worker = target_worker
+        self.model_runner = target_worker.model_runner
+        self.server_args = server_args
+        self.speculative_num_draft_tokens = 4
+        self.adaptive_controller = None
+        self.decoupled_layers = get_spec().lcs_decoupled_layers
+        self.contexts, self.graphs = {}, {}
+        self.reservations = None
+
+    @property
+    def recurrent_policy(self):
+        return self
+
+    @property
+    def draft_worker(self):
+        return None
+
+    def alloc_memory_pool(self,**kwargs):
+        self.req_to_token_pool,self.allocator = self.target_worker.get_memory_pool()
+        self.bank = RequestBank(self.req_to_token_pool.size,self.model_runner.model.config.vocab_size,self.model_runner.device)
+
+    @torch.no_grad()
+    def init_attention_backends(self):
+        if self.model_runner.recurrent_runner is None:
+            raise RuntimeError('LCS-v2 requires the native recurrent scheduler')
+        model = self.model_runner.model
+        if self.model_runner.token_to_kv_pool.dtype != torch.bfloat16:
+            raise ValueError('LCS-v2 KV must be BF16')
+        embedding = model.get_input_embeddings()
+        self.embedding_table = torch.empty((embedding.num_embeddings,model.config.hidden_size),
+                                           device=embedding.weight.device,dtype=torch.bfloat16)
+        for start in range(0,len(self.embedding_table),2048):
+            end = min(start+2048,len(self.embedding_table))
+            ids = torch.arange(start,end,device=embedding.weight.device)
+            self.embedding_table[start:end].copy_(embedding(ids))
+        model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'
+
+    @torch.no_grad()
+    def init_cuda_graphs(self):
+        from sglang.srt.model_executor.cuda_graph_config import check_cuda_graph_backend
+        self.use_graphs = not check_cuda_graph_backend('decode','disabled')
+        sizes = get_exec().graph.cuda_graph_config.decode.bs if self.use_graphs else [1]
+        self.sizes = sorted({1,*[int(x) for x in sizes if x <= self.model_runner.max_running_requests]})
+        started,allocated = time.perf_counter(),torch.cuda.memory_allocated()
+        if self.use_graphs:
+            for size in self.sizes:
+                self.graphs[size,True] = CycleGraph(self,size,True)
+                logger.info('LCS-v2 captured four ticks BS=%d decoupled_layers=%d',size,self.decoupled_layers)
+        self._additional_graph_memory_usage['draft_decode'] = (torch.cuda.memory_allocated()-allocated)/2**30
+        self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
+
+    def split_recurrent_batch(self,batch):
+        return split_batch(batch)
+
+    @torch.no_grad()
+    def finish_recurrent_prefill(self,batch,result):
+        if get_parallel().tp_size > 1:
+            get_parallel().tp_group.broadcast(result.next_token_ids,src=0)
+        rows = batch.req_pool_indices.tolist()
+        lengths = batch.seq_lens.tolist()
+        for i,(req,row,length) in enumerate(zip(batch.reqs,rows,lengths,strict=True)):
+            if req is batch.chunked_req or req.finished() or req.sampling_params.max_new_tokens <= 1:
+                continue
+            if req.rid in self.contexts:
+                raise RuntimeError('LCS-v2 request identity reused before completion')
+            self.contexts[req.rid] = Context(req,row,length,req.sampling_params.temperature == 0)
+            self.bank.tokens[row].zero_()
+            self.bank.tokens[row,0] = result.next_token_ids[i]
+            self.bank.width[row] = 1
+            self.bank.lengths[row] = length
+            self.bank.remaining[row] = req.sampling_params.max_new_tokens-len(req.output_ids)-1
+            self.bank.temperature[row] = req.sampling_params.temperature
+            self.bank.top_p[row] = req.sampling_params.top_p
+            stop_ids = set(req.sampling_params.stop_token_ids or ()) | set(req.eos_token_ids or ())
+            stop_ids |= set(getattr(req.tokenizer,'additional_stop_token_ids',()) or ())
+            if req.tokenizer.eos_token_id is not None:
+                stop_ids.add(req.tokenizer.eos_token_id)
+            if req.sampling_params.ignore_eos:
+                stop_ids = set()
+            if len(stop_ids) > 8:
+                raise ValueError('LCS-v2 supports at most eight EOS/stop token IDs')
+            self.bank.eos[row].fill_(-1)
+            if stop_ids:
+                self.bank.eos[row,:len(stop_ids)] = torch.tensor(sorted(stop_ids),device=self.model_runner.device)
+        result.accept_lens = torch.ones_like(batch.seq_lens,dtype=torch.int32)
+        result.new_seq_lens = batch.seq_lens
+        result.speculative_num_draft_tokens = 4
+        result.speculative_output_stride = 1
+        result.next_draft_input = LoopSpecInput(result.next_token_ids,batch.seq_lens)
+        return result
+
+    @torch.no_grad()
+    @span('lcs_v2.cycle')
+    def forward_recurrent(self,batches,on_publish=None):
+        planned = [(batch,self.contexts[batch.reqs[0].rid]) for batch in batches
+                   if batch.reqs[0].rid in self.contexts and not batch.reqs[0].finished()]
+        if not planned:
+            return []
+        count = len(planned)
+        size = next((x for x in self.sizes if x >= count),count)
+        greedy = all(context.greedy for _,context in planned)
+        key = size,greedy
+        if key not in self.graphs:
+            self.graphs[key] = CycleGraph(self,size,greedy,capture=self.use_graphs)
+        graph = self.graphs[key]
+        rows = [context.row for _,context in planned]
+        device = self.model_runner.device
+        graph.bank_ids.fill_(self.bank.dummy)
+        graph.req_rows.zero_()
+        row_tensor = torch.tensor(rows,device=device,dtype=torch.int64)
+        graph.bank_ids[:count].copy_(row_tensor)
+        graph.req_rows[:count].copy_(row_tensor)
+        self.reservations = self.allocator.alloc(count*4)
+        if self.reservations is None:
+            raise RuntimeError('LCS-v2 KV allocation exhausted')
+        graph.slots.zero_()
+        graph.slots[:count].copy_(self.reservations.view(count,4))
+        if not greedy:
+            graph.uniforms.uniform_()
+            if get_parallel().tp_size > 1:
+                # One small common random packet per cycle. All logits were TP
+                # gathered; every rank makes the same subsequent GPU decisions.
+                get_parallel().tp_group.broadcast(graph.uniforms,src=0)
+        graph.replay()
+        accepted = graph.counts[:count].tolist()
+        freed = [self.reservations.view(count,4)[i,n:] for i,n in enumerate(accepted) if n<4]
+        if freed:
+            self.allocator.free(torch.cat(freed))
+        self.reservations = None
+        outputs = []
+        for i,((batch,context),n) in enumerate(zip(planned,accepted,strict=True)):
+            context.length += n
+            context.cycles += 1
+            context.generated += n
+            context.req.kv.kv_allocated_len = context.length
+            ids = graph.output[i].clone()
+            lengths = graph.new_lengths[i:i+1].clone()
+            lengths = lengths.to(batch.seq_lens.dtype)
+            result = GenerationBatchResult(
+                logits_output=LogitsProcessorOutput(next_token_logits=None),
+                next_token_ids=ids,can_run_cuda_graph=self.use_graphs,
+                accept_lens=graph.counts[i:i+1].to(torch.int32).clone(),new_seq_lens=lengths,
+                next_draft_input=LoopSpecInput(graph.correction[i:i+1].clone(),lengths),
+                speculative_num_draft_tokens=4,speculative_output_stride=4,
+                num_non_draft_tokens_per_req=1)
+            if on_publish is not None:
+                on_publish(batch,lengths)
+            outputs.append((batch,result))
+        return outputs
+
+    def extra_owned_slots(self):
+        return [] if self.reservations is None else self.reservations.tolist()
+
+    def clear_cache_pool(self):
+        if self.reservations is not None:
+            self.allocator.free(self.reservations)
+            self.reservations = None
+        self.contexts.clear()
+
+    def note_request_retracted(self,*,rid):
+        self.contexts.pop(rid,None)
+
+    def note_request_finished(self,*,rid,natural_stop):
+        context = self.contexts.pop(rid,None)
+        if context:
+            logger.info('LCS-v2 rid=%s cycles=%d emitted=%d gamma=%.6f',rid,context.cycles,
+                        context.generated,context.generated/max(1,context.cycles))
+
+    def forward_batch_generation(self,batch,on_publish=None,pp_proxy_tensors=None):
+        if batch.forward_mode.is_extend():
+            raise RuntimeError('LCS-v2 prefill uses the native recurrent executor')
+        callback = (lambda b,lengths:on_publish(lengths)) if on_publish else None
+        return GenerationBatchResult(recurrent_outputs=self.forward_recurrent(split_batch(batch),callback))

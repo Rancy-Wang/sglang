@@ -96,6 +96,9 @@ class CustomSpecAlgo:
     def is_ngram(self) -> bool:
         return False
 
+    def is_lcs_v2(self) -> bool:
+        return False
+
     def is_loopspec(self) -> bool:
         return False
 

@@ -122,6 +122,10 @@ class OuroAttention(LlamaAttention):
             q, k_rope = self.rotary_emb.decode(positions, q, k, preserve_key=vq)
         else:
             q, k_rope = self.rotary_emb(positions, q, k)
+        lcs_attention = getattr(forward_batch, "lcs_v2_attention", None)
+        if lcs_attention is not None:
+            output = lcs_attention(q, k_rope, v, self.attn[depth].layer_id)
+            return self.o_proj(output)[0]
         if vq:
             attention = self.attn[depth]
             cos_sin_cache = self.rotary_emb.rotary.cos_sin_cache

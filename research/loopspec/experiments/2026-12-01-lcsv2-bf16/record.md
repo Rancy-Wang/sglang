@@ -30,3 +30,20 @@
 - 阶段一 native BF16 BS8 token gate 失败；其正式矩阵采用 invariant GEMM + FP32 lm-head output（权重/hidden/KV仍BF16）。本任务必须披露并保持同配置，不将不同数值路径的数据拼接。
 - exp7 的4/5行融合、dec2和延迟提交可参考；其 tick 间 `.tolist()` 和 CPU 元数据不能直接用于本任务延迟目标。
 - exp1c 在同 tick 验证后再运行独立 spec；exp7 使用融合 forward 后修正下一 tick。本任务遵循后者及用户指定接口，接受率需重新测量。
+
+### 候选1结果
+
+- 提交/local/origin/A10均 `53c5e325d7e98dde8bc42686e1b69a94aa1ceb99`；独立clone `/homes/ruoxi07/repo/sglang-lcsv2-bf16`，未修改旧仓库。
+- 本地 compileall/diff-check exit0；macOS 无 torch，不称为本机数值验证。
+- A10 GPU0（UUID见上文首次快照），执行 `CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=4 <venv>/bin/python research/loopspec/experiments/2026-12-01-lcsv2-bf16/oracle.py --cuda --output <log>/oracle-r1.json`，exit0。
+- venv `/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv`，Torch2.14.1+cu130、Triton3.8.0；CUDA_HOME为同environment的cuda13/nvidia/cu13，compat库优先。模型实际config确认R4、48core层、16头、D128、hidden2048、BF16。
+- 日志 `/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/oracle-r1.{json,log}`；MQ1/4/5最大误差0.007560/0.007719/0.007701，图回放均<0.01；masked NaN、变长分页、空split、4-depth延迟提交通过。采样5组各200000次最大频率误差0.001605、8组强制块验证通过。
+- 算子验证后GPU0为0MiB；未运行模型服务，未声称gamma/速度达标。
+
+## 候选2/10（开始）
+
+- 目的/步骤：把候选1基础接入原生recurrent scheduler的4-tick周期；GPU resident请求状态、dec2 attention接口、greedy/sampling refinement与最终提交、TP广播随机数、静态tick图。
+- 范围：spec_info/spec_registry/spec_utils、字段及请求验证、recurrent入口、Ouro attention扩展；新增lcs_v2 runtime/worker；本任务服务验证驱动。
+- 标准：沿用全部最终门槛，不降标；本轮先验证可启动TP2、真实AIME greedy与采样、回收/重用，然后进入对齐矩阵。算子oracle回归。
+- 风险：图capture集体通信、非连续QKV视图、padding请求、结果stride、剩余token/停止截断、周期末allocator释放与owner生命周期。
+- 验证：静态→Git→A10新clone同SHA→空闲GPU0/1 preflight→TP2服务smoke/greedy/sampling；所有失败保留，修复进入下一轮。
