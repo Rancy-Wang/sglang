@@ -205,3 +205,8 @@ A12第14轮greedy γ BS1/8=3.175/2.983847，sampling=3.256410/3.064857；Host BS
 R16 A12矩阵2048/BS16三次约607tok/s，已超过fixed该点1.7×底线；BS32仍decode barrier无效，双长度扫描未全部结束。
 
 第18轮目的：修复4-Tick策略与native prefill调度单位不一致造成的首token接纳过慢。范围仅scheduler prefill工作预算：AR/LoopSpec仍每decode调度1个core step对应1步prefill；LCS一个decode调度执行4步，因此在两个cycle之间允许4步pending prefill。保持chunked_prefill_size512、请求输入、输出512、物理卡和其他setting；没有强制全请求prefill完才decode。风险：prefill/streaming公平性、入队/完成时批次变化；以真实128token功能及完整矩阵BS32 barrier核验，不靠调整计时分母。R16矩阵clone继续冻结；本轮在dev worktree单独验证。
+
+### 第19轮延迟提交槽打包计划
+
+第18轮8d358db523正在A10独立验证；第16轮矩阵仍在A12运行，均不更新其checkout。第19轮目的：降低未接受KV槽释放的Host成本。将各请求已接受尾行按GPU counts前缀和映射到预留slot列表的连续前段；未使用槽成为单一后缀，worker仅一次slice+allocator.free，消除逐request切片、列表构造和额外torch.cat。这里连续的是reservation列表，实际物理页仍可乱序；不提前写主KV，完整4-depth target确认后才commit。
+风险：跨request KV串写、padding/zero-count、Graph重放时offset变化、错误释放已提交槽。验证：commit oracle使用乱序物理slot和request row、不同length/count；capture后改变counts含zero-count并将该行tail设NaN，确认已提交KV逐bit匹配且未提交槽保持sentinel；publication oracle核对释放连续后缀；完整cycle、TP2 greedy/sampling/Host和BS32矩阵。新增GPU cumsum在graph内部，Host计时定义不变。

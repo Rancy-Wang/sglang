@@ -68,7 +68,7 @@ def check(publish):
     worker.output_host.fill_(-888)
     torch.cuda.synchronize()
     assert worker.reservations is None
-    assert torch.cat(freed).tolist() == [3, 4, 10, 11, 12]
+    assert torch.cat(freed).tolist() == [8, 9, 10, 11, 12]
     if publish:
         assert [name for name, _, _ in calls] == ['tokens', 'lengths']
         assert all(rows.tolist() == [7, 3, 5] for _, rows, _ in calls)

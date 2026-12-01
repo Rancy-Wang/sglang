@@ -125,14 +125,14 @@ class PagedMQAttention:
 
 
 @triton.jit
-def _commit_verified_tail(KPtrs, VPtrs, VK, VV, Slots, Counts, DepthMap, Table, Rows, Lengths,
+def _commit_verified_tail(KPtrs, VPtrs, VK, VV, Slots, Counts, Offsets, DepthMap, Table, Rows, Lengths,
     B: tl.constexpr, LAYERS: tl.constexpr, H: tl.constexpr, D: tl.constexpr,
     MAP_S: tl.constexpr, REQ_S: tl.constexpr, BLOCK: tl.constexpr):
     owner, plane, tile = tl.program_id(0), tl.program_id(1), tl.program_id(2)
     b, row = owner // 4, owner % 4
     ut, layer = plane // LAYERS, plane % LAYERS
     if row < tl.load(Counts + b):
-        logical = tl.load(Slots + b * 4 + row).to(tl.int64)
+        logical = tl.load(Slots + tl.load(Offsets + b) + row).to(tl.int64)
         physical = tl.load(DepthMap + ut * MAP_S + logical).to(tl.int64)
         x = tile * BLOCK + tl.arange(0, BLOCK)
         source = ((plane * B + b) * 4 + row) * H * D + x
@@ -150,11 +150,13 @@ def _commit_verified_tail(KPtrs, VPtrs, VK, VV, Slots, Counts, DepthMap, Table, 
 def commit_verified_tail(k_ptrs, v_ptrs, vk, vv, slots, counts, depth_map, table, rows, lengths):
     """Publish accepted rows after all four target loops; lengths are old values.
 
-    The caller reserves full-depth physical slots. Rejected reserved slots stay
-    worker-owned until allocator release. Increment lengths after this stream op.
+    Use the first sum(counts) reserved slots, compacted by request. This leaves
+    one contiguous reservation suffix to release, even though the slot IDs and
+    their physical pages can be noncontiguous. Lengths advance after this op.
     """
     repeats, layers, b, width, h, d = vk.shape
     assert repeats == width == 4
+    offsets = counts.cumsum(0) - counts
     _commit_verified_tail[(b * 4, repeats * layers, triton.cdiv(h * d, 256))](
-        k_ptrs, v_ptrs, vk, vv, slots, counts, depth_map, table, rows, lengths,
+        k_ptrs, v_ptrs, vk, vv, slots, counts, offsets, depth_map, table, rows, lengths,
         b, layers, h, d, depth_map.stride(0), table.stride(0), 256)

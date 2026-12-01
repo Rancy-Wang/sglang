@@ -167,24 +167,45 @@ def commit(device):
     vk,vv = [torch.randn((4,layers,b,4,h,d),device=device,dtype=torch.bfloat16) for _ in range(2)]
     maps = torch.arange(size+1,device=device)[None,:] + size*torch.arange(4,device=device)[:,None]
     maps[:,0] = 0
-    slots = torch.arange(1,b*4+1,device=device).view(b,4)
+    slots = (torch.randperm(size,device=device)[:b*4]+1).view(b,4)
     counts = torch.arange(1,5,device=device)
     table = torch.zeros((b,32),device=device,dtype=torch.int64)
     rows = torch.tensor([3,1,2,0],device=device)
     lengths = torch.tensor([3,6,4,8],device=device)
-    m.commit_verified_tail(kp,vp,vk,vv,slots,counts,maps,table,rows,lengths)
-    for i in range(b):
-        assert torch.equal(table[rows[i],lengths[i]:lengths[i]+counts[i]],slots[i,:counts[i]])
-        for ut in range(4):
-            for l in range(layers):
-                for t in range(4):
-                    p = maps[ut,slots[i,t]]
-                    if t < counts[i]:
+    def run():
+        m.commit_verified_tail(kp,vp,vk,vv,slots,counts,maps,table,rows,lengths)
+    def check():
+        offset=0
+        expected=torch.zeros_like(table)
+        for i,n in enumerate(counts.tolist()):
+            dest=slots.flatten()[offset:offset+n]
+            expected[rows[i],lengths[i]:lengths[i]+n]=dest
+            for ut in range(4):
+                for l in range(layers):
+                    for t in range(n):
+                        p=maps[ut,dest[t]]
                         assert torch.equal(k[l][p],vk[ut,l,i,t])
                         assert torch.equal(v[l][p],vv[ut,l,i,t])
-                    else:
-                        assert (k[l][p] == -7).all() and (v[l][p] == -9).all()
-    return dict(requests=b,depths=4,layers=layers,passed=True)
+            offset+=n
+        assert torch.equal(table,expected)
+        unused=maps[:,slots.flatten()[offset:]].flatten()
+        assert all((layer[unused]==-7).all() for layer in k)
+        assert all((layer[unused]==-9).all() for layer in v)
+    run();check()
+    stream=torch.cuda.Stream();stream.wait_stream(torch.cuda.current_stream())
+    graph=torch.cuda.CUDAGraph()
+    with torch.cuda.stream(stream):
+        run()
+        with torch.cuda.graph(graph):run()
+    torch.cuda.current_stream().wait_stream(stream)
+    for layer in k:layer.fill_(-7)
+    for layer in v:layer.fill_(-9)
+    table.zero_()
+    counts.copy_(torch.tensor([4,0,2,1],device=device))
+    vk[:,:,1].fill_(float('nan'));vv[:,:,1].fill_(float('nan'))
+    graph.replay();check()
+    return dict(requests=b,depths=4,layers=layers,compact=True,
+                graph_count_mutation=True,passed=True)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

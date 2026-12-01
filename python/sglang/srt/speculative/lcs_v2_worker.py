@@ -222,10 +222,9 @@ class LCSV2Worker(BaseSpecWorker):
     @span('lcs_v2.publish',before=lambda self,planned,graph,accepted,host_output,on_publish: {'bs':len(planned),'graph_bs':graph.batch})
     def _publish_cycle(self,planned,graph,accepted,host_output,on_publish):
         count = len(planned)
-        if any(n<4 for n in accepted):
-            reservations = self.reservations.view(count,4).unbind(0)
-            freed = [row[n:] for row,n in zip(reservations,accepted,strict=True) if n<4]
-            self.allocator.free(torch.cat(freed))
+        num_accept = sum(accepted)
+        if num_accept < self.reservations.numel():
+            self.allocator.free(self.reservations[num_accept:])
         self.reservations = None
         # CPU outputs and GPU relay views each have owned backing storage.
         # Only the two relay columns need a device-side lifetime copy.
