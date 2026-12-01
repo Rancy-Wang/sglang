@@ -24,6 +24,7 @@ import threading
 import time
 from urllib.request import Request, urlopen
 
+DIAGNOSTIC = {}
 SAMPLING = dict(temperature=0,top_k=1,top_p=1.0)
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
@@ -111,7 +112,7 @@ def generate(url, ids, rid, count, barrier):
     barrier.wait()
     sent = time.perf_counter()
     events, output, final = [], [], None
-    with http(url,'/generate',dict(rid=rid,input_ids=ids,stream=True,
+    with http(url,'/generate',dict(rid=rid,input_ids=ids,stream=True,**DIAGNOSTIC,
               sampling_params=dict(**SAMPLING,ignore_eos=True,max_new_tokens=count))) as r:
         for line in r:
             if not line.startswith(b'data:'):
@@ -226,18 +227,28 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',type=Path,required=True)
     p.add_argument('--system',choices=['ar','orig','fixed','dflash','loopcache','lcs'],required=True)
-    p.add_argument('--phase',choices=['correctness','sampling','matrix','profile'],required=True)
+    p.add_argument('--phase',choices=['correctness','sampling','matrix','profile','audit'],required=True)
     p.add_argument('--repo',type=Path,default=REPO)
     p.add_argument('--model',type=Path,default=Path('/homes/ruoxi07/models/Ouro-2.6B-Thinking'))
     p.add_argument('--dataset',type=Path,default=Path('/homes/ruoxi07/experiments/loopspec/tp2-20261106/aime25-matharena.jsonl'))
     p.add_argument('--draft',type=Path)
     p.add_argument('--lcs-decoupled-layers',type=int,default=2)
+    p.add_argument('--audit-reference',type=Path)
     p.add_argument('--gpus',default='0,1')
     p.add_argument('--port',type=int,default=31421)
     p.add_argument('--server-python',default=sys.executable)
     p.add_argument('--attempt',default='r1')
     p.add_argument('--math-profile',choices=['native','invariant'],default='native')
     a=p.parse_args()
+    if a.phase=='audit':
+        assert a.system in ('ar','lcs')
+        if a.system=='ar':
+            assert a.audit_reference is None
+            DIAGNOSTIC.update(return_logprob=True,top_logprobs_num=4,logprob_start_len=-1)
+        else:
+            assert a.audit_reference is not None
+    else:
+        assert a.audit_reference is None
     if a.phase == 'sampling':
         SAMPLING.update(temperature=1.0,top_k=-1,top_p=.7)
     a.url=f'http://127.0.0.1:{a.port}'
@@ -252,6 +263,10 @@ def main():
     if a.math_profile == 'invariant' and a.system != 'loopcache':
         env.update(SPECVQ_GEMM_FULL_PRECISION='1',SPECVQ_INVARIANT_MATH='1')
         env['PYTHONPATH']=str(REPO/'research/loopspec/experiments/2026-11-30-specvq/hooks')+':'+env['PYTHONPATH']
+    if a.audit_reference is not None:
+        env['SGLANG_LCS_AUDIT_REFERENCE']=str(a.audit_reference.resolve())
+        env['SGLANG_LCS_TRACE_LOGITS']='1'
+        env['PYTHONPATH']=str(HERE/'audit_hooks')+':'+env['PYTHONPATH']
     if a.phase=='profile':
         env.update(SGLANG_RECURRENT_TRACE='1',SGLANG_PROFILE_V2='0')
     else:
@@ -268,7 +283,7 @@ def main():
         s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         s.bind(('127.0.0.1',a.port))
     cmd=command(a)
-    save(out/'launch.json',dict(command=cmd,sha=source,repo=str(a.repo),gpu=gpu,math_profile=a.math_profile,env={k:env.get(k) for k in ('PYTHONPATH','CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH','CUDA_HOME','PATH','SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH','SGLANG_ENABLE_COLOCATED_BATCH_GEN')},metric='client wall decode after all first tokens; not kernel-only'))
+    save(out/'launch.json',dict(command=cmd,sha=source,repo=str(a.repo),gpu=gpu,math_profile=a.math_profile,env={k:env.get(k) for k in ('PYTHONPATH','CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH','CUDA_HOME','PATH','SPECVQ_GEMM_FULL_PRECISION','SPECVQ_INVARIANT_MATH','SGLANG_ENABLE_COLOCATED_BATCH_GEN','SGLANG_LCS_AUDIT_REFERENCE','SGLANG_LCS_TRACE_LOGITS')},metric='client wall decode after all first tokens; not kernel-only'))
     proc=None
     try:
         with (out/'server.log').open('w') as log:
@@ -286,7 +301,7 @@ def main():
         else:raise TimeoutError('startup')
         save(out/'server-info.json',info(a.url))
         cells=[]
-        if a.phase in ('correctness','sampling'):
+        if a.phase in ('correctness','sampling','audit'):
             for bs in (1,8):
                 for rep in range(2):
                     measure(a,data['input_ids']['2048'][:bs],f'b{bs}-r{rep}',128,out)

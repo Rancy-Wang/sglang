@@ -204,41 +204,40 @@ class CycleGraph:
             ref = law[:,:3].gather(-1,self.tokens[:,1:,None]).squeeze(-1)
             old = self.proposals.gather(-1,self.tokens[:,1:,None]).squeeze(-1)
             mismatch = ref < .35 * old
-        mismatch &= (self.arange3[None,:] < self.width[:,None]-1) & (self.pivot[:,None] < 0)
+        mismatch &= self.arange3[None,:] < self.width[:,None]-1
         j = torch.where(mismatch,self.arange3[None,:],4).amin(-1)
         pivot_now = j < 3
         safe_j = j.clamp_max(2)
-        root_law = self.last(law,self.width-1)
+        tail_law = self.last(law,self.width-1)
         if self.greedy:
-            root = root_law
-        else:
-            # Maximal coupling changes the root law exactly while retaining
-            # valid descendants more often than an independent redraw.
-            _,root = reject_sample(root_law,self.chain_probs[:,0],self.chain[:,0],
-                                    self.uniforms[:,tick,0,0],self.uniforms[:,tick,0,1])
-        if self.greedy:
-            pivot_law = self.last(law,safe_j)
-            replacement = pivot_law
+            chosen = torch.where(pivot_now,self.last(law,safe_j),tail_law)
         else:
             p = self.last(law,safe_j)
             q = self.last(self.proposals,safe_j)
             residual = (p-q).clamp_min(0)
             mass = residual.sum(-1,keepdim=True)
             pivot_law = torch.where(mass > 0,residual/mass.clamp_min(1.e-30),p)
-            replacement = self.sample(pivot_law,tick,1)
-        handoff = (self.pivot < 0) & ~pivot_now
-        reset = pivot_now | (handoff & (root != self.chain[:,0]))
+            chosen = torch.where(pivot_now[:,None],pivot_law,tail_law)
+        new_pivot = torch.where(pivot_now,j,-1)
+        moved = new_pivot != self.pivot
+        if self.greedy:
+            root = chosen
+        else:
+            # Refinement at a fixed edge is a maximal coupling. A changed
+            # edge has a different conditioning prefix and starts a new chain.
+            _,coupled = reject_sample(chosen,self.chain_probs[:,0],self.chain[:,0],
+                                       self.uniforms[:,tick,0,0],self.uniforms[:,tick,0,1])
+            fresh = self.sample(chosen,tick,1)
+            root = torch.where(moved,fresh,coupled)
+        reset = moved | (root != self.chain[:,0])
         self.append(law[:,4],tick)
-        new_root = torch.where(pivot_now,replacement,root)
-        self.chain[:,0] = torch.where(reset,new_root,self.chain[:,0])
+        self.chain[:,0] = torch.where(reset,root,self.chain[:,0])
         if not self.greedy:
-            # Matching redraws retain descendants, but MUST replace root q.
-            chosen = torch.where(pivot_now[:,None],pivot_law,root_law)
-            self.chain_probs[:,0] = torch.where((pivot_now|handoff)[:,None],chosen,self.chain_probs[:,0])
+            self.chain_probs[:,0] = chosen
         self.spec_len = torch.where(reset,1,self.spec_len)
         self.start = torch.where(reset,tick,self.start)
-        self.base = torch.where(pivot_now,j+1,self.base)
-        self.pivot = torch.where(pivot_now,j,self.pivot)
+        self.base = torch.where(pivot_now,j+1,self.width)
+        self.pivot = new_pivot
 
     def finish(self,law):
         if self.greedy:

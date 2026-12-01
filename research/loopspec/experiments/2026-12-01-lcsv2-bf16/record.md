@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：6/10（候选6准备中；远端候选5采样仍在运行）。正式分支未晋升。
+- 状态：进行中；已用轮次：7/10（候选7准备中；候选6 profiler仍在运行）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -89,3 +89,14 @@
 - 验证：本地静态→Git同SHA→A10空闲GPU预检→算子/完整周期分布oracle→BS1/8 greedy与sampling→必要的top4诊断/dec4独立消融/CPU-GPU profiler；源码在候选5采样完成前不pull。
 
 - 候选5采样driver exit0（sampling/lcs-r5），BS1/8均完成128tokens，但部分γ约2.59，未达3.0。第6轮修改前补充：sampling handoff使用标准拒绝采样把旧root proposal耦合到新reference law，代替独立重抽；无论token是否改变都保存新law，保留分布同时提高链复用。完整三token联合分布oracle验证该改动，仍不要求same-seed序列相同。
+
+### 候选6结果 / 候选7/10计划
+
+- d816792fb59d3975b7cf74328620a9213b019b85：A10 oracle/cycle exit0；MQ1/4/5 max_err .007560/.008980/.009228；生产refinement/pivot/复用的三token联合分布131072样本最大绝对频率误差.001040。
+- A10与A12真实TP2 greedy均完成，但BS8仍有token分叉，A10首分叉处top2 gap .0019–.0581，小于对应BF16 ULP .125；这尚不证明所有位置一致。A12 gamma BS1=3.02381、BS8=3.01484。A10采样BS1=2.64583、BS8=2.90701，未达门槛；日志未发现NaN，但此检查不等于所有logits有限。
+- A12 session23277/shell1134187/socket`/tmp/lcsv2-01a23122-a12.sock`经现有X5 master；GPU4/5原UUID确认空闲后运行，模型两种路径readlink都落到`/homes/ruoxi07/models/Ouro-2.6B-Thinking`。A10/A12 findmnt均为`s1-ib:/data_raid5/NFS/home`，共享repo与日志已核实。完整input IDs/template与阶段一完全相等；A12日志在任务根`a12/`。
+- 候选7目的：核验全部同前缀logits，并减少早期错误pivot对下一周期草稿长度的损失，保留4tick/dec2/完整target。
+- 步骤/范围：runtime.refine在tick2重新评估先前pivot，允许按更深reference修正pivot token或返回尾行handoff；位置变化强制清空spec可见窗，位置不变用已有无损耦合。新增任务内audit hook，以AR序列teacher forcing审计target（明确不计为正常生成/吞吐），AR diagnostic收集top-logprobs；复用完整周期分布oracle检验sampling。
+- 成功标准：原有全部门槛不变；audit单独报告每位置、并列间隔和超ULP不一致，不通过更换target/tie规则掩盖分叉。
+- 风险：重新pivot时的branch位置/概率所有权和残留spec污染；teacher forcing仅诊断，不能混入性能。
+- 验证：静态、所有算子/周期/采样oracle、BS1/8真实greedy/sampling、独立target audit；等待候选6 profiler结束后才pull共享目录。根据profile决定后续优化。
