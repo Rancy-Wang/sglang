@@ -1,0 +1,1 @@
+{"status":"invalid_layer_indexing", "reason":"Native AR physical depth is zero; logical depths and request owners must be read from Timeline GPU metadata. Do not use the initial layer statistics."}

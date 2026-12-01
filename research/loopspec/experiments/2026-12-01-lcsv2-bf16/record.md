@@ -274,3 +274,5 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 风险：图捕获buffer所有权、不同batch padding/输出位置错位、诊断改变时序。buffer跨图保留单一独立存储，服务禁用overlap；不把保存张量反馈给模型，不改变AR数值路径。用完整输出请求ID与位置映射核对，再定位首个不同层，避免仅从最终top4漂移推测原因。
 
 第28轮e61aea7bf真实服务两阶段exit0，greedy γ BS1/8=3.175/2.975110，sampling=3.135802/2.949202，BS8仍均不达标；本轮未证明总体改善，因此撤回draft QK修正，保留数值/服务结果。R29逐层审计回到R27已通过oracle的数学实现。
+
+R29两服务均正常结束，完整logits采集254/2032位置，argmax分叉0/6且均在AR raw 1-ULP内。初次layer汇总无效：原生AR的advance固定传Python depth=0，实际depth由GPU Timeline映射；初版hook误把四次循环覆盖到同一depth，并按执行row而非request row保存。不得据此声称第0层数学错误或后续层差异。R29补丁在RecurrentRunner.advance仅观测真实GPU depths/req_pool_indices，按owner+depth散射；新增每层position stamp与发布时绝对位置断言，防止stale/重排/未写入记录。LCS另断言保存的full logits top4与原target_top完全相同。重跑单独attempt和目录，不覆盖第一次证据；原tensor-audit-r29.json整体标为invalid_layer_indexing，等待更正。
