@@ -168,6 +168,12 @@ class LCSV2Worker(BaseSpecWorker):
             tokens = graph.tokens[:count].tolist()
             emitted = graph.output[:count].tolist()
             refinements = graph.refine_trace[:count].tolist()
+            archives = graph.archive_tokens[:count].tolist()
+            archive_bases = graph.archive_base[:count].tolist()
+            archive_lengths = graph.archive_length[:count].tolist()
+            chains = graph.chain[:count].tolist()
+            chain_bases = graph.base[:count].tolist()
+            chain_lengths = graph.spec_len[:count].tolist()
             next_widths = self.bank.width[graph.bank_ids[:count]].tolist()
             next_tokens = self.bank.tokens[graph.bank_ids[:count]].tolist()
             for i,(_,context) in enumerate(planned):
@@ -176,7 +182,9 @@ class LCSV2Worker(BaseSpecWorker):
                     count=accepted[i],tokens=tokens[i],output=emitted[i],
                     top_ids=top_ids[i],top_values=top_values[i],
                     refinements=refinements[i],next_width=next_widths[i],
-                    next_tokens=next_tokens[i])))
+                    next_tokens=next_tokens[i],archive_tokens=archives[i],
+                    archive_bases=archive_bases[i],archive_lengths=archive_lengths[i],
+                    chain=chains[i],chain_base=chain_bases[i],chain_length=chain_lengths[i])))
         result = self._publish_cycle(planned,graph,accepted,host_output,on_publish)
         if started:
             elapsed = time.perf_counter_ns()-started

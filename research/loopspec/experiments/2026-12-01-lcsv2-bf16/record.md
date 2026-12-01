@@ -248,3 +248,8 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 11db40d71a：CPU allocator四项测试通过；首次用空CUDA_VISIBLE_DEVICES运行时test_utils导入因空字符串索引失败，改用不存在的设备99隐藏全部GPU后通过，没有更改生产逻辑。GPU publication和完整cycle oracle通过。服务在4/6、随后2/3卡组两次被占用预检拒绝：其他用户在两次检查间启动任务，无本任务服务启动。A10/A11/A12全部有占用，X5两张5090也占用；A13再检查3/4空闲后启动第三次服务尝试，source继续冻结。
 第25轮仅继续proposal策略：撤回第23轮未改善贪心γ的verify预测suffix替换，恢复第21轮greedy候选规则。sampling保存两次refinement之前的实际proposal laws，并按绝对位置优先选取root匹配最终correction的旧chain分布；一律使用独立uniform重新抽样其token，不复用被选择条件化的历史token。合法当前chain仍保留原token及原q。全部新q由过去历史决定，fresh uniform独立，下一周期标准拒绝采样负责精确target校正。
 风险：archive概率存储/索引、旧分布与新draw混淆、额外sampling scratch和GPU工作；将以已有3/5token及top-p.7联合分布、真实greedy/sampling验证，不用统计正确性代替γ。未改变4tick/dec2/完整target/KV精度或速度评测输入。原始AIME单题与任务1拼接AIME输入的正确性门槛解释已向用户澄清，答复前继续保留冻结输入作为默认，不自行更换失败门槛。
+
+### 第26轮候选来源诊断
+
+第24轮A13 GPU3/4真实Host重试完成：BS8 TP0/1中位.189852/.190532ms、均值.193957/.193617ms，首次replay毫秒级峰值消失；最大.285011/.299022ms仍保留。随后同SHA profiler正在导出，不能将历史GPU清理当作当前释放。第25轮尚未部署。
+第26轮只扩展已有SGLANG_LCS_TRACE_LOGITS诊断字段，记录原有archive/current chain的tokens、base和length。目的是在下一周期同一实际前缀上比较第一个draft位置的候选命中，定位greedy来源选择错误，而不是盲目改变优先级。只在既有诊断开关下CPU回读/写日志，正式吞吐关闭；不增加正常生成kernel或修改proposal策略。本轮与第25轮一起验证，但分开提交以保持行为/观测边界。
