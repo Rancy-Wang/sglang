@@ -1,0 +1,37 @@
+{
+  "measured_source": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+  "runtime_equal_to_measured_source": true,
+  "acceptance_scope": "Task-one frozen client-wall decode throughput; user-approved dec4, one-BF16-ULP argmax equivalence and Host median/mean statistics. Whole-request E2E is separately reported and is not universally faster than LoopCache.",
+  "matrix_status_counts": {
+    "ok": 54,
+    "invalid_decode_barrier": 3,
+    "kv_pool_oom": 3
+  },
+  "comparable_decode_points": 43,
+  "all_comparable_decode_points_faster": true,
+  "fixed_bs8_bs16_gate": true,
+  "greedy_gamma_passed": true,
+  "sampling_gamma_passed": true,
+  "ulp_audit_passed": true,
+  "host_all_cycles_and_bs1_bs8_per_rank_median_mean_passed": true,
+  "attention_oracle_passed": true,
+  "cycle_oracle_passed": true,
+  "profile_all_four_traces_passed": true,
+  "final_gpu_cleanup_passed": true,
+  "launch_script_syntax_passed": true,
+  "core_source_sha256": {
+    "python/sglang/srt/speculative/lcs_v2_worker.py": "3b12d3c1e568cdc3d3d126dcc2c080b139d02ea1556d09a681ef8faeab477b82",
+    "python/sglang/srt/speculative/lcs_v2/runtime.py": "410345a5a943d9d53e67302cac7949a5e03e4a0a52a242df2408dbfcb2244ab5",
+    "python/sglang/srt/speculative/lcs_v2/sampling.py": "79530b2f4a0d774e964ae4cedd5f36e5cd4265bcfb71c1bfd9ba9a355ba95d32",
+    "python/sglang/kernels/ops/attention/lcs_v2.py": "90561b9d1d633d6a1c923a2aeee86ec6f6be99b3ed1e80dea1b52898d31427d1",
+    "python/sglang/kernels/ops/kvcache/recurrent_tail.py": "46ed4a86d4a5f67d506e16060abe7b77525dbff499758df3a958954c9dfab901",
+    "python/sglang/srt/arg_groups/fields/spec.py": "c090392940fe840f709bad3b022ed63808b619f39cc3d1ad0f0f05264906dd4b"
+  },
+  "limitations": [
+    "Five whole-request E2E points slower than LoopCache.",
+    "Full logits are not bit-exact; accepted equivalence is argmax within AR raw BF16 ULP.",
+    "Host excludes outer scheduler and explicit GPU completion waits; partial active-BS groups and individual cycles may exceed 0.2 ms.",
+    "OOM and invalid BS32 points have no accepted throughput.",
+    "Profiler Python sites remain unresolved under CUDA Graph; no source-backed overlap/fusion improvement is claimed."
+  ]
+}

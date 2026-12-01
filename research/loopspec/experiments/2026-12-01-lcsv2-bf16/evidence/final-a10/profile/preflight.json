@@ -1,0 +1,7 @@
+{
+  "host": "a10.mit.edu",
+  "memory": "               total        used        free      shared  buff/cache   available\nMem:     2151603884032 73218158592 117101780992  4679954432 1984217153536 2078385725440\nSwap:     8589930496  6985875456  1604055040\n",
+  "uptime": " 18:06:43 up 47 days, 17:16, 56 users,  load average: 14.25, 25.34, 17.85\n",
+  "gpu_processes": "",
+  "listener": "State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess\n"
+}

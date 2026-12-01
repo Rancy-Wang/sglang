@@ -1,0 +1,69 @@
+{
+  "source_sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+  "files": [
+    {
+      "bs": 8,
+      "rank": 0,
+      "kind": "raw",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile/lcs-final-a10-r31b/l2048-b8/trace/b8-TP-0.trace.json.gz",
+      "bytes": 45100894,
+      "sha256": "1bd7f72245b12d08e855b937774d6c01e0f0027577eaf9fa60751b724f2a8295"
+    },
+    {
+      "bs": 8,
+      "rank": 0,
+      "kind": "decode_filtered",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile-analysis/b8-tp0/decode.trace.json.gz",
+      "bytes": 12349379,
+      "sha256": "f7905bb71954e96676d2ec0f1c6e8d61d2986240dfe111c4246b0727495a1dab"
+    },
+    {
+      "bs": 8,
+      "rank": 1,
+      "kind": "raw",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile/lcs-final-a10-r31b/l2048-b8/trace/b8-TP-1.trace.json.gz",
+      "bytes": 45045318,
+      "sha256": "d58e5e7bb9355e564f95c1b881420786c4b422e2c0a4dd73bb28e154a9f3ba93"
+    },
+    {
+      "bs": 8,
+      "rank": 1,
+      "kind": "decode_filtered",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile-analysis/b8-tp1/decode.trace.json.gz",
+      "bytes": 12340051,
+      "sha256": "d6d061179cd61f5cf0a3e681fed20ca92ea8f19e2052dda867dab01efc1ae8ac"
+    },
+    {
+      "bs": 16,
+      "rank": 0,
+      "kind": "raw",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile/lcs-final-a10-r31b/l2048-b16/trace/b16-TP-0.trace.json.gz",
+      "bytes": 85279024,
+      "sha256": "14bc56c837c70ea10a6c53a2c1e24903d80a2cb26ff3fe32ee823824c8d0b82f"
+    },
+    {
+      "bs": 16,
+      "rank": 0,
+      "kind": "decode_filtered",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile-analysis/b16-tp0/decode.trace.json.gz",
+      "bytes": 14987013,
+      "sha256": "4497954a7ec54a1b48e8e107a969effbff7e3570d1a5489f983e02b7ef67cc13"
+    },
+    {
+      "bs": 16,
+      "rank": 1,
+      "kind": "raw",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile/lcs-final-a10-r31b/l2048-b16/trace/b16-TP-1.trace.json.gz",
+      "bytes": 85266274,
+      "sha256": "607af2770c8a333609de63641f8ac9be1de8cef9579f21a5fb90d1cac2bb5455"
+    },
+    {
+      "bs": 16,
+      "rank": 1,
+      "kind": "decode_filtered",
+      "path": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile-analysis/b16-tp1/decode.trace.json.gz",
+      "bytes": 14985369,
+      "sha256": "d26823bc5f5bba1ab12a49df6348273028103fa9147825fab3f789fdd668b0b3"
+    }
+  ]
+}

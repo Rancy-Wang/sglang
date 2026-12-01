@@ -1,0 +1,25 @@
+Triage View
+Mode: single-trace
+Framework: SGLang
+Input traces: /private/tmp/lcs-final-a10-profiles/b16-tp0/decode.trace.json.gz
+
+Kernel Table
+| Kernel | Category | GPU time | Share | Launches | Python location (site share) | CPU op |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| _bf16_paged_mq_stage1 | other | 1527.27 ms | 46.0% | 13056 | unresolved | cudaGraphLaunch |
+| matmul_kernel_persistent | gemm | 1097.94 ms | 33.1% | 49408 | unresolved | cudaGraphLaunch |
+| void sglang::rmsnorm_hf_scalar_kernel<2048l, false, __nv_bfloat16> | norm | 182.99 ms | 5.5% | 49408 | unresolved | cudaGraphLaunch |
+| void sglang::all_reduce_1shot_push_kernel<sglang::LoadStoreImpl<sglang::device::AlignedVector<__nv_bfloat162, 4ul>, 2u, false>, __nv_bfloat16, 2u, false> | communication | 140.56 ms | 4.2% | 24576 | unresolved | cudaGraphLaunch |
+| void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#12}::operator()() const::{lambda(c10::BFloat16)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#12}::operator()() const::{lambda(c10::BFloat16)#1} const&)::{lambda(int)#1}> | memory | 123.15 ms | 3.7% | 39999 | unresolved | cudaGraphLaunch |
+| _merge_splits_and_tail_kernel | other | 66.53 ms | 2.0% | 13056 | unresolved | cudaGraphLaunch |
+| void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char*, 3ul>, false> | elementwise | 54.18 ms | 1.6% | 24576 | unresolved | cudaGraphLaunch |
+
+Overlap Opportunity Table
+| Priority | Verdict | Kernel | Python scope | Formal signal | Dep risk | Recommendation |
+| --- | --- | --- | --- | --- | --- | --- |
+| - | - | No rows cleared the 1.0% reporting bar. Use mapping/formal mode for overlap attribution. | - | - | - | - |
+
+Fuse Opportunity Table
+| Pattern | Confidence | Related GPU time | Share | Evidence kernels | Current kernel Python location | Candidate fused Python path | Rationale |
+| --- | --- | ---: | ---: | --- | --- | --- | --- |
+| No medium-confidence source-backed fusion opportunity matched this trace. | - | - | - | - | - | - | - |

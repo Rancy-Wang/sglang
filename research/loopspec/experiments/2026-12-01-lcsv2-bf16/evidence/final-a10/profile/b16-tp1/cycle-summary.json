@@ -1,0 +1,65 @@
+{
+  "source": "/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final/profile/lcs-final-a10-r31b/l2048-b16/trace/b16-TP-1.trace.json.gz",
+  "cycles": 64,
+  "kernel_count": 259659,
+  "cumulative_kernel_ms": 3317.1820520000015,
+  "groups": {
+    "Other": {
+      "count": 110155,
+      "gpu_ms": 303.99307600001504,
+      "share_percent": 9.164196333955532
+    },
+    "RMSNorm": {
+      "count": 49408,
+      "gpu_ms": 182.86348099999452,
+      "share_percent": 5.512615169545553
+    },
+    "GEMM": {
+      "count": 49408,
+      "gpu_ms": 1109.7031859999888,
+      "share_percent": 33.453189140792695
+    },
+    "Paged MQ": {
+      "count": 13056,
+      "gpu_ms": 1531.1896060000033,
+      "share_percent": 46.159347964541645
+    },
+    "Tail merge": {
+      "count": 13056,
+      "gpu_ms": 66.71976800000026,
+      "share_percent": 2.0113387493994623
+    },
+    "AllReduce": {
+      "count": 24576,
+      "gpu_ms": 122.71293499999953,
+      "share_percent": 3.6993126417651157
+    }
+  },
+  "cpu_stages": {
+    "recurrent::lcs_v2.cycle": {
+      "count": 64,
+      "median_ms": 65.498279,
+      "mean_ms": 53.4540660625,
+      "max_ms": 67.418788
+    },
+    "recurrent::lcs_v2.prepare": {
+      "count": 64,
+      "median_ms": 0.08615,
+      "mean_ms": 0.098132546875,
+      "max_ms": 0.16193000000000002
+    },
+    "recurrent::lcs_v2.wait_counts": {
+      "count": 64,
+      "median_ms": 60.8126835,
+      "mean_ms": 49.0819085625,
+      "max_ms": 62.967768
+    },
+    "recurrent::lcs_v2.publish": {
+      "count": 64,
+      "median_ms": 0.142095,
+      "mean_ms": 0.30167925,
+      "max_ms": 1.1859300000000002
+    }
+  },
+  "note": "Profiler-instrumented CPU timings; not the independent Host gate. Cumulative GPU time is not wall latency."
+}

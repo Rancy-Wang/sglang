@@ -1,8 +1,8 @@
 # LCS-v2 BF16：A10最终配对验收报告
 
-**状态：验收进行中，尚未完成。** 五系统矩阵全部完成并通过原始请求与配置审计，贪心/采样γ及独立Host统计通过，最终1-ULP审计通过，Profiler与最终清理仍待完成。下表全部来自本次A10同卡实测。
+**状态：按任务1冻结的客户端wall decode口径及用户调整后的正确性/Host标准，最终验收完成。** 五系统矩阵、贪心/采样γ、1-ULP审计、独立Host统计、Profiler与最终GPU清理均已完成。下表全部来自本次A10同卡实测。
 
-LCS在11个有效组合的decode吞吐全部超过LoopSpec_fixed，倍率为2.086–2.504×；四个BS8/16组合均超过1.7×。对LoopCache的11个有效decode组合为1.259–2.569×。**整请求E2E有5个组合慢于LoopCache，不能宣称整请求全面领先。** 对DFlash的10个有效点，decode为2.771–7.682×；对AR的11个有效点为2.273–6.683×，两者整请求E2E也全部领先。正常生成γ、采样文本、Host统计及1-ULP审计已通过，Profiler与最终清理仍待完成。
+LCS在11个有效组合的decode吞吐全部超过LoopSpec_fixed，倍率为2.086–2.504×；四个BS8/16组合均超过1.7×。对LoopCache的11个有效decode组合为1.259–2.569×。**整请求E2E有5个组合慢于LoopCache，不能宣称整请求全面领先。** 对DFlash的10个有效点，decode为2.771–7.682×；对AR的11个有效点为2.273–6.683×，两者整请求E2E也全部领先。正常生成γ、采样文本、Host统计及1-ULP审计已通过；本结论不等于含prefill的整请求E2E全面优于LoopCache。
 
 ## 配置、来源与计时口径
 
@@ -99,12 +99,25 @@ Host未开启Profiler或logit tracing，统计保留全部380个rank周期，包
 
 ## Profiler拆解
 
-A10最终BS8/16 trace待采集。分析将按CPU cycle launch与CUPTI correlation筛选decode，逐周期断言dec4的204个MQ stage1，排除prefill及重复GPU annotation；输出Kernel、Overlap Opportunity、Fuse Opportunity三表。累计GPU kernel时间不是wall latency；开启Profiler的CPU时间不用于Host门槛。历史Profiler仅保存在[历史报告](development-history.md)。
+A10同一对GPU、相同被测SHA，Lin2048，BS8/16各64-token预热+128-token诊断。四份TP0/TP1 trace完整，通过CPU cycle launch与CUPTI correlation筛选decode，逐周期断言dec4的204个MQ stage1，排除prefill及重复GPU annotation。包含请求接纳/退出的部分batch，不能把累计kernel时间当稳定满BS的wall latency，也不能用Profiler CPU计时替代独立Host门槛。
+
+| BS | rank | 周期数 | 累计kernel ms | GEMM | Paged MQ | Tail merge | AllReduce | RMSNorm | 其他 |
+|---|---|---|---|---|---|---|---|---|---|
+| 8 | TP0 | 54 | 2153.92 | 38.51% | 36.43% | 2.30% | 4.62% | 6.93% | 11.20% |
+| 8 | TP1 | 54 | 2151.57 | 39.09% | 36.50% | 2.32% | 3.91% | 6.97% | 11.21% |
+| 16 | TP0 | 64 | 3319.29 | 33.08% | 46.01% | 2.00% | 4.23% | 5.51% | 9.16% |
+| 16 | TP1 | 64 | 3317.18 | 33.45% | 46.16% | 2.01% | 3.70% | 5.51% | 9.16% |
+
+主要GPU成本为Paged MQ与GEMM，尤其BS16的前缀注意力约46%。Tail merge约2%，AllReduce约3.7–4.6%，当前证据不支持把后两者当作首要瓶颈。用户要求停止的QK rounding微调未再继续。
+
+完整Kernel / Overlap Opportunity / Fuse Opportunity三表见[BS8 TP0](evidence/final-a10/profile/b8-tp0/triage.txt)和[BS16 TP0](evidence/final-a10/profile/b16-tp0/triage.txt)，由仓库`llm-torch-profiler-analysis`统一工具生成。Graph内Python位置均为unresolved/cudaGraphLaunch；没有额外运行graph-off映射，因此不猜测源码归因。两组Overlap表均无超过1%报告阈值的可归因项，Fuse表均未匹配到中等置信度且有源码证据的融合机会；这不表示不存在优化空间。
+
+[双rank汇总](evidence/final-a10/profile/profile-summary.json)保留精确计数和CPU诊断明细；[trace清单与SHA256](evidence/final-a10/profile/provenance.json)同时记录原始和筛选后文件，原始trace未改写。完整文件位于远端`a10-final/profile/lcs-final-a10-r31b/`，筛选结果位于`a10-final/profile-analysis/`。
 
 ## 复现、交付与清理
 
-启动入口：[launch_lcs_bf16.sh](launch_lcs_bf16.sh)。完整验收入口：[run_final_pair.py](run_final_pair.py)，每阶段固定源码SHA和GPU UUID，并检查卡占用；矩阵通过[run_service.py](run_service.py)设置与任务1相同的批量接纳配置。五系统报告/图分别由[compare_five_systems.py](compare_five_systems.py)和[plot_five_systems.py](plot_five_systems.py)从原始结果生成。
+启动入口：[launch_lcs_bf16.sh](launch_lcs_bf16.sh)。本次完整环境变量、模型/草稿路径及suite命令见[实际调用记录](evidence/final-a10/suite-invocation.json)，使用任务1已有venv/CUDA兼容环境。完整验收入口：[run_final_pair.py](run_final_pair.py)，每阶段固定源码SHA和GPU UUID，并检查卡占用；矩阵通过[run_service.py](run_service.py)设置与任务1相同的批量接纳配置。五系统报告/图分别由[compare_five_systems.py](compare_five_systems.py)和[plot_five_systems.py](plot_five_systems.py)从原始结果生成。
 
 远端独立worktree为`/homes/ruoxi07/repo/sglang-lcsv2-bf16`；未修改`~/repo/sglang`或正式`loopspec`分支。最终证据根为`/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final`，attempt为`final-a10-r31b`；各服务目录保留启动参数、SHA、环境、preflight、execution、每请求IDs/SSE及gpu-after，完整trace留远端。
 
-五系统矩阵服务结束后各自释放了GPU；当前最终功能/诊断服务仍在运行，**最终GPU释放尚未完成**。最终结论逐条核对[验收清单](acceptance-audit.md)。开发轮次和失败候选保留在[历史报告](development-history.md)及[任务记录](record.md)，不用于填补最终数据。
+所有测量服务均已结束。最终驱动退出0；2026-12-01 18:11:58 UTC核实A10 GPU0/1均0MiB、无计算进程、31544端口无监听，见[最终清理](evidence/final-a10/final-gpu-cleanup.json)。逐项结论见[验收清单](acceptance-audit.md)与[机器可读证据核对](evidence/final-a10/completion-audit.json)。开发轮次和失败候选保留在[历史报告](development-history.md)及[任务记录](record.md)，不用于填补最终数据。
