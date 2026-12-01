@@ -266,9 +266,6 @@ class CycleGraph:
                 self.chain_probs = torch.zeros(
                     (self.batch, 4, self.vocab), device=self.device
                 )
-                self.archive_probs = torch.empty(
-                    (self.batch, 2, 4, self.vocab), device=self.device
-                )
         else:
             draft_token = self.last(self.chain, self.spec_len - 1)
             hidden = torch.cat(
@@ -384,8 +381,6 @@ class CycleGraph:
         self.archive_tokens[:, tick - 1].copy_(self.chain)
         self.archive_base[:, tick - 1].copy_(self.base)
         self.archive_length[:, tick - 1].copy_(self.spec_len)
-        if not self.greedy:
-            self.archive_probs[:, tick - 1].copy_(self.chain_probs)
         self.chain[:, 0] = torch.where(reset, root, self.chain[:, 0])
         if not self.greedy:
             self.chain_probs[:, 0] = chosen
@@ -477,49 +472,13 @@ class CycleGraph:
             next_width = 1 + contiguous.sum(-1)
             next_tokens = torch.cat((correction[:, None], candidates), 1)
         else:
-            # A pivot has inspected the old verify suffix. Reusing those token
-            # draws with their old q would condition their distribution on that
-            # selection. Instead select a proposal LAW from existing forwards,
-            # then draw with independent, previously unused randomness. Given
-            # the entire old cycle, each fresh token has exactly the stored q;
-            # stale conditioning only affects efficiency, not exact rejection.
-            desired = count[:, None] + self.arange3[None, :] + 1
-            index = desired - self.base[:, None]
-            in_chain = (index >= 0) & (index < self.spec_len[:, None])
-            in_verify = desired <= self.width[:, None]
-            verify_q = law.gather(
-                1, (desired - 1).clamp(0, 3)[:, :, None].expand(-1, -1, self.vocab)
-            )
-            chain_q = self.chain_probs.gather(
-                1, index.clamp(0, 3)[:, :, None].expand(-1, -1, self.vocab)
-            )
-            next_q, available = verify_q, in_verify
-            # Preserve old laws, never the conditionally selected old draws.
-            # Prefer a law whose old chain began with the exact correction;
-            # its conditioning context is more likely to fit the new block.
-            archive_choices = []
-            for archive in range(2):
-                ai = desired - self.archive_base[:, archive, None]
-                valid = (ai >= 0) & (ai < self.archive_length[:, archive, None])
-                aq = self.archive_probs[:, archive].gather(
-                    1, ai.clamp(0, 3)[:, :, None].expand(-1, -1, self.vocab)
-                )
-                matching = (self.archive_base[:, archive] == count) & (
-                    self.archive_tokens[:, archive, 0] == correction
-                )
-                archive_choices.append((aq, valid & matching[:, None]))
-                next_q = torch.where(valid[:, :, None], aq, next_q)
-                available = available | valid
-            next_q = torch.where(in_chain[:, :, None], chain_q, next_q)
-            for aq, matching in archive_choices:
-                next_q = torch.where(matching[:, :, None], aq, next_q)
-            keep = reuse[:, None] & in_chain & (index > 0)
-            next_q = torch.where(keep[:, :, None], chain_q, next_q)
-            fresh = draw(next_q, self.uniforms[:, 0, 5:8, 0])
-            prior = self.chain.gather(1, index.clamp(0, 3))
-            candidates = torch.where(keep, prior, fresh)
-            next_tokens = torch.cat((correction[:, None], candidates), 1)
-            next_width = 1 + (in_chain | available).long().cumprod(-1).sum(-1)
+            # Reuse only the current chain whose root survived exact verify.
+            # A failed handoff/pivot starts with the exact correction alone;
+            # never retain historical draws conditioned on branch selection.
+            next_tokens = self.chain.clone()
+            next_tokens[:, 0] = correction
+            next_width = torch.where(reuse, self.spec_len, 1)
+            next_q = self.chain_probs[:, 1:]
         commit_verified_tail(
             self.k_ptrs,
             self.v_ptrs,

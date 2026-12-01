@@ -281,3 +281,8 @@ R29两服务均正常结束，完整logits采集254/2032位置，argmax分叉0/6
 
 用户批准：(1) 默认可切换为已验证的dec4，或在任务1拼接输入上允许dec2 γ≈3.0；(2) 认可1-ULP argmax等价与Host中位/均值<0.2ms；(3) 停止QK rounding微调，完成A12原GPU4/5最终配对验收。采用默认dec4，显式--lcs-decoupled-layers 2仍可做消融；QK已经回退到R27数学实现，不再微调。BF16权重/KV、4tick、TP2、原prompt与512warmup+3次矩阵保持不变。历史raw logits非bitexact、Host最大值超过0.2ms继续如实披露，但不再作为用户已放宽标准下的失败条件。
 R29修复后A12空闲0/1上完整同前缀审计结束，254/2032位置argmax分叉0/8，全部在AR raw 1-ULP内，position stamps通过；所有自身GPU资源已释放。A12原4/5仍被他人占用，不能启动最终服务；先在空闲0/1验证最终dec4的greedy/sampling/Host，最终配对驱动等待4/5进程列表清空后自动启动，保留每次等待及启动来源。
+
+### 第31轮仅恢复已经验证的采样策略
+
+最终配置预检查9a465a21b（A12空闲0/1）greedy γ BS1/8=3.256410/3.107034，sampling BS8=3.010370，但BS1=2.886364。第25轮historical q补全改变了采样轨迹，未保住此前dec4的BS1门槛。本轮仅把sampling.finish恢复为第17/21轮已验证的策略：仅保留精确验证root通过的当前chain及其实际q，否则下一块只含exact correction。删除不再使用的archive_probs分配/拷贝，greedy候选规则、所有QK/PV/softmax算子、4tick、Host/allocator路径完全不变。不是新QK或草稿策略搜索。
+验证已有eager/graph生命周期、三/五token联合分布与top-p.7联合分布，然后只重跑T1/top-p.7预检查；greedy数学未变，最终原卡组仍完整测量。完整配对runner尚未启动，A12 GPU4/5仍有外部任务，未触碰。恢复后重新冻结最终SHA，保留失败预检查证据。
