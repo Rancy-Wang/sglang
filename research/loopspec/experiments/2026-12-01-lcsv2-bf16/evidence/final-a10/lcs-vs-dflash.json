@@ -1,0 +1,71 @@
+{
+  "source_sha": "5eae4d46bc27ee68297c27025d53de5fe3694e3e",
+  "baseline_sha": "55bd66a5b0a3f2021b73a24831d2593417b521d9",
+  "host": "A10",
+  "gpus": [
+    0,
+    1
+  ],
+  "comparisons": [
+    {
+      "length": 2048,
+      "bs": 1,
+      "decode_speedup": 5.440311185904559,
+      "e2e_speedup": 4.537394486175688
+    },
+    {
+      "length": 2048,
+      "bs": 2,
+      "decode_speedup": 5.137233942416152,
+      "e2e_speedup": 3.9489389008060436
+    },
+    {
+      "length": 2048,
+      "bs": 4,
+      "decode_speedup": 4.368875481514009,
+      "e2e_speedup": 2.997968432722245
+    },
+    {
+      "length": 2048,
+      "bs": 8,
+      "decode_speedup": 3.7971383829059397,
+      "e2e_speedup": 2.3676669406819046
+    },
+    {
+      "length": 2048,
+      "bs": 16,
+      "decode_speedup": 2.7712953088052554,
+      "e2e_speedup": 1.7310769637407712
+    },
+    {
+      "length": 4096,
+      "bs": 1,
+      "decode_speedup": 6.401841724007121,
+      "e2e_speedup": 4.595665693924126
+    },
+    {
+      "length": 4096,
+      "bs": 2,
+      "decode_speedup": 7.6817068551795655,
+      "e2e_speedup": 4.795705518091387
+    },
+    {
+      "length": 4096,
+      "bs": 4,
+      "decode_speedup": 5.458698090214079,
+      "e2e_speedup": 3.0646563680707395
+    },
+    {
+      "length": 4096,
+      "bs": 8,
+      "decode_speedup": 4.229095247944793,
+      "e2e_speedup": 2.2525652826468616
+    },
+    {
+      "length": 4096,
+      "bs": 16,
+      "decode_speedup": 2.8672365836104214,
+      "e2e_speedup": 1.643317931003861
+    }
+  ]
+}

@@ -310,3 +310,5 @@ LoopCache同卡矩阵完成并经新版审计器核验：11个有效点的实际
 最终A10延迟分解：对5个LCS整请求E2E慢于LoopCache的有效cell，逐项读取三次测量的TTFT/TPOT中位数。LCS均有更低TPOT但更高TTFT：例如4096/BS16为33731.83ms vs 7496.22ms，TPOT为33.80ms vs 41.67ms。这解释了为何decode提升未全部转化为整请求收益，但TTFT含接纳与prefill，不能仅凭此推断具体kernel原因。原始中位数保存evidence/final-a10/loopcache-latency-diagnosis.json，不改源码或计时口径。
 
 报告整理计划：主报告改以最终A10同卡证据为中心；现有历史报告原文归档development-history.md，保留旧失败与限制。当前仅填已完成三系统，DFlash/AR与最终功能/Host/Profile明确待完成。后续由完整审计结果更新，不用历史数据补空缺；此整理不改变运行行为。
+
+DFlash最终同卡矩阵已结束，新版审计器all_cells_accounted=true：10个有效点，2048/4096的BS32均invalid_decode_barrier。所有12个组合共378条正式请求均完成512tokens；不能将无效BS32的原始整请求时间冒充完整BS32并发decode。LCS对10个有效点decode倍率2.771295–7.681707，整请求E2E也全部领先。GPU UUID与公共启动参数一致；服务cleanup两卡均0MiB，随后AR自动启动。证据见evidence/final-a10/dflash及lcs-vs-dflash.json。
