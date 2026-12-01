@@ -90,10 +90,43 @@ class LoopSpecWorker(BaseSpecWorker):
         model = self.model_runner.model
         if model.config.model_type != "ouro" or model.has_injection:
             raise ValueError("LoopSpec resident state currently requires the Ouro embedding-only prelude")
+        embedding = model.get_input_embeddings()
+        self.embedding_table = None
+        if get_parallel().tp_size > 1:
+            self.embedding_table = self._replicate_embedding(embedding)
+            # The updater already checks this protocol for model-owned derived
+            # weights across disk/tensor/direct/IPC update paths. Rebuild the
+            # worker instead of silently serving a stale replicated table.
+            if getattr(model, "_derived_weight_cache_error", None) is None:
+                model._derived_weight_cache_error = (
+                    "LoopSpec replicated input embeddings require fixed weights; "
+                    "restart the worker to load a different checkpoint."
+                )
         self.mapping_bank.bind_prepare(
-            lambda: model.get_input_embeddings()(self.mapping_bank.values[0]),
-            model.config.hidden_size, model.get_input_embeddings().weight.dtype)
+            self._prepare_embedding,
+            model.config.hidden_size, embedding.weight.dtype)
         self.prepared_batches = {}
+
+    @torch.no_grad()
+    def _replicate_embedding(self, embedding):
+        # Use the ordinary TP embedding operator so shard padding and added
+        # vocabulary retain their exact semantics. This is a one-time copy of
+        # immutable weights, not work moved out of the per-step timing span.
+        table = torch.empty((embedding.num_embeddings, self.model_runner.model.config.hidden_size),
+                            dtype=embedding.weight.dtype, device=embedding.weight.device)
+        for start in range(0, len(table), 2048):
+            stop = min(start + 2048, len(table))
+            ids = torch.arange(start, stop, device=table.device)
+            table[start:stop].copy_(embedding(ids))
+        logger.info("LoopSpec resident input embedding table: %.3f GiB per rank",
+                    table.numel() * table.element_size() / 2**30)
+        return table
+
+    def _prepare_embedding(self):
+        ids = self.mapping_bank.values[0]
+        if self.embedding_table is not None:
+            return torch.nn.functional.embedding(ids, self.embedding_table)
+        return self.model_runner.model.get_input_embeddings()(ids)
 
     @torch.no_grad()
     def init_cuda_graphs(self):

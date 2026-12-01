@@ -86,3 +86,15 @@
 4. 标准：沿用三方BS1/8×128 tokens与接受计数精确一致，六case生命周期oracle，BS8完整CPU/GPU prepare_rows中位均<0.3ms；BS16报告同测量。
 5. 风险：捕获H2D的pinned源生命周期、缓存views被重分配、ForwardBatch残留状态；保护host缓冲直至上一图完成、固定输出out写入、验证graph和eager均正确。
 6. 验证：静态/CPU → Git loopspec-test → CUDA oracle → 同A12 GPU4/5 invariant真实模型 → 完整CPU+GPU profiler。候选3完整profile已结束；自动矩阵前置断言失败，未启动AR矩阵。已用4/10。
+
+- 候选4提交b8eaa31638953409b54c7df2b863a5ab42186e8e；CPU六case、CUDA graph六case、CUDA eager六case与真实18×128 token/接受计数全通过（exit0）。BS8 profile：TP0 CPU0.2858285/GPU0.340063989ms；TP1 CPU0.288259/GPU0.270063996ms。CPU达标，TP0 GPU stream仍不达标，不进入正式矩阵。
+
+## 候选5/10（本地开始，远端候选4 profile冻结）
+
+1. 目的：消除prepare graph每step的TP embedding all-reduce及跨rank等待，使CPU/GPU完整区间同时<0.3ms。
+2. 步骤：在初始化时用模型现有embedding前向分块重建每rank常驻全vocab BF16表（保持逐元素数值）；prepare图改为本地embedding gather；在模型load_weights成功后标记表需刷新，下一prepare前刷新，避免在线权重更新后旧embedding。初始化/更新刷新成本单独记录，不计入steady decode，也不每step搬移工作。
+3. 范围：worker.py初始化/prepare binding；现有metadata bank及采样逻辑保持；oracle及真实模型逐token回归。
+4. 标准：与此前相同的正确性和完整CPU/GPU <0.3ms；报告常驻表新增显存，图仍启用，BF16权重/KV和target R4不变。
+5. 风险：全表额外显存、TP shard padding、在线权重更新失效；通过原模型embedding算子分块生成以保持分片语义，表固定地址更新，load_weights标记刷新。更新路径的限制如实报告。
+6. 验证：静态与CPU → Git → CUDA生命周期复验 → 同GPU4/5三方128-token验收 → 完整BS8/16 profiler；候选4结束前不拉取新runtime。已用5/10。
+- 只读检查发现在线更新含direct/IPC路径，会绕过model.load_weights，单一epoch hook不能保证刷新。采用仓库既有`_derived_weight_cache_error`协议阻止该常驻表存在时的在线权重替换，要求重启worker重建；避免引入跨所有更新后端的刷新改动。当前任务固定checkpoint不受影响，此限制必须在报告披露。表49152×2048×BF16=192MiB/TP rank；仅TP>1复制。

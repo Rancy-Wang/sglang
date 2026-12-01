@@ -247,6 +247,11 @@ def main():
     else:
         env.pop('SGLANG_RECURRENT_TRACE',None)
     occupancy=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-compute-apps=pid,process_name','--format=csv,noheader'],text=True)
+    save(out/'preflight.json',dict(host=os.uname().nodename,
+         memory=subprocess.check_output(['free','-b'],text=True),
+         uptime=subprocess.check_output(['uptime'],text=True),
+         gpu_processes=occupancy,
+         listener=subprocess.check_output(['ss','-ltnp',f'sport = :{a.port}'],text=True)))
     assert not occupancy.strip(),occupancy
     gpu=subprocess.check_output(['nvidia-smi','-i',a.gpus,'--query-gpu=index,uuid,name,memory.used','--format=csv'],text=True)
     with socket.socket() as s:
