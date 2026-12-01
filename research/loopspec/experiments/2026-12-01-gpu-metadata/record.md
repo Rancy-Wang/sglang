@@ -27,3 +27,14 @@
 - 本轮范围：GPU metadata bank/kernel、SlotPrefix有界尾部、worker单控制包、retain生命周期和验证驱动。
 - A10身份：ruoxi07@a10.mit.edu，shell1748609，session53082，ControlPath /tmp/loopspec-meta-a10.sock。8张A100均有活跃任务（96–100%利用率），跳过；继续A11。
 - GPU验证：未执行；代码轮次：1/10，尚未验收。
+
+### 候选1验证进展
+
+- 本地CPU oracle六case通过（exit0），每case三波160 tokens、异步owner推进、单/双proposal及prefix完整历史oracle；compileall/diff-check exit0。
+- 提交a5f2b435d，经原工作区loopspec-test fast-forward并push，远端独立clone同SHA，python包路径/hf config核实；原工作区分支与未知数据保留。同分支并行任务新增2c160c96a仅研究文件，先fast-forward后发布，未合入其他研究分支。
+- A11跳过：全部8卡72–80GiB占用；A12选择GPU0/1，UUID GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e / GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c，两卡初始0MiB；host RAM available1.9TiB，swap427MiB。
+- A12 session95315、shell884703、ControlPath /tmp/loopspec-meta-a12.sock，经已确认X5 master；目标repo /homes/ruoxi07/repo/sglang-gpu-metadata；原版worktree /homes/ruoxi07/repo/sglang-gpu-metadata-orig@1fd534157。
+- A12日志 /homes/ruoxi07/experiments/loopspec/2026-12-01-gpu-metadata；CUDA oracle PID888644，cuda-oracle-r1.exit=0，全部六case通过，包括graph shapes4..32与15..120、2K/8K、回收复用。该验证不是模型token正确性验收，也不是prepare_rows性能证据。
+- Python /homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python；Torch2.14.1+cu130，CUDA_HOME同environment/cuda13，LD_LIBRARY_PATH首先environment/compat（目录直接含libcuda.so）。初次sglang导入未设PYTHONPATH失败，设置当前repo/python后导入/CUDA通过。
+- 官方LoopCache SHA e8bb649c260dce7ece85958ce1288b131596c74e，已clone到用户指定 /homes/ruoxi07/repo/LoopCache-official。当前sglang适配器worker.py:164检查top_k=1；batching/decoder.py:20保留width=min(max_active,max(1,256//batch))。README要求SGLang0.5.9/Torch2.9.1/Transformers4.57.1，正在任务独立loopcache-env安装（PID891223）。实际width待运行记录。
+- 服务驱动在同候选计划内新增；输入采用既有AIME25原文、模板边界内token截断，每请求不同；pure decode定义为所有请求首token抵达后的客户端wall interval，排除此前全部prefill，分母按该时间实际剩余tokens计算；此口径不是GPU kernel-only，profile另外测。
