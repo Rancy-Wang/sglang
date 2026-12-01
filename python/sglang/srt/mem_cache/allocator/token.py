@@ -74,6 +74,33 @@ class TokenToKVPoolAllocator(BaseTokenToKVPoolAllocator):
         else:
             self.free_group.append(self._copy_for_free_group(free_index))
 
+    def free_unmodified(self, free_index: torch.Tensor):
+        """Return alloc() indices that the caller will never mutate again.
+
+        An adjacent suffix of the latest allocation can restore a view of the
+        original free list. Ordinary free() keeps its copy/ownership semantics.
+        Subclasses with physical release side effects must override this method.
+        """
+        if free_index.numel() == 0:
+            return
+        if (
+            self.free_group is None
+            and not self.need_sort
+            and free_index.ndim == 1
+            and free_index.stride(0) == self.free_pages.stride(0) == 1
+            and free_index.dtype == self.free_pages.dtype
+            and free_index.device == self.free_pages.device
+            and free_index.untyped_storage().data_ptr()
+            == self.free_pages.untyped_storage().data_ptr()
+            and free_index.storage_offset() + free_index.numel()
+            == self.free_pages.storage_offset()
+        ):
+            self.free_pages = free_index.as_strided(
+                (free_index.numel() + self.free_pages.numel(),), (1,)
+            )
+        else:
+            self.free(free_index)
+
     def free_page_ids(self, page_ids: torch.Tensor):
         # page_size == 1: page ids are token ids.
         self.free(page_ids)

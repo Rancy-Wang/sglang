@@ -104,6 +104,10 @@ class CycleGraph:
                 self.run_tick(tick)
         self.graphs.append(graph)
         torch.cuda.current_stream().wait_stream(stream)
+        # Instantiate/upload the executable while all owners are dummy rows.
+        # The first real request must not pay CUDA's first-replay setup cost.
+        graph.replay()
+        torch.cuda.current_stream().synchronize()
 
     def attend(self,q,k,v,layer_id):
         tick, l = self.tick, layer_id % self.layers

@@ -23,7 +23,7 @@ def check(publish):
     worker.row_numpy = worker.row_host.numpy()
     worker.bank = NS(dummy=9)
     freed = []
-    worker.allocator = NS(free=lambda slots: freed.append(slots.clone()),
+    worker.allocator = NS(free_unmodified=lambda slots: freed.append(slots.clone()),
                           alloc=lambda n:torch.arange(1,n+1,device='cuda'))
     reqs = [NS(rid=str(i), kv=NS(kv_allocated_len=length))
             for i, length in enumerate((20, 30, 40))]

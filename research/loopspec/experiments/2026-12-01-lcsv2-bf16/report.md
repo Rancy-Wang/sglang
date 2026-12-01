@@ -1,8 +1,16 @@
 # LCS-v2 BF16：开发与诊断报告
 
-**状态：持续开发，未通过全部验收。** 第12轮已在任务1同一对A12 GPU完成双长度、多BS诊断扫描：BS8为LoopSpec_fixed的1.93×/1.88×，BS16仅1.61×/1.60×，4096/BS16仍低于LoopCache。正确性、γ、Host与全部速度目标仍未全部达标，这些速度是诊断数据，不是通过验收的交付结论。
+**状态：持续开发，未通过全部验收。** 第19轮已在任务1同一对A12 GPU完成双长度、多BS诊断扫描：11个容量内组合全部快于LoopSpec_fixed、LoopCache、DFlash和AR；BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）。2048/BS32的decode barrier已修复，4096/BS32为真实KV容量上限。默认dec2的γ、Host控制开销与完整logits一致性仍未全部达标，因此这些是真实服务诊断数据，不能作为全部验收通过的结论。
 
-用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。矩阵候选为`728d035247ce7dff4eb9340414b47b6b30b94d09`；第14轮批量调度/发布候选`a34c7e6d6e`正在独立开发worktree验证。下文明确区分第10轮历史数值/Profiler证据与第12轮真实服务矩阵。
+用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。最新完整矩阵候选为`dfb9765a8867125655dca50babf1979e0222bafc`；独立开发worktree继续改进proposal策略。下文区分第10轮历史Profiler、最新第19轮矩阵与第21/22轮正确性诊断。
+
+## 最新正确性与Host状态
+
+- 第21轮`2bf9dc7e85`，A13 GPU2/6功能测试：greedy γ BS1/8=3.175/2.975110；T1、top-p0.7 sampling γ=3.256410/2.915352。BS8均未达门槛；两种服务驱动exit0不等于验收通过。
+- 第21轮Host两rank合并统计：BS8中位0.210806ms、均值0.267239ms、最大1.820161ms；BS1中位0.195657ms、均值0.217442ms。完整worker控制区间仅扣除显式GPU完成等待，含首次replay初始化；不能只用BS1中位数宣称全部<0.2ms。证据见[evidence/r21/host-gamma-r21.json](evidence/r21/host-gamma-r21.json)。
+- 第22轮原始AR logits同前缀审计：BS1/8分别254/2032个decode位置，argmax分叉0/13；13处全部在**AR自身原始logit**的一BF16 ULP内，不再使用LCS幅值代理。全部AR词表logits有限。共同top4中心化最大漂移仍为1.659234/3.602845，完整logits非bit-exact。此teacher-forcing审计不计γ或吞吐。位置对齐显式包含AR prefill产生的第一个token，并断言AR argmax和强制发布token都对应同一参考输出位置。
+- 第17轮dec4消融的greedy γ=3.256410/3.121352、sampling γ=3.215190/3.064857，仅作为独立消融；默认参数仍为2，不用dec4替代用户要求的dec2。
+- 第23轮独立重抽proposal通过原cycle生命周期、3/5token联合分布及新增top-p0.7五token联合分布；真实服务验证正在进行，尚未形成新结论。
 
 ## 实现与边界
 
@@ -47,24 +55,26 @@ BS8/16累计kernel时间3124.64/5527.67ms；累计时间不是wall latency，不
 
 ## 五系统对齐状态表
 
-下表为A12同一对GPU4/5、TP2、Lin2048/4096、Lout512、ignore_eos、greedy、每cell完整512预热+3次测量的decode tok/s。四基线引用任务1已冻结证据，不重新估算。**LCS列为第12轮未验收诊断：真实SGLang、完整512token预热和三次测量；不使用128-token功能测试或原型吞吐填表。**
+下表为A12同一对GPU4/5、TP2、Lin2048/4096、Lout512、ignore_eos、greedy、每cell完整512预热+3次测量的decode tok/s。四基线引用任务1已冻结证据，不重新估算。**LCS列为第19轮未验收诊断：真实SGLang、完整512token预热和三次测量；不使用128-token功能测试或原型吞吐填表。**
 
 | Lin | BS | AR | DFlash | LoopCache | LoopSpec_fixed | LCS-v2 BF16 |
 |---|---|---|---|---|---|---|
-| 2048 | 1 | 20.09 | 23.28 | 49.13 | 53.31 | 113.86 |
-| 2048 | 2 | 38.18 | 38.60 | 88.10 | 90.72 | 180.03 |
-| 2048 | 4 | 71.11 | 76.07 | 172.61 | 146.35 | 288.84 |
-| 2048 | 8 | 131.04 | 130.89 | 269.65 | 201.27 | 388.46 |
-| 2048 | 16 | 228.60 | 237.76 | 415.58 | 285.09 | 459.39 |
-| 2048 | 32 | 373.35 | invalid_decode_barrier | 532.61 | 350.64 | invalid_decode_barrier |
-| 4096 | 1 | 18.80 | 19.10 | 50.34 | 51.77 | 115.10 |
-| 4096 | 2 | 35.42 | 24.69 | 90.13 | 79.26 | 173.19 |
-| 4096 | 4 | 65.64 | 50.06 | 164.34 | 126.55 | 243.17 |
-| 4096 | 8 | 115.00 | 87.72 | 244.82 | 166.76 | 314.19 |
-| 4096 | 16 | 189.22 | 158.73 | 362.77 | 219.50 | 350.87 |
+| 2048 | 1 | 20.09 | 23.28 | 49.13 | 53.31 | 119.56 |
+| 2048 | 2 | 38.18 | 38.60 | 88.10 | 90.72 | 192.46 |
+| 2048 | 4 | 71.11 | 76.07 | 172.61 | 146.35 | 327.21 |
+| 2048 | 8 | 131.04 | 130.89 | 269.65 | 201.27 | 482.08 |
+| 2048 | 16 | 228.60 | 237.76 | 415.58 | 285.09 | 644.71 |
+| 2048 | 32 | 373.35 | invalid_decode_barrier | 532.61 | 350.64 | 794.10 |
+| 4096 | 1 | 18.80 | 19.10 | 50.34 | 51.77 | 120.47 |
+| 4096 | 2 | 35.42 | 24.69 | 90.13 | 79.26 | 184.15 |
+| 4096 | 4 | 65.64 | 50.06 | 164.34 | 126.55 | 270.94 |
+| 4096 | 8 | 115.00 | 87.72 | 244.82 | 166.76 | 366.97 |
+| 4096 | 16 | 189.22 | 158.73 | 362.77 | 219.50 | 453.53 |
 | 4096 | 32 | kv_pool_oom | invalid_decode_barrier | invalid_decode_barrier | kv_pool_oom | kv_pool_oom |
 
-`kv_pool_oom`为容量失败；`invalid_decode_barrier`表示不能以该结果证明完整目标BS并行吞吐。43个有效基线点及其prefill/admission、decode、E2E、token数、显存和三次原始测量见 [任务1结果](../2026-12-01-gpu-metadata/results.json) 与 [任务1报告](../2026-12-01-gpu-metadata/report.md)。LCS十个有效点均快于修复版LoopSpec，但BS16未达到1.7×底线；2048/BS32的四次运行均有请求在decode barrier前完成，4096/BS32因申请512个KV token时可用数为0而退出。不能用无效cell补成“所有BS达标”。完整三次测量/E2E数据见[evidence/r12/results.json](evidence/r12/results.json)，OOM见[server-exit.txt](evidence/r12/server-exit.txt)。
+`kv_pool_oom`为容量失败；`invalid_decode_barrier`表示不能用该结果证明完整目标BS并行吞吐。43个有效基线点及其完整测量见[任务1结果](../2026-12-01-gpu-metadata/results.json)。LCS第19轮11个有效点全部快于各个可比基线；2048/BS32三次中位794.10tok/s，修复了此前请求在decode barrier前完成的问题。4096/BS32申请512个KV token时可用数为0，驱动退出1并清理自身服务；已有cell完整保留，不把OOM当有效吞吐。完整三次测量、E2E、TTFT、TPOT、显存见[evidence/r19/results.json](evidence/r19/results.json)，原始启动SHA/卡UUID/设置与清理见同目录。
+
+LCS在2048各BS的E2E中位为96.24/138.58/195.98/239.26/271.32/294.40tok/s；4096可运行BS为80.61/103.33/127.81/144.78/157.02tok/s。decode指标是所有请求拿到首token后的客户端wall区间，包含请求退出阶段，不是整个请求生命周期吞吐，也不是持续满BS的kernel速度。prefill仍使用原生512-token chunk；第18轮仅使4-Tick decode与4次prefill core工作预算匹配，改善首token接纳公平性，没有更换输入或计时公式。
 
 数值配置与任务1相同：invariant GEMM、BF16权重/hidden/KV、FP32 lm-head输出。LoopCache官方环境与原生SGLang环境不同，沿用任务1的明确边界；DFlash/LoopCache没有证明与AR逐token相同。完整prompt IDs/Thinking模板沿用任务1inputs.json，两阶段已核对完全一致；源checkpoint未修改。
 
@@ -92,3 +102,5 @@ BS8/16累计kernel时间3124.64/5527.67ms；累计时间不是wall latency，不
 第12轮矩阵在4096/BS32 KV OOM后退出1，已有十个有效cell与一个无效cell完整保留；A12 2026-12-01 12:46 UTC结束后核实原GPU4/5均0MiB。第14轮A10测试仍在推进，不能把历史清理快照当作当前A10已释放证明。
 
 第13轮实测Host BS8中位TP0/1为0.36075/0.35620ms，其中publish约0.249/0.241ms。第14轮保留原生batch、批量D2H/relay后，初测降至0.32460/0.31234ms，仍不满足0.2ms。第14轮publication生命周期oracle与完整cycle oracle通过；greedy γ BS1=3.175、BS8=2.953488，仍失败；采样 γ BS1=3.256410、BS8=2.983847，BS8仍失败。未改变原始门槛。
+
+第19轮矩阵结束后A12 GPU4/5均0MiB；随后同SHA新Profiler启动被占用预检拒绝：原卡组已被其他用户进程占用，未启动本任务服务，未终止他人任务。最新Profiler仍待空闲资源。第21/22轮A13驱动结束时均释放自身服务，随后第23轮在空闲预检后启动。第10轮Profiler仅为历史证据，不能代表最新GEMM/Host优化后的占比。

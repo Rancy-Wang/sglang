@@ -1,0 +1,161 @@
+{
+  "correctness": {
+    "gamma": {
+      "1": {
+        "cycles": 160,
+        "emitted": 508,
+        "gamma": 3.175
+      },
+      "8": {
+        "cycles": 1366,
+        "emitted": 4064,
+        "gamma": 2.9751098096632504
+      }
+    },
+    "host_samples": [
+      {
+        "bs": 1,
+        "graph_bs": 1,
+        "control_ms": 1.848241,
+        "wait_ms": 27.272916,
+        "total_ms": 29.121157,
+        "plan_ms": 0.0073,
+        "prepare_ms": 0.093231,
+        "replay_ms": 1.519299,
+        "readback_control_ms": 0.05194,
+        "publish_ms": 0.176471
+      },
+      {
+        "bs": 1,
+        "graph_bs": 1,
+        "control_ms": 1.77979,
+        "wait_ms": 27.249256,
+        "total_ms": 29.029046,
+        "plan_ms": 0.00778,
+        "prepare_ms": 0.09082,
+        "replay_ms": 1.463339,
+        "readback_control_ms": 0.04843,
+        "publish_ms": 0.169421
+      }
+    ],
+    "host_b1": {
+      "bs": {
+        "median": 1.0,
+        "mean": 1,
+        "max": 1
+      },
+      "graph_bs": {
+        "median": 1.0,
+        "mean": 1,
+        "max": 1
+      },
+      "control_ms": {
+        "median": 0.1956565,
+        "mean": 0.21744244897959183,
+        "max": 1.848241
+      },
+      "wait_ms": {
+        "median": 26.271385000000002,
+        "mean": 26.325375392857143,
+        "max": 28.104511
+      },
+      "total_ms": {
+        "median": 26.458846,
+        "mean": 26.542817841836733,
+        "max": 29.121157
+      },
+      "plan_ms": {
+        "median": 0.004545,
+        "mean": 0.00490790306122449,
+        "max": 0.02163
+      },
+      "prepare_ms": {
+        "median": 0.046335,
+        "mean": 0.050196336734693876,
+        "max": 0.240021
+      },
+      "replay_ms": {
+        "median": 0.027565,
+        "mean": 0.04608227040816326,
+        "max": 1.519299
+      },
+      "readback_control_ms": {
+        "median": 0.035955,
+        "mean": 0.037870658163265306,
+        "max": 0.080681
+      },
+      "publish_ms": {
+        "median": 0.08159050000000001,
+        "mean": 0.0783852806122449,
+        "max": 0.281822
+      }
+    },
+    "host_b8": {
+      "bs": {
+        "median": 8.0,
+        "mean": 8,
+        "max": 8
+      },
+      "graph_bs": {
+        "median": 8.0,
+        "mean": 8,
+        "max": 8
+      },
+      "control_ms": {
+        "median": 0.210806,
+        "mean": 0.2672388802816901,
+        "max": 1.820161
+      },
+      "wait_ms": {
+        "median": 43.087287,
+        "mean": 43.09355618309859,
+        "max": 43.722076
+      },
+      "total_ms": {
+        "median": 43.343153,
+        "mean": 43.36079506338028,
+        "max": 43.955307
+      },
+      "plan_ms": {
+        "median": 0.006475,
+        "mean": 0.00692337323943662,
+        "max": 0.01949
+      },
+      "prepare_ms": {
+        "median": 0.047245,
+        "mean": 0.050686852112676054,
+        "max": 0.101851
+      },
+      "replay_ms": {
+        "median": 0.02742,
+        "mean": 0.056193654929577466,
+        "max": 1.55358
+      },
+      "readback_control_ms": {
+        "median": 0.038985000000000006,
+        "mean": 0.04635826056338028,
+        "max": 0.152051
+      },
+      "publish_ms": {
+        "median": 0.088411,
+        "mean": 0.10707673943661972,
+        "max": 0.238881
+      }
+    }
+  },
+  "sampling": {
+    "gamma": {
+      "1": {
+        "cycles": 156,
+        "emitted": 508,
+        "gamma": 3.2564102564102564
+      },
+      "8": {
+        "cycles": 1394,
+        "emitted": 4064,
+        "gamma": 2.915351506456241
+      }
+    },
+    "host_samples": []
+  }
+}

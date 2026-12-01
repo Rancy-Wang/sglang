@@ -1,0 +1,60 @@
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/mem_cache/allocation.py", line 170, in alloc_token_slots
+    raise RuntimeError(error_msg)
+RuntimeError: Out of memory. Try to lower your batch size.
+Try to allocate 512 tokens.
+Available full tokens: 0 (full_available_size=0 + full_evictable_size_=0)
+
+
+[2026-12-01 13:53:34 TP1] Scheduler hit an exception: Traceback (most recent call last):
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 6187, in run_scheduler_process
+    scheduler.run_event_loop()
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 1937, in run_event_loop
+    dispatch_event_loop(self)
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 6034, in dispatch_event_loop
+    return _dispatch_event_loop_once(scheduler)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 6052, in _dispatch_event_loop_once
+    scheduler.event_loop_normal()
+  File "/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 1966, in event_loop_normal
+    plan = self.get_next_batch_to_run(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/observability/scheduler_stage_metrics.py", line 186, in wrapper
+    return profiled_func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/utils/nvtx_utils.py", line 109, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 3787, in get_next_batch_to_run
+    return self.recurrent_scheduler.next_batch(running_batch)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler_components/recurrent.py", line 78, in next_batch
+    plan = s.get_new_batch_prefill(view)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 3957, in get_new_batch_prefill
+    ret, running_batch = self._get_new_batch_prefill_raw(
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/scheduler.py", line 4252, in _get_new_batch_prefill_raw
+    new_batch.prepare_for_extend()
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/managers/schedule_batch.py", line 2796, in prepare_for_extend
+    out_cache_loc, req_pool_indices_tensor, req_pool_indices_cpu = alloc_for_extend(
+                                                                   ^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/mem_cache/allocation.py", line 429, in alloc_for_extend
+    out_cache_loc = alloc_token_slots(batch.tree_cache, batch.extend_num_tokens)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/homes/ruoxi07/repo/sglang-lcsv2-bf16/python/sglang/srt/mem_cache/allocation.py", line 170, in alloc_token_slots
+    raise RuntimeError(error_msg)
+RuntimeError: Out of memory. Try to lower your batch size.
+Try to allocate 512 tokens.
+Available full tokens: 0 (full_available_size=0 + full_evictable_size_=0)
+
+
+ [5] 0 full_lock=1 full=yes
+[2026-12-01 13:53:34] SIGQUIT received. signum=None, frame=None. It usually means one child failed.
+Disable DeepGEMM in batch invariant ops. Performance may be suboptimal.
+ [5] 0 full_lock=1 full=yes
+[2026-12-01 13:53:34] Sleeping 5 seconds before crash diagnostics to let GPU activity settle.
+[2026-12-01 13:53:40] No live scheduler processes found; skipping py-spy and CUDA coredump.
+[2026-12-01 13:53:40] kill_process_tree called: parent_pid=1314584, include_parent=True, pid=1314584

@@ -234,3 +234,11 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 第22轮AR/LCS同前缀audit驱动均exit0，原始logits逐位置汇总另行保存。第23轮范围仅runtime.finish与cycle oracle：greedy用已算出的最终verify预测作为旧suffix备选；sampling在失去可复用chain时，从已算出的verify/chain分布选择下一候选的q，再使用本周期从未使用过的独立uniform重新抽样。匹配root的合法chain部分继续保留；所有新增候选都必须经过下一轮完整R4拒绝采样，未提前提交KV，不增加forward、不改dec2/4tick。
 条件化依据：给定本周期全部已观察历史，新增q已确定，而新增uniform独立；因此新token条件分布恰为保存的q。q可以来自旧条件前缀，这是proposal质量问题，不改变标准拒绝采样所需的实际proposal所有权。与直接回收已被pivot条件化的旧token不同。不得将贪心suffix直接推广为sampling旧token复用。
 风险：未使用uniform索引冲突、绝对位置对齐、q与token不一致；已审查tick0 index5..7在其他路径未用。验证原eager/graph生命周期、3/5token完整联合分布，并新增T1/top-p.7五token联合分布；通过后真实TP2 greedy/sampling/Host。原门槛全部保持，γ改善尚未验证。
+
+### 第23轮结果 / 第24轮Host尾槽归还与首次replay
+
+6933d6facf：A10空闲GPU5的cycle oracle通过，新增top-p0.7五token联合分布通过；A13真实greedy γ BS1/8=3.175/2.962099、sampling=2.988235/2.988235，未通过全部γ门槛。不能把独立重抽的无损分布测试当作接受率提升证明。BS8 Host中位.215036ms、均值.242266ms、最大1.855802ms，replay首次设置出现约1.58ms。
+第19轮A12完整矩阵11个有效点保存evidence/r19，2048/BS8、BS16为482.08/644.71tok/s，4096为366.97/453.53tok/s；所有可比baseline都更慢，但数值/γ/Host未全过，仍是diagnostic_not_acceptance。4096/BS32真实KV pool OOM，清理4/5均0MiB。随后Profiler启动被新出现的其他用户进程占用拦下，preflight失败且未启动本任务服务，不终止他人任务。
+第22轮初次临时汇总遗漏prefill首token偏移，出现大面积错位；未据此作数值结论。新增compare_raw_audit.py用generated+j+1对齐并断言AR argmax与强制输出均对应参考位置。正确对齐后254/2032位置分叉0/13，均在AR自身raw ULP内；完整top4中心化漂移1.659234/3.602845仍披露。
+第24轮目的：减少Host不必要concat及首请求graph实例化。Token allocator新增显式free_unmodified路径：仅调用者保证不再修改索引、且同storage连续邻接时恢复原free list视图；普通free保持复制所有权，sorted/free_group保持旧路径。Timeline仅static且无SpecVQ副作用时允许该优化，其他情况回退标准free。LCS预留索引本身从未写入，只有KV被commit，因此可用该接口。Graph在全部dummy owner时完成一次实际replay，移出首用户周期的CUDA executable上传/实例化成本。
+风险：跨allocation误回收、借用mutable view、dynamic timeline/量化release副作用、dummy warmup写入真实state。验证新增CPU allocator用例覆盖连续尾部/中间仍存活owner/不同storage/普通free复制/group deferred/sorted；原publication/cycle oracle回归，再真实Host。没有剔除首次用户周期计时来伪造达标。

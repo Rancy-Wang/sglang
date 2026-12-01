@@ -227,7 +227,9 @@ class LCSV2Worker(BaseSpecWorker):
         count = len(planned)
         num_accept = sum(accepted)
         if num_accept < self.reservations.numel():
-            self.allocator.free(self.reservations[num_accept:])
+            # alloc() returns an immutable index view. Only accepted KV values
+            # are written; no operation mutates these reservation IDs.
+            self.allocator.free_unmodified(self.reservations[num_accept:])
         self.reservations = None
         # CPU outputs and GPU relay views each have owned backing storage.
         # Only the two relay columns need a device-side lifetime copy.

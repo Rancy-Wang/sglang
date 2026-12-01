@@ -240,6 +240,12 @@ class TimelineTokenToKVPool(MHATokenToKVPool):
 
 
 class TimelineTokenAllocator(TokenToKVPoolAllocator):
+    def free_unmodified(self, free_index):
+        if self._kvcache.timeline.static and not getattr(self._kvcache, "specvq_enabled", False):
+            super().free_unmodified(free_index)
+        else:
+            self.free(free_index)
+
     def clear(self):
         super().clear()
         self._kvcache.timeline.clear()
