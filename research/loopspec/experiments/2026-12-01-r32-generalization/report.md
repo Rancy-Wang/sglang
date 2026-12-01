@@ -96,4 +96,8 @@ LoopSpec 按论文 Appendix B 为每个 proposal/verification 深度单独保存
 - 工作区 `reports/r32-generalization-20261201/`：两个模型的完整 Part A JSON 与逐层热图；大型完整数据不提交 Git。
 - A12 原始轨迹和日志：`/homes/ruoxi07/experiments/loopspec/2026-12-01-r32-generalization/`；模型路径 `/homes/ruoxi07/models/{Huginn-3.5B,Raven-Llama-3.2}`。
 
+初始化种子为 20261201+题目ID，sampling 提议/验证随机流种子为 71+题目ID；固定每位置的原生随机 latent，使不同算法条件于同一张初始化状态表。Part B 使用固定128 token预算，不以 EOS 提前终止。采样算子以归一化 p/q 的接受质量 min(p,q) 加正残差 (p−q)+ 恢复 p；解析与 Monte Carlo 检查验证该算子。四条完整模型采样轨迹不是大规模统计等价性检验，同 seed 的不同序列也不构成失败。
+
+FFN 行数是本逐行调度实现实际执行的 block 行数，包含重复 prelude/coda；尚未加入跨周期复用 prelude 注入状态等运行时优化。因此它不是官方 fused runtime 的最小计算量，scalar elapsed time 也不用于声称硬件速度提升。
+
 四条题目只能支持本次 workload 下的实证判断，不构成所有任务的普遍定理。统计单位包含同一轨迹内相关的 token；最终比较同时保留逐题结果，不把 256 个探针当作 256 条独立题目。当前尚未完成最终 GPU 清理，因 Part B 仍在运行；最终只释放本任务进程，其他使用者的 GPU 任务保持原状。

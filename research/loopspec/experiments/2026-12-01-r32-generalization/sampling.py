@@ -3,20 +3,23 @@ import torch
 
 
 def distribution(logits, mode):
-    logits=logits.float().flatten()
+    logits=logits.flatten()
     if mode=='greedy':
-        p=torch.zeros_like(logits);p[logits.argmax()]=1;return p
-    p=logits.softmax(-1)
-    v,i=p.sort(descending=True)
-    v=v.masked_fill(v.cumsum(0)-v>=.7,0)
-    return torch.zeros_like(p).scatter(0,i,v/v.sum())
+        p=torch.zeros_like(logits,dtype=torch.float32);p[logits.argmax()]=1;return p
+    # Renormalize retained logits, not already-rounded full-softmax values.
+    # Otherwise identical retained logits with different discarded tails can
+    # yield p<=q everywhere in FP32 despite representing the same distribution.
+    v,i=logits.double().sort(descending=True)
+    full=v.softmax(-1)
+    retained=v.masked_fill(full.cumsum(0)-full>=.7,float('-inf'))
+    return torch.zeros_like(v).scatter(0,i,retained.softmax(-1))
 
 
 def residual(p,q):
     r=(p.double()-q.double()).clamp_min(0)
     mass=r.sum()
     assert mass>0, 'A zero-residual rejection is impossible in exact arithmetic'
-    return (r/mass).float()
+    return r/mass
 
 
 class Sampler:
@@ -37,7 +40,7 @@ class Sampler:
         self.tested+=1
         self.alpha_sum+=float(torch.minimum(p,q).sum())
         if self.mode=='greedy':ok=t==int(p.argmax())
-        else:ok=float(torch.rand((),device='cuda',generator=self.rng))<min(1.,float(p[t].double()/q[t].double()))
+        else:ok=float(torch.rand((),device='cuda',dtype=torch.float64,generator=self.rng))<min(1.,float(p[t].double()/q[t].double()))
         self.accepted+=int(ok)
         return ok
 
@@ -48,6 +51,17 @@ class Sampler:
 
 
 def exact_law_test():
+    heads=torch.tensor([0.,-.125],dtype=torch.float64)
+    reference=None;max_mass_error=0.
+    for tail in torch.linspace(-3.,-12.,100,dtype=torch.float64):
+        logits=torch.cat((heads,tail.repeat(8)))
+        p=distribution(logits,'sampling')
+        assert int((p>0).sum())==2
+        if reference is None:reference=p
+        assert torch.equal(p,reference), 'Discarded tails changed retained proposal law'
+        assert not bool((p<reference).any()), 'Spurious residual gate'
+        max_mass_error=max(max_mass_error,abs(float(p.sum())-1))
+    assert max_mass_error<1e-14
     cases=[([.2,.3,.5],[.6,.4,0]),([1.,0,0],[0,1.,0]),([.25,.25,.5],[.25,.25,.5])]
     errors=[];monte_carlo=[]
     rng=torch.Generator(device='cpu').manual_seed(8127)
@@ -69,4 +83,6 @@ def exact_law_test():
         assert bool(((freq-p).abs()<=tolerance).all())
         monte_carlo.append({'n':n,'target':p.tolist(),'observed':freq.tolist(),'accepted':float(ok.double().mean())})
     assert max(errors)<1e-12
-    return {'analytic_max_errors':errors,'monte_carlo':monte_carlo,'passed':True,'covers':['overlap','disjoint','identical']}
+    return {'analytic_max_errors':errors,'monte_carlo':monte_carlo,'passed':True,
+            'covers':['overlap','disjoint','identical'],
+            'retained_logits_regression':{'cases':100,'identical_distributions':True,'max_mass_error':max_mass_error}}

@@ -521,6 +521,7 @@ def main():
         'stage':args.stage,'sampling_law_test':exact_law_test(),'runs':[],'complete':False,
         'traffic_note':'ideal unique committed-prefix slot reads per tick; scalar read estimates separate; neither is a hardware HBM measurement',
         'gamma_note':'gamma=32*N/decode_ticks (Ouro legacy); gamma_decode_only=32*(N-1)/decode_ticks; first token belongs to prefill',
+        'sampling_probability_arithmetic':'FP64 top-p membership, retained-logit softmax, residuals and acceptance uniforms; T=1 p=.7',
         'initialization':'identical frozen native-initializer per-position state table as Part A',
         'reference_scope':'LoopSpec Raven paper d1=2/4 and (2,8); no paper Huginn optimum exists; transferred baseline labeled'}
     if args.stage=='smoke':
