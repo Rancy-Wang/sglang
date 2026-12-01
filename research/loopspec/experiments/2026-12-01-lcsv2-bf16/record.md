@@ -316,3 +316,5 @@ DFlash最终同卡矩阵已结束，新版审计器all_cells_accounted=true：10
 最终五系统矩阵收齐：AR11个有效点，4096/BS32真实KV OOM，cleanup两卡0MiB。使用当前新版collect_matrix生成独立paired-baselines-audited.json，all_cells_accounted=true，旧paired-baselines.json保留且不用于结论。五系统60个cell中54有效、3KV OOM、3invalid_decode_barrier；43个有效基线比较全部LCS decode领先，AR倍率2.273378–6.682564。fixed全BS不慢且四个BS8/16≥1.7门槛通过；整请求E2E仍有5个LoopCache较慢点。正式A10图重新生成PNG/SVG/PDF，视检通过，三次min/max不是CI；源码及GPU UUID/公共参数断言通过。驱动继续最终correctness/sampling/audit/profile，矩阵完成不等于全部验收完成。
 
 A10最终正常功能验收完成：greedy γ BS1/8=254/78=3.256410、2032/654=3.107034；sampling=254/79=3.215190、2032/667=3.046477，全部过线。两种模式各18条128tokens；采样解码非空、无替换字符、ID在词表内，预览正常数学文本，日志NaN/Inf匹配0。Host全部380个rank周期中位0.184595、均值0.191821ms；BS1/8各rank中位和均值均<0.2ms。最大0.500051ms，部分过渡BS2/3/4/6统计>0.2ms，BS5中位0.2013ms，完整保留而非删样；outer scheduler仍不在计时区间。两个功能服务结束时各自GPU0/1均0MiB，随后继续同前缀AR/LCS审计；不能把阶段清理当最终释放。
+
+A10最终同前缀审计完成：BS1/8覆盖254/2032位置，argmax分叉0/6，AR raw 1-ULP外分叉0/0，无AR winner缺失于LCS top4。共同top4中心化最大漂移1.659234/3.359610，完整logits非bit-exact，仍按用户明确认可的argmax等价口径报告。AR与LCS audit服务均exit0，阶段清理均释放两卡；之后启动BS8/16最终Profiler。该teacher-forcing审计不用于γ或吞吐。

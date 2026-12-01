@@ -1,8 +1,8 @@
 # LCS-v2 BF16：A10最终配对验收报告
 
-**状态：验收进行中，尚未完成。** 五系统矩阵全部完成并通过原始请求与配置审计，贪心/采样γ及独立Host统计通过，最终1-ULP审计与Profiler仍待完成。下表全部来自本次A10同卡实测。
+**状态：验收进行中，尚未完成。** 五系统矩阵全部完成并通过原始请求与配置审计，贪心/采样γ及独立Host统计通过，最终1-ULP审计通过，Profiler与最终清理仍待完成。下表全部来自本次A10同卡实测。
 
-LCS在11个有效组合的decode吞吐全部超过LoopSpec_fixed，倍率为2.086–2.504×；四个BS8/16组合均超过1.7×。对LoopCache的11个有效decode组合为1.259–2.569×。**整请求E2E有5个组合慢于LoopCache，不能宣称整请求全面领先。** 对DFlash的10个有效点，decode为2.771–7.682×；对AR的11个有效点为2.273–6.683×，两者整请求E2E也全部领先。最终正确性通过前，不将这些速度结果标为完整验收成功。
+LCS在11个有效组合的decode吞吐全部超过LoopSpec_fixed，倍率为2.086–2.504×；四个BS8/16组合均超过1.7×。对LoopCache的11个有效decode组合为1.259–2.569×。**整请求E2E有5个组合慢于LoopCache，不能宣称整请求全面领先。** 对DFlash的10个有效点，decode为2.771–7.682×；对AR的11个有效点为2.273–6.683×，两者整请求E2E也全部领先。正常生成γ、采样文本、Host统计及1-ULP审计已通过，Profiler与最终清理仍待完成。
 
 ## 配置、来源与计时口径
 
@@ -60,14 +60,14 @@ Decode是全部请求拿到首token后，剩余输出tokens除以客户端wall�
 
 ## 正确性与Host验收
 
-A10最终正常生成的贪心/采样γ及独立Host统计均达到用户认可的门槛；同前缀1-ULP审计仍待完成。每个BS运行两轮，BS1为2条请求、BS8为16条请求，每条128tokens。γ采用TP0实际发布decode tokens/周期，排除prefill首token；不重复计入TP1，也不计teacher-forcing审计。
+A10最终正常生成的贪心/采样γ及独立Host统计均达到用户认可的门槛；同前缀1-ULP审计已完成。每个BS运行两轮，BS1为2条请求、BS8为16条请求，每条128tokens。γ采用TP0实际发布decode tokens/周期，排除prefill首token；不重复计入TP1，也不计teacher-forcing审计。
 
 | 检查 | BS1 | BS8 | 结果 |
 |---|---|---|---|
 | 贪心γ≥3.1 | 254/78 = 3.256410 | 2032/654 = 3.107034 | 通过 |
 | T=1、top-p=.7，γ≥3.0 | 254/79 = 3.215190 | 2032/667 = 3.046477 | 通过 |
 | 128-token完整输出 | 2/2 | 16/16 | 两种模式均通过 |
-| 同前缀AR 1-ULP argmax | 待完成 | 待完成 | 不以γ替代一致性检查 |
+| 同前缀AR 1-ULP argmax | 254位置，0分叉 | 2032位置，6处ULP内分叉 | ULP外分叉0/0，通过 |
 
 [功能统计](evidence/final-a10/functional-final-a10-r31b.json)与[原始输出/启动来源](evidence/final-a10/functional-provenance-final-a10-r31b.json)均已保存。18条采样输出token ID均在词表内，解码非空、无Unicode替换字符，人工阅读预览为正常数学推理文本；[文本检查](evidence/final-a10/sampling-text-final-a10-r31b.json)中日志NaN/Inf匹配为0。该日志扫描不等于监控模型每层全部激活。
 
@@ -84,6 +84,8 @@ Host未开启Profiler或logit tracing，统计保留全部380个rank周期，包
 全部周期及BS1/8各rank的中位/均值均<0.2ms，但不是每个周期都低于0.2ms：最大0.500051ms。过渡batch的BS2/3/4/6合并中位和均值超过0.2ms，BS5中位0.201300ms；这些样本未删去，完整分组统计保留在JSON中，不能宣称所有活跃BS分组都通过。
 
 最终算子源码未变，沿用[R27单算子核验](evidence/r27/oracle-r27.json)：MQ1/4/5对FP32参考max_err分别0.007560/0.008980/0.009228，均<0.01，分页延迟提交与Graph长度变化通过。[R31完整周期与联合分布oracle](evidence/r31-precheck/cycle-final-r31.json)覆盖eager/Graph、greedy/sampling、EOS、padding、owner重用和采样联合分布。有限统计检查不能证明任意分布。原始完整logits非bit-exact；用户批准的是AR自身BF16幅值下的一ULP argmax等价，teacher-forcing审计不计入γ或吞吐。
+
+[最终原始AR top4同前缀审计](evidence/final-a10/target-audit-final-a10-r31b.json)覆盖254/2032个decode位置，无AR winner丢出LCS top4的情况；BS8的6处argmax分叉，其AR原始gap均小于AR自身一BF16 ULP。共同top4中心化差最大为1.659234/3.359610，不能把argmax等价解释为完整logits一致。审计明确teacher forcing并与正常生成、γ和速度测量分离；[两侧来源与清理](evidence/final-a10/audit-provenance-final-a10-r31b.json)保留被测SHA和命令。
 
 ## 实现与支持边界
 

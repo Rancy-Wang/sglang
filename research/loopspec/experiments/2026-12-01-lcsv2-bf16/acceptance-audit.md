@@ -21,7 +21,7 @@
 | 完整周期CUDA Graph与TP2同步 | 四静态Tick录在单个cycle graph；采样每周期广播一次uniforms | eager/Graph完整周期oracle通过；真实TP2预检查完成 |
 | 单算子max_err <0.01 | MQ1/4/5最大误差0.007560/0.008980/0.009228 | 通过；已确认最终源码未改变该算子 |
 | BS1/8贪心128 tokens、γ≥3.1 | A10最终3.256410/3.107034 | [最终正常生成通过](evidence/final-a10/functional-final-a10-r31b.json) |
-| 1-ULP argmax等价 | 修复位置映射后的同前缀254/2032位置，ULP外分叉0/0；完整logits非bit-exact | [独立审计](evidence/r29/tensor-audit-r29-fixed.json)通过；A10最终审计待完成 |
+| 1-ULP argmax等价 | A10最终同前缀254/2032位置，argmax分叉0/6，ULP外分叉0/0；完整logits非bit-exact | [最终审计通过](evidence/final-a10/target-audit-final-a10-r31b.json)，遵循用户认可的argmax等价范围 |
 | T1/top-p .7，无崩溃/乱码、γ≥3.0 | A10最终γ3.215190/3.046477，18条均128 tokens，文本检查通过 | [最终正常采样通过](evidence/final-a10/sampling-text-final-a10-r31b.json) |
 | Host中位/均值<0.2ms | A10全部380个rank周期中位0.184595、均值0.191821ms；BS1/8各rank均通过；最大0.500051ms | 通过已认可统计口径；部分过渡BS分组>0.2ms，外层scheduler未计入，明细完整披露 |
 | 同卡TP2、2048/4096→512、BS1..32 | A10 GPU0/1，五系统串行；每cell512预热+3测；冻结fixture逐字节复制 | 五系统60个cell均已记账，54有效/3KV OOM/3计时无效 |
