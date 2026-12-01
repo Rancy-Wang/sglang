@@ -84,6 +84,23 @@ class Canon(Bank):
         self.end+=1
 
 
+class DepthCodaBank:
+    """LoopSpec C caches at each proposal/verification depth (paper App. B)."""
+    def __init__(self,bank,depth,coda_layers):
+        self.bank=bank;self.depth=depth;self.C=coda_layers
+
+    @property
+    def base_end(self):return getattr(self.bank,'base_end',getattr(self.bank,'end',0))
+
+    def key(self,slot):
+        assert slot<0
+        return slot if self.depth==32 else -1000-self.depth*self.C+slot
+
+    def get(self,slot,end):return self.bank.get(self.key(slot),end)
+
+    def put(self,slot,start,k,v):self.bank.put(self.key(slot),start,k,v)
+
+
 class LaneCache:
     """Private one-position KV; ancestors referenced, never mutated or freed here."""
     def __init__(self,base,parents,engine,kind='exact',verify_prefix=()):
@@ -128,16 +145,26 @@ class Row:
         self.h=e.tick(self.h,self.injected,self.freqs,self.depth,self.cache,self.pos,source)
         self.depth+=1
 
-    def logits(self,e):return e.readout(self.h,self.freqs,self.cache,self.pos)[0,0]
+    def logits(self,e,depth_specific=False):
+        bank=DepthCodaBank(self.cache,self.depth,e.C) if depth_specific else self.cache
+        return e.readout(self.h,self.freqs,bank,self.pos)[0,0]
 
 
-def setup(e,tr,mode,seed):
+def setup(e,tr,mode,seed,readout_depths=()):
     ids=torch.tensor([tr['prompt']['input_ids']],device='cuda')
     states=tr['states'].cuda()
     base=Canon()
     e.meter=Meter(e)
     start=time.perf_counter()
-    lg=e.forward(ids,base,0,states=states[:,:ids.shape[1]])[0,-1]
+    if readout_depths:
+        h,inj,freqs=e.prelude(ids,base,0,states[:,:ids.shape[1]])
+        for r in range(32):
+            h=e.tick(h,inj,freqs,r,base,0)
+            if r+1 in readout_depths:
+                e.readout(h,freqs,DepthCodaBank(base,r+1,e.C),0)
+        lg=e.readout(h,freqs,base,0)[0,-1]
+    else:
+        lg=e.forward(ids,base,0,states=states[:,:ids.shape[1]])[0,-1]
     base.end=ids.shape[1]
     sampler=Sampler(mode,seed)
     first,_=sampler.propose(lg)
@@ -170,6 +197,40 @@ def finish(e,tr,tokens,sampler,prefill,begin,extra):
 
 
 @torch.inference_mode()
+def audit_depth_coda(e,tr,steps=8):
+    """Compare independent branch banks against Part A's native-depth AR banks.
+
+    Reference banks are used only in this audit, never by a decoder or sampler.
+    """
+    depths=(2,4,8)
+    base,states,_,tokens,_=setup(e,tr,'greedy',71,depths)
+    assert tokens[0]==tr['tokens'][0]
+    e.meter.enabled=False
+    max_logit_diff=0.
+    for step in range(steps):
+        row=Row(e,base,[],tr['tokens'][step],base.end,states)
+        for _ in range(32):
+            row.advance(e)
+            if row.depth in depths:row.logits(e,depth_specific=True)
+        lg=row.logits(e,depth_specific=True)
+        max_logit_diff=max(max_logit_diff,float((lg.cpu()-tr['logits'][step]).abs().max()))
+        base.commit(row)
+    diffs={}
+    for d in depths:
+        view=DepthCodaBank(base,d,e.C)
+        maxdiff=0.
+        for i in range(e.C):
+            actual=view.get(-1-i,base.end)
+            reference=tr['coda_data'][d][-1-i]
+            for a,b in zip(actual,reference):
+                maxdiff=max(maxdiff,float((a.cpu().float()-b[...,:base.end,:].float()).abs().max()))
+        diffs[d]=maxdiff
+    assert max(diffs.values())<1e-3 and max_logit_diff<1e-3,(diffs,max_logit_diff)
+    return {'passed':True,'steps':steps,'coda_kv_max_diff':diffs,'target_logit_max_diff':max_logit_diff,
+            'reference':'Part A native-depth coda caches; comparison only, not decoder inputs'}
+
+
+@torch.inference_mode()
 def ar(e,tr,mode='greedy',seed=71,budget=128):
     base,states,sampler,tokens,prefill=setup(e,tr,mode,seed)
     begin=time.perf_counter()
@@ -182,7 +243,7 @@ def ar(e,tr,mode='greedy',seed=71,budget=128):
 
 @torch.inference_mode()
 def loopspec(e,tr,d1=4,d2=None,mode='greedy',seed=71,budget=128):
-    base,states,sampler,tokens,prefill=setup(e,tr,mode,seed)
+    base,states,sampler,tokens,prefill=setup(e,tr,mode,seed,tuple(d for d in (d1,d2) if d is not None))
     begin=time.perf_counter()
     root=Row(e,base,[],tokens[-1],base.end,states)
     lanes=[root]
@@ -191,7 +252,7 @@ def loopspec(e,tr,d1=4,d2=None,mode='greedy',seed=71,budget=128):
         for row in lanes:
             row.advance(e)
             if row.depth in (d1,d2,32):
-                logits=row.logits(e)
+                logits=row.logits(e,depth_specific=True)
                 p=distribution(logits,mode)
                 if row.depth==32:final=(row,p)
                 elif row.pos+1< len(tr['prompt']['input_ids'])+budget:
@@ -226,7 +287,8 @@ def loopspec(e,tr,d1=4,d2=None,mode='greedy',seed=71,budget=128):
                 root=selected
                 lanes=[l for l in lanes if l is root or root in l.cache.parents]
         assert e.meter.ticks<budget*64, 'scheduler failed to progress'
-    return finish(e,tr,tokens,sampler,prefill,begin,{'algorithm':'LoopSpec','d1':d1,'d2':d2})
+    return finish(e,tr,tokens,sampler,prefill,begin,{'algorithm':'LoopSpec','d1':d1,'d2':d2,
+        'coda_prefix':'separate native coda bank at each proposal and verification depth'})
 
 
 @torch.inference_mode()
@@ -496,6 +558,9 @@ def main():
     dispatch={'AR':ar,'LoopSpec':loopspec,'LoopCache':loopcache,'LCS-v2':lcs}
     for pid in prompt_indices:
         tr=torch.load(pa/f'trajectory-{pid}.pt',weights_only=False,map_location='cpu')
+        if args.stage=='smoke':
+            result['depth_coda_audit']=audit_depth_coda(e,tr)
+            print(json.dumps({'depth_coda_audit':result['depth_coda_audit']}),flush=True)
         # Downstream only needs tokens/states/prompt, not gigabytes of AR cache.
         tr.pop('bank_data');tr.pop('coda_data')
         for mode in modes:

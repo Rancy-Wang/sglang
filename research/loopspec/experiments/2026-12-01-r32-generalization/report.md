@@ -71,7 +71,7 @@ Huginn 的浅 draft 明显更难。Raven 在本样本 d=1 已有较高原生对�
 | dec_early_r2 | 0.9868 | 0.9081 |
 | dec_L0 + early_r1 | 0.9893 | 0.9075 |
 
-零保护在这组 α 比较中占优，且没有额外受保护 core 前缀读取。保护比例若定义为 draft 的 core 层×循环单元占比，L0 在 Raven 为 1/6=16.67%，Huginn 为 1/4=25%；前两层分别为 33.33%/50%；d=4 下 early_r1/early_r2 为 25%/50%。这些是读取保护占比，不是额外 FFN FLOPs，也不能误报成整个 R32 target 的计算百分比。闭环实际成本须计入 d、生成草稿行数、coda/prelude 与拒绝重启。
+零保护在这组平均 α 比较中占优，且没有额外受保护 core 前缀读取。Huginn 四题分别比较也均为 dec0 最高；Raven 第3题的 L0/early_r1 保护略好于 dec0，故不声称每题或每个探针都严格占优。保护比例若定义为 draft 的 core 层×循环单元占比，L0 在 Raven 为 1/6=16.67%，Huginn 为 1/4=25%；前两层分别为 33.33%/50%；d=4 下 early_r1/early_r2 为 25%/50%。这些是读取保护占比，不是额外 FFN FLOPs，也不能误报成整个 R32 target 的计算百分比。闭环实际成本须计入 d、生成草稿行数、coda/prelude 与拒绝重启。
 
 ## 与 Ouro 原始结果的区别
 
@@ -85,7 +85,7 @@ Ouro Exp1C 中通过四题 greedy 全序列一致的是 `LCS_4_dec2_early_pivot`
 
 调度计数使用真实模型 logits 和真实生成分支，而非用 Part A α 代入几何分布估算。`gamma=32*N/decode_ticks` 保留 Ouro 的历史首 token 口径，同时提供 `gamma_decode_only=32*(N-1)/decode_ticks`，后者使 AR 为 1。前缀流量分别报告理想 core slot 共享读取计数与实际逐行执行的读取估计；均不是 Nsight HBM transaction 测量。Prelude/coda 的重复调用单独计数，不视为免费 logits。K=16 加草稿行会超过 BM=16；行数与 tile 数都会记录。
 
-LoopSpec 采用论文 Raven 配置及单深度消融；原论文没有 Huginn 的最优配置，本次 Huginn 是迁移对照。LoopCache 使用论文公开浅层设置 τ=0.125、前两层、loop gap=1，并保留对应模型的 readout cadence。公开 CLI 为 greedy，本次 sampling 扩展以旧提议分布的 mode 而非实际抽样 token 决定 confidence 更新，保证记录的替换提议分布可用于 exact rejection。[LoopSpec 官方仓库](https://github.com/kaist-flexml-lab/loopspec)、[LoopCache 官方仓库](https://github.com/zZzZ9zZ9/LoopCache)、[LoopCache 论文](https://arxiv.org/abs/2611.24301)。
+LoopSpec 按论文 Appendix B 为每个 proposal/verification 深度单独保存 coda KV；prefill 和每个已提交 token 均物化对应浅层 coda，拒绝分支独立回收。采用论文 Raven 配置及单深度消融；原论文没有 Huginn 的最优配置，本次 Huginn 是迁移对照。LoopCache 使用论文公开浅层设置 τ=0.125、前两层、loop gap=1，并保留对应模型的 readout cadence。此处是基于官方调度规则的独立逐行重实现，并未运行官方 fused runtime。复核后按 top1/top2 confidence 在 verifier/speculative 预测源间选择，再以 top1/旧 token 的差值检查更新门槛，并排除已停止推进的陈旧 speculative readout。公开 CLI 为 greedy，本次 sampling 扩展以旧提议分布的 mode 而非实际抽样 token 决定 confidence 更新，保证记录的替换提议分布可用于 exact rejection。[LoopSpec 官方仓库](https://github.com/kaist-flexml-lab/loopspec)、[LoopCache 官方仓库](https://github.com/zZzZ9zZ9/LoopCache)、[LoopCache 论文](https://arxiv.org/abs/2611.24301)。
 
 ## 数据和可复现入口
 

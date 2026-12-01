@@ -103,3 +103,20 @@
 6. Validation: local py_compile/diff inspection; remote A12 same GPUs and isolated environment, --stage smoke after sweep releases each GPU; --stage full --selection <candidate5 sweep>. Keep per-run SHA, output, exit code, exactness and resource ledger. No changed native forward thresholds.
 
 Reference audited: LoopCache e8bb649c260dce7ece85958ce1288b131596c74e, loopcache/cyclic.py lines286–292 (top2 confidence, verifier tie) and sdue predicate requiring specvalid. Update margin still uses top1-minus-old-child, as in the official transition; it is distinct from source-selection confidence. Sampling uses old proposal mode for the update decision to keep the proposal law independent of the sampled child.
+
+- Candidate6 source 2adbd4fea4 (full SHA in git); local py_compile/diff check exit0; synced by git pull --ff-only to clean remote clone. Existing candidate5 processes already loaded unchanged LCS code and retain their recorded SHA. Smoke temporarily uses idle A12 GPUs3/6 (Raven wrapper942089, Huginn942091), paired within each device; these correctness-only smoke measurements will not replace final GPU1/2 paired results. Prelaunch GPU3/6 memory0, host 1.3TiB free, other users' GPUs4/5/7 untouched.
+
+- Candidate6 smoke: both exit0, complete=true, 12 runs/model, every greedy run exact. Temporary GPU3/6 model processes ended. Full-stage waiters Raven946591 / Huginn946592 wait for candidate5 sweep exit0 and candidate6 smoke exit0, then verify selected GPU1/2 has no compute process, save GPU/memory snapshot, and run --stage full --selection r5-<model>-sweep.json. Logs/results r6-<model>-full.{log,json,exit}. Queueing is shell orchestration only; experiment source remains committed candidate6.
+
+## Candidate 7/10: LoopSpec depth-specific coda caches
+
+1. Purpose: reproduce official native-depth coda prefixes for LoopSpec; shared/latest coda slots preserve target exactness but change draft distributions and are not the paper baseline.
+2. Steps: add a coda-only bank view keyed by proposal depth; materialize d1/d2 coda prefixes during prefill; keep each branch's readouts separately; commit all accepted depths, discard rejected private branches; retain native depth32 slots.
+3. Scope: closed_loop.py setup optional readout depths, Row.logits optional depth-specific view, and LoopSpec calls only. Engine block math, target verifier, LCS and LoopCache unchanged; candidate5 sweep remains valid.
+4. Success: two-model smoke greedy exact, archived native-depth coda keys available on committed ancestors, full four-prompt greedy equality and completed sampling; no use of Part A future caches in sampling.
+5. Risks: LoopSpec acceptance/gamma may change; prior smoke was not a validated paper-faithful baseline. Shallow coda prefill costs must be included in prefill timing while decode ledger remains paired. Never reuse rejected branch coda in target.
+6. Validation: inspect diff, py_compile, rerun --stage smoke on idle A12 GPUs3/6; after sweep and smoke pass, --stage full on original GPUs1/2. Final files r7-<model>-full.*, previous attempts retained. Candidate6 full waiters cancelled before any full job started.
+
+Evidence: LoopSpec paper Appendix implementation paragraph explicitly maintains separate C caches at each proposal depth. Independent review found prior Row.logits overwrote the common coda slot, so full comparison must use this corrected candidate. This is separate from LCS/LoopCache intentional target-coda sharing.
+
+- Added an independent candidate7 audit before smoke: prefill plus eight real AR input tokens, d2/d4/d8 coda KV compared elementwise with Part A native-depth reference caches; full-depth logits compared simultaneously. These references are consumed only by the audit and removed before all decoder runs. Require all maxima<1e-3. Candidate6 waiters were confirmed sleeping, no full JSON existed, and only PIDs946591/946592 were terminated; running sweep processes untouched.
