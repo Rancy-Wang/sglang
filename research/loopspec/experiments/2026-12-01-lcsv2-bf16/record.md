@@ -151,3 +151,9 @@
 - A12第10轮audit+profile driver退出0。Profiler TP0 cycle统计BS8=71、BS16=109；GPU kernel主要为GEMM42.68%/44.07%、PagedMQ34.97%/35.70%，AllReduce4.12%/3.93%、tail merge2.01%/1.88%。BS16 TP1 recurrent JSONL为空，报告注明，不使用该缺失数据。
 - 本轮结束GPU清理：A12 12:09:06 UTC GPU4/5均0MiB，A10 12:10:28 UTC GPU0/1均0MiB；均无task compute进程/服务端口。SSH会话保留。
 - 报告/证据收尾不构成第11轮运行代码改动；正式分支未晋升，goal未完成，等待追加预算答复。
+
+### 继续开发：原AGENTS约束由用户撤销；第11轮诊断
+
+用户明确撤销此前AGENTS.md，随后要求继续active goal。旧十轮阻塞不再适用；保留历史计数，不改原验收门槛，不将goal文本中旧约束当作高于最新用户指令的限制。沿用独立clone和loopspec-test，避免影响其他工作。
+
+目的：用同一Q/K/V和可见尾窗比较真正AR与LCS算子，检验算术语义/归约顺序，而不是根据最终输出猜原因。范围仅新增test/manual/kernels/lcs_v2_ar_parity.py，runtime保持445def5c2。覆盖BS1/8、2047/2048/4095/4096、不同query幅值、native固定8 splits与LCS自适应splits，记录FP32/最终BF16差异。不是端到端正确性通过。风险：重建索引错位；按显式可见mask独立拼接AR分页索引，核对空闲GPU后运行。验证：静态编译/diff检查、Git同步同SHA、A10单卡算子运行及清理；按实际诊断决定后续候选，不修改target或降低γ/速度标准。
