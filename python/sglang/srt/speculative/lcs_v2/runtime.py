@@ -85,6 +85,7 @@ class CycleGraph:
     def _capture(self):
         from sglang.srt.distributed.parallel_state import graph_capture
         from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
+        from sglang.srt.model_executor.runner.base_cuda_graph_runner import freeze_gc
         stream = torch.cuda.Stream(device=self.device)
         stream.wait_stream(torch.cuda.current_stream())
         # One executable contains all four static tick regions. The capture
@@ -96,7 +97,9 @@ class CycleGraph:
         stream.synchronize()
         graph = torch.cuda.CUDAGraph()
         communication = graph_capture(stream=stream) if get_parallel().tp_size > 1 else nullcontext()
-        with communication, model_capture_mode(), torch.cuda.graph(graph,stream=stream):
+        # Older graph owners can form cycles through bound attention methods.
+        # Reclaim them before capture, never via a graph destructor mid-capture.
+        with freeze_gc(False), communication, model_capture_mode(), torch.cuda.graph(graph,stream=stream):
             for tick in range(4):
                 self.run_tick(tick)
         self.graphs.append(graph)
@@ -324,6 +327,9 @@ class CycleGraph:
         self.correction = correction
         # One owned copy suffices for IDs, lengths and acceptance counts.
         self.packed = torch.cat((output.flatten(),self.new_lengths,count))
+        # Relay the last actually emitted token, including an EOS/length clip.
+        bonus = self.last(output,(count-1).clamp_min(0))
+        self.relay = torch.stack((bonus,self.new_lengths))
 
     def replay(self):
         if self.capture:

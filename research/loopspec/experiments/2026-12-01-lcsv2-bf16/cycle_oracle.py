@@ -74,6 +74,7 @@ def check(capture,greedy):
     graph.replay()
     assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[5,6]
     assert bank.lengths[owner]==3 and table[owner,3]==0
+    assert graph.relay[:,0].tolist()==[6,3], 'relay must respect EOS clipping'
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
 def stochastic_chain(steps=3):

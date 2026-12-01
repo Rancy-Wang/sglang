@@ -169,3 +169,10 @@
 728d035247：A10真实AR算子对照/原oracle/TP2 correctness driver全部exit0。BF16不同比例均值0.00204849→0.00100899，FP32最大误差1.12e-5→1.08e-5；仍非bitexact。greedy BS1 gamma3.175、BS8=2.975110。不能由单算子改善推断端到端验收。
 已在A12原物理GPU4/5开启该SHA完整matrix（r12-diagnostic），明确为未验收诊断，四基线同setting512预热+3repeats，用于暴露实际速度瓶颈；不将正确性失败的速度数据宣称通过。该clone冻结，后续候选使用另一个独立Git worktree。
 第13轮仅增加定位证据：既有trace开关下保存两次refinement的旧/新pivot、root、reset、chain长度与base；Host计时拆分plan/prepare/replay/readback/publish完整区间。无新行为配置、不改生成规则；关trace时无trace张量/复制。风险为诊断本身增加开销，traced生成不计速度，Host计时包含新增计时成本。验证静态、cycle oracle trace开关、同模型BS1/8真实trace与独立Host计时，量化丢失proposal来自pivot、handoff还是拒绝。
+
+### 第13轮结果 / 第14轮批量发布
+
+第13轮e71846a79e：合成cycle oracle第五token联合测试在capture中失败，日志先出现CUDA graph reset during capture，再在sampling分配处报capture invalidated；真实TP2 trace与Host服务另行运行均exit0。不把合成失败遗漏或称通过。Host BS8 TP0/1中位control .36075/.35620ms，publish .24898/.24098ms，占主要部分；plan约.0075、prepare .061、replay .025、readback control .020ms。765条诊断周期中Tick1/2 reset分别323/87次，包含启动探测；需按真实RID分析，不混为正式γ。
+
+第14轮目的：消除LCS逐请求拆批/结果复制，降低完整Host开销。范围：原生batch保留，worker只按请求建立GPU行映射；一次packed D2H获得token/length/count，CPU owned clone保证队列生命周期；GPU仅clone bonus/length，callback批量stash+publish；coordinator跳过已完成的逐请求D2H与事件。EOS/长度裁剪后的最后实际输出作为relay token。复用既有freeze_gc(False)保护capture，避免旧CycleGraph环引用在录制期间析构。算法、四tick、dec2、精确验证和拒绝采样不变。
+风险：批次/行映射、padding泄漏、返回值被后续replay覆盖、EOS后relay错token、GC保护行为。验证：静态/diff→publication oracle（多个native batch、混合接受数、dummy、replay及staging复写）→原cycle oracle（额外EOS relay断言）→真实TP2 greedy/Host/sampling；原A12矩阵clone仍冻结728d035247。所有原验收门槛保持，尚未达标。

@@ -16,7 +16,6 @@ from sglang.srt.managers.utils import GenerationBatchResult
 from sglang.srt.runtime_context import get_exec, get_parallel, get_spec
 from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.info import LoopSpecInput
-from sglang.srt.speculative.loopspec.utils import split_batch
 from sglang.srt.speculative.lcs_v2.runtime import RequestBank, CycleGraph
 from sglang.srt.speculative.lcs_v2.linear import install as install_decode_linear
 from sglang.srt.utils.recurrent_trace import span
@@ -77,8 +76,7 @@ class LCSV2Worker(BaseSpecWorker):
         install_decode_linear(model)
         self.row_host = torch.empty(self.req_to_token_pool.size+1,dtype=torch.int64,pin_memory=True)
         self.row_numpy = self.row_host.numpy()
-        self.count_host = torch.empty_like(self.row_host,pin_memory=True)
-        self.count_numpy = self.count_host.numpy()
+        self.output_host = torch.empty(6*len(self.row_host),dtype=torch.int64,pin_memory=True)
         model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'
 
     @torch.no_grad()
@@ -96,7 +94,8 @@ class LCSV2Worker(BaseSpecWorker):
         self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
 
     def split_recurrent_batch(self,batch):
-        return split_batch(batch)
+        # LCS has one global tick, so the native batch stays intact.
+        return [batch]
 
     @torch.no_grad()
     def finish_recurrent_prefill(self,batch,result):
@@ -139,8 +138,7 @@ class LCSV2Worker(BaseSpecWorker):
     @span('lcs_v2.cycle')
     def forward_recurrent(self,batches,on_publish=None):
         started = time.perf_counter_ns() if self.host_timing else 0
-        planned = [(batch,self.contexts[batch.reqs[0].rid]) for batch in batches
-                   if batch.reqs[0].rid in self.contexts and not batch.reqs[0].finished()]
+        planned = [(batch,self.contexts[req.rid]) for batch in batches for req in batch.reqs]
         if not planned:
             return []
         count = len(planned)
@@ -155,7 +153,7 @@ class LCSV2Worker(BaseSpecWorker):
         prepare_finished = time.perf_counter_ns() if started else 0
         graph.replay()
         replay_finished = time.perf_counter_ns() if started else 0
-        accepted = self._wait_counts(graph,count)
+        accepted,host_output = self._wait_counts(graph,count)
         readback_finished = time.perf_counter_ns() if started else 0
         if graph.trace_logits and get_parallel().tp_rank == 0:
             # Diagnostic-only synchronization/logging; never enabled for timing.
@@ -174,7 +172,7 @@ class LCSV2Worker(BaseSpecWorker):
                     top_ids=top_ids[i],top_values=top_values[i],
                     refinements=refinements[i],next_width=next_widths[i],
                     next_tokens=next_tokens[i])))
-        result = self._publish_cycle(planned,graph,accepted,on_publish)
+        result = self._publish_cycle(planned,graph,accepted,host_output,on_publish)
         if started:
             elapsed = time.perf_counter_ns()-started
             logger.info('LCS_HOST %s',json.dumps(dict(bs=count,graph_bs=graph.batch,
@@ -204,47 +202,58 @@ class LCSV2Worker(BaseSpecWorker):
 
     @span('lcs_v2.wait_counts',gpu=False)
     def _wait_counts(self,graph,count):
-        self.count_host[:count].copy_(graph.counts[:count],non_blocking=True)
+        width = graph.batch
+        host = self.output_host[:6*width]
+        host.copy_(graph.packed,non_blocking=True)
         started = time.perf_counter_ns() if self.host_timing else 0
         torch.cuda.current_stream().synchronize()
         if started:
             self._wait_ns = time.perf_counter_ns()-started
-        return self.count_numpy[:count].tolist()
+        # The pinned staging buffer is reused next cycle. Returned tensors
+        # must own their CPU storage until the scheduler consumes them.
+        owned = host.clone()
+        return owned[5*width:5*width+count].tolist(),owned
 
-    @span('lcs_v2.publish',before=lambda self,planned,graph,accepted,on_publish: {'bs':len(planned),'graph_bs':graph.batch})
-    def _publish_cycle(self,planned,graph,accepted,on_publish):
+    @span('lcs_v2.publish',before=lambda self,planned,graph,accepted,host_output,on_publish: {'bs':len(planned),'graph_bs':graph.batch})
+    def _publish_cycle(self,planned,graph,accepted,host_output,on_publish):
         count = len(planned)
         if any(n<4 for n in accepted):
             reservations = self.reservations.view(count,4).unbind(0)
             freed = [row[n:] for row,n in zip(reservations,accepted,strict=True) if n<4]
             self.allocator.free(torch.cat(freed))
         self.reservations = None
-        # Preserve ownership across graph replays, with one GPU copy. SGLang
-        # accepts integer acceptance tensors; lengths remain native int64.
-        packed = graph.packed.clone()
+        # CPU outputs and GPU relay views each have owned backing storage.
+        # Only the two relay columns need a device-side lifetime copy.
+        relay = graph.relay.clone()
         width = graph.batch
-        id_rows = packed[:4*width].view(width,4).unbind(0)
-        all_lengths = packed[4*width:5*width]
-        length_rows = all_lengths.split(1)
-        count_rows = packed[5*width:].split(1)
+        all_ids = host_output[:4*width]
+        all_bonus,all_lengths = relay.unbind(0)
+        all_counts = host_output[5*width:]
         if on_publish is not None:
-            on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[:count]),all_lengths[:count])
-        outputs = []
-        for i,((batch,context),n) in enumerate(zip(planned,accepted,strict=True)):
+            on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[:count]),
+                       all_lengths[:count],all_bonus[:count])
+        for (_,context),n in zip(planned,accepted,strict=True):
             context.length += n
             context.cycles += 1
             context.generated += n
             context.req.kv.kv_allocated_len = context.length
-            ids = id_rows[i]
-            lengths = length_rows[i]
+        outputs = []
+        offset = 0
+        while offset < count:
+            batch = planned[offset][0]
+            end = offset + len(batch.reqs)
+            ids = all_ids[4*offset:4*end]
+            lengths = all_lengths[offset:end]
             result = GenerationBatchResult(
                 logits_output=LogitsProcessorOutput(next_token_logits=None),
                 next_token_ids=ids,can_run_cuda_graph=self.use_graphs,
-                accept_lens=count_rows[i],new_seq_lens=lengths,
-                next_draft_input=LoopSpecInput(ids[n-1:n],lengths),
+                accept_lens=all_counts[offset:end],new_seq_lens=lengths,
+                next_draft_input=LoopSpecInput(all_bonus[offset:end],lengths),
+                recurrent_host_ready=True,
                 speculative_num_draft_tokens=4,speculative_output_stride=4,
                 num_non_draft_tokens_per_req=1)
             outputs.append((batch,result))
+            offset = end
         return outputs
 
     def extra_owned_slots(self):
@@ -268,5 +277,5 @@ class LCSV2Worker(BaseSpecWorker):
     def forward_batch_generation(self,batch,on_publish=None,pp_proxy_tensors=None):
         if batch.forward_mode.is_extend():
             raise RuntimeError('LCS-v2 prefill uses the native recurrent executor')
-        callback = (lambda b,lengths:on_publish(lengths)) if on_publish else None
-        return GenerationBatchResult(recurrent_outputs=self.forward_recurrent(split_batch(batch),callback))
+        callback = (lambda b,lengths,bonus:on_publish(lengths)) if on_publish else None
+        return GenerationBatchResult(recurrent_outputs=self.forward_recurrent([batch],callback))

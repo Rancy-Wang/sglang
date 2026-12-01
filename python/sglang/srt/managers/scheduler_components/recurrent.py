@@ -209,6 +209,13 @@ class RecurrentScheduler:
             offset += length
         return used_graph
 
+    def _publish_recurrent(self, batch, lengths, bonus_tokens=None):
+        future_map = self.scheduler.future_map
+        if bonus_tokens is not None:
+            future_map.stash_bonus_tokens(batch.req_pool_indices, bonus_tokens)
+        # Fence both the relay write and the committed lengths together.
+        future_map.publish(batch.req_pool_indices, lengths)
+
     def forward(self, carrier):
         s = self.scheduler
         outputs = []
@@ -218,7 +225,7 @@ class RecurrentScheduler:
             if self.policy and carrier.forward_mode.is_decode():
                 finished = self.policy.forward_recurrent(
                     [work.batch for work in works],
-                    lambda batch, lengths: s.future_map.publish(batch.req_pool_indices, lengths),
+                    self._publish_recurrent,
                 )
             else:
                 used_graph = self._advance(works)
@@ -241,13 +248,19 @@ class RecurrentScheduler:
                         result.new_seq_lens if self.policy else batch.seq_lens + 1)
                     finished.append((batch, result))
             for batch, result in finished:
-                result.copy_done = s.device_module.Event()
-                if result.delay_sample_func is None:
+                if result.recurrent_host_ready:
+                    # LCS completed one batched readback and relay publication.
+                    # Per-request D2H/events would repeat that completed work.
+                    assert result.delay_sample_func is None
+                    assert result.next_token_ids.is_cpu and result.accept_lens.is_cpu
+                elif result.delay_sample_func is None:
+                    result.copy_done = s.device_module.Event()
                     s._relay_forward_payload(batch, batch.req_pool_indices, result)
                     s.copy_stream.wait_stream(s.forward_stream)
                     with s.copy_stream_ctx:
                         result.copy_to_cpu(batch.return_logprob, batch.return_hidden_states)
                 else:
+                    result.copy_done = s.device_module.Event()
                     result.future_indices = batch.req_pool_indices
                 batch.forward_iter, batch.launch_ts = carrier.forward_iter, carrier.launch_ts
                 batch.after_idle_gap = carrier.after_idle_gap
