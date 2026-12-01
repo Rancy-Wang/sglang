@@ -33,4 +33,14 @@
 
 - Scope: independently orchestrated prelude/core tick/coda using checkpoint block primitives and replaceable cache lookup by (recurrence, core_layer); native HF reference keeps its own cache.
 - Gate: pair RNG state before native and custom calls, preserving checkpoint initialization; compare all vocabulary logits for every one of 64 sequential predictions and every generated token. Additional explicit-state and block/cache tests precede downstream experiments.
-- Validation/result/SHA: pending.
+- Local py_compile and diff check exit 0; code commit 2c160c96aa. Actual synchronized local/remote SHA a5f2b435d9d73d53ab95b84f6c8c402046af140a includes another ongoing task's later commit; this task's files unchanged.
+- A12 r1-raven-gate.log / .exit: exit 1 before model loading because Raven tokenizer has no chat template. Gate not passed; no Part A/B run.
+- Environment: dedicated env under /homes/ruoxi07/experiments/loopspec/2026-12-01-r32-generalization/env, Transformers 4.53.1, Torch 2.14.1+cu130 from supplied base env via base_torch.pth. SGLang source resolves to task clone python/sglang, but importing current SGLang in Transformers4 fails (__class_validators__): this is a standalone HF experiment, not SGLang runtime validation.
+- Remote clean clone /homes/ruoxi07/repo/sglang-r32-generalization on loopspec-test; original ddtree checkout unchanged. A12 GPU0 became occupied before launch, so selected idle GPU1 (c078abcf-b59b-9999-9e5f-1c89b8ae654c). Wrapper PID 889441 finished; did not load GPU model.
+- Model shards: all four Huginn and both Raven files match safetensors header-derived length. Shared NFS confirmed.
+
+## Candidate 2/10
+
+- Fix missing Raven chat template by explicitly labeled Question/Answer completion with native tokenizer special tokens. Huginn retains checkpoint chat template. No invented chat tokens; model input identities identical across native/custom.
+- Scope: engine.load_prompts only. Repeat unchanged 4x64 gate for both models, thresholds unchanged.
+- Result: pending.

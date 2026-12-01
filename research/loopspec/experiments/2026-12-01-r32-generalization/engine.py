@@ -130,8 +130,14 @@ def load_prompts(tokenizer, path, count=4):
     out = []
     for row in rows:
         messages = [{'role': 'user', 'content': 'Question: ' + row['problem'] + '\nAnswer:'}]
-        rendered = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        ids = tokenizer.encode(rendered, add_special_tokens=False)
+        if tokenizer.chat_template:
+            rendered = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            ids = tokenizer.encode(rendered, add_special_tokens=False)
+            template_kind = 'checkpoint chat template'
+        else:
+            rendered = messages[0]['content']
+            ids = tokenizer.encode(rendered, add_special_tokens=True)
+            template_kind = 'base-model Question/Answer completion; checkpoint has no chat template'
         out.append({'id': row['id'], 'problem': row['problem'], 'messages': messages,
-                    'rendered': rendered, 'input_ids': ids})
+                    'rendered': rendered, 'input_ids': ids, 'template_kind': template_kind})
     return out
