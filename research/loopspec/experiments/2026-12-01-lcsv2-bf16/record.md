@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：7/10（候选7准备中；候选6 profiler仍在运行）。正式分支未晋升。
+- 状态：进行中；已用轮次：8/10（候选8准备中）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -100,3 +100,14 @@
 - 成功标准：原有全部门槛不变；audit单独报告每位置、并列间隔和超ULP不一致，不通过更换target/tie规则掩盖分叉。
 - 风险：重新pivot时的branch位置/概率所有权和残留spec污染；teacher forcing仅诊断，不能混入性能。
 - 验证：静态、所有算子/周期/采样oracle、BS1/8真实greedy/sampling、独立target audit；等待候选6 profiler结束后才pull共享目录。根据profile决定后续优化。
+
+### 候选7结果 / 候选8/10计划
+
+- dcc19c874226e835e5596cde4c4bfd151462ba76：cycle joint error .001040，TP2 greedy/sampling/audit驱动exit0。BS1 greedy与AR匹配，gamma3.175；sampling gamma3.29870。BS8 greedy gamma3.01932、sampling2.89459，仍失败。
+- A12同前缀audit：BS1 254个decode位置零分叉；BS8 2032位置，12处在1ULP内，1处超出（request5/position123，gap .137365>ULP .125）。此为teacher forcing诊断，不计生成/吞吐或γ；正常生成仍有差异。AR audit 8条128token全部匹配冻结基线，但流式meta仅保留最后一次top-logprobs，下一候选补齐客户端累积，不能拿1条日志冒充完整128。
+- 候选6 profile按lcs_v2.cycle区间过滤：BS8 66周期，GEMM合计2307.61ms，MQ1081.51ms，merge58.41ms，AllReduce1shot116.84ms；BS16 107周期，GEMM3603.63ms，MQ1917.97ms，merge101.76ms。CPU cudaMemcpyAsync含等待GPU执行的阻塞，不能等同纯Host控制开销。profile原始trace显示重复同名CPU span，计周期采用recurrent jsonl去重。
+- 候选8目的：减少小M GEMM的128行tile空算，并批量准备/发布Host元数据；补全AR stream logits证据。
+- 步骤/范围：新增LCS专用small-M invariant GEMM，沿用原kernel与BK64累加顺序，以BM16/BN64组织；仅LCS decode context激活，prefill/AR不变。以逐bit矩阵oracle验证所有模型形状/多BS，失败不进入性能结论。worker以预分配pinned索引、批量output/length/count副本替代每request复制，prepare/publish/wait分开profile。driver累积incremental top-logprobs。
+- 预期与标准：原全部成功标准不变；改善GEMM/Host成本，不把profiling或teacher forcing误计为正式吞吐。
+- 风险：tile变化改变舍入、quant-method包装泄漏到prefill、pinned buffer复用时序、批量result视图被下次graph覆盖。
+- 验证：本地静态/Git、空闲A10 GPU上的GEMM逐bit与图测试、完整周期oracle、TP2 greedy/sampling与同前缀audit；A12同卡profile。保持无量化、dec2默认，未达正确性前不签发五系统速度验收。

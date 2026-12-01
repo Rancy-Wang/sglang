@@ -1,0 +1,180 @@
+{
+  "b1-r0.json": [
+    {
+      "request": 0,
+      "first_mismatch": null
+    }
+  ],
+  "b1-r1.json": [
+    {
+      "request": 0,
+      "first_mismatch": null
+    }
+  ],
+  "b8-r0.json": [
+    {
+      "request": 0,
+      "first_mismatch": null
+    },
+    {
+      "request": 1,
+      "first_mismatch": null
+    },
+    {
+      "request": 2,
+      "first_mismatch": null
+    },
+    {
+      "request": 3,
+      "first_mismatch": 84,
+      "ar": 506,
+      "lcs": 549,
+      "top_ids": [
+        549,
+        506,
+        5248,
+        260
+      ],
+      "top_values": [
+        22.669981002807617,
+        22.667747497558594,
+        8.489087104797363,
+        7.982037544250488
+      ]
+    },
+    {
+      "request": 4,
+      "first_mismatch": 5,
+      "ar": 260,
+      "lcs": 623,
+      "top_ids": [
+        623,
+        260,
+        451,
+        1732
+      ],
+      "top_values": [
+        20.599504470825195,
+        20.597597122192383,
+        19.651233673095703,
+        17.296354293823242
+      ]
+    },
+    {
+      "request": 5,
+      "first_mismatch": null
+    },
+    {
+      "request": 6,
+      "first_mismatch": 61,
+      "ar": 1303,
+      "lcs": 339,
+      "top_ids": [
+        339,
+        1303,
+        260,
+        5196
+      ],
+      "top_values": [
+        19.756587982177734,
+        19.73822784423828,
+        19.097190856933594,
+        18.158166885375977
+      ]
+    },
+    {
+      "request": 7,
+      "first_mismatch": null
+    }
+  ],
+  "b8-r1.json": [
+    {
+      "request": 0,
+      "first_mismatch": null
+    },
+    {
+      "request": 1,
+      "first_mismatch": null
+    },
+    {
+      "request": 2,
+      "first_mismatch": null
+    },
+    {
+      "request": 3,
+      "first_mismatch": 81,
+      "ar": 5345,
+      "lcs": 26163,
+      "top_ids": [
+        26163,
+        5345,
+        4239,
+        2931
+      ],
+      "top_values": [
+        24.5196475982666,
+        24.46158218383789,
+        24.416664123535156,
+        22.88648223876953
+      ]
+    },
+    {
+      "request": 4,
+      "first_mismatch": 5,
+      "ar": 260,
+      "lcs": 623,
+      "top_ids": [
+        623,
+        260,
+        451,
+        1732
+      ],
+      "top_values": [
+        20.599504470825195,
+        20.597597122192383,
+        19.651233673095703,
+        17.296354293823242
+      ]
+    },
+    {
+      "request": 5,
+      "first_mismatch": 25,
+      "ar": 357,
+      "lcs": 260,
+      "top_ids": [
+        260,
+        357,
+        354,
+        392
+      ],
+      "top_values": [
+        19.88759422302246,
+        19.858642578125,
+        19.51177406311035,
+        18.68855857849121
+      ]
+    },
+    {
+      "request": 6,
+      "first_mismatch": 61,
+      "ar": 1303,
+      "lcs": 339,
+      "top_ids": [
+        339,
+        1303,
+        260,
+        5196
+      ],
+      "top_values": [
+        19.75921630859375,
+        19.729434967041016,
+        19.13030242919922,
+        18.18728256225586
+      ]
+    },
+    {
+      "request": 7,
+      "first_mismatch": null
+    }
+  ]
+}

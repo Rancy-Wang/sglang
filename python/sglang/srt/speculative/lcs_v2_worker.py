@@ -16,6 +16,7 @@ from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.info import LoopSpecInput
 from sglang.srt.speculative.loopspec.utils import split_batch
 from sglang.srt.speculative.lcs_v2.runtime import RequestBank, CycleGraph
+from sglang.srt.speculative.lcs_v2.linear import install as install_decode_linear
 from sglang.srt.utils.recurrent_trace import span
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,11 @@ class LCSV2Worker(BaseSpecWorker):
             end = min(start+2048,len(self.embedding_table))
             ids = torch.arange(start,end,device=embedding.weight.device)
             self.embedding_table[start:end].copy_(embedding(ids))
+        install_decode_linear(model)
+        self.row_host = torch.empty(self.req_to_token_pool.size+1,dtype=torch.int64,pin_memory=True)
+        self.row_numpy = self.row_host.numpy()
+        self.count_host = torch.empty_like(self.row_host,pin_memory=True)
+        self.count_numpy = self.count_host.numpy()
         model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'
 
     @torch.no_grad()
@@ -139,26 +145,9 @@ class LCSV2Worker(BaseSpecWorker):
         if key not in self.graphs:
             self.graphs[key] = CycleGraph(self,size,greedy,capture=self.use_graphs)
         graph = self.graphs[key]
-        rows = [context.row for _,context in planned]
-        device = self.model_runner.device
-        graph.bank_ids.fill_(self.bank.dummy)
-        graph.req_rows.zero_()
-        row_tensor = torch.tensor(rows,device=device,dtype=torch.int64)
-        graph.bank_ids[:count].copy_(row_tensor)
-        graph.req_rows[:count].copy_(row_tensor)
-        self.reservations = self.allocator.alloc(count*4)
-        if self.reservations is None:
-            raise RuntimeError('LCS-v2 KV allocation exhausted')
-        graph.slots.zero_()
-        graph.slots[:count].copy_(self.reservations.view(count,4))
-        if not greedy:
-            graph.uniforms.uniform_()
-            if get_parallel().tp_size > 1:
-                # One small common random packet per cycle. All logits were TP
-                # gathered; every rank makes the same subsequent GPU decisions.
-                get_parallel().tp_group.broadcast(graph.uniforms,src=0)
+        self._prepare_cycle(planned,graph,greedy)
         graph.replay()
-        accepted = graph.counts[:count].tolist()
+        accepted = self._wait_counts(graph,count)
         if graph.trace_logits and get_parallel().tp_rank == 0:
             # Diagnostic-only synchronization/logging; never enabled for timing.
             top_values = graph.target_top.values[:count].tolist()
@@ -171,24 +160,54 @@ class LCSV2Worker(BaseSpecWorker):
                     generated=context.generated,position=context.length,width=widths[i],
                     count=accepted[i],tokens=tokens[i],output=emitted[i],
                     top_ids=top_ids[i],top_values=top_values[i])))
+        return self._publish_cycle(planned,graph,accepted,on_publish)
+
+    @span('lcs_v2.prepare')
+    def _prepare_cycle(self,planned,graph,greedy):
+        count = len(planned)
+        self.row_numpy[:graph.batch].fill(self.bank.dummy)
+        self.row_numpy[:count] = [context.row for _,context in planned]
+        graph.bank_ids.copy_(self.row_host[:graph.batch],non_blocking=True)
+        self.reservations = self.allocator.alloc(count*4)
+        if self.reservations is None:
+            raise RuntimeError('LCS-v2 KV allocation exhausted')
+        graph.slots[:count].copy_(self.reservations.view(count,4))
+        if not greedy:
+            graph.uniforms.uniform_()
+            if get_parallel().tp_size > 1:
+                get_parallel().tp_group.broadcast(graph.uniforms,src=0)
+
+    @span('lcs_v2.wait_counts',gpu=False)
+    def _wait_counts(self,graph,count):
+        self.count_host[:count].copy_(graph.counts[:count],non_blocking=True)
+        torch.cuda.current_stream().synchronize()
+        return self.count_numpy[:count].tolist()
+
+    @span('lcs_v2.publish')
+    def _publish_cycle(self,planned,graph,accepted,on_publish):
+        count = len(planned)
         freed = [self.reservations.view(count,4)[i,n:] for i,n in enumerate(accepted) if n<4]
         if freed:
             self.allocator.free(torch.cat(freed))
         self.reservations = None
+        # Own one batch copy of every graph result before its next replay.
+        all_ids = graph.output[:count].clone()
+        all_lengths = graph.new_lengths[:count].to(planned[0][0].seq_lens.dtype,copy=True)
+        all_counts = graph.counts[:count].to(torch.int32)
+        all_corrections = graph.correction[:count].clone()
         outputs = []
         for i,((batch,context),n) in enumerate(zip(planned,accepted,strict=True)):
             context.length += n
             context.cycles += 1
             context.generated += n
             context.req.kv.kv_allocated_len = context.length
-            ids = graph.output[i].clone()
-            lengths = graph.new_lengths[i:i+1].clone()
-            lengths = lengths.to(batch.seq_lens.dtype)
+            ids = all_ids[i]
+            lengths = all_lengths[i:i+1]
             result = GenerationBatchResult(
                 logits_output=LogitsProcessorOutput(next_token_logits=None),
                 next_token_ids=ids,can_run_cuda_graph=self.use_graphs,
-                accept_lens=graph.counts[i:i+1].to(torch.int32).clone(),new_seq_lens=lengths,
-                next_draft_input=LoopSpecInput(graph.correction[i:i+1].clone(),lengths),
+                accept_lens=all_counts[i:i+1],new_seq_lens=lengths,
+                next_draft_input=LoopSpecInput(all_corrections[i:i+1],lengths),
                 speculative_num_draft_tokens=4,speculative_output_stride=4,
                 num_non_draft_tokens_per_req=1)
             if on_publish is not None:

@@ -1,0 +1,39 @@
+{
+  "sampling": {
+    "monte_carlo_max_error": 0.0016049742698669434,
+    "forced_blocks": 8,
+    "normalized_request_params": true
+  },
+  "arithmetic": {
+    "ar_vs_fp32": 0.045012474060058594,
+    "ar_vs_rounded_products": 9.5367431640625e-07,
+    "tc_vs_fp32": 5.7220458984375e-06,
+    "ar_vs_tc": 0.045013427734375
+  },
+  "attention": [
+    {
+      "q_rows": 1,
+      "eager_max_error": 0.007559776306152344,
+      "graph_max_error": 0.007559776306152344,
+      "splits": 4
+    },
+    {
+      "q_rows": 4,
+      "eager_max_error": 0.008980274200439453,
+      "graph_max_error": 0.007471799850463867,
+      "splits": 4
+    },
+    {
+      "q_rows": 5,
+      "eager_max_error": 0.009228229522705078,
+      "graph_max_error": 0.009228229522705078,
+      "splits": 4
+    }
+  ],
+  "commit": {
+    "requests": 4,
+    "depths": 4,
+    "layers": 3,
+    "passed": true
+  }
+}

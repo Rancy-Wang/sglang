@@ -112,6 +112,7 @@ def generate(url, ids, rid, count, barrier):
     barrier.wait()
     sent = time.perf_counter()
     events, output, final = [], [], None
+    top_logprobs = []
     with http(url,'/generate',dict(rid=rid,input_ids=ids,stream=True,**DIAGNOSTIC,
               sampling_params=dict(**SAMPLING,ignore_eos=True,max_new_tokens=count))) as r:
         for line in r:
@@ -126,6 +127,12 @@ def generate(url, ids, rid, count, barrier):
             meta = final['meta_info']
             n = meta['completion_tokens']
             current = final.get('output_ids',[])
+            if DIAGNOSTIC.get('return_logprob'):
+                new_top = meta.get('output_top_logprobs',[])
+                if len(new_top) == n:
+                    top_logprobs = new_top
+                else:
+                    top_logprobs.extend(new_top)
             # Both native incremental streams and LoopCache cumulative streams.
             if len(current) == n:
                 output = current
@@ -134,6 +141,9 @@ def generate(url, ids, rid, count, barrier):
             assert len(output) == n, (rid,n,len(output))
             events.append(dict(time=time.perf_counter(),tokens=n))
     assert final and len(output)==count, (rid,final)
+    if DIAGNOSTIC.get('return_logprob'):
+        assert len(top_logprobs)==count,(rid,len(top_logprobs),count)
+        final['meta_info']['output_top_logprobs']=top_logprobs
     assert final['meta_info']['finish_reason']['type'] == 'length', final
     return dict(rid=rid,input_tokens=len(ids),output_ids=output,events=events,sent=sent,meta=final['meta_info'])
 
