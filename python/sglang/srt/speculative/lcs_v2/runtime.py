@@ -172,12 +172,12 @@ class CycleGraph:
             self.pivot = torch.full_like(self.width,-1)
             self.spec_len = torch.ones_like(self.width)
             self.chain = torch.zeros_like(self.tokens)
-            if self.greedy:
-                self.archive_tokens = torch.zeros((self.batch,2,4),device=self.device,dtype=torch.int64)
-                self.archive_base = torch.zeros((self.batch,2),device=self.device,dtype=torch.int64)
-                self.archive_length = torch.zeros_like(self.archive_base)
+            self.archive_tokens = torch.empty((self.batch,2,4),device=self.device,dtype=torch.int64)
+            self.archive_base = torch.empty((self.batch,2),device=self.device,dtype=torch.int64)
+            self.archive_length = torch.empty_like(self.archive_base)
             if not self.greedy:
                 self.chain_probs = torch.zeros((self.batch,4,self.vocab),device=self.device)
+                self.archive_probs = torch.empty((self.batch,2,4,self.vocab),device=self.device)
         else:
             draft_token = self.last(self.chain,self.spec_len-1)
             hidden = torch.cat((self.hidden,torch.nn.functional.embedding(draft_token,self.worker.embedding_table)[:,None,:]),1)
@@ -250,10 +250,11 @@ class CycleGraph:
                 self.chain[:,0],root,reset.long(),self.spec_len,self.base,
                 torch.where(pivot_now,j+1,self.width)),dim=-1))
         self.append(law[:,4],tick)
-        if self.greedy:
-            self.archive_tokens[:,tick-1].copy_(self.chain)
-            self.archive_base[:,tick-1].copy_(self.base)
-            self.archive_length[:,tick-1].copy_(self.spec_len)
+        self.archive_tokens[:,tick-1].copy_(self.chain)
+        self.archive_base[:,tick-1].copy_(self.base)
+        self.archive_length[:,tick-1].copy_(self.spec_len)
+        if not self.greedy:
+            self.archive_probs[:,tick-1].copy_(self.chain_probs)
         self.chain[:,0] = torch.where(reset,root,self.chain[:,0])
         if not self.greedy:
             self.chain_probs[:,0] = chosen
@@ -296,11 +297,8 @@ class CycleGraph:
             desired = count[:,None] + self.arange3[None,:] + 1
             chain_index = desired - self.base[:,None]
             in_chain = (chain_index >= 0) & (chain_index < self.spec_len[:,None])
-            # Final target predictions are stronger guesses than the original
-            # draft suffix. After a rejection their conditioning prefix is
-            # stale, so they must still undergo the next complete R4 verify.
-            in_verify = desired <= self.width[:,None]
-            candidates = law.gather(1,(desired-1).clamp(0,3))
+            in_verify = desired < self.width[:,None]
+            candidates = self.tokens.gather(1,desired.clamp(0,3))
             available = in_verify
             # Newer guesses take priority; only their token/position survives.
             for archive in range(2):
@@ -340,13 +338,30 @@ class CycleGraph:
             in_verify = desired<=self.width[:,None]
             verify_q = law.gather(1,(desired-1).clamp(0,3)[:,:,None].expand(-1,-1,self.vocab))
             chain_q = self.chain_probs.gather(1,index.clamp(0,3)[:,:,None].expand(-1,-1,self.vocab))
-            next_q = torch.where(in_chain[:,:,None],chain_q,verify_q)
-            fresh = draw(next_q,self.uniforms[:,0,5:8,0])
+            next_q,available = verify_q,in_verify
+            # Preserve old laws, never the conditionally selected old draws.
+            # Prefer a law whose old chain began with the exact correction;
+            # its conditioning context is more likely to fit the new block.
+            archive_choices = []
+            for archive in range(2):
+                ai = desired-self.archive_base[:,archive,None]
+                valid = (ai>=0) & (ai<self.archive_length[:,archive,None])
+                aq = self.archive_probs[:,archive].gather(1,ai.clamp(0,3)[:,:,None].expand(-1,-1,self.vocab))
+                matching = ((self.archive_base[:,archive] == count)
+                            & (self.archive_tokens[:,archive,0] == correction))
+                archive_choices.append((aq,valid & matching[:,None]))
+                next_q = torch.where(valid[:,:,None],aq,next_q)
+                available = available | valid
+            next_q = torch.where(in_chain[:,:,None],chain_q,next_q)
+            for aq,matching in archive_choices:
+                next_q = torch.where(matching[:,:,None],aq,next_q)
             keep = reuse[:,None] & in_chain & (index>0)
+            next_q = torch.where(keep[:,:,None],chain_q,next_q)
+            fresh = draw(next_q,self.uniforms[:,0,5:8,0])
             prior = self.chain.gather(1,index.clamp(0,3))
             candidates = torch.where(keep,prior,fresh)
             next_tokens = torch.cat((correction[:,None],candidates),1)
-            next_width = 1+(in_chain | in_verify).long().cumprod(-1).sum(-1)
+            next_width = 1+(in_chain | available).long().cumprod(-1).sum(-1)
         commit_verified_tail(self.k_ptrs,self.v_ptrs,self.ver_k,self.ver_v,self.slots,count,
                              self.depth_map,self.table,self.req_rows,self.lengths)
         self.new_lengths = self.lengths + count

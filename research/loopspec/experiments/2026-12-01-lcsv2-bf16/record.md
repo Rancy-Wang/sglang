@@ -242,3 +242,9 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 第22轮初次临时汇总遗漏prefill首token偏移，出现大面积错位；未据此作数值结论。新增compare_raw_audit.py用generated+j+1对齐并断言AR argmax与强制输出均对应参考位置。正确对齐后254/2032位置分叉0/13，均在AR自身raw ULP内；完整top4中心化漂移1.659234/3.602845仍披露。
 第24轮目的：减少Host不必要concat及首请求graph实例化。Token allocator新增显式free_unmodified路径：仅调用者保证不再修改索引、且同storage连续邻接时恢复原free list视图；普通free保持复制所有权，sorted/free_group保持旧路径。Timeline仅static且无SpecVQ副作用时允许该优化，其他情况回退标准free。LCS预留索引本身从未写入，只有KV被commit，因此可用该接口。Graph在全部dummy owner时完成一次实际replay，移出首用户周期的CUDA executable上传/实例化成本。
 风险：跨allocation误回收、借用mutable view、dynamic timeline/量化release副作用、dummy warmup写入真实state。验证新增CPU allocator用例覆盖连续尾部/中间仍存活owner/不同storage/普通free复制/group deferred/sorted；原publication/cycle oracle回归，再真实Host。没有剔除首次用户周期计时来伪造达标。
+
+### 第24轮验证进展 / 第25轮sampling历史分布候选
+
+11db40d71a：CPU allocator四项测试通过；首次用空CUDA_VISIBLE_DEVICES运行时test_utils导入因空字符串索引失败，改用不存在的设备99隐藏全部GPU后通过，没有更改生产逻辑。GPU publication和完整cycle oracle通过。服务在4/6、随后2/3卡组两次被占用预检拒绝：其他用户在两次检查间启动任务，无本任务服务启动。A10/A11/A12全部有占用，X5两张5090也占用；A13再检查3/4空闲后启动第三次服务尝试，source继续冻结。
+第25轮仅继续proposal策略：撤回第23轮未改善贪心γ的verify预测suffix替换，恢复第21轮greedy候选规则。sampling保存两次refinement之前的实际proposal laws，并按绝对位置优先选取root匹配最终correction的旧chain分布；一律使用独立uniform重新抽样其token，不复用被选择条件化的历史token。合法当前chain仍保留原token及原q。全部新q由过去历史决定，fresh uniform独立，下一周期标准拒绝采样负责精确target校正。
+风险：archive概率存储/索引、旧分布与新draw混淆、额外sampling scratch和GPU工作；将以已有3/5token及top-p.7联合分布、真实greedy/sampling验证，不用统计正确性代替γ。未改变4tick/dec2/完整target/KV精度或速度评测输入。原始AIME单题与任务1拼接AIME输入的正确性门槛解释已向用户澄清，答复前继续保留冻结输入作为默认，不自行更换失败门槛。
