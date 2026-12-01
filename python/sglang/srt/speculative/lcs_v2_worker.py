@@ -193,9 +193,12 @@ class LCSV2Worker(BaseSpecWorker):
     @span('lcs_v2.prepare',before=lambda self,planned,graph,greedy: {'bs':len(planned),'graph_bs':graph.batch})
     def _prepare_cycle(self,planned,graph,greedy):
         count = len(planned)
-        self.row_numpy[:graph.batch].fill(self.bank.dummy)
-        self.row_numpy[:count] = [context.row for _,context in planned]
-        graph.bank_ids.copy_(self.row_host[:graph.batch],non_blocking=True)
+        rows = tuple(context.row for _,context in planned)
+        if rows != graph.owner_rows:
+            self.row_numpy[:graph.batch].fill(self.bank.dummy)
+            self.row_numpy[:count] = rows
+            graph.bank_ids.copy_(self.row_host[:graph.batch],non_blocking=True)
+            graph.owner_rows = rows
         self.reservations = self.allocator.alloc(count*4)
         if self.reservations is None:
             raise RuntimeError('LCS-v2 KV allocation exhausted')

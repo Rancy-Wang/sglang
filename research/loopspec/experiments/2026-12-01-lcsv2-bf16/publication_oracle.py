@@ -19,9 +19,12 @@ def check(publish):
     worker.host_timing = False
     worker.use_graphs = True
     worker.output_host = torch.empty(24, dtype=torch.int64, pin_memory=True)
-    worker.reservations = torch.arange(1, 13, device='cuda')
+    worker.row_host = torch.empty(16, dtype=torch.int64, pin_memory=True)
+    worker.row_numpy = worker.row_host.numpy()
+    worker.bank = NS(dummy=9)
     freed = []
-    worker.allocator = NS(free=lambda slots: freed.append(slots.clone()))
+    worker.allocator = NS(free=lambda slots: freed.append(slots.clone()),
+                          alloc=lambda n:torch.arange(1,n+1,device='cuda'))
     reqs = [NS(rid=str(i), kv=NS(kv_allocated_len=length))
             for i, length in enumerate((20, 30, 40))]
     batches = [NS(reqs=reqs[:2]), NS(reqs=reqs[2:])]
@@ -30,6 +33,17 @@ def check(publish):
                 for req, row, length in zip(reqs, (7, 3, 5), (20, 30, 40))]
     planned = [(batches[0], contexts[0]), (batches[0], contexts[1]),
                (batches[1], contexts[2])]
+    inputs = NS(batch=4,owner_rows=None,
+                bank_ids=torch.empty(4,device='cuda',dtype=torch.int64),
+                slots=torch.empty((4,4),device='cuda',dtype=torch.int64))
+    # Unchanged membership, reordered membership and a smaller active batch
+    # must all preserve/update the graph input map and its dummy rows correctly.
+    for plan, expected in ((planned,[7,3,5,9]),(planned,[7,3,5,9]),
+                           (planned[::-1],[5,3,7,9]),(planned[:2],[7,3,9,9]),
+                           (planned,[7,3,5,9])):
+        worker._prepare_cycle(plan,inputs,True)
+        assert inputs.bank_ids.tolist()==expected
+        assert inputs.slots[:len(plan)].flatten().tolist()==list(range(1,4*len(plan)+1))
     # Three active requests in a four-row graph bucket, with different accept
     # counts and a clipped row. Dummy metadata must never be published.
     source = torch.tensor([10, 11, 99, 99, 20, 21, 22, 23, 30, 99, 99, 99,

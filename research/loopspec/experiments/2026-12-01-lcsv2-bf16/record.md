@@ -217,3 +217,8 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 第17轮dec4 sampling γ BS1/8=3.215190/3.064857，两项达标；与greedy结果一起仅作为显式消融，不替代dec2。第18轮默认dec2 greedy BS8=2.940666；调度预算明显减少首token barrier前已生成token数，但接受率尚未解决。
 第20轮目的：避免较新的错误root链覆盖已有正确root链。第13轮BS8非末尾665周期中22次出现current root不匹配最终纠正token、而archive root匹配。仅greedy finish在原有猜测基础上优先选择base==count且root==最终correction的archive后缀，仍以较新匹配链优先；全部候选下一轮重新完整R4验证，不保留旧KV/hidden；sampling完全不变。
 风险：绝对position/链优先级；验证cycle oracle添加device law在graph capture后变化的5→4→5→4 root轨迹，要求保留正确[4,6]而不是错误[5,8]，下一周期必须严格接受6再输出7；再跑真实TP2 greedy/sampling/审计。没有宣称该改动必然足够达到γ3.1。
+
+### 第21轮稳定batch输入映射
+
+第20轮473cc5d36尚未GPU验证；将和本轮一同验证，并单独保留两个提交。第21轮目的：避免稳定batch每cycle重复复制相同bank row IDs。每个CycleGraph持有CPU owner_rows tuple，只有成员/顺序/数量变化才更新pinned staging和GPU bank_ids；长度、tokens、masks仍每cycle由GPU bank更新，slots仍更新。相同物理row分配给新request不需要改索引，prefill已经重置该row的bank内容。
+风险：重排/缩小batch后stale索引与dummy填充、跨请求row复用。publication oracle增加不变/重排/缩小/恢复的实际_prepare_cycle输入检查；现有cycle oracle覆盖owner复用，真实TP2连续请求覆盖调度/完成路径。预期减少约一次H2D调用，但以未开Profiler的完整Host control实测为准。A12第19轮矩阵仍冻结dfb9765a88；A10/A11均占用，不接触；A13核查后使用空闲2/6开展独立功能验证，避免与A12测量争抢CPU。

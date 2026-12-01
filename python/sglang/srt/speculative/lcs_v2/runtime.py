@@ -46,6 +46,7 @@ class CycleGraph:
         self.vocab = self.model.config.vocab_size
         self.hidden_dim = self.model.config.hidden_size
         self.bank_ids = torch.full((batch,),self.bank.dummy,device=self.device,dtype=torch.int64)
+        self.owner_rows = None
         self.req_rows = torch.zeros(batch,device=self.device,dtype=torch.int64)
         self.slots = torch.zeros((batch,4),device=self.device,dtype=torch.int64)
         self.uniforms = torch.zeros((batch,4,8,2),device=self.device,dtype=torch.float32)
