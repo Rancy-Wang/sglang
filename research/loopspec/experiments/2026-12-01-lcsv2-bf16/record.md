@@ -47,3 +47,10 @@
 - 标准：沿用全部最终门槛，不降标；本轮先验证可启动TP2、真实AIME greedy与采样、回收/重用，然后进入对齐矩阵。算子oracle回归。
 - 风险：图capture集体通信、非连续QKV视图、padding请求、结果stride、剩余token/停止截断、周期末allocator释放与owner生命周期。
 - 验证：静态→Git→A10新clone同SHA→空闲GPU0/1 preflight→TP2服务smoke/greedy/sampling；所有失败保留，修复进入下一轮。
+
+### 候选2结果 / 候选3/10计划
+
+- 候选2 `7ec1b7b2cf67f5c2fcd0d0583f338b057c0935f7` 本地静态exit0；A10同SHA TP2 correctness driver PID2169029退出1，模型加载前配置失败：optimized Ouro白名单未包含LCS_V2。证据`correctness/lcs-r2/server.log`/`driver-r2.exit`，不能算模型验证。
+- 代码审查另发现 RequestBank dummy=size 与 ReqToTokenPool 实际合法最高row=size碰撞；必须单独增加dummy行，BS32测试前修复。
+- 候选3范围：kv_cache_hook只在BF16 optimized校验中允许LCS_V2；bank保留0..size真实索引再加dummy=size+1；增加完整GPU周期状态/graph oracle（最高row/padding、连续回放、变更owner、长度/停止）。不改算法或测量标准。
+- 目的：修复新算法接入遗漏和owner边界。风险：误开放量化路径，故保留量化白名单和显式BF16限制。验证：静态、配置解析、周期oracle、原TP2 BS1/8 128-token服务；GPU占用重检后启动。

@@ -17,8 +17,9 @@ from .sampling import probabilities, draw, reject_sample, verify_block
 
 class RequestBank:
     def __init__(self, size, vocab, device):
-        self.dummy = size
-        n = size + 1
+        # ReqToTokenPool allocates real rows 1..size; zero is its padding.
+        self.dummy = size + 1
+        n = size + 2
         self.tokens = torch.zeros((n,4),device=device,dtype=torch.int64)
         self.proposals = torch.zeros((n,3,vocab),device=device,dtype=torch.float32)
         self.width = torch.ones(n,device=device,dtype=torch.int64)
