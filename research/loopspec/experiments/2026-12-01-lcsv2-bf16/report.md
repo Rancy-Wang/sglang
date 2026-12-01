@@ -1,14 +1,16 @@
 # LCS-v2 BF16：开发与诊断报告
 
-**状态：持续开发，未通过全部验收。** 第19轮已在任务1同一对A12 GPU完成双长度、多BS诊断扫描：11个容量内组合全部快于LoopSpec_fixed、LoopCache、DFlash和AR；BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）。2048/BS32的decode barrier已修复，4096/BS32为真实KV容量上限。用户现已批准默认dec4（或冻结输入上的dec2 γ≈3.0）、1-ULP argmax等价和Host中位/均值<0.2ms。最终默认采用dec4；第19轮数据保留为历史诊断，等待最终SHA在A12 GPU4/5完成配对矩阵后更新验收结论。
+**状态：运行最终验收，尚未完成。** 用户已批准默认dec4、1-ULP argmax等价和Host中位/均值<0.2ms，并明确允许更换GPU。最终选择优先级最高且空闲的A10 GPU0/1，五系统全部在这同一对卡上重新测量；不将A10的LCS结果与A12旧基线计算配对加速比。算法冻结于0ab88db24，实际被测checkout为5eae4d46b；两者的python/sglang完全相同，后续提交仅包含验收驱动及证据。运行目录为远端a10-final，attempt为final-a10-r31b。
+
+第19轮A12历史诊断中，11个容量内组合的decode全部快于四个基线，BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）；这些数值不是最终dec4验收结果，且部分大BS的整请求E2E仍慢于LoopCache。最终报告将并列展示decode与整请求吞吐。
 
 用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。最新完整矩阵候选为`dfb9765a8867125655dca50babf1979e0222bafc`；独立开发worktree继续改进proposal策略。下文区分第10轮历史Profiler、最新第19轮矩阵与第26轮正确性诊断和第24轮新Profiler。用户已明确确认：γ与一致性门槛继续使用任务1冻结输入。
 
 ## 当前验收口径（用户明确确认）
 
-默认`lcs_decoupled_layers=4`，前4层spec读KV0，其余44层与verify共享KVut；保留显式dec2消融。greedy采用1-ULP argmax等价；原始完整logits差异仍披露，不要求bit-exact。Host以未开Profiler时完整worker控制区间的中位数/均值<0.2ms判断，最大值另列。输入继续为任务1冻结拼接prompt，正式速度固定原A12 GPU4/5、TP2、Lin2048/4096、Lout512、greedy、ignore_eos、512预热+3次测量。QK舍入实验已回退并停止。
+默认`lcs_decoupled_layers=4`，前4层spec读KV0，其余44层与verify共享KVut；保留显式dec2消融。greedy采用1-ULP argmax等价；原始完整logits差异仍披露，不要求bit-exact。Host以未开Profiler时完整worker控制区间的中位数/均值<0.2ms判断，最大值另列。输入继续为任务1冻结拼接prompt；按用户最新授权迁移至A10 GPU0/1，保持TP2、Lin2048/4096、Lout512、greedy、ignore_eos、512预热+3次测量。QK舍入实验已回退并停止。
 
-最终运行入口[run_final_pair.py](run_final_pair.py)固定两张原GPU的UUID，若存在外部进程则等待；每次服务启动再次preflight，全部阶段锁定同一SHA。脚本不终止其他任务。服务驱动退出后的真实KV pool OOM只记容量上限，绝不写成吞吐值。
+最终运行入口[run_final_pair.py](run_final_pair.py)固定所选GPU的UUID，若存在外部进程则等待；每次服务启动再次preflight，每套源码独立锁定SHA。脚本不终止其他任务。新卡组为`GPU-28724466-676c-013c-747a-ae88ed3f11ec`与`GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f`。四基线保持任务1实现与环境：SGLang基线55bd66a5b0，LoopCache官方e8bb649c26。真实KV pool OOM只记容量上限，绝不写成吞吐值。
 
 ## 历史正确性与Host状态
 

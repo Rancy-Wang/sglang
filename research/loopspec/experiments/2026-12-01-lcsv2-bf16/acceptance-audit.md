@@ -1,0 +1,36 @@
+# 最终验收证据清单
+
+状态：未完成最终验收。本清单区分实现核对、已完成的独立验证和仍在运行的A10配对验证，不把历史结果当作最终结果。
+
+用户最新授权：默认dec4，允许1-BF16-ULP argmax等价和Host中位/均值门槛；正确性仍用任务1冻结拼接输入；允许其他GPU，因此五系统统一迁移到A10 GPU0/1。停止QK rounding微调。
+
+被测checkout：`5eae4d46bc27ee68297c27025d53de5fe3694e3e`。与算法冻结提交`0ab88db247009f4e3813a8ea9057963737dd8a4e`相比，`python/sglang`无差异。四基线采用任务1原实现：SGLang `55bd66a5b0a3f2021b73a24831d2593417b521d9`，LoopCache `e8bb649c260dce7ece85958ce1288b131596c74e`。
+
+| 要求 | 当前证据 | 最终状态 |
+|---|---|---|
+| 全batch锁步四Tick，无跨深度lane | worker `split_recurrent_batch`保持原batch；runtime `run_tick`完整0..3 | 实现已核对 |
+| Tick0 B×4，其余B×5，每Tick完整48层 | runtime `run_tick`/`attend`，target保持独立hidden | 实现已核对；真实TP2/Graph预检查已运行 |
+| 验证尾KV隔离，接受后四depth批量提交 | `commit_verified_tail`在`finish`精确验证及EOS/长度裁剪后调用 | [分页commit oracle](evidence/r27/oracle-r27.json)通过 |
+| Handoff与内部Early-Pivot | `refine`在Tick1/2执行；内部条件`j < width-1`；采样阈值`p < .35q`，重置spec尾mask起点 | 实现已核对；[完整周期oracle](evidence/r31-precheck/cycle-final-r31.json)通过 |
+| 贪心与标准块级拒绝采样 | `sampling.verify_block`及`reject_sample`保留实际q、按正残差抽样；残差不重复top-p处理 | 单步及3/5-token联合分布oracle通过；统计测试不替代任意分布的数学证明 |
+| 仅浅层spec读KV0，其余共享KVut | runtime `attend`浅层MQ4+Q1，其余MQ5；默认4，可显式设2 | 实现已核对，遵循用户dec4授权 |
+| req_to_token分页、GPU长度、MQ1/4/5 | attention算子通过分页表和depth_map读取BF16主池 | [数值oracle](evidence/r27/oracle-r27.json)覆盖三种行数及Graph长度变化 |
+| BM16/BN32、共享前缀扫描、Split-K | attention stage1、`pick_splits(...,sm_count=108)`；target QK兼容AR舍入，draft使用TC；PV使用TC残差分解 | 实现已核对；不是纯粹只做一次TC QK的理想化原型 |
+| 单核Split/LSE与异构tail归并 | `_merge_splits_and_tail_kernel`合并前缀和verify/spec尾部 | 数值oracle通过 |
+| 所有权重、hidden与KV保持BF16 | runtime尾buffer和主pool类型；无KV量化路径 | 实现已核对；FP32/FP64概率累加不属于KV量化 |
+| 完整周期CUDA Graph与TP2同步 | 四静态Tick录在单个cycle graph；采样每周期广播一次uniforms | eager/Graph完整周期oracle通过；真实TP2预检查完成 |
+| 单算子max_err <0.01 | MQ1/4/5最大误差0.007560/0.008980/0.009228 | 通过；已确认最终源码未改变该算子 |
+| BS1/8贪心128 tokens、γ≥3.1 | dec4预检查3.256410/3.107034 | A10最终同卡复验待完成 |
+| 1-ULP argmax等价 | 修复位置映射后的同前缀254/2032位置，ULP外分叉0/0；完整logits非bit-exact | [独立审计](evidence/r29/tensor-audit-r29-fixed.json)通过；A10最终审计待完成 |
+| T1/top-p .7，无崩溃/乱码、γ≥3.0 | R31预检查γ3.215190/3.051051，18条均128 tokens，文本检查通过 | [预检查](evidence/r31-precheck/sampling-final-precheck.json)通过；A10最终复验待完成 |
+| Host中位/均值<0.2ms | 预检查全部worker周期中位0.189305、均值0.196948ms；最大0.685698ms；外层scheduler不在该计时区间 | A10最终独立Host待完成；保留各rank/BS明细 |
+| 同卡TP2、2048/4096→512、BS1..32 | A10 GPU0/1，五系统串行；每cell512预热+3测；冻结fixture逐字节复制 | 正在运行 |
+| 所有BS不慢于fixed，BS8/16≥1.7× | 必须由A10五系统完整矩阵计算，OOM/invalid不能填吞吐 | 待实测，禁止跨A10/A12拼比值 |
+| 显著高于LoopCache/DFlash/AR | 同卡比较decode，另列含prefill的整请求E2E | 待实测；历史整请求E2E有LoopCache领先点，不能宣称全面领先 |
+| 最终Profiler拆解 | 每个dec4周期应有204个MQ stage1；按CUPTI correlation筛选decode，再生成三表 | A10最终trace待完成；R24为历史证据 |
+| 干净worktree、启动脚本、总表、报告 | [启动脚本](launch_lcs_bf16.sh)、[完整验收驱动](run_final_pair.py)、[双口径总表生成器](compare_five_systems.py) | 代码已提交；最终报告和证据待汇总 |
+| 完成后释放GPU | 每个服务finally停止自身进程并保存gpu-after；禁止停止其他用户进程 | 预检查已释放；最终服务仍运行，最终清理待核实 |
+
+正式产物根目录：`/homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a10-final`，attempt `final-a10-r31b`。GPU UUID固定为`GPU-28724466-676c-013c-747a-ae88ed3f11ec`及`GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f`。每阶段重复检查卡占用与三个源码HEAD，不修改`~/repo/sglang`。
+
+接口支持范围为Ouro R4/48层、CUDA、BF16、page_size=1及本次冻结服务配置；不支持的penalty、grammar、logit_bias等请求显式拒绝。不能把本任务验收外推为全部SGLang模型或调度功能的验证。
