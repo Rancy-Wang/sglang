@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：10/10（候选10准备中；不得未经授权开展第11轮）。正式分支未晋升。
+- 状态：持续开发；旧10轮限制已由用户撤销，以下保留各轮历史。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -222,3 +222,9 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 
 第20轮473cc5d36尚未GPU验证；将和本轮一同验证，并单独保留两个提交。第21轮目的：避免稳定batch每cycle重复复制相同bank row IDs。每个CycleGraph持有CPU owner_rows tuple，只有成员/顺序/数量变化才更新pinned staging和GPU bank_ids；长度、tokens、masks仍每cycle由GPU bank更新，slots仍更新。相同物理row分配给新request不需要改索引，prefill已经重置该row的bank内容。
 风险：重排/缩小batch后stale索引与dummy填充、跨请求row复用。publication oracle增加不变/重排/缩小/恢复的实际_prepare_cycle输入检查；现有cycle oracle覆盖owner复用，真实TP2连续请求覆盖调度/完成路径。预期减少约一次H2D调用，但以未开Profiler的完整Host control实测为准。A12第19轮矩阵仍冻结dfb9765a88；A10/A11均占用，不接触；A13核查后使用空闲2/6开展独立功能验证，避免与A12测量争抢CPU。
+
+### 第21轮结果 / 第22轮AR原始logits审计
+
+2bf9dc7e85：A13空闲GPU2/6上publication和cycle oracle均通过，真实TP2 correctness/sampling驱动exit0，结束后2/6均4MiB且无本任务进程。默认dec2 greedy γ BS1/8=3.175/2.975110，sampling=3.256410/2.915352，BS8均失败。两rank合并的Host BS8中位.210806ms、均值.267239ms、最大1.820161ms，仍未达.2ms；BS1中位.195657ms，但均值.217442ms，不能仅凭中位数称全部通过。计时含首次graph replay初始化；完整摘要远端a13/host-gamma-r21.json。
+第19轮A12矩阵2048/BS32已有有效512token warmup和测量（约794tok/s），修复了此前barrier失效；全矩阵未结束，继续冻结dfb9765a88。
+第22轮只补诊断：AR audit专用sitecustomize在原生sample_generation之前保存每请求每位置原始top4 logits及全vocab finite检查，保留真实采样不改输出。通过native recurrent plan建立request row映射，不从输出token猜身份；正常服务/矩阵不加载该hook。目的为替换原先LCS幅值代理ULP，仍不把top4一致冒称完整logits一致。风险为hook映射与诊断同步干扰，所有数据仅用于数值审计。先静态核查再同模型AR audit，与同前缀LCS审计对齐；继续保留原γ/速度门槛。

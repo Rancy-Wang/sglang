@@ -277,6 +277,8 @@ def main():
         env['SGLANG_LCS_AUDIT_REFERENCE']=str(a.audit_reference.resolve())
         env['SGLANG_LCS_TRACE_LOGITS']='1'
         env['PYTHONPATH']=str(HERE/'audit_hooks')+':'+env['PYTHONPATH']
+    elif a.phase == 'audit' and a.system == 'ar':
+        env['PYTHONPATH']=str(HERE/'ar_audit_hooks')+':'+env['PYTHONPATH']
     if a.phase=='profile':
         env.update(SGLANG_RECURRENT_TRACE='1',SGLANG_PROFILE_V2='0')
     else:
