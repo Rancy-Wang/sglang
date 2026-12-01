@@ -1,0 +1,6 @@
+{
+  "passed": false,
+  "error": "AssertionError({'rid': 'lcs-l4096-b32-warmup-0', 'input_tokens': 4096, 'output_ids': [], 'events': [], 'sent': 2486671.521845835, 'meta': None})",
+  "phase": "matrix",
+  "sha": "06d68475492cf4a042e09ab6f2b0875422cc7a58"
+}

@@ -210,3 +210,10 @@ R16 A12矩阵2048/BS16三次约607tok/s，已超过fixed该点1.7×底线；BS32
 
 第18轮8d358db523正在A10独立验证；第16轮矩阵仍在A12运行，均不更新其checkout。第19轮目的：降低未接受KV槽释放的Host成本。将各请求已接受尾行按GPU counts前缀和映射到预留slot列表的连续前段；未使用槽成为单一后缀，worker仅一次slice+allocator.free，消除逐request切片、列表构造和额外torch.cat。这里连续的是reservation列表，实际物理页仍可乱序；不提前写主KV，完整4-depth target确认后才commit。
 风险：跨request KV串写、padding/zero-count、Graph重放时offset变化、错误释放已提交槽。验证：commit oracle使用乱序物理slot和request row、不同length/count；capture后改变counts含zero-count并将该行tail设NaN，确认已提交KV逐bit匹配且未提交槽保持sentinel；publication oracle核对释放连续后缀；完整cycle、TP2 greedy/sampling/Host和BS32矩阵。新增GPU cumsum在graph内部，Host计时定义不变。
+
+### 第19轮初验 / 第20轮greedy历史链选择
+
+dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部通过；服务启动前0/1被他人进程占用，preflight正确拒绝并退出1，无服务启动/无kill他人。随后A10八卡均占用；A11只读检查八卡也均占用。A12原4/5空闲后运行r19-host/sampling/matrix，clone冻结dfb9765a88；A12满BS8 Host中位TP0/1=.22560/.22121ms，greedyγ BS1/8=3.175/2.966423，均未全面达标。A13只读检查发现2/6约4MiB，需确认无compute进程后用于独立功能开发，避免干扰A12正式配对矩阵。
+第17轮dec4 sampling γ BS1/8=3.215190/3.064857，两项达标；与greedy结果一起仅作为显式消融，不替代dec2。第18轮默认dec2 greedy BS8=2.940666；调度预算明显减少首token barrier前已生成token数，但接受率尚未解决。
+第20轮目的：避免较新的错误root链覆盖已有正确root链。第13轮BS8非末尾665周期中22次出现current root不匹配最终纠正token、而archive root匹配。仅greedy finish在原有猜测基础上优先选择base==count且root==最终correction的archive后缀，仍以较新匹配链优先；全部候选下一轮重新完整R4验证，不保留旧KV/hidden；sampling完全不变。
+风险：绝对position/链优先级；验证cycle oracle添加device law在graph capture后变化的5→4→5→4 root轨迹，要求保留正确[4,6]而不是错误[5,8]，下一周期必须严格接受6再输出7；再跑真实TP2 greedy/sampling/审计。没有宣称该改动必然足够达到γ3.1。

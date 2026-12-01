@@ -26,14 +26,19 @@ def check(capture,greedy):
             get_key_buffer=lambda l:k[l],get_value_buffer=lambda l:v[l])
     embedding=torch.zeros((vocab,hidden),device=device,dtype=torch.bfloat16)
     embedding[:,0]=torch.arange(vocab,device=device)
+    predictions=((torch.arange(vocab,device=device)+1)%vocab).repeat(4,1)
+    depth=[0]
+    def advance(h,p,fb,t):
+        depth[0]=t
+        return h
     def logits(ids,h,head,fb):
         # Every recurrence has the same exact prediction, a successor token.
-        next_ids=(h[:,0].long()+1)%vocab
+        next_ids=predictions[depth[0],h[:,0].long()]
         out=torch.full((len(h),vocab),-100.,device=device)
         out.scatter_(1,next_ids[:,None],100.)
         return NS(next_token_logits=out)
     model=NS(config=NS(num_hidden_layers=layers,vocab_size=vocab,hidden_size=hidden),
-             model=NS(advance_loop=lambda h,p,fb,t:h),lm_head=None,logits_processor=logits)
+             model=NS(advance_loop=advance),lm_head=None,logits_processor=logits)
     worker=NS(bank=bank,req_to_token_pool=NS(req_to_token=table),embedding_table=embedding,decoupled_layers=2,
               model_runner=NS(device=device,model=model,token_to_kv_pool=pool,attn_backend=NS()))
     runtime.get_parallel=lambda:NS(tp_size=1)
@@ -75,6 +80,22 @@ def check(capture,greedy):
     assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[5,6]
     assert bank.lengths[owner]==3 and table[owner,3]==0
     assert graph.relay[:,0].tolist()==[6,3], 'relay must respect EOS clipping'
+    if greedy:
+        # The deeper intermediate root flips 5 -> 4 -> 5, while exact R4 says
+        # 4. Its saved [4,6] chain must beat the newer wrong-root [5,8] chain.
+        # Change device laws after capture to exercise actual replay state.
+        predictions[:,1]=torch.tensor([5,4,5,4],device=device)
+        predictions[:,4]=6;predictions[:,5]=8
+        bank.tokens[owner].zero_();bank.tokens[owner,0]=1
+        bank.width[owner]=1;bank.lengths[owner]=0;bank.remaining[owner]=8
+        bank.eos[owner].fill_(-1)
+        graph.slots[0]=torch.arange(60,64,device=device)
+        graph.replay()
+        assert graph.counts[0]==1 and graph.output[0,0]==4
+        assert bank.width[owner]==2 and bank.tokens[owner,:2].tolist()==[4,6]
+        graph.slots[0]=torch.arange(64,68,device=device)
+        graph.replay()
+        assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[6,7]
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
 def stochastic_chain(steps=3):

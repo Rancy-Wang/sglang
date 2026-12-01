@@ -301,7 +301,21 @@ class CycleGraph:
                 guesses = self.archive_tokens[:,archive].gather(1,index.clamp(0,3))
                 candidates = torch.where(valid,guesses,candidates)
                 available = available | valid
-            candidates = torch.where(in_chain,self.chain.gather(1,chain_index.clamp(0,3)),candidates)
+            chain_candidates = self.chain.gather(1,chain_index.clamp(0,3))
+            candidates = torch.where(in_chain,chain_candidates,candidates)
+            # A deeper handoff can temporarily move away from the eventual
+            # exact correction. Prefer a saved chain rooted at that correction
+            # over a newer guess conditioned on a different root. These remain
+            # proposals: every token receives the next complete R4 verify.
+            for archive in range(2):
+                index = desired-self.archive_base[:,archive,None]
+                matching_root = ((self.archive_base[:,archive] == count)
+                                 & (self.archive_tokens[:,archive,0] == correction))
+                valid = matching_root[:,None] & (index>=0) & (index<self.archive_length[:,archive,None])
+                guesses = self.archive_tokens[:,archive].gather(1,index.clamp(0,3))
+                candidates = torch.where(valid,guesses,candidates)
+            matching_root = (self.base == count) & (self.chain[:,0] == correction)
+            candidates = torch.where(in_chain & matching_root[:,None],chain_candidates,candidates)
             contiguous = (available | in_chain).long().cumprod(-1)
             next_width = 1 + contiguous.sum(-1)
             next_tokens = torch.cat((correction[:,None],candidates),1)
