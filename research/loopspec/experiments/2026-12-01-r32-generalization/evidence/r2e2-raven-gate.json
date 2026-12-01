@@ -1,0 +1,2655 @@
+{
+  "model": "/homes/ruoxi07/models/Raven-Llama-3.2",
+  "host": "a12.mit.edu",
+  "python": "/homes/ruoxi07/experiments/loopspec/2026-12-01-r32-generalization/env/bin/python",
+  "git_sha": "499e817d737109c2618af558549f8e32653fd2b1",
+  "versions": {
+    "torch": "2.14.1+cu130",
+    "transformers": "4.53.1"
+  },
+  "config": {
+    "n_embd": 2048,
+    "n_heads": 32,
+    "n_layers": 14,
+    "block_size": 1024,
+    "vocab_size": 128256,
+    "padded_vocab_size": 128256,
+    "padding_multiple": 4096,
+    "tie_embeddings": false,
+    "intermediate_size": 8192,
+    "bias": false,
+    "architecture_class_name": "RecurrentGPT",
+    "block_class_name": "SandwichBlock",
+    "norm_class_name": "RMSNorm_llama",
+    "norm_eps": 1e-05,
+    "mlp_class_name": "GatedMLP",
+    "nonlin_name": "SiLU",
+    "init_strategy": "takase",
+    "init_orthogonal": false,
+    "state_init": "like-init",
+    "injection_type": "linear",
+    "n_layers_in_recurrent_block": 6,
+    "mean_recurrence": 32,
+    "sampling_scheme": "poisson-lognormal-filling",
+    "mean_backprop_depth": 8,
+    "n_layers_in_prelude": 4,
+    "n_layers_in_coda": 4,
+    "qk_bias": false,
+    "activation_checkpoint_impl": "per-iteration",
+    "rope_base": 500000.0,
+    "torch_dtype": "bfloat16",
+    "transformers_version": "4.53.1",
+    "test_time_noise": 0,
+    "test_time_noise_type": "fixed",
+    "num_key_value_heads": 8,
+    "head_dim": 64,
+    "effective_expected_depth": 200,
+    "init_values": {
+      "embed_scale": 1.0,
+      "embedding": 0.008703882797784892,
+      "out_proj": 0.0005356869554443541,
+      "std": 0.008703882797784892
+    },
+    "return_dict": true,
+    "output_hidden_states": false,
+    "torchscript": false,
+    "use_bfloat16": false,
+    "tf_legacy_loss": false,
+    "pruned_heads": {},
+    "tie_word_embeddings": false,
+    "chunk_size_feed_forward": 0,
+    "is_encoder_decoder": false,
+    "is_decoder": false,
+    "cross_attention_hidden_size": null,
+    "add_cross_attention": false,
+    "tie_encoder_decoder": false,
+    "max_length": 20,
+    "min_length": 0,
+    "do_sample": false,
+    "early_stopping": false,
+    "num_beams": 1,
+    "num_beam_groups": 1,
+    "diversity_penalty": 0.0,
+    "temperature": 1.0,
+    "top_k": 50,
+    "top_p": 1.0,
+    "typical_p": 1.0,
+    "repetition_penalty": 1.0,
+    "length_penalty": 1.0,
+    "no_repeat_ngram_size": 0,
+    "encoder_no_repeat_ngram_size": 0,
+    "bad_words_ids": null,
+    "num_return_sequences": 1,
+    "output_scores": false,
+    "return_dict_in_generate": false,
+    "forced_bos_token_id": null,
+    "forced_eos_token_id": null,
+    "remove_invalid_values": false,
+    "exponential_decay_length_penalty": null,
+    "suppress_tokens": null,
+    "begin_suppress_tokens": null,
+    "architectures": [
+      "RavenForCausalLM"
+    ],
+    "finetuning_task": null,
+    "id2label": {
+      "0": "LABEL_0",
+      "1": "LABEL_1"
+    },
+    "label2id": {
+      "LABEL_0": 0,
+      "LABEL_1": 1
+    },
+    "tokenizer_class": null,
+    "prefix": null,
+    "bos_token_id": 65504,
+    "pad_token_id": 65509,
+    "eos_token_id": 65505,
+    "sep_token_id": null,
+    "decoder_start_token_id": null,
+    "task_specific_params": null,
+    "problem_type": null,
+    "_name_or_path": "/homes/ruoxi07/models/Raven-Llama-3.2",
+    "auto_map": {
+      "AutoConfig": "raven_config_minimal.RavenConfig",
+      "AutoModelForCausalLM": "raven_modeling_minimal.RavenForCausalLM"
+    },
+    "max_position_embeddings": 131072,
+    "model_type": "huginn_raven",
+    "rope_scaling": {
+      "factor": 32.0,
+      "high_freq_factor": 4.0,
+      "low_freq_factor": 1.0,
+      "original_max_position_embeddings": 8192,
+      "rope_type": "llama3"
+    },
+    "rope_theta": 500000.0,
+    "output_attentions": false
+  },
+  "chat_template": null,
+  "source_hashes": {
+    "raven_modeling_minimal.py": "4f7a86e9b4ce9e7331ac36f7a160d5b2f77a21da3e415fd1acfbea9503beaaab",
+    "raven_config_minimal.py": "36a39939e76dc9e8f7563187c6498e012ca7f64a3d86b32ff1daa7f4c41a4278"
+  },
+  "dtype": "bfloat16",
+  "R": 32,
+  "seed": 731,
+  "initialization": "native truncated-normal; RNG replay before each paired forward",
+  "stop": "fixed 64 predictions, EOS observed and recorded, not truncated for numerical gate",
+  "runs": [
+    {
+      "prompt": {
+        "id": 0,
+        "problem": "Find the sum of all integer bases $b>9$ for which $17_b$ is a divisor of $97_b.$",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: Find the sum of all integer bases $b>9$ for which $17_b$ is a divisor of $97_b.$\nAnswer:"
+          }
+        ],
+        "rendered": "Question: Find the sum of all integer bases $b>9$ for which $17_b$ is a divisor of $97_b.$\nAnswer:",
+        "input_ids": [
+          128000,
+          14924,
+          25,
+          7531,
+          279,
+          2694,
+          315,
+          682,
+          7698,
+          23963,
+          400,
+          65,
+          29,
+          24,
+          3,
+          369,
+          902,
+          400,
+          1114,
+          890,
+          3,
+          374,
+          264,
+          50209,
+          315,
+          400,
+          3534,
+          890,
+          2475,
+          198,
+          16533,
+          25
+        ],
+        "template_kind": "base-model Question/Answer completion; checkpoint has no chat template"
+      },
+      "native_tokens": [
+        400,
+        65,
+        28,
+        605,
+        11,
+        220,
+        806,
+        11,
+        220,
+        717,
+        11,
+        220,
+        1032,
+        11,
+        220,
+        975,
+        11,
+        220,
+        868,
+        11,
+        220,
+        845,
+        11,
+        220,
+        1114,
+        11,
+        220,
+        972,
+        11,
+        220,
+        777,
+        11,
+        220,
+        508,
+        11,
+        220,
+        1691,
+        11,
+        220,
+        1313,
+        11,
+        220,
+        1419,
+        11,
+        220,
+        1187,
+        11,
+        220,
+        914,
+        11,
+        220,
+        1627,
+        11,
+        220,
+        1544,
+        11,
+        220,
+        1591,
+        11,
+        220,
+        1682,
+        11,
+        220,
+        966
+      ],
+      "custom_tokens": [
+        400,
+        65,
+        28,
+        605,
+        11,
+        220,
+        806,
+        11,
+        220,
+        717,
+        11,
+        220,
+        1032,
+        11,
+        220,
+        975,
+        11,
+        220,
+        868,
+        11,
+        220,
+        845,
+        11,
+        220,
+        1114,
+        11,
+        220,
+        972,
+        11,
+        220,
+        777,
+        11,
+        220,
+        508,
+        11,
+        220,
+        1691,
+        11,
+        220,
+        1313,
+        11,
+        220,
+        1419,
+        11,
+        220,
+        1187,
+        11,
+        220,
+        914,
+        11,
+        220,
+        1627,
+        11,
+        220,
+        1544,
+        11,
+        220,
+        1591,
+        11,
+        220,
+        1682,
+        11,
+        220,
+        966
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 65,
+          "custom": 65
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 28,
+          "custom": 28
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 605,
+          "custom": 605
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 806,
+          "custom": 806
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 717,
+          "custom": 717
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 1032,
+          "custom": 1032
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 975,
+          "custom": 975
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 868,
+          "custom": 868
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 845,
+          "custom": 845
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 1114,
+          "custom": 1114
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 972,
+          "custom": 972
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 777,
+          "custom": 777
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 508,
+          "custom": 508
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 1691,
+          "custom": 1691
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 1313,
+          "custom": 1313
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 1419,
+          "custom": 1419
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 1187,
+          "custom": 1187
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 914,
+          "custom": 914
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 1627,
+          "custom": 1627
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 1544,
+          "custom": 1544
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 1591,
+          "custom": 1591
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 1682,
+          "custom": 1682
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 966,
+          "custom": 966
+        }
+      ],
+      "matches": 64,
+      "seconds": 19.240440402179956,
+      "passed": true
+    },
+    {
+      "prompt": {
+        "id": 1,
+        "problem": "In $\\triangle ABC$ points $D$ and $E$ lie on $\\overline{AB}$ so that $AD < AE < AB$, while points $F$ and $G$ lie on $\\overline{AC}$ so that $AF < AG < AC$. Suppose $AD = 4$, $DE = 16$, $EB = 8$, $AF = 13$, $FG = 52$, and $GC = 26$. Let $M$ be the reflection of $D$ through $F$, and let $N$ be the reflection of $G$ through $E$. The area of quadrilateral $DEGF$ is $288$. Find the area of heptagon $AFNBCEM$.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: In $\\triangle ABC$ points $D$ and $E$ lie on $\\overline{AB}$ so that $AD < AE < AB$, while points $F$ and $G$ lie on $\\overline{AC}$ so that $AF < AG < AC$. Suppose $AD = 4$, $DE = 16$, $EB = 8$, $AF = 13$, $FG = 52$, and $GC = 26$. Let $M$ be the reflection of $D$ through $F$, and let $N$ be the reflection of $G$ through $E$. The area of quadrilateral $DEGF$ is $288$. Find the area of heptagon $AFNBCEM$.\nAnswer:"
+          }
+        ],
+        "rendered": "Question: In $\\triangle ABC$ points $D$ and $E$ lie on $\\overline{AB}$ so that $AD < AE < AB$, while points $F$ and $G$ lie on $\\overline{AC}$ so that $AF < AG < AC$. Suppose $AD = 4$, $DE = 16$, $EB = 8$, $AF = 13$, $FG = 52$, and $GC = 26$. Let $M$ be the reflection of $D$ through $F$, and let $N$ be the reflection of $G$ through $E$. The area of quadrilateral $DEGF$ is $288$. Find the area of heptagon $AFNBCEM$.\nAnswer:",
+        "input_ids": [
+          128000,
+          14924,
+          25,
+          763,
+          59060,
+          56214,
+          19921,
+          3,
+          3585,
+          400,
+          35,
+          3,
+          323,
+          400,
+          36,
+          3,
+          10457,
+          389,
+          59060,
+          2017,
+          1074,
+          90,
+          1905,
+          32816,
+          779,
+          430,
+          400,
+          1846,
+          366,
+          43208,
+          366,
+          14469,
+          55976,
+          1418,
+          3585,
+          400,
+          37,
+          3,
+          323,
+          400,
+          38,
+          3,
+          10457,
+          389,
+          59060,
+          2017,
+          1074,
+          90,
+          1741,
+          32816,
+          779,
+          430,
+          400,
+          8440,
+          366,
+          15432,
+          366,
+          10807,
+          13244,
+          83710,
+          400,
+          1846,
+          284,
+          220,
+          19,
+          55976,
+          400,
+          1170,
+          284,
+          220,
+          845,
+          55976,
+          400,
+          8428,
+          284,
+          220,
+          23,
+          55976,
+          400,
+          8440,
+          284,
+          220,
+          1032,
+          55976,
+          400,
+          12270,
+          284,
+          220,
+          4103,
+          55976,
+          323,
+          400,
+          23710,
+          284,
+          220,
+          1627,
+          13244,
+          6914,
+          400,
+          44,
+          3,
+          387,
+          279,
+          22599,
+          315,
+          400,
+          35,
+          3,
+          1555,
+          400,
+          37,
+          55976,
+          323,
+          1095,
+          400,
+          45,
+          3,
+          387,
+          279,
+          22599,
+          315,
+          400,
+          38,
+          3,
+          1555,
+          400,
+          36,
+          13244,
+          578,
+          3158,
+          315,
+          30236,
+          44039,
+          400,
+          1170,
+          37432,
+          3,
+          374,
+          400,
+          15287,
+          13244,
+          7531,
+          279,
+          3158,
+          315,
+          568,
+          418,
+          6241,
+          400,
+          8440,
+          34442,
+          2152,
+          44,
+          3,
+          627,
+          16533,
+          25
+        ],
+        "template_kind": "base-model Question/Answer completion; checkpoint has no chat template"
+      },
+      "native_tokens": [
+        220,
+        15287,
+        271,
+        14924,
+        25,
+        6914,
+        400,
+        64,
+        62,
+        16,
+        11,
+        264,
+        62,
+        17,
+        11,
+        1144,
+        509,
+        2469,
+        11,
+        264,
+        15511,
+        605,
+        32816,
+        387,
+        264,
+        8668,
+        315,
+        6928,
+        26864,
+        1778,
+        430,
+        400,
+        64,
+        62,
+        16,
+        366,
+        264,
+        62,
+        17,
+        366,
+        1144,
+        4484,
+        2469,
+        366,
+        264,
+        15511,
+        605,
+        32816,
+        11,
+        400,
+        64,
+        62,
+        16,
+        489,
+        264,
+        62,
+        17,
+        489,
+        1144,
+        4484,
+        2469,
+        489,
+        264,
+        15511
+      ],
+      "custom_tokens": [
+        220,
+        15287,
+        271,
+        14924,
+        25,
+        6914,
+        400,
+        64,
+        62,
+        16,
+        11,
+        264,
+        62,
+        17,
+        11,
+        1144,
+        509,
+        2469,
+        11,
+        264,
+        15511,
+        605,
+        32816,
+        387,
+        264,
+        8668,
+        315,
+        6928,
+        26864,
+        1778,
+        430,
+        400,
+        64,
+        62,
+        16,
+        366,
+        264,
+        62,
+        17,
+        366,
+        1144,
+        4484,
+        2469,
+        366,
+        264,
+        15511,
+        605,
+        32816,
+        11,
+        400,
+        64,
+        62,
+        16,
+        489,
+        264,
+        62,
+        17,
+        489,
+        1144,
+        4484,
+        2469,
+        489,
+        264,
+        15511
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 15287,
+          "custom": 15287
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 271,
+          "custom": 271
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 14924,
+          "custom": 14924
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 25,
+          "custom": 25
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 6914,
+          "custom": 6914
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 64,
+          "custom": 64
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 16,
+          "custom": 16
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 17,
+          "custom": 17
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 1144,
+          "custom": 1144
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 509,
+          "custom": 509
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 2469,
+          "custom": 2469
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 15511,
+          "custom": 15511
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 605,
+          "custom": 605
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 32816,
+          "custom": 32816
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 387,
+          "custom": 387
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 8668,
+          "custom": 8668
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 315,
+          "custom": 315
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 6928,
+          "custom": 6928
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 26864,
+          "custom": 26864
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 1778,
+          "custom": 1778
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 430,
+          "custom": 430
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 64,
+          "custom": 64
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 16,
+          "custom": 16
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 366,
+          "custom": 366
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 17,
+          "custom": 17
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 366,
+          "custom": 366
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 1144,
+          "custom": 1144
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 4484,
+          "custom": 4484
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 2469,
+          "custom": 2469
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 366,
+          "custom": 366
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 15511,
+          "custom": 15511
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 605,
+          "custom": 605
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 32816,
+          "custom": 32816
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 64,
+          "custom": 64
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 16,
+          "custom": 16
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 489,
+          "custom": 489
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 17,
+          "custom": 17
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 489,
+          "custom": 489
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 1144,
+          "custom": 1144
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 4484,
+          "custom": 4484
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 2469,
+          "custom": 2469
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 489,
+          "custom": 489
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 15511,
+          "custom": 15511
+        }
+      ],
+      "matches": 64,
+      "seconds": 17.967387521173805,
+      "passed": true
+    },
+    {
+      "prompt": {
+        "id": 2,
+        "problem": "The $9$ members of a baseball team went to an ice-cream parlor after their game. Each player had a single scoop cone of chocolate, vanilla, or strawberry ice cream. At least one player chose each flavor, and the number of players who chose chocolate was greater than the number of players who chose vanilla, which was greater than the number of players who chose strawberry. Let $N$ be the number of different assignments of flavors to players that meet these conditions. Find the remainder when $N$ is divided by $1000.$",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: The $9$ members of a baseball team went to an ice-cream parlor after their game. Each player had a single scoop cone of chocolate, vanilla, or strawberry ice cream. At least one player chose each flavor, and the number of players who chose chocolate was greater than the number of players who chose vanilla, which was greater than the number of players who chose strawberry. Let $N$ be the number of different assignments of flavors to players that meet these conditions. Find the remainder when $N$ is divided by $1000.$\nAnswer:"
+          }
+        ],
+        "rendered": "Question: The $9$ members of a baseball team went to an ice-cream parlor after their game. Each player had a single scoop cone of chocolate, vanilla, or strawberry ice cream. At least one player chose each flavor, and the number of players who chose chocolate was greater than the number of players who chose vanilla, which was greater than the number of players who chose strawberry. Let $N$ be the number of different assignments of flavors to players that meet these conditions. Find the remainder when $N$ is divided by $1000.$\nAnswer:",
+        "input_ids": [
+          128000,
+          14924,
+          25,
+          578,
+          400,
+          24,
+          3,
+          3697,
+          315,
+          264,
+          20075,
+          2128,
+          4024,
+          311,
+          459,
+          10054,
+          12,
+          47100,
+          1370,
+          9761,
+          1306,
+          872,
+          1847,
+          13,
+          9062,
+          2851,
+          1047,
+          264,
+          3254,
+          57507,
+          22949,
+          315,
+          18414,
+          11,
+          33165,
+          11,
+          477,
+          73700,
+          10054,
+          12932,
+          13,
+          2468,
+          3325,
+          832,
+          2851,
+          14896,
+          1855,
+          17615,
+          11,
+          323,
+          279,
+          1396,
+          315,
+          4311,
+          889,
+          14896,
+          18414,
+          574,
+          7191,
+          1109,
+          279,
+          1396,
+          315,
+          4311,
+          889,
+          14896,
+          33165,
+          11,
+          902,
+          574,
+          7191,
+          1109,
+          279,
+          1396,
+          315,
+          4311,
+          889,
+          14896,
+          73700,
+          13,
+          6914,
+          400,
+          45,
+          3,
+          387,
+          279,
+          1396,
+          315,
+          2204,
+          32272,
+          315,
+          32523,
+          311,
+          4311,
+          430,
+          3449,
+          1521,
+          4787,
+          13,
+          7531,
+          279,
+          27410,
+          994,
+          400,
+          45,
+          3,
+          374,
+          18255,
+          555,
+          400,
+          1041,
+          15,
+          2475,
+          198,
+          16533,
+          25
+        ],
+        "template_kind": "base-model Question/Answer completion; checkpoint has no chat template"
+      },
+      "native_tokens": [
+        2057,
+        11886,
+        420,
+        3575,
+        11,
+        584,
+        1205,
+        311,
+        8417,
+        279,
+        1396,
+        315,
+        5627,
+        311,
+        9993,
+        32523,
+        311,
+        279,
+        4311,
+        1778,
+        430,
+        1855,
+        17615,
+        374,
+        12146,
+        555,
+        520,
+        3325,
+        832,
+        2851,
+        11,
+        323,
+        279,
+        1396,
+        315,
+        4311,
+        19301,
+        18414,
+        374,
+        7191,
+        1109,
+        279,
+        1396,
+        19301,
+        33165,
+        11,
+        902,
+        374,
+        7191,
+        1109,
+        279,
+        1396,
+        19301,
+        73700,
+        382,
+        10267,
+        596,
+        79164,
+        279,
+        1396,
+        315,
+        4311,
+        19301,
+        18414
+      ],
+      "custom_tokens": [
+        2057,
+        11886,
+        420,
+        3575,
+        11,
+        584,
+        1205,
+        311,
+        8417,
+        279,
+        1396,
+        315,
+        5627,
+        311,
+        9993,
+        32523,
+        311,
+        279,
+        4311,
+        1778,
+        430,
+        1855,
+        17615,
+        374,
+        12146,
+        555,
+        520,
+        3325,
+        832,
+        2851,
+        11,
+        323,
+        279,
+        1396,
+        315,
+        4311,
+        19301,
+        18414,
+        374,
+        7191,
+        1109,
+        279,
+        1396,
+        19301,
+        33165,
+        11,
+        902,
+        374,
+        7191,
+        1109,
+        279,
+        1396,
+        19301,
+        73700,
+        382,
+        10267,
+        596,
+        79164,
+        279,
+        1396,
+        315,
+        4311,
+        19301,
+        18414
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 2057,
+          "custom": 2057
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 11886,
+          "custom": 11886
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 420,
+          "custom": 420
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 3575,
+          "custom": 3575
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 584,
+          "custom": 584
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 1205,
+          "custom": 1205
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 311,
+          "custom": 311
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 8417,
+          "custom": 8417
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 1396,
+          "custom": 1396
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 315,
+          "custom": 315
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 5627,
+          "custom": 5627
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 311,
+          "custom": 311
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 9993,
+          "custom": 9993
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 32523,
+          "custom": 32523
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 311,
+          "custom": 311
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 4311,
+          "custom": 4311
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 1778,
+          "custom": 1778
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 430,
+          "custom": 430
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 1855,
+          "custom": 1855
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 17615,
+          "custom": 17615
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 374,
+          "custom": 374
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 12146,
+          "custom": 12146
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 555,
+          "custom": 555
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 520,
+          "custom": 520
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 3325,
+          "custom": 3325
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 832,
+          "custom": 832
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 2851,
+          "custom": 2851
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 323,
+          "custom": 323
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 1396,
+          "custom": 1396
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 315,
+          "custom": 315
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 4311,
+          "custom": 4311
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 19301,
+          "custom": 19301
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 18414,
+          "custom": 18414
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 374,
+          "custom": 374
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 7191,
+          "custom": 7191
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 1109,
+          "custom": 1109
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 1396,
+          "custom": 1396
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 19301,
+          "custom": 19301
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 33165,
+          "custom": 33165
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 11,
+          "custom": 11
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 902,
+          "custom": 902
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 374,
+          "custom": 374
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 7191,
+          "custom": 7191
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 1109,
+          "custom": 1109
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 1396,
+          "custom": 1396
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 19301,
+          "custom": 19301
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 73700,
+          "custom": 73700
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 382,
+          "custom": 382
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 10267,
+          "custom": 10267
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 596,
+          "custom": 596
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 79164,
+          "custom": 79164
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 1396,
+          "custom": 1396
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 315,
+          "custom": 315
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 4311,
+          "custom": 4311
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 19301,
+          "custom": 19301
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 18414,
+          "custom": 18414
+        }
+      ],
+      "matches": 64,
+      "seconds": 17.6577629102394,
+      "passed": true
+    },
+    {
+      "prompt": {
+        "id": 3,
+        "problem": "Find the number of ordered pairs $(x,y)$, where both $x$ and $y$ are integers between $-100$ and $100$ inclusive, such that $12x^2-xy-6y^2=0$.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: Find the number of ordered pairs $(x,y)$, where both $x$ and $y$ are integers between $-100$ and $100$ inclusive, such that $12x^2-xy-6y^2=0$.\nAnswer:"
+          }
+        ],
+        "rendered": "Question: Find the number of ordered pairs $(x,y)$, where both $x$ and $y$ are integers between $-100$ and $100$ inclusive, such that $12x^2-xy-6y^2=0$.\nAnswer:",
+        "input_ids": [
+          128000,
+          14924,
+          25,
+          7531,
+          279,
+          1396,
+          315,
+          11713,
+          13840,
+          5035,
+          87,
+          7509,
+          15437,
+          11,
+          1405,
+          2225,
+          400,
+          87,
+          3,
+          323,
+          400,
+          88,
+          3,
+          527,
+          26864,
+          1990,
+          400,
+          12,
+          1041,
+          3,
+          323,
+          400,
+          1041,
+          3,
+          29408,
+          11,
+          1778,
+          430,
+          400,
+          717,
+          87,
+          61,
+          17,
+          12,
+          4223,
+          12,
+          21,
+          88,
+          61,
+          17,
+          28,
+          15,
+          3,
+          627,
+          16533,
+          25
+        ],
+        "template_kind": "base-model Question/Answer completion; checkpoint has no chat template"
+      },
+      "native_tokens": [
+        400,
+        17,
+        67526,
+        70869,
+        25,
+        2057,
+        11886,
+        279,
+        24524,
+        400,
+        717,
+        87,
+        61,
+        17,
+        482,
+        31884,
+        482,
+        220,
+        21,
+        88,
+        61,
+        17,
+        284,
+        220,
+        15,
+        55976,
+        584,
+        649,
+        1005,
+        279,
+        1749,
+        315,
+        2144,
+        5620,
+        477,
+        50068,
+        13,
+        6914,
+        596,
+        1456,
+        50068,
+        13,
+        63297,
+        400,
+        87,
+        284,
+        56053,
+        55976,
+        1405,
+        400,
+        74,
+        3,
+        374,
+        264,
+        6926,
+        13,
+        3804,
+        3781,
+        10831,
+        400,
+        87,
+        284,
+        56053,
+        3
+      ],
+      "custom_tokens": [
+        400,
+        17,
+        67526,
+        70869,
+        25,
+        2057,
+        11886,
+        279,
+        24524,
+        400,
+        717,
+        87,
+        61,
+        17,
+        482,
+        31884,
+        482,
+        220,
+        21,
+        88,
+        61,
+        17,
+        284,
+        220,
+        15,
+        55976,
+        584,
+        649,
+        1005,
+        279,
+        1749,
+        315,
+        2144,
+        5620,
+        477,
+        50068,
+        13,
+        6914,
+        596,
+        1456,
+        50068,
+        13,
+        63297,
+        400,
+        87,
+        284,
+        56053,
+        55976,
+        1405,
+        400,
+        74,
+        3,
+        374,
+        264,
+        6926,
+        13,
+        3804,
+        3781,
+        10831,
+        400,
+        87,
+        284,
+        56053,
+        3
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 17,
+          "custom": 17
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 67526,
+          "custom": 67526
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 70869,
+          "custom": 70869
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 25,
+          "custom": 25
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 2057,
+          "custom": 2057
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 11886,
+          "custom": 11886
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 24524,
+          "custom": 24524
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 717,
+          "custom": 717
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 87,
+          "custom": 87
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 61,
+          "custom": 61
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 17,
+          "custom": 17
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 482,
+          "custom": 482
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 31884,
+          "custom": 31884
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 482,
+          "custom": 482
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 21,
+          "custom": 21
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 88,
+          "custom": 88
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 61,
+          "custom": 61
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 17,
+          "custom": 17
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 284,
+          "custom": 284
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 220,
+          "custom": 220
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 15,
+          "custom": 15
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 55976,
+          "custom": 55976
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 584,
+          "custom": 584
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 649,
+          "custom": 649
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 1005,
+          "custom": 1005
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 279,
+          "custom": 279
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 1749,
+          "custom": 1749
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 315,
+          "custom": 315
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 2144,
+          "custom": 2144
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 5620,
+          "custom": 5620
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 477,
+          "custom": 477
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 50068,
+          "custom": 50068
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 13,
+          "custom": 13
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 6914,
+          "custom": 6914
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 596,
+          "custom": 596
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 1456,
+          "custom": 1456
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 50068,
+          "custom": 50068
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 13,
+          "custom": 13
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 63297,
+          "custom": 63297
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 87,
+          "custom": 87
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 284,
+          "custom": 284
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 56053,
+          "custom": 56053
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 55976,
+          "custom": 55976
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 1405,
+          "custom": 1405
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 74,
+          "custom": 74
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 3,
+          "custom": 3
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 374,
+          "custom": 374
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 6926,
+          "custom": 6926
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 13,
+          "custom": 13
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 3804,
+          "custom": 3804
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 3781,
+          "custom": 3781
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 10831,
+          "custom": 10831
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 400,
+          "custom": 400
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 87,
+          "custom": 87
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 284,
+          "custom": 284
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 56053,
+          "custom": 56053
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 3,
+          "custom": 3
+        }
+      ],
+      "matches": 64,
+      "seconds": 17.149990430567414,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

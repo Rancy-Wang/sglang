@@ -55,3 +55,15 @@
 - Per-position initial states drawn with native initializer, frozen and passed to native HF via input_states for an additional first64 check. No zero latent, no carried verifier state. Prelude/coda include all physical layers; no fake recurrence dimension for nonrecurrent layers.
 - Output artifacts: per-prompt .pt caches stay remote; JSON records full matrices, prompt IDs, trajectories, measurements, time and source/config identity. Abort if prior gate is not passed.
 - Result: pending.
+
+### Candidate 3 outcome
+
+- Code commit e0fb111ffaced5aa84b355c9e868f16235adc28c, A12 wrappers Raven 899970 GPU1 / Huginn 899972 GPU2. Logs r3-raven-a.log and r3-huginn-a.log in remote task directory; both exit 1 at first batched probe numeric gate (batch=8, prompt0, probe0, maxdiff=0.125).
+- Both first-prompt 256-token native AR trajectories saved to raven-a/trajectory-0.pt and huginn-a/trajectory-0.pt. Explicit initial-state first64 HF gate passed before scan. No substitution results accepted from failed batch run.
+
+## Candidate 4/10
+
+- Planned fallback changes execution behavior to --batch-size 1; counted conservatively as a new candidate. No numerical threshold, prompt, probe, or substitution scope reduced. Existing trajectory reused after prompt identity check. Engine/source unchanged from candidate3.
+- Scope: run command behavior only; remaining Part A on same GPUs, followed by Part B implementation in a later candidate.
+- Exact remote command pattern: CUDA_VISIBLE_DEVICES={1,2} <task>/env/bin/python -u research/loopspec/experiments/2026-12-01-r32-generalization/part_a.py --model /homes/ruoxi07/models/{Raven-Llama-3.2,Huginn-3.5B} --inputs /homes/ruoxi07/experiments/loopvq/2026-11-30-specvq/aime25-inputs.json --gate <task>/r2e2-{raven,huginn}-gate.json --outdir <task>/{raven,huginn}-a --batch-size 1. Logs r4-{raven,huginn}-a.log/.exit.
+- Result: pending.

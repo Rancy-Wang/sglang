@@ -1,0 +1,2718 @@
+{
+  "model": "/homes/ruoxi07/models/Huginn-3.5B",
+  "host": "a12.mit.edu",
+  "python": "/homes/ruoxi07/experiments/loopspec/2026-12-01-r32-generalization/env/bin/python",
+  "git_sha": "499e817d737109c2618af558549f8e32653fd2b1",
+  "versions": {
+    "torch": "2.14.1+cu130",
+    "transformers": "4.53.1"
+  },
+  "config": {
+    "n_embd": 5280,
+    "n_heads": 55,
+    "n_layers": 8,
+    "block_size": 4096,
+    "vocab_size": 65536,
+    "padded_vocab_size": 65536,
+    "padding_multiple": 4096,
+    "tie_embeddings": true,
+    "intermediate_size": 17920,
+    "bias": false,
+    "architecture_class_name": "RecurrentGPT",
+    "block_class_name": "SandwichBlock",
+    "norm_class_name": "RMSNorm_llama",
+    "norm_eps": 1e-06,
+    "mlp_class_name": "GatedMLP",
+    "nonlin_name": "SiLU",
+    "init_strategy": "takase",
+    "init_orthogonal": false,
+    "state_init": "like-init",
+    "injection_type": "linear",
+    "n_layers_in_recurrent_block": 4,
+    "mean_recurrence": 32,
+    "sampling_scheme": "poisson-lognormal-filling",
+    "mean_backprop_depth": 8,
+    "n_layers_in_prelude": 2,
+    "n_layers_in_coda": 2,
+    "qk_bias": true,
+    "activation_checkpoint_impl": "per-iteration",
+    "rope_base": 50000,
+    "torch_dtype": "bfloat16",
+    "transformers_version": "4.53.1",
+    "test_time_noise": 0,
+    "test_time_noise_type": "fixed",
+    "num_key_value_heads": 55,
+    "head_dim": 96,
+    "effective_expected_depth": 132,
+    "init_values": {
+      "embed_scale": 72.6636084983398,
+      "embedding": 0.008703882797784892,
+      "out_proj": 0.0005356869554443541,
+      "std": 0.008703882797784892
+    },
+    "return_dict": true,
+    "output_hidden_states": false,
+    "torchscript": false,
+    "use_bfloat16": false,
+    "tf_legacy_loss": false,
+    "pruned_heads": {},
+    "tie_word_embeddings": true,
+    "chunk_size_feed_forward": 0,
+    "is_encoder_decoder": false,
+    "is_decoder": false,
+    "cross_attention_hidden_size": null,
+    "add_cross_attention": false,
+    "tie_encoder_decoder": false,
+    "max_length": 20,
+    "min_length": 0,
+    "do_sample": false,
+    "early_stopping": false,
+    "num_beams": 1,
+    "num_beam_groups": 1,
+    "diversity_penalty": 0.0,
+    "temperature": 1.0,
+    "top_k": 50,
+    "top_p": 1.0,
+    "typical_p": 1.0,
+    "repetition_penalty": 1.0,
+    "length_penalty": 1.0,
+    "no_repeat_ngram_size": 0,
+    "encoder_no_repeat_ngram_size": 0,
+    "bad_words_ids": null,
+    "num_return_sequences": 1,
+    "output_scores": false,
+    "return_dict_in_generate": false,
+    "forced_bos_token_id": null,
+    "forced_eos_token_id": null,
+    "remove_invalid_values": false,
+    "exponential_decay_length_penalty": null,
+    "suppress_tokens": null,
+    "begin_suppress_tokens": null,
+    "architectures": [
+      "RavenForCausalLM"
+    ],
+    "finetuning_task": null,
+    "id2label": {
+      "0": "LABEL_0",
+      "1": "LABEL_1"
+    },
+    "label2id": {
+      "LABEL_0": 0,
+      "LABEL_1": 1
+    },
+    "tokenizer_class": null,
+    "prefix": null,
+    "bos_token_id": 65504,
+    "pad_token_id": 65509,
+    "eos_token_id": 65505,
+    "sep_token_id": null,
+    "decoder_start_token_id": null,
+    "task_specific_params": null,
+    "problem_type": null,
+    "_name_or_path": "/homes/ruoxi07/models/Huginn-3.5B",
+    "auto_map": {
+      "AutoConfig": "raven_config_minimal.RavenConfig",
+      "AutoModelForCausalLM": "raven_modeling_minimal.RavenForCausalLM"
+    },
+    "model_type": "huginn_raven",
+    "output_attentions": false
+  },
+  "chat_template": "{% set loop_messages = messages %}{% for message in loop_messages %}{% set start_content = '<|begin_header|>' %}{% set end_content = message['content'] | trim  + '<|end_turn|>' %}{% if loop.index0 == 0 %}{% set start_content = bos_token + start_content %}{% endif %}{% if message['role'] == 'Huginn' or message['role'] == 'assistant' %}{% set start_content = start_content + 'Huginn<|end_header|>\n\n' %}{{ start_content }}{% generation %}{{ end_content }}{% endgeneration %}{% else %}{% set start_content = start_content + message['role'] + '<|end_header|>\n\n' %}{{ start_content }}{{ end_content }}{% endif %}{% endfor %}{% if add_generation_prompt %}{{ '<|begin_header|>Huginn<|end_header|>\n\n' }}{% else %}{{ '<|end_text|>' }}{% endif %}",
+  "source_hashes": {
+    "raven_modeling_minimal.py": "a1d447da93c605a6dc11fbc17cbc7185663f4a41ae12335b34b5847edf0f84aa",
+    "raven_config_minimal.py": "36a39939e76dc9e8f7563187c6498e012ca7f64a3d86b32ff1daa7f4c41a4278"
+  },
+  "dtype": "bfloat16",
+  "R": 32,
+  "seed": 731,
+  "initialization": "native truncated-normal; RNG replay before each paired forward",
+  "stop": "fixed 64 predictions, EOS observed and recorded, not truncated for numerical gate",
+  "runs": [
+    {
+      "prompt": {
+        "id": 0,
+        "problem": "Find the sum of all integer bases $b>9$ for which $17_b$ is a divisor of $97_b.$",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: Find the sum of all integer bases $b>9$ for which $17_b$ is a divisor of $97_b.$\nAnswer:"
+          }
+        ],
+        "rendered": "<|begin_text|><|begin_header|>user<|end_header|>\n\nQuestion: Find the sum of all integer bases $b>9$ for which $17_b$ is a divisor of $97_b.$\nAnswer:<|end_turn|><|begin_header|>Huginn<|end_header|>\n\n",
+        "input_ids": [
+          65504,
+          65506,
+          5733,
+          65507,
+          301,
+          8849,
+          58,
+          6017,
+          264,
+          1758,
+          286,
+          611,
+          2221,
+          8500,
+          269,
+          98,
+          62,
+          57,
+          36,
+          330,
+          563,
+          269,
+          49,
+          55,
+          95,
+          98,
+          36,
+          305,
+          259,
+          5705,
+          286,
+          269,
+          57,
+          55,
+          95,
+          98,
+          46,
+          36,
+          10,
+          8718,
+          58,
+          65508,
+          65506,
+          72,
+          3125,
+          20359,
+          65507,
+          301
+        ],
+        "template_kind": "checkpoint chat template"
+      },
+      "native_tokens": [
+        790,
+        524,
+        269,
+        57,
+        55,
+        95,
+        98,
+        328,
+        1160,
+        98,
+        425,
+        1048,
+        36,
+        46,
+        743,
+        2482,
+        302,
+        1134,
+        264,
+        1758,
+        286,
+        611,
+        2221,
+        8500,
+        269,
+        98,
+        62,
+        57,
+        36,
+        330,
+        563,
+        269,
+        49,
+        55,
+        95,
+        98,
+        36,
+        305,
+        259,
+        5705,
+        286,
+        269,
+        57,
+        55,
+        95,
+        98,
+        36,
+        46,
+        301,
+        1966,
+        269,
+        49,
+        55,
+        95,
+        98,
+        36,
+        305,
+        259,
+        5705,
+        286,
+        269,
+        57,
+        55,
+        95
+      ],
+      "custom_tokens": [
+        790,
+        524,
+        269,
+        57,
+        55,
+        95,
+        98,
+        328,
+        1160,
+        98,
+        425,
+        1048,
+        36,
+        46,
+        743,
+        2482,
+        302,
+        1134,
+        264,
+        1758,
+        286,
+        611,
+        2221,
+        8500,
+        269,
+        98,
+        62,
+        57,
+        36,
+        330,
+        563,
+        269,
+        49,
+        55,
+        95,
+        98,
+        36,
+        305,
+        259,
+        5705,
+        286,
+        269,
+        57,
+        55,
+        95,
+        98,
+        36,
+        46,
+        301,
+        1966,
+        269,
+        49,
+        55,
+        95,
+        98,
+        36,
+        305,
+        259,
+        5705,
+        286,
+        269,
+        57,
+        55,
+        95
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 790,
+          "custom": 790
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 524,
+          "custom": 524
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 57,
+          "custom": 57
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 55,
+          "custom": 55
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 95,
+          "custom": 95
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 328,
+          "custom": 328
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 1160,
+          "custom": 1160
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 425,
+          "custom": 425
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 1048,
+          "custom": 1048
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 743,
+          "custom": 743
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 2482,
+          "custom": 2482
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 302,
+          "custom": 302
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 1134,
+          "custom": 1134
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 1758,
+          "custom": 1758
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 286,
+          "custom": 286
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 611,
+          "custom": 611
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 2221,
+          "custom": 2221
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 8500,
+          "custom": 8500
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 62,
+          "custom": 62
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 57,
+          "custom": 57
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 330,
+          "custom": 330
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 563,
+          "custom": 563
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 55,
+          "custom": 55
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 95,
+          "custom": 95
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 305,
+          "custom": 305
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 259,
+          "custom": 259
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 5705,
+          "custom": 5705
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 286,
+          "custom": 286
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 57,
+          "custom": 57
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 55,
+          "custom": 55
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 95,
+          "custom": 95
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 301,
+          "custom": 301
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 1966,
+          "custom": 1966
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 55,
+          "custom": 55
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 95,
+          "custom": 95
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 305,
+          "custom": 305
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 259,
+          "custom": 259
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 5705,
+          "custom": 5705
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 286,
+          "custom": 286
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 57,
+          "custom": 57
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 55,
+          "custom": 55
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 95,
+          "custom": 95
+        }
+      ],
+      "matches": 64,
+      "seconds": 17.5048550022766,
+      "passed": true
+    },
+    {
+      "prompt": {
+        "id": 1,
+        "problem": "In $\\triangle ABC$ points $D$ and $E$ lie on $\\overline{AB}$ so that $AD < AE < AB$, while points $F$ and $G$ lie on $\\overline{AC}$ so that $AF < AG < AC$. Suppose $AD = 4$, $DE = 16$, $EB = 8$, $AF = 13$, $FG = 52$, and $GC = 26$. Let $M$ be the reflection of $D$ through $F$, and let $N$ be the reflection of $G$ through $E$. The area of quadrilateral $DEGF$ is $288$. Find the area of heptagon $AFNBCEM$.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: In $\\triangle ABC$ points $D$ and $E$ lie on $\\overline{AB}$ so that $AD < AE < AB$, while points $F$ and $G$ lie on $\\overline{AC}$ so that $AF < AG < AC$. Suppose $AD = 4$, $DE = 16$, $EB = 8$, $AF = 13$, $FG = 52$, and $GC = 26$. Let $M$ be the reflection of $D$ through $F$, and let $N$ be the reflection of $G$ through $E$. The area of quadrilateral $DEGF$ is $288$. Find the area of heptagon $AFNBCEM$.\nAnswer:"
+          }
+        ],
+        "rendered": "<|begin_text|><|begin_header|>user<|end_header|>\n\nQuestion: In $\\triangle ABC$ points $D$ and $E$ lie on $\\overline{AB}$ so that $AD < AE < AB$, while points $F$ and $G$ lie on $\\overline{AC}$ so that $AF < AG < AC$. Suppose $AD = 4$, $DE = 16$, $EB = 8$, $AF = 13$, $FG = 52$, and $GC = 26$. Let $M$ be the reflection of $D$ through $F$, and let $N$ be the reflection of $G$ through $E$. The area of quadrilateral $DEGF$ is $288$. Find the area of heptagon $AFNBCEM$.\nAnswer:<|end_turn|><|begin_header|>Huginn<|end_header|>\n\n",
+        "input_ids": [
+          65504,
+          65506,
+          5733,
+          65507,
+          301,
+          8849,
+          58,
+          661,
+          269,
+          6518,
+          12789,
+          36,
+          1393,
+          269,
+          68,
+          36,
+          295,
+          269,
+          69,
+          36,
+          6383,
+          361,
+          269,
+          1222,
+          123,
+          2962,
+          125,
+          36,
+          731,
+          337,
+          269,
+          4702,
+          871,
+          25964,
+          871,
+          9919,
+          36,
+          44,
+          1537,
+          1393,
+          269,
+          70,
+          36,
+          295,
+          269,
+          71,
+          36,
+          6383,
+          361,
+          269,
+          1222,
+          123,
+          3489,
+          125,
+          36,
+          731,
+          337,
+          269,
+          11857,
+          871,
+          29383,
+          871,
+          11946,
+          36,
+          46,
+          3601,
+          269,
+          4702,
+          328,
+          643,
+          36,
+          44,
+          269,
+          2477,
+          328,
+          345,
+          54,
+          36,
+          44,
+          269,
+          23258,
+          328,
+          1056,
+          36,
+          44,
+          269,
+          11857,
+          328,
+          345,
+          51,
+          36,
+          44,
+          269,
+          12244,
+          328,
+          742,
+          50,
+          36,
+          44,
+          295,
+          269,
+          6907,
+          328,
+          402,
+          54,
+          36,
+          46,
+          1106,
+          269,
+          77,
+          36,
+          367,
+          264,
+          7519,
+          286,
+          269,
+          68,
+          36,
+          1365,
+          269,
+          70,
+          36,
+          44,
+          295,
+          1078,
+          269,
+          78,
+          36,
+          367,
+          264,
+          7519,
+          286,
+          269,
+          71,
+          36,
+          1365,
+          269,
+          69,
+          36,
+          46,
+          428,
+          2673,
+          286,
+          17869,
+          269,
+          2477,
+          12637,
+          36,
+          305,
+          269,
+          50,
+          56,
+          56,
+          36,
+          46,
+          6017,
+          264,
+          2673,
+          286,
+          48252,
+          12727,
+          269,
+          11857,
+          78,
+          4448,
+          6815,
+          36,
+          46,
+          10,
+          8718,
+          58,
+          65508,
+          65506,
+          72,
+          3125,
+          20359,
+          65507,
+          301
+        ],
+        "template_kind": "checkpoint chat template"
+      },
+      "native_tokens": [
+        49,
+        46,
+        935,
+        7324,
+        264,
+        1393,
+        295,
+        877,
+        4959,
+        503,
+        58,
+        10,
+        523,
+        45,
+        1106,
+        269,
+        68,
+        36,
+        295,
+        269,
+        69,
+        36,
+        367,
+        361,
+        269,
+        1222,
+        123,
+        2962,
+        125,
+        36,
+        639,
+        337,
+        269,
+        4702,
+        871,
+        25964,
+        871,
+        9919,
+        36,
+        46,
+        10,
+        523,
+        45,
+        1106,
+        269,
+        70,
+        36,
+        295,
+        269,
+        71,
+        36,
+        367,
+        361,
+        269,
+        1222,
+        123,
+        3489,
+        125,
+        36,
+        639,
+        337,
+        269,
+        11857,
+        871
+      ],
+      "custom_tokens": [
+        49,
+        46,
+        935,
+        7324,
+        264,
+        1393,
+        295,
+        877,
+        4959,
+        503,
+        58,
+        10,
+        523,
+        45,
+        1106,
+        269,
+        68,
+        36,
+        295,
+        269,
+        69,
+        36,
+        367,
+        361,
+        269,
+        1222,
+        123,
+        2962,
+        125,
+        36,
+        639,
+        337,
+        269,
+        4702,
+        871,
+        25964,
+        871,
+        9919,
+        36,
+        46,
+        10,
+        523,
+        45,
+        1106,
+        269,
+        70,
+        36,
+        295,
+        269,
+        71,
+        36,
+        367,
+        361,
+        269,
+        1222,
+        123,
+        3489,
+        125,
+        36,
+        639,
+        337,
+        269,
+        11857,
+        871
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 935,
+          "custom": 935
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 7324,
+          "custom": 7324
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 1393,
+          "custom": 1393
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 877,
+          "custom": 877
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 4959,
+          "custom": 4959
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 503,
+          "custom": 503
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 58,
+          "custom": 58
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 10,
+          "custom": 10
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 523,
+          "custom": 523
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 45,
+          "custom": 45
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 1106,
+          "custom": 1106
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 68,
+          "custom": 68
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 69,
+          "custom": 69
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 367,
+          "custom": 367
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 361,
+          "custom": 361
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 1222,
+          "custom": 1222
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 123,
+          "custom": 123
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 2962,
+          "custom": 2962
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 125,
+          "custom": 125
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 639,
+          "custom": 639
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 337,
+          "custom": 337
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 4702,
+          "custom": 4702
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 871,
+          "custom": 871
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 25964,
+          "custom": 25964
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 871,
+          "custom": 871
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 9919,
+          "custom": 9919
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 10,
+          "custom": 10
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 523,
+          "custom": 523
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 45,
+          "custom": 45
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 1106,
+          "custom": 1106
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 70,
+          "custom": 70
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 71,
+          "custom": 71
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 367,
+          "custom": 367
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 361,
+          "custom": 361
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 1222,
+          "custom": 1222
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 123,
+          "custom": 123
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 3489,
+          "custom": 3489
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 125,
+          "custom": 125
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 639,
+          "custom": 639
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 337,
+          "custom": 337
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 11857,
+          "custom": 11857
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 871,
+          "custom": 871
+        }
+      ],
+      "matches": 64,
+      "seconds": 17.80723085394129,
+      "passed": true
+    },
+    {
+      "prompt": {
+        "id": 2,
+        "problem": "The $9$ members of a baseball team went to an ice-cream parlor after their game. Each player had a single scoop cone of chocolate, vanilla, or strawberry ice cream. At least one player chose each flavor, and the number of players who chose chocolate was greater than the number of players who chose vanilla, which was greater than the number of players who chose strawberry. Let $N$ be the number of different assignments of flavors to players that meet these conditions. Find the remainder when $N$ is divided by $1000.$",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: The $9$ members of a baseball team went to an ice-cream parlor after their game. Each player had a single scoop cone of chocolate, vanilla, or strawberry ice cream. At least one player chose each flavor, and the number of players who chose chocolate was greater than the number of players who chose vanilla, which was greater than the number of players who chose strawberry. Let $N$ be the number of different assignments of flavors to players that meet these conditions. Find the remainder when $N$ is divided by $1000.$\nAnswer:"
+          }
+        ],
+        "rendered": "<|begin_text|><|begin_header|>user<|end_header|>\n\nQuestion: The $9$ members of a baseball team went to an ice-cream parlor after their game. Each player had a single scoop cone of chocolate, vanilla, or strawberry ice cream. At least one player chose each flavor, and the number of players who chose chocolate was greater than the number of players who chose vanilla, which was greater than the number of players who chose strawberry. Let $N$ be the number of different assignments of flavors to players that meet these conditions. Find the remainder when $N$ is divided by $1000.$\nAnswer:<|end_turn|><|begin_header|>Huginn<|end_header|>\n\n",
+        "input_ids": [
+          65504,
+          65506,
+          5733,
+          65507,
+          301,
+          8849,
+          58,
+          428,
+          269,
+          57,
+          36,
+          5220,
+          286,
+          259,
+          26554,
+          4734,
+          8227,
+          302,
+          374,
+          9794,
+          45,
+          872,
+          401,
+          548,
+          3071,
+          1938,
+          877,
+          3404,
+          46,
+          4256,
+          5819,
+          1896,
+          259,
+          2062,
+          48136,
+          5649,
+          286,
+          15102,
+          44,
+          22438,
+          44,
+          442,
+          50389,
+          9794,
+          13798,
+          46,
+          3766,
+          2011,
+          684,
+          5819,
+          12759,
+          727,
+          10739,
+          44,
+          295,
+          264,
+          786,
+          286,
+          6651,
+          1786,
+          12759,
+          15102,
+          861,
+          3861,
+          989,
+          264,
+          786,
+          286,
+          6651,
+          1786,
+          12759,
+          22438,
+          44,
+          563,
+          861,
+          3861,
+          989,
+          264,
+          786,
+          286,
+          6651,
+          1786,
+          12759,
+          50389,
+          46,
+          1106,
+          269,
+          78,
+          36,
+          367,
+          264,
+          786,
+          286,
+          1156,
+          14311,
+          286,
+          16103,
+          302,
+          6651,
+          337,
+          4918,
+          907,
+          1844,
+          46,
+          6017,
+          264,
+          6108,
+          944,
+          269,
+          78,
+          36,
+          305,
+          5799,
+          404,
+          269,
+          49,
+          48,
+          48,
+          48,
+          46,
+          36,
+          10,
+          8718,
+          58,
+          65508,
+          65506,
+          72,
+          3125,
+          20359,
+          65507,
+          301
+        ],
+        "template_kind": "checkpoint chat template"
+      },
+      "native_tokens": [
+        49,
+        46,
+        935,
+        7324,
+        22474,
+        1494,
+        10,
+        523,
+        991,
+        269,
+        97,
+        36,
+        44,
+        269,
+        98,
+        36,
+        44,
+        295,
+        269,
+        99,
+        36,
+        2885,
+        264,
+        786,
+        286,
+        6651,
+        1786,
+        12759,
+        15102,
+        44,
+        22438,
+        44,
+        295,
+        50389,
+        9794,
+        13798,
+        44,
+        1992,
+        46,
+        301,
+        50,
+        46,
+        935,
+        3852,
+        8417,
+        264,
+        21036,
+        1494,
+        10,
+        523,
+        45,
+        4256,
+        5819,
+        674,
+        259,
+        2062,
+        48136,
+        5649,
+        286,
+        15102,
+        44,
+        22438,
+        44,
+        442
+      ],
+      "custom_tokens": [
+        49,
+        46,
+        935,
+        7324,
+        22474,
+        1494,
+        10,
+        523,
+        991,
+        269,
+        97,
+        36,
+        44,
+        269,
+        98,
+        36,
+        44,
+        295,
+        269,
+        99,
+        36,
+        2885,
+        264,
+        786,
+        286,
+        6651,
+        1786,
+        12759,
+        15102,
+        44,
+        22438,
+        44,
+        295,
+        50389,
+        9794,
+        13798,
+        44,
+        1992,
+        46,
+        301,
+        50,
+        46,
+        935,
+        3852,
+        8417,
+        264,
+        21036,
+        1494,
+        10,
+        523,
+        45,
+        4256,
+        5819,
+        674,
+        259,
+        2062,
+        48136,
+        5649,
+        286,
+        15102,
+        44,
+        22438,
+        44,
+        442
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 935,
+          "custom": 935
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 7324,
+          "custom": 7324
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 22474,
+          "custom": 22474
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 1494,
+          "custom": 1494
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 10,
+          "custom": 10
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 523,
+          "custom": 523
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 991,
+          "custom": 991
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 97,
+          "custom": 97
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 98,
+          "custom": 98
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 99,
+          "custom": 99
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 2885,
+          "custom": 2885
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 786,
+          "custom": 786
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 286,
+          "custom": 286
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 6651,
+          "custom": 6651
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 1786,
+          "custom": 1786
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 12759,
+          "custom": 12759
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 15102,
+          "custom": 15102
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 22438,
+          "custom": 22438
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 50389,
+          "custom": 50389
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 9794,
+          "custom": 9794
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 13798,
+          "custom": 13798
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 1992,
+          "custom": 1992
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 301,
+          "custom": 301
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 50,
+          "custom": 50
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 46,
+          "custom": 46
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 935,
+          "custom": 935
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 3852,
+          "custom": 3852
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 8417,
+          "custom": 8417
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 21036,
+          "custom": 21036
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 1494,
+          "custom": 1494
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 10,
+          "custom": 10
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 523,
+          "custom": 523
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 45,
+          "custom": 45
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 4256,
+          "custom": 4256
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 5819,
+          "custom": 5819
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 674,
+          "custom": 674
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 259,
+          "custom": 259
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 2062,
+          "custom": 2062
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 48136,
+          "custom": 48136
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 5649,
+          "custom": 5649
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 286,
+          "custom": 286
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 15102,
+          "custom": 15102
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 22438,
+          "custom": 22438
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 442,
+          "custom": 442
+        }
+      ],
+      "matches": 64,
+      "seconds": 17.36654015816748,
+      "passed": true
+    },
+    {
+      "prompt": {
+        "id": 3,
+        "problem": "Find the number of ordered pairs $(x,y)$, where both $x$ and $y$ are integers between $-100$ and $100$ inclusive, such that $12x^2-xy-6y^2=0$.",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Question: Find the number of ordered pairs $(x,y)$, where both $x$ and $y$ are integers between $-100$ and $100$ inclusive, such that $12x^2-xy-6y^2=0$.\nAnswer:"
+          }
+        ],
+        "rendered": "<|begin_text|><|begin_header|>user<|end_header|>\n\nQuestion: Find the number of ordered pairs $(x,y)$, where both $x$ and $y$ are integers between $-100$ and $100$ inclusive, such that $12x^2-xy-6y^2=0$.\nAnswer:<|end_turn|><|begin_header|>Huginn<|end_header|>\n\n",
+        "input_ids": [
+          65504,
+          65506,
+          5733,
+          65507,
+          301,
+          8849,
+          58,
+          6017,
+          264,
+          786,
+          286,
+          5810,
+          3395,
+          269,
+          40,
+          120,
+          44,
+          121,
+          41,
+          36,
+          44,
+          705,
+          1169,
+          269,
+          120,
+          36,
+          295,
+          269,
+          121,
+          36,
+          407,
+          3137,
+          950,
+          269,
+          45,
+          49,
+          48,
+          48,
+          36,
+          295,
+          269,
+          49,
+          48,
+          48,
+          36,
+          9843,
+          44,
+          639,
+          337,
+          269,
+          49,
+          50,
+          120,
+          94,
+          50,
+          45,
+          2877,
+          45,
+          54,
+          121,
+          94,
+          50,
+          61,
+          48,
+          36,
+          46,
+          10,
+          8718,
+          58,
+          65508,
+          65506,
+          72,
+          3125,
+          20359,
+          65507,
+          301
+        ],
+        "template_kind": "checkpoint chat template"
+      },
+      "native_tokens": [
+        1401,
+        1134,
+        264,
+        786,
+        286,
+        5810,
+        3395,
+        269,
+        40,
+        120,
+        44,
+        121,
+        41,
+        36,
+        44,
+        705,
+        1169,
+        269,
+        120,
+        36,
+        295,
+        269,
+        121,
+        36,
+        407,
+        3137,
+        950,
+        269,
+        45,
+        49,
+        48,
+        48,
+        36,
+        295,
+        269,
+        49,
+        48,
+        48,
+        36,
+        9843,
+        44,
+        639,
+        337,
+        269,
+        49,
+        50,
+        120,
+        94,
+        50,
+        45,
+        2877,
+        45,
+        54,
+        121,
+        94,
+        50,
+        61,
+        48,
+        36,
+        44,
+        358,
+        444,
+        2733,
+        404
+      ],
+      "custom_tokens": [
+        1401,
+        1134,
+        264,
+        786,
+        286,
+        5810,
+        3395,
+        269,
+        40,
+        120,
+        44,
+        121,
+        41,
+        36,
+        44,
+        705,
+        1169,
+        269,
+        120,
+        36,
+        295,
+        269,
+        121,
+        36,
+        407,
+        3137,
+        950,
+        269,
+        45,
+        49,
+        48,
+        48,
+        36,
+        295,
+        269,
+        49,
+        48,
+        48,
+        36,
+        9843,
+        44,
+        639,
+        337,
+        269,
+        49,
+        50,
+        120,
+        94,
+        50,
+        45,
+        2877,
+        45,
+        54,
+        121,
+        94,
+        50,
+        61,
+        48,
+        36,
+        44,
+        358,
+        444,
+        2733,
+        404
+      ],
+      "max_logit_diff": 0.0,
+      "steps": [
+        {
+          "i": 0,
+          "max_logit_diff": 0.0,
+          "native": 1401,
+          "custom": 1401
+        },
+        {
+          "i": 1,
+          "max_logit_diff": 0.0,
+          "native": 1134,
+          "custom": 1134
+        },
+        {
+          "i": 2,
+          "max_logit_diff": 0.0,
+          "native": 264,
+          "custom": 264
+        },
+        {
+          "i": 3,
+          "max_logit_diff": 0.0,
+          "native": 786,
+          "custom": 786
+        },
+        {
+          "i": 4,
+          "max_logit_diff": 0.0,
+          "native": 286,
+          "custom": 286
+        },
+        {
+          "i": 5,
+          "max_logit_diff": 0.0,
+          "native": 5810,
+          "custom": 5810
+        },
+        {
+          "i": 6,
+          "max_logit_diff": 0.0,
+          "native": 3395,
+          "custom": 3395
+        },
+        {
+          "i": 7,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 8,
+          "max_logit_diff": 0.0,
+          "native": 40,
+          "custom": 40
+        },
+        {
+          "i": 9,
+          "max_logit_diff": 0.0,
+          "native": 120,
+          "custom": 120
+        },
+        {
+          "i": 10,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 11,
+          "max_logit_diff": 0.0,
+          "native": 121,
+          "custom": 121
+        },
+        {
+          "i": 12,
+          "max_logit_diff": 0.0,
+          "native": 41,
+          "custom": 41
+        },
+        {
+          "i": 13,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 14,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 15,
+          "max_logit_diff": 0.0,
+          "native": 705,
+          "custom": 705
+        },
+        {
+          "i": 16,
+          "max_logit_diff": 0.0,
+          "native": 1169,
+          "custom": 1169
+        },
+        {
+          "i": 17,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 18,
+          "max_logit_diff": 0.0,
+          "native": 120,
+          "custom": 120
+        },
+        {
+          "i": 19,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 20,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 21,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 22,
+          "max_logit_diff": 0.0,
+          "native": 121,
+          "custom": 121
+        },
+        {
+          "i": 23,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 24,
+          "max_logit_diff": 0.0,
+          "native": 407,
+          "custom": 407
+        },
+        {
+          "i": 25,
+          "max_logit_diff": 0.0,
+          "native": 3137,
+          "custom": 3137
+        },
+        {
+          "i": 26,
+          "max_logit_diff": 0.0,
+          "native": 950,
+          "custom": 950
+        },
+        {
+          "i": 27,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 28,
+          "max_logit_diff": 0.0,
+          "native": 45,
+          "custom": 45
+        },
+        {
+          "i": 29,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 30,
+          "max_logit_diff": 0.0,
+          "native": 48,
+          "custom": 48
+        },
+        {
+          "i": 31,
+          "max_logit_diff": 0.0,
+          "native": 48,
+          "custom": 48
+        },
+        {
+          "i": 32,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 33,
+          "max_logit_diff": 0.0,
+          "native": 295,
+          "custom": 295
+        },
+        {
+          "i": 34,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 35,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 36,
+          "max_logit_diff": 0.0,
+          "native": 48,
+          "custom": 48
+        },
+        {
+          "i": 37,
+          "max_logit_diff": 0.0,
+          "native": 48,
+          "custom": 48
+        },
+        {
+          "i": 38,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 39,
+          "max_logit_diff": 0.0,
+          "native": 9843,
+          "custom": 9843
+        },
+        {
+          "i": 40,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 41,
+          "max_logit_diff": 0.0,
+          "native": 639,
+          "custom": 639
+        },
+        {
+          "i": 42,
+          "max_logit_diff": 0.0,
+          "native": 337,
+          "custom": 337
+        },
+        {
+          "i": 43,
+          "max_logit_diff": 0.0,
+          "native": 269,
+          "custom": 269
+        },
+        {
+          "i": 44,
+          "max_logit_diff": 0.0,
+          "native": 49,
+          "custom": 49
+        },
+        {
+          "i": 45,
+          "max_logit_diff": 0.0,
+          "native": 50,
+          "custom": 50
+        },
+        {
+          "i": 46,
+          "max_logit_diff": 0.0,
+          "native": 120,
+          "custom": 120
+        },
+        {
+          "i": 47,
+          "max_logit_diff": 0.0,
+          "native": 94,
+          "custom": 94
+        },
+        {
+          "i": 48,
+          "max_logit_diff": 0.0,
+          "native": 50,
+          "custom": 50
+        },
+        {
+          "i": 49,
+          "max_logit_diff": 0.0,
+          "native": 45,
+          "custom": 45
+        },
+        {
+          "i": 50,
+          "max_logit_diff": 0.0,
+          "native": 2877,
+          "custom": 2877
+        },
+        {
+          "i": 51,
+          "max_logit_diff": 0.0,
+          "native": 45,
+          "custom": 45
+        },
+        {
+          "i": 52,
+          "max_logit_diff": 0.0,
+          "native": 54,
+          "custom": 54
+        },
+        {
+          "i": 53,
+          "max_logit_diff": 0.0,
+          "native": 121,
+          "custom": 121
+        },
+        {
+          "i": 54,
+          "max_logit_diff": 0.0,
+          "native": 94,
+          "custom": 94
+        },
+        {
+          "i": 55,
+          "max_logit_diff": 0.0,
+          "native": 50,
+          "custom": 50
+        },
+        {
+          "i": 56,
+          "max_logit_diff": 0.0,
+          "native": 61,
+          "custom": 61
+        },
+        {
+          "i": 57,
+          "max_logit_diff": 0.0,
+          "native": 48,
+          "custom": 48
+        },
+        {
+          "i": 58,
+          "max_logit_diff": 0.0,
+          "native": 36,
+          "custom": 36
+        },
+        {
+          "i": 59,
+          "max_logit_diff": 0.0,
+          "native": 44,
+          "custom": 44
+        },
+        {
+          "i": 60,
+          "max_logit_diff": 0.0,
+          "native": 358,
+          "custom": 358
+        },
+        {
+          "i": 61,
+          "max_logit_diff": 0.0,
+          "native": 444,
+          "custom": 444
+        },
+        {
+          "i": 62,
+          "max_logit_diff": 0.0,
+          "native": 2733,
+          "custom": 2733
+        },
+        {
+          "i": 63,
+          "max_logit_diff": 0.0,
+          "native": 404,
+          "custom": 404
+        }
+      ],
+      "matches": 64,
+      "seconds": 16.70036872383207,
+      "passed": true
+    }
+  ],
+  "passed": true
+}
