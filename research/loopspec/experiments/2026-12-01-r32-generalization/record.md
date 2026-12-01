@@ -3,7 +3,7 @@
 ## Identity and budget
 
 - User requests both Huginn-3.5B and Raven-Llama-3.2, R=32, exact forward gate, Part A and Part B, full JSON/report and release of task GPU allocations.
-- Status: in progress; candidate 1/10 (forward gate). No promotion authorized.
+- Status: in progress; candidate 4/10 GPU Part A running, candidate 5/10 Part B prepared (not yet GPU-tested). No promotion authorized.
 - Local branch: loopspec-test; starting SHA: 1fd5341571b1c5b092a3f9b62ed21cd1e8b6ac7d.
 - Official LoopSpec reference: 41aa710ed7c9ce908cffa03597be5d1df19d7b56.
 - Official LoopCache reference: e8bb649c260dce7ece85958ce1288b131596c74e (read-only /tmp/loopspec-r32-reference/LoopCache).
@@ -67,3 +67,13 @@
 - Scope: run command behavior only; remaining Part A on same GPUs, followed by Part B implementation in a later candidate.
 - Exact remote command pattern: CUDA_VISIBLE_DEVICES={1,2} <task>/env/bin/python -u research/loopspec/experiments/2026-12-01-r32-generalization/part_a.py --model /homes/ruoxi07/models/{Raven-Llama-3.2,Huginn-3.5B} --inputs /homes/ruoxi07/experiments/loopvq/2026-11-30-specvq/aime25-inputs.json --gate <task>/r2e2-{raven,huginn}-gate.json --outdir <task>/{raven,huginn}-a --batch-size 1. Logs r4-{raven,huginn}-a.log/.exit.
 - Result: pending.
+
+## Candidate 5/10 preparation (Part B; do not run before Part A completion)
+
+- Scope: new closed_loop.py, sampling.py. Reuse unchanged scalar engine to avoid batch-shape rounding. Real generated branches, strict depth32 verification, immutable canonical prefix and private speculative KV, rejection crop/branch discard.
+- LCS: d in 1,2,4,8; K in 4,8,12,16; one serial draft row (two-row scheduling is optional), deterministic intermediate readout cadence d; handoff refinement and earliest interior pivot. Sampling handoff always stores the actual newly drawn proposal, even when its token equals the previous one. Coda head work explicitly counted; no free-readout claim.
+- LoopSpec: single d=2,4,8 and gated residual (2,8), official Raven paper best dual=(2,8); original LoopSpec paper has no Huginn experiment, so Huginn configurations are transferred baselines, not claimed paper optima.
+- LoopCache: R32 cyclic exact/spec paths, paper confidence margin .125 and first-two-layer protection with loop gap1; d4 and official per-family active widths (Huginn16, Raven8). Sampling is an explicitly labeled extension because official public CLI is greedy.
+- Verification: small-distribution exact rejection-law test; paired 4x128 AR greedy, all candidate outputs exact, sampling closed-loop gamma and residual accounting. Use same per-position native initial-state table as Part A. Keep gamma legacy (N outputs including prefill's first token) and decode-only (N-1) separately; AR normalized ratios use paired decode counts. Track ideal unique-prefix reads and physically executed scalar read estimates separately; include prelude/coda/readout and tile row counts.
+- Pending implementation/testing; round4 Part A continues unchanged, wrappers 904743/904745 on A12 GPUs1/2, synchronized SHA 071f5d8cc7d67c91b36fda7c848df64b86f2dd03.
+
