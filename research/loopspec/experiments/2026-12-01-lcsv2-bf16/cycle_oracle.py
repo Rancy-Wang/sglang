@@ -52,7 +52,9 @@ def check(capture,greedy):
         graph.uniforms.uniform_()
         graph.replay()
         n=int(graph.counts[0]); counts.append(n)
-        emitted.extend(graph.output[0,:n].tolist())
+        emitted.extend(graph.packed[:batch*4].view(batch,4)[0,:n].tolist())
+        assert int(graph.packed[5*batch])==n
+        assert int(graph.packed[4*batch])==3+len(emitted)
         assert graph.counts[1]==0
         if len(emitted)==12:break
     assert emitted==list(range(2,14)),(capture,greedy,emitted,counts)

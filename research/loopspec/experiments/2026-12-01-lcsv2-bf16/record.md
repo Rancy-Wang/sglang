@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：9/10（候选9准备中；候选8 A12 profile冻结）。正式分支未晋升。
+- 状态：进行中；已用轮次：10/10（候选10准备中；不得未经授权开展第11轮）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -126,3 +126,13 @@
 - 候选9验证记录补充：prepare/publish spans记录实际BS与graph bucket；新增仅诊断的Host计时开关，以完整cycle wall减去显式CUDA completion wait测控制区间，包含准备、graph launch、结果发布；测量记录写日志在计时区间之后，正式矩阵关闭。避免把开启PyTorch profiler时graph launch instrumentation成本冒充正常Host控制延迟。
 
 - 候选9验证前审查修正范围：后缀复用仅作用于greedy。Interior Pivot已观察原verify未来token，按pivot位置选择原后缀可能条件化其分布；直接拿旧q继续sampling缺乏无损保证。因此sampling保留候选8通过的保守复用策略，不将未经证明的后缀选择推广到随机采样。五token联合分布测试仍增加。该修正在本轮任何验证/远端同步前完成。
+
+### 候选9结果 / 候选10/10计划
+
+- 293205d6263f0e2ccce3d099a9ed82f3a0950091（保留并行报告提交1464ec333后重放；未改变候选代码）：3/5token联合分布与生命周期exit0；A10 BS1 greedy gamma3.175，BS8=3.04192，后缀复用尚未改善门槛。A12采样BS1=3.29870、BS8=3.00592，达到此次门槛。
+- 未启用PyTorch profiler的Host控制计时仍失败：BS8 30周期/rank，中位TP0/1=.669075/.702650ms，均值.674996/.717223ms；BS1中位.313236/.324845ms。control包含完整worker准备/launch/发布，明确减去显式CUDA completion wait；日志在计时之后写出。没有将wait剔除之外的控制工作排除。
+- 候选10目的：减少主机多次graph launch、逐request future-map publish及结果切片/复制开销；继续提高greedy接受率。
+- 步骤/范围：runtime把四个静态tick区域录入一次完整cycle graph（仍4/5行/48层/4depth），GPU末尾打包输出；worker一次batch publish、一次packed clone、批量切视图。greedy仅保留两次refinement之前的候选token/绝对位置作为后缀备选，不保留其KV/hidden；sampling策略不变。补充标准启动脚本及packed-output生命周期测试。
+- 标准：所有原始门槛不变，greedy≥3.1、sampling≥3.0、Host<.2ms、算子<.01、非AR一ULP并列的argmax一致、对齐五系统目标。完整logit非bitexact事实继续披露。
+- 风险：单graph内scratch生命周期、批量callback索引和输出视图被复写、历史候选位置。未来长度发布仍在结果交付之前，输出仍拥有独立copy；不通过去掉copy牺牲安全。
+- 验证：静态/脚本语法→同SHA→全部GPU oracle→A10功能/Host实测→A12原卡greedy/sampling/audit/profile→满足正确性后完整512token预热+3轮矩阵。第10轮若失败，停止代码改动并按AGENTS报告证据、未达项和后续修改建议，不自行进入第11轮。

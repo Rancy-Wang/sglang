@@ -85,19 +85,19 @@ class CycleGraph:
         from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
         stream = torch.cuda.Stream(device=self.device)
         stream.wait_stream(torch.cuda.current_stream())
-        # Each tick owns its intermediate graph outputs until the next tick has
-        # consumed them. Separate pools prevent cross-tick scratch aliasing.
+        # One executable contains all four static tick regions. The capture
+        # allocator sees their complete lifetimes; replay needs one host launch.
         with torch.cuda.stream(stream), model_capture_mode():
             for _ in range(2):
                 for tick in range(4):
                     self.run_tick(tick)
         stream.synchronize()
-        for tick in range(4):
-            graph = torch.cuda.CUDAGraph()
-            communication = graph_capture(stream=stream) if get_parallel().tp_size > 1 else nullcontext()
-            with communication, model_capture_mode(), torch.cuda.graph(graph,stream=stream):
+        graph = torch.cuda.CUDAGraph()
+        communication = graph_capture(stream=stream) if get_parallel().tp_size > 1 else nullcontext()
+        with communication, model_capture_mode(), torch.cuda.graph(graph,stream=stream):
+            for tick in range(4):
                 self.run_tick(tick)
-            self.graphs.append(graph)
+        self.graphs.append(graph)
         torch.cuda.current_stream().wait_stream(stream)
 
     def attend(self,q,k,v,layer_id):
@@ -163,6 +163,10 @@ class CycleGraph:
             self.pivot = torch.full_like(self.width,-1)
             self.spec_len = torch.ones_like(self.width)
             self.chain = torch.zeros_like(self.tokens)
+            if self.greedy:
+                self.archive_tokens = torch.zeros((self.batch,2,4),device=self.device,dtype=torch.int64)
+                self.archive_base = torch.zeros((self.batch,2),device=self.device,dtype=torch.int64)
+                self.archive_length = torch.zeros_like(self.archive_base)
             if not self.greedy:
                 self.chain_probs = torch.zeros((self.batch,4,self.vocab),device=self.device)
         else:
@@ -233,6 +237,10 @@ class CycleGraph:
             root = torch.where(moved,fresh,coupled)
         reset = moved | (root != self.chain[:,0])
         self.append(law[:,4],tick)
+        if self.greedy:
+            self.archive_tokens[:,tick-1].copy_(self.chain)
+            self.archive_base[:,tick-1].copy_(self.base)
+            self.archive_length[:,tick-1].copy_(self.spec_len)
         self.chain[:,0] = torch.where(reset,root,self.chain[:,0])
         if not self.greedy:
             self.chain_probs[:,0] = chosen
@@ -276,9 +284,17 @@ class CycleGraph:
             chain_index = desired - self.base[:,None]
             in_chain = (chain_index >= 0) & (chain_index < self.spec_len[:,None])
             in_verify = desired < self.width[:,None]
-            candidates = torch.where(in_chain,self.chain.gather(1,chain_index.clamp(0,3)),
-                                      self.tokens.gather(1,desired.clamp(0,3)))
-            contiguous = (in_chain | in_verify).long().cumprod(-1)
+            candidates = self.tokens.gather(1,desired.clamp(0,3))
+            available = in_verify
+            # Newer guesses take priority; only their token/position survives.
+            for archive in range(2):
+                index = desired-self.archive_base[:,archive,None]
+                valid = (index>=0) & (index<self.archive_length[:,archive,None])
+                guesses = self.archive_tokens[:,archive].gather(1,index.clamp(0,3))
+                candidates = torch.where(valid,guesses,candidates)
+                available = available | valid
+            candidates = torch.where(in_chain,self.chain.gather(1,chain_index.clamp(0,3)),candidates)
+            contiguous = (available | in_chain).long().cumprod(-1)
             next_width = 1 + contiguous.sum(-1)
             next_tokens = torch.cat((correction[:,None],candidates),1)
         else:
@@ -300,6 +316,8 @@ class CycleGraph:
             self.bank.proposals.index_copy_(0,self.bank_ids,next_q)
         self.output, self.counts = output,count
         self.correction = correction
+        # One owned copy suffices for IDs, lengths and acceptance counts.
+        self.packed = torch.cat((output.flatten(),self.new_lengths,count))
 
     def replay(self):
         if self.capture:

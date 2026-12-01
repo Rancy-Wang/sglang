@@ -8,6 +8,7 @@ import json
 import os
 import time
 from dataclasses import dataclass
+from types import SimpleNamespace
 import torch
 
 from sglang.srt.layers.logits_processor import LogitsProcessorOutput
@@ -199,32 +200,36 @@ class LCSV2Worker(BaseSpecWorker):
     @span('lcs_v2.publish',before=lambda self,planned,graph,accepted,on_publish: {'bs':len(planned),'graph_bs':graph.batch})
     def _publish_cycle(self,planned,graph,accepted,on_publish):
         count = len(planned)
-        freed = [self.reservations.view(count,4)[i,n:] for i,n in enumerate(accepted) if n<4]
-        if freed:
+        if any(n<4 for n in accepted):
+            reservations = self.reservations.view(count,4).unbind(0)
+            freed = [row[n:] for row,n in zip(reservations,accepted,strict=True) if n<4]
             self.allocator.free(torch.cat(freed))
         self.reservations = None
-        # Own one batch copy of every graph result before its next replay.
-        all_ids = graph.output[:count].clone()
-        all_lengths = graph.new_lengths[:count].to(planned[0][0].seq_lens.dtype,copy=True)
-        all_counts = graph.counts[:count].to(torch.int32)
-        all_corrections = graph.correction[:count].clone()
+        # Preserve ownership across graph replays, with one GPU copy. SGLang
+        # accepts integer acceptance tensors; lengths remain native int64.
+        packed = graph.packed.clone()
+        width = graph.batch
+        id_rows = packed[:4*width].view(width,4).unbind(0)
+        all_lengths = packed[4*width:5*width]
+        length_rows = all_lengths.split(1)
+        count_rows = packed[5*width:].split(1)
+        if on_publish is not None:
+            on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[:count]),all_lengths[:count])
         outputs = []
         for i,((batch,context),n) in enumerate(zip(planned,accepted,strict=True)):
             context.length += n
             context.cycles += 1
             context.generated += n
             context.req.kv.kv_allocated_len = context.length
-            ids = all_ids[i]
-            lengths = all_lengths[i:i+1]
+            ids = id_rows[i]
+            lengths = length_rows[i]
             result = GenerationBatchResult(
                 logits_output=LogitsProcessorOutput(next_token_logits=None),
                 next_token_ids=ids,can_run_cuda_graph=self.use_graphs,
-                accept_lens=all_counts[i:i+1],new_seq_lens=lengths,
-                next_draft_input=LoopSpecInput(all_corrections[i:i+1],lengths),
+                accept_lens=count_rows[i],new_seq_lens=lengths,
+                next_draft_input=LoopSpecInput(ids[n-1:n],lengths),
                 speculative_num_draft_tokens=4,speculative_output_stride=4,
                 num_non_draft_tokens_per_req=1)
-            if on_publish is not None:
-                on_publish(batch,lengths)
             outputs.append((batch,result))
         return outputs
 
