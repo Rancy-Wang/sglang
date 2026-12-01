@@ -20,10 +20,10 @@
 | 所有权重、hidden与KV保持BF16 | runtime尾buffer和主pool类型；无KV量化路径 | 实现已核对；FP32/FP64概率累加不属于KV量化 |
 | 完整周期CUDA Graph与TP2同步 | 四静态Tick录在单个cycle graph；采样每周期广播一次uniforms | eager/Graph完整周期oracle通过；真实TP2预检查完成 |
 | 单算子max_err <0.01 | MQ1/4/5最大误差0.007560/0.008980/0.009228 | 通过；已确认最终源码未改变该算子 |
-| BS1/8贪心128 tokens、γ≥3.1 | dec4预检查3.256410/3.107034 | A10最终同卡复验待完成 |
+| BS1/8贪心128 tokens、γ≥3.1 | A10最终3.256410/3.107034 | [最终正常生成通过](evidence/final-a10/functional-final-a10-r31b.json) |
 | 1-ULP argmax等价 | 修复位置映射后的同前缀254/2032位置，ULP外分叉0/0；完整logits非bit-exact | [独立审计](evidence/r29/tensor-audit-r29-fixed.json)通过；A10最终审计待完成 |
-| T1/top-p .7，无崩溃/乱码、γ≥3.0 | R31预检查γ3.215190/3.051051，18条均128 tokens，文本检查通过 | [预检查](evidence/r31-precheck/sampling-final-precheck.json)通过；A10最终复验待完成 |
-| Host中位/均值<0.2ms | 预检查全部worker周期中位0.189305、均值0.196948ms；最大0.685698ms；外层scheduler不在该计时区间 | A10最终独立Host待完成；保留各rank/BS明细 |
+| T1/top-p .7，无崩溃/乱码、γ≥3.0 | A10最终γ3.215190/3.046477，18条均128 tokens，文本检查通过 | [最终正常采样通过](evidence/final-a10/sampling-text-final-a10-r31b.json) |
+| Host中位/均值<0.2ms | A10全部380个rank周期中位0.184595、均值0.191821ms；BS1/8各rank均通过；最大0.500051ms | 通过已认可统计口径；部分过渡BS分组>0.2ms，外层scheduler未计入，明细完整披露 |
 | 同卡TP2、2048/4096→512、BS1..32 | A10 GPU0/1，五系统串行；每cell512预热+3测；冻结fixture逐字节复制 | 五系统60个cell均已记账，54有效/3KV OOM/3计时无效 |
 | 所有BS不慢于fixed，BS8/16≥1.7× | A10同卡11个有效点全部2.086–2.504×，四个BS8/16点均≥1.7×；两者4096/BS32均KV OOM | [fixed decode门槛通过](evidence/final-a10/lcs-vs-fixed.json)；未跨卡拼比值 |
 | 显著高于LoopCache/DFlash/AR | A10同卡对LoopCache的11个有效decode点为1.259–2.569×；DFlash的10个有效decode点为2.771–7.682×且整请求E2E均领先；AR的11个有效decode点为2.273–6.683×；43个可比decode点全部领先 | [LoopCache decode已核验](evidence/final-a10/lcs-vs-loopcache.json)；5个整请求E2E点较慢，不能宣称全面领先 |

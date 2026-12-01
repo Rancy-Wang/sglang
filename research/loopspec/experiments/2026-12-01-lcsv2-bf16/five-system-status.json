@@ -1060,7 +1060,6 @@
     }
   ],
   "pending": [
-    "final_greedy_sampling_host",
     "final_same_prefix_ulp_audit",
     "final_profiler",
     "final_gpu_cleanup"
@@ -1088,5 +1087,7 @@
     "all_43_comparable_points_faster": true,
     "all_fixed_points_not_slower": true,
     "all_four_fixed_bs8_bs16_at_least_1_7": true
-  }
+  },
+  "functional_source": "evidence/final-a10/functional-final-a10-r31b.json",
+  "sampling_text_source": "evidence/final-a10/sampling-text-final-a10-r31b.json"
 }

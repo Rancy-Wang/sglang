@@ -1,6 +1,6 @@
 # LCS-v2 BF16：A10最终配对验收报告
 
-**状态：验收进行中，尚未完成。** 五系统矩阵全部完成并通过原始请求与配置审计，最终正确性/Host/Profiler仍待完成。下表全部来自本次A10同卡实测。
+**状态：验收进行中，尚未完成。** 五系统矩阵全部完成并通过原始请求与配置审计，贪心/采样γ及独立Host统计通过，最终1-ULP审计与Profiler仍待完成。下表全部来自本次A10同卡实测。
 
 LCS在11个有效组合的decode吞吐全部超过LoopSpec_fixed，倍率为2.086–2.504×；四个BS8/16组合均超过1.7×。对LoopCache的11个有效decode组合为1.259–2.569×。**整请求E2E有5个组合慢于LoopCache，不能宣称整请求全面领先。** 对DFlash的10个有效点，decode为2.771–7.682×；对AR的11个有效点为2.273–6.683×，两者整请求E2E也全部领先。最终正确性通过前，不将这些速度结果标为完整验收成功。
 
@@ -60,18 +60,30 @@ Decode是全部请求拿到首token后，剩余输出tokens除以客户端wall�
 
 ## 正确性与Host验收
 
-最终A10复验仍待完成。下列独立测试只证明已注明的范围，不替代本次同卡最终验收。
+A10最终正常生成的贪心/采样γ及独立Host统计均达到用户认可的门槛；同前缀1-ULP审计仍待完成。每个BS运行两轮，BS1为2条请求、BS8为16条请求，每条128tokens。γ采用TP0实际发布decode tokens/周期，排除prefill首token；不重复计入TP1，也不计teacher-forcing审计。
 
-| 检查 | 已有证据 | 本次A10状态 |
-|---|---|---|
-| Paged MQ1/4/5 + tail对FP32参考 | max_err 0.007560/0.008980/0.009228，均<0.01；最终算子源码未变 | 复用通过的单算子核验 |
-| 分页延迟提交及完整cycle Graph | eager/Graph、greedy/sampling、EOS、padding、owner重用通过 | 复用通过的oracle |
-| 贪心128 tokens，BS1/8 | dec4预检查γ=3.256410/3.107034 | 最终复验待完成 |
-| T=1、top-p=.7，BS1/8 | R31预检查γ=3.215190/3.051051；18条均128tokens、正常解码 | 最终复验待完成 |
-| 同前缀AR 1-ULP argmax | 独立254/2032位置，ULP外分叉0/0 | 最终审计待完成 |
-| Host中位/均值<0.2ms | 预检查全部worker周期0.189305/0.196948ms | 最终独立计时待完成 |
+| 检查 | BS1 | BS8 | 结果 |
+|---|---|---|---|
+| 贪心γ≥3.1 | 254/78 = 3.256410 | 2032/654 = 3.107034 | 通过 |
+| T=1、top-p=.7，γ≥3.0 | 254/79 = 3.215190 | 2032/667 = 3.046477 | 通过 |
+| 128-token完整输出 | 2/2 | 16/16 | 两种模式均通过 |
+| 同前缀AR 1-ULP argmax | 待完成 | 待完成 | 不以γ替代一致性检查 |
 
-单算子证据见[R27](evidence/r27/oracle-r27.json)，完整cycle及采样联合分布见[R31](evidence/r31-precheck/cycle-final-r31.json)。采样统计检查覆盖所测分布，不宣称有限样本可证明任意分布。原始完整logits非bit-exact；用户批准的是AR自身BF16幅值下的一ULP argmax等价。teacher-forcing审计不计入γ或吞吐。Host区间为完整worker控制开销，扣除显式GPU完成等待；外层scheduler不在该区间，最大值和每rank明细须另外披露。
+[功能统计](evidence/final-a10/functional-final-a10-r31b.json)与[原始输出/启动来源](evidence/final-a10/functional-provenance-final-a10-r31b.json)均已保存。18条采样输出token ID均在词表内，解码非空、无Unicode替换字符，人工阅读预览为正常数学推理文本；[文本检查](evidence/final-a10/sampling-text-final-a10-r31b.json)中日志NaN/Inf匹配为0。该日志扫描不等于监控模型每层全部激活。
+
+Host未开启Profiler或logit tracing，统计保留全部380个rank周期，包括首次请求、服务预热与过渡batch。完整worker控制区间仅扣除显式GPU完成等待；外层scheduler不在该计时区间。
+
+| 活跃BS / rank | 样本数 | 中位ms | 均值ms | 最大ms |
+|---|---|---|---|---|
+| 1 / TP0 | 100 | 0.174685 | 0.187312 | 0.500051 |
+| 1 / TP1 | 100 | 0.180440 | 0.187069 | 0.332800 |
+| 8 / TP0 | 67 | 0.186521 | 0.188663 | 0.291440 |
+| 8 / TP1 | 67 | 0.188950 | 0.190586 | 0.304429 |
+| 全部周期 / 两rank | 380 | 0.184595 | 0.191821 | 0.500051 |
+
+全部周期及BS1/8各rank的中位/均值均<0.2ms，但不是每个周期都低于0.2ms：最大0.500051ms。过渡batch的BS2/3/4/6合并中位和均值超过0.2ms，BS5中位0.201300ms；这些样本未删去，完整分组统计保留在JSON中，不能宣称所有活跃BS分组都通过。
+
+最终算子源码未变，沿用[R27单算子核验](evidence/r27/oracle-r27.json)：MQ1/4/5对FP32参考max_err分别0.007560/0.008980/0.009228，均<0.01，分页延迟提交与Graph长度变化通过。[R31完整周期与联合分布oracle](evidence/r31-precheck/cycle-final-r31.json)覆盖eager/Graph、greedy/sampling、EOS、padding、owner重用和采样联合分布。有限统计检查不能证明任意分布。原始完整logits非bit-exact；用户批准的是AR自身BF16幅值下的一ULP argmax等价，teacher-forcing审计不计入γ或吞吐。
 
 ## 实现与支持边界
 
