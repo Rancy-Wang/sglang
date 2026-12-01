@@ -157,3 +157,9 @@
 用户明确撤销此前AGENTS.md，随后要求继续active goal。旧十轮阻塞不再适用；保留历史计数，不改原验收门槛，不将goal文本中旧约束当作高于最新用户指令的限制。沿用独立clone和loopspec-test，避免影响其他工作。
 
 目的：用同一Q/K/V和可见尾窗比较真正AR与LCS算子，检验算术语义/归约顺序，而不是根据最终输出猜原因。范围仅新增test/manual/kernels/lcs_v2_ar_parity.py，runtime保持445def5c2。覆盖BS1/8、2047/2048/4095/4096、不同query幅值、native固定8 splits与LCS自适应splits，记录FP32/最终BF16差异。不是端到端正确性通过。风险：重建索引错位；按显式可见mask独立拼接AR分页索引，核对空闲GPU后运行。验证：静态编译/diff检查、Git同步同SHA、A10单卡算子运行及清理；按实际诊断决定后续候选，不修改target或降低γ/速度标准。
+
+### 第11轮结果 / 第12轮候选
+
+第11轮3f43d913c，首次独立SSH命令缺少venv CUDA compatibility库环境，driver版本检查失败（exit1）；补齐原LD_LIBRARY_PATH后原代码运行exit0，未改系统驱动。原交互session的非空stdin曾被工具策略拒绝，后续使用可审查的显式SSH命令并复用已确认存活的ControlMaster。
+同输入真实AR对照：verify FP32最大误差2.09e-7至1.12e-5，最终BF16不同比例约0.07%–0.34%；固定/自适应split都存在，不足以把完整模型logit差异全部归因于此，但证明算子不bit-exact。
+第12轮目的：去掉TC score加抵消残差引入的舍入，降低p双BF16拆分余差。范围仅attention/lcs_v2.py；目标仍一次K/V前缀读取和MQ5，四个verify score直接使用AR逐元素BF16产品/FP32归约，第五行保留TC；P×V加第三个BF16残差乘积。风险：多一次TC dot增加时间、归约次序仍非ARbitexact。验证：原FP32数值oracle、真实AR算子对照量化改善；再以相同TP2 greedy/sampling/audit测真实模型。保持4tick/dec2/拒绝采样/commit规则，不改AR基线。
