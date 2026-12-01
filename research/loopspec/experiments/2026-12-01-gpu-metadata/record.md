@@ -42,3 +42,6 @@
 - 服务前资源重检阻止了GPU0/1及2/3两次启动：另一聊天的R32实验占用GPU1/2；未启动本任务模型。最终服务对固定A12 GPU4/5：GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6 / GPU-77884f42-7b1e-cd9f-5040-d63776da5190。
 - 首次4/5 AR启动因CUDA_HOME遗漏nvidia/cu13层而JIT失败，退出1，GPU已释放；修正CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13，nvcc13.0.88已核实。环境重试r1-env2，driver PID897399；生产代码未变。
 - LoopCache独立环境安装完成：Torch2.9.1+cu128、Transformers4.57.1、SGLang0.5.9；必须使用官方repo及其sglang子目录的PYTHONPATH，不能继承移植repo路径。只读observer记录实际width、graph使用与每active cycle的verified emission；不把该gamma冒称accepted/tested概率。
+
+- AR r1-env2已完成BS1/8各两次128 tokens，exit0；源码f7857f331，GPU4/5，graph True，BF16 pool full-depth capacity87107。原版自动接续因端口TIME_WAIT导致bind失败（ss确认无listener，无GPU进程），改用独立空闲端口31422重试，固定版接续31423；纯基础设施重试，不改变候选/采样/模型配置。
+- 原版/固定版序列driver PID902533，日志orig-correctness-port2-driver.log及fixed-correctness-port3-driver.log。完整输出/采样/输入均留在任务目录，不以AR生成完成宣称token gate通过。
