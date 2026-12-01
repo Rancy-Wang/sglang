@@ -4,6 +4,7 @@ The ordinary scheduler owns admission, prefill, streaming and completion.
 This worker owns only uncommitted reservations and GPU speculation state.
 """
 import logging
+import json
 import time
 from dataclasses import dataclass
 import torch
@@ -158,6 +159,18 @@ class LCSV2Worker(BaseSpecWorker):
                 get_parallel().tp_group.broadcast(graph.uniforms,src=0)
         graph.replay()
         accepted = graph.counts[:count].tolist()
+        if graph.trace_logits and get_parallel().tp_rank == 0:
+            # Diagnostic-only synchronization/logging; never enabled for timing.
+            top_values = graph.target_top.values[:count].tolist()
+            top_ids = graph.target_top.indices[:count].tolist()
+            widths = graph.width[:count].tolist()
+            tokens = graph.tokens[:count].tolist()
+            emitted = graph.output[:count].tolist()
+            for i,(_,context) in enumerate(planned):
+                logger.info('LCS_TARGET %s',json.dumps(dict(rid=context.req.rid,
+                    generated=context.generated,position=context.length,width=widths[i],
+                    count=accepted[i],tokens=tokens[i],output=emitted[i],
+                    top_ids=top_ids[i],top_values=top_values[i])))
         freed = [self.reservations.view(count,4)[i,n:] for i,n in enumerate(accepted) if n<4]
         if freed:
             self.allocator.free(torch.cat(freed))

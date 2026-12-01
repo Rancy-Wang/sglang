@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-- 状态：进行中；已用轮次：5/10（候选5验证中）。正式分支未晋升。
+- 状态：进行中；已用轮次：6/10（候选6准备中；远端候选5采样仍在运行）。正式分支未晋升。
 - 本地工作树：`/Users/x.puppet/.codex/worktrees/lcsv2-bf16/sglang`，基线 `a322ee6315e98a52dc91761417617091c09a1a23`，包含阶段一 runtime `55bd66a5b`。
 - 官方 LoopSpec：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`；官方参考只读。
 - 开发隔离 worktree，发布通过主工作区 loopspec-test 快进和 origin push；远端独立目录，不修改任何 `~/repo/sglang`。
@@ -77,3 +77,15 @@
 - 候选5目的：减少当前MQ P×V中的BF16概率舍入，并检查AR Q×K数值语义；保持BF16权重/KV、单次HBM前缀扫描与Tensor Core布局。
 - 范围/步骤：attention stage1用p高位+残差双BF16 dot累加；oracle增加AR元素积/FP32归约与Tensor Core QK比较，随后原算子、周期、TP2 greedy/sampling验证。
 - 预期：消除可定位的舍入误差，仍以原逐token/γ/性能门槛验收，不以近似结果替代。风险是第二次TC dot成本及AR产品精度差异；若残留分叉，记录数值证据再决定下一候选。
+
+### 候选5结果 / 候选6/10计划
+
+- f3623ee3a2650db040c17db4b326ddd373928e6d：oracle exit0，MQ max_err仍<0.01；真实TP2 greedy driver exit0但token gate未过，BS1两次匹配，BS8分别4/8、6/8匹配。首分叉22/65/69/81。gamma BS1=3.02381、BS8=3.04648。
+- QK诊断：AR与逐元素BF16舍入乘积参考差9.54e-7，与FP32乘积参考差0.0450125；TC与FP32参考差5.72e-6。这是明确的算术语义差别。
+- 候选6目的：保持既有AR baseline及四tick算法，补偿TC scores中缺少的BF16逐元素乘积舍入，检查完整采样链的联合分布。
+- 步骤/范围：attention stage1在同一已加载K tile中逐verify行计算BF16乘积舍入残差，叠加到TC score；tail merge相同规则；MQ1草稿仍原TC。runtime/worker加仅诊断启用的最终target top4 logits记录（正式测速关闭）；cycle oracle添加多深度不同分布的完整生产状态采样统计；评测驱动暴露decoupled-layers默认2便于预先计划的4层消融。
+- 预期/标准：原数值/token/采样/γ门槛不变；诊断记录不能作为无开销性能结果。dec4只报告为独立消融，不冒充dec2。
+- 风险：舍入残差的算力与寄存器开销可能抵消TC收益，需profile；不同softmax归约仍可能留下边界差异，必须逐token/并列logits证据判断。
+- 验证：本地静态→Git同SHA→A10空闲GPU预检→算子/完整周期分布oracle→BS1/8 greedy与sampling→必要的top4诊断/dec4独立消融/CPU-GPU profiler；源码在候选5采样完成前不pull。
+
+- 候选5采样driver exit0（sampling/lcs-r5），BS1/8均完成128tokens，但部分γ约2.59，未达3.0。第6轮修改前补充：sampling handoff使用标准拒绝采样把旧root proposal耦合到新reference law，代替独立重抽；无论token是否改变都保存新law，保留分布同时提高链复用。完整三token联合分布oracle验证该改动，仍不要求same-seed序列相同。

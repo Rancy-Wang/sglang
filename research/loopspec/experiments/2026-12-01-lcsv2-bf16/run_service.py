@@ -99,7 +99,7 @@ def command(a):
     if a.system in ('orig','fixed'):
         cmd += ['--speculative-algorithm','LOOPSPEC','--speculative-draft-depth','1']
     elif a.system == 'lcs':
-        cmd += ['--speculative-algorithm','LCS_V2','--lcs-decoupled-layers','2']
+        cmd += ['--speculative-algorithm','LCS_V2','--lcs-decoupled-layers',str(a.lcs_decoupled_layers)]
     elif a.system == 'dflash':
         cmd += ['--speculative-algorithm','DFLASH','--speculative-draft-model-path',str(a.draft),
                 '--speculative-dflash-block-size','16']
@@ -231,6 +231,7 @@ def main():
     p.add_argument('--model',type=Path,default=Path('/homes/ruoxi07/models/Ouro-2.6B-Thinking'))
     p.add_argument('--dataset',type=Path,default=Path('/homes/ruoxi07/experiments/loopspec/tp2-20261106/aime25-matharena.jsonl'))
     p.add_argument('--draft',type=Path)
+    p.add_argument('--lcs-decoupled-layers',type=int,default=2)
     p.add_argument('--gpus',default='0,1')
     p.add_argument('--port',type=int,default=31421)
     p.add_argument('--server-python',default=sys.executable)

@@ -30,7 +30,19 @@ def _bf16_paged_mq_stage1(Q, K, V, Table, Rows, DepthMap, L_ptr, PO, PL,
         slot = tl.load(DepthMap + logical, pos < end, 0).to(tl.int64)
         k = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         v = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
-        scores = tl.where(pos[None, :] < end, tl.dot(q, tl.trans(k)) * SCALE, -1.e30)
+        scores = tl.dot(q, tl.trans(k))
+        if Q_ROWS > 1:
+            # The frozen SGLang AR target rounds each BF16 Q*K product
+            # before its FP32 reduction. Correct that rounding in registers;
+            # all four target rows still share this single paged K/V load.
+            # The fifth (draft) row keeps the Tensor Core arithmetic.
+            for i in tl.static_range(4):
+                qi = tl.load(Q + b * QB + i * QQ + h * QH + d)
+                exact_product = qi[None, :].to(tl.float32) * k.to(tl.float32)
+                rounded_product = exact_product.to(tl.bfloat16).to(tl.float32)
+                error = tl.sum(rounded_product - exact_product, 1)
+                scores += tl.where(r[:, None] == i, error[None, :], 0.)
+        scores = tl.where(pos[None, :] < end, scores * SCALE, -1.e30)
         nm = tl.maximum(m, tl.max(scores, 1))
         p = tl.where(pos[None, :] < end, tl.exp(scores - nm[:, None]), 0.)
         alpha = tl.exp(m - nm)
@@ -55,7 +67,7 @@ def _merge_splits_and_tail_kernel(Q, PO, PL, VK, VV, SK, SV, Mask, Out,
     b, rh = tl.program_id(0), tl.program_id(1)
     r, h = rh // H, rh % H
     d, t, s = tl.arange(0, D), tl.arange(0, 4), tl.arange(0, S)
-    q = tl.load(Q + b * QB + r * QQ + h * QH + d).to(tl.float32) * SCALE
+    q = tl.load(Q + b * QB + r * QQ + h * QH + d)
     mask = Mask + b * MB + r * MQ
     vm, sm = tl.load(mask + t) != 0, tl.load(mask + 4 + t) != 0
     offsets = ((b * 4 + t[:, None]) * H + h) * D + d[None, :]
@@ -64,8 +76,13 @@ def _merge_splits_and_tail_kernel(Q, PO, PL, VK, VV, SK, SV, Mask, Out,
     vv = tl.load(VV + offsets, vm[:, None], 0).to(tl.float32)
     sk = tl.load(SK + offsets, sm[:, None], 0).to(tl.float32)
     sv = tl.load(SV + offsets, sm[:, None], 0).to(tl.float32)
-    vs = tl.where(vm, tl.sum(vk * q[None, :], 1), -1.e30)
-    ss = tl.where(sm, tl.sum(sk * q[None, :], 1), -1.e30)
+    vprod = vk * q[None, :].to(tl.float32)
+    sprod = sk * q[None, :].to(tl.float32)
+    if Q_ROWS > 1:
+        vprod = tl.where(r < 4, vprod.to(tl.bfloat16).to(tl.float32), vprod)
+        sprod = tl.where(r < 4, sprod.to(tl.bfloat16).to(tl.float32), sprod)
+    vs = tl.where(vm, tl.sum(vprod, 1) * SCALE, -1.e30)
+    ss = tl.where(sm, tl.sum(sprod, 1) * SCALE, -1.e30)
     base = ((b * Q_ROWS + r) * H + h) * S
     lse = tl.load(PL + base + s)
     m = tl.maximum(tl.max(lse, 0), tl.maximum(tl.max(vs, 0), tl.max(ss, 0)))

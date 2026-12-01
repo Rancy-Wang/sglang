@@ -5,6 +5,7 @@ is initialized from a token embedding each tick and may read a different prefix
 only in the configured shallow layers. Draft hidden state never enters target.
 """
 from contextlib import nullcontext
+import os
 import torch
 
 from sglang.srt.layers.attention.lcs_v2 import PagedMQAttention, commit_verified_tail
@@ -60,6 +61,7 @@ class CycleGraph:
         self.batch_indices = torch.arange(batch,device=self.device)
         self.graphs = []
         self.capture = capture
+        self.trace_logits = os.environ.get("SGLANG_LCS_TRACE_LOGITS") == "1"
         # SGLang's timeline folds recurrence into token addresses, not layers.
         self.k_ptrs = torch.tensor([self.pool.get_key_buffer(l).data_ptr() for l in range(self.layers)],device=self.device,dtype=torch.uint64)
         self.v_ptrs = torch.tensor([self.pool.get_value_buffer(l).data_ptr() for l in range(self.layers)],device=self.device,dtype=torch.uint64)
@@ -183,6 +185,8 @@ class CycleGraph:
         elif tick < 3:
             self.refine(law,tick)
         else:
+            if self.trace_logits:
+                self.target_top = logits.view(self.batch,r,self.vocab)[:,:4].topk(4,-1)
             self.append(law[:,4],tick)
             self.finish(law[:,:4])
 
@@ -205,7 +209,13 @@ class CycleGraph:
         pivot_now = j < 3
         safe_j = j.clamp_max(2)
         root_law = self.last(law,self.width-1)
-        root = self.sample(root_law,tick,0)
+        if self.greedy:
+            root = root_law
+        else:
+            # Maximal coupling changes the root law exactly while retaining
+            # valid descendants more often than an independent redraw.
+            _,root = reject_sample(root_law,self.chain_probs[:,0],self.chain[:,0],
+                                    self.uniforms[:,tick,0,0],self.uniforms[:,tick,0,1])
         if self.greedy:
             pivot_law = self.last(law,safe_j)
             replacement = pivot_law

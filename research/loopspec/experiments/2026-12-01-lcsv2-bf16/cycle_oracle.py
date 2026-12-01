@@ -73,8 +73,75 @@ def check(capture,greedy):
     assert bank.lengths[owner]==3 and table[owner,3]==0
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
+def stochastic_chain():
+    """Joint three-token law through production refinement/pivot/reuse code.
+
+    KV publication is independently covered above. The synthetic Markov target
+    has different early-depth laws to exercise rejection and matching redraws.
+    No same-seed sequence equality is expected for a stochastic algorithm.
+    """
+    device='cuda'
+    batch,vocab,hidden=4096,3,64
+    bank=runtime.RequestBank(batch,vocab,device)
+    table=torch.zeros((batch+1,16),device=device,dtype=torch.int32)
+    storage=torch.zeros((5,1,64),device=device,dtype=torch.bfloat16)
+    maps=torch.zeros((4,5),device=device,dtype=torch.int64)
+    pool=NS(head_num=1,head_dim=64,timeline=NS(maps={'core':maps}),
+            get_key_buffer=lambda l:storage,get_value_buffer=lambda l:storage)
+    embedding=torch.zeros((vocab,hidden),device=device,dtype=torch.bfloat16)
+    embedding[:,0]=torch.arange(vocab,device=device)
+    laws=torch.tensor([
+        [[.8,.15,.05],[.1,.8,.1],[.1,.2,.7]],
+        [[.2,.7,.1],[.6,.2,.2],[.7,.1,.2]],
+        [[.5,.1,.4],[.3,.5,.2],[.2,.6,.2]],
+        [[.35,.4,.25],[.2,.3,.5],[.5,.2,.3]]],device=device)
+    depth=[0]
+    def advance(h,p,fb,t):
+        depth[0]=t
+        return h
+    def logits(ids,h,head,fb):
+        return NS(next_token_logits=laws[depth[0],h[:,0].long()].log())
+    model=NS(config=NS(num_hidden_layers=1,vocab_size=vocab,hidden_size=hidden),
+             model=NS(advance_loop=advance),lm_head=None,logits_processor=logits)
+    worker=NS(bank=bank,req_to_token_pool=NS(req_to_token=table),embedding_table=embedding,decoupled_layers=2,
+              model_runner=NS(device=device,model=model,token_to_kv_pool=pool,attn_backend=NS()))
+    runtime.get_parallel=lambda:NS(tp_size=1)
+    original_commit=runtime.commit_verified_tail
+    runtime.commit_verified_tail=lambda *args:None
+    try:
+        graph=runtime.CycleGraph(worker,batch,False,capture=True)
+    finally:
+        runtime.commit_verified_tail=original_commit
+    ids=torch.arange(1,batch+1,device=device)
+    graph.bank_ids.copy_(ids);graph.req_rows.copy_(ids)
+    bank.temperature.fill_(1);bank.top_p.fill_(1)
+    histogram=torch.zeros(27,device=device,dtype=torch.int64)
+    torch.manual_seed(31918)
+    for repeat in range(32):
+        bank.tokens.zero_();bank.width.fill_(1);bank.remaining.fill_(3);bank.lengths.zero_()
+        emitted=torch.zeros((batch,7),device=device,dtype=torch.int64)
+        offset=torch.zeros(batch,device=device,dtype=torch.int64)
+        for cycle in range(3):
+            graph.uniforms.uniform_();graph.replay()
+            positions=offset[:,None]+torch.arange(4,device=device)[None,:]
+            valid=torch.arange(4,device=device)[None,:]<graph.counts[:,None]
+            values=torch.where(valid,graph.output,emitted.gather(1,positions))
+            emitted.scatter_(1,positions,values)
+            offset+=graph.counts
+        assert (offset==3).all()
+        code=emitted[:,0]*9+emitted[:,1]*3+emitted[:,2]
+        histogram+=torch.bincount(code,minlength=27)
+    p=laws[3].double()
+    expected=torch.stack([p[0,x]*p[x,y]*p[y,z] for x in range(3) for y in range(3) for z in range(3)])
+    measured=histogram.double()/(batch*32)
+    error=(measured-expected).abs().max().item()
+    assert error<.0045,(error,measured.tolist(),expected.tolist())
+    return dict(samples=batch*32,joint_tokens=3,max_error=error,
+                expected=expected.tolist(),measured=measured.tolist(),passed=True)
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    results=[check(g,s) for g in (False,True) for s in (True,False)]
+    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain())
     a.output.write_text(json.dumps(results,indent=2)+'\n')
     print(json.dumps(results,indent=2))
