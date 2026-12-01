@@ -1,4 +1,4 @@
-"""Wait for the original A12 pair, then run the frozen BF16 acceptance suite.
+"""Wait for a pinned GPU pair, then run the frozen BF16 acceptance suite.
 
 Never stops foreign processes. Each service also performs its own immediate
 occupancy preflight. Source revision and physical GPU UUIDs are pinned.
@@ -28,12 +28,30 @@ def main():
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--attempt", default="final-r30")
     parser.add_argument("--port", type=int, default=31544)
+    parser.add_argument("--gpus", default="4,5")
+    parser.add_argument("--gpu-uuids", nargs=2, default=EXPECTED_UUIDS)
+    parser.add_argument("--baseline-repo", type=Path)
+    parser.add_argument("--loopcache-repo", type=Path)
+    parser.add_argument("--loopcache-python", type=Path)
+    parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
+    assert len(args.gpus.split(",")) == 2
+    if args.baseline_repo:
+        assert args.loopcache_repo and args.loopcache_python and args.draft
     revision = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=args.repo, text=True
     ).strip()
     status = args.root / (args.attempt + "-status.json")
     completed = []
+    repos = [args.repo]
+    if args.baseline_repo:
+        repos += [args.baseline_repo, args.loopcache_repo]
+    revisions = {
+        str(repo): subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, text=True
+        ).strip()
+        for repo in repos
+    }
 
     def record(state, **fields):
         save(
@@ -43,36 +61,38 @@ def main():
                 timestamp=time.time(),
                 sha=revision,
                 completed=completed,
+                host=os.uname().nodename,
+                gpu_uuids=args.gpu_uuids,
+                revisions=revisions,
                 **fields,
             ),
         )
 
     def wait_pair(phase, system):
         while True:
-            current = subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=args.repo, text=True
-            ).strip()
-            assert current == revision, (revision, current, "source changed")
-            subprocess.run(
-                ["git", "diff", "--quiet", "HEAD"], cwd=args.repo, check=True
-            )
+            for repo, expected_revision in revisions.items():
+                current = subprocess.check_output(
+                    ["git", "rev-parse", "HEAD"], cwd=repo, text=True
+                ).strip()
+                assert current == expected_revision, (repo, expected_revision, current)
+                subprocess.run(["git", "diff", "--quiet", "HEAD"], cwd=repo, check=True)
             gpu = subprocess.check_output(
                 [
                     "nvidia-smi",
                     "-i",
-                    "4,5",
+                    args.gpus,
                     "--query-gpu=uuid,memory.used",
                     "--format=csv,noheader,nounits",
                 ],
                 text=True,
             )
             rows = [row.split(",") for row in gpu.strip().splitlines()]
-            assert [row[0].strip() for row in rows] == EXPECTED_UUIDS, gpu
+            assert [row[0].strip() for row in rows] == args.gpu_uuids, gpu
             processes = subprocess.check_output(
                 [
                     "nvidia-smi",
                     "-i",
-                    "4,5",
+                    args.gpus,
                     "--query-compute-apps=pid,process_name",
                     "--format=csv,noheader",
                 ],
@@ -82,7 +102,7 @@ def main():
                 record("starting", phase=phase, system=system, gpu=gpu)
                 return
             record(
-                "waiting_for_original_gpu_pair",
+                "waiting_for_pinned_gpu_pair",
                 phase=phase,
                 system=system,
                 gpu=gpu,
@@ -92,6 +112,15 @@ def main():
 
     def run(phase, system="lcs", extra=()):
         wait_pair(phase, system)
+        baseline = phase == "matrix" and system != "lcs"
+        driver = HERE / "run_service.py"
+        repo = args.repo
+        if baseline:
+            driver = (
+                args.baseline_repo
+                / "research/loopspec/experiments/2026-12-01-gpu-metadata/run_service.py"
+            )
+            repo = args.loopcache_repo if system == "loopcache" else args.baseline_repo
         env = dict(os.environ)
         for name in (
             "SGLANG_LCS_HOST_TIMING",
@@ -104,21 +133,19 @@ def main():
             env["SGLANG_LCS_HOST_TIMING"] = "1"
         command = [
             sys.executable,
-            str(HERE / "run_service.py"),
+            str(driver),
             "--root",
             str(args.root),
             "--repo",
-            str(args.repo),
+            str(repo),
             "--model",
             str(args.model),
             "--gpus",
-            "4,5",
+            args.gpus,
             "--port",
             str(args.port),
             "--math-profile",
-            "invariant",
-            "--lcs-decoupled-layers",
-            "4",
+            "native" if system == "loopcache" else "invariant",
             "--attempt",
             args.attempt,
             "--phase",
@@ -127,8 +154,15 @@ def main():
             system,
             *extra,
         ]
+        if not baseline:
+            command += ["--lcs-decoupled-layers", "4"]
+        elif system == "loopcache":
+            command += ["--server-python", str(args.loopcache_python)]
+        elif system == "dflash":
+            command += ["--draft", str(args.draft)]
         print(
-            f"Starting {system} {phase} on pinned A12 GPU 4/5 at {revision}", flush=True
+            f"Starting {system} {phase} on {os.uname().nodename()} GPU {args.gpus} at {revisions[str(repo)]}",
+            flush=True,
         )
         result = subprocess.run(command, env=env)
         directory = args.root / phase / (system + "-" + args.attempt)
@@ -182,6 +216,28 @@ def main():
     # Prioritize the user's requested paired throughput sweep. Numerical and
     # Host diagnostics run separately, with diagnostic flags absent in matrix.
     run("matrix")
+    if args.baseline_repo:
+        for system in ("fixed", "loopcache", "dflash", "ar"):
+            run("matrix", system)
+        subprocess.run(
+            [
+                sys.executable,
+                str(
+                    args.baseline_repo
+                    / "research/loopspec/experiments/2026-12-01-gpu-metadata/collect_matrix.py"
+                ),
+                "--root",
+                str(args.root),
+                "--output",
+                str(args.root / "paired-baselines.json"),
+                *[
+                    item
+                    for system in ("ar", "fixed", "dflash", "loopcache")
+                    for item in ("--run", system + "=" + system + "-" + args.attempt)
+                ],
+            ],
+            check=True,
+        )
     run("correctness")
     run("sampling")
     ar = run("audit", "ar")

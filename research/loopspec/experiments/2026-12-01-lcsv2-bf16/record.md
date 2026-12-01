@@ -290,3 +290,8 @@ R29修复后A12空闲0/1上完整同前缀审计结束，254/2032位置argmax分
 第31轮最终源码冻结为0ab88db247009f4e3813a8ea9057963737dd8a4e。cycle oracle通过；A12 GPU0/1采样预检查exit0，BS1 γ=254/79=3.215189873，BS8 γ=2032/666=3.051051051，均达到3.0。18条输出均128tokens、非空、无Unicode替换字符，抽查为正常数学推理；服务日志无NaN/Inf提示，此检查不声称监测每层全部hidden。预检查后0/1均0MiB。小型证据见evidence/r31-precheck，先前失败候选汇总另存evidence/final-precheck。
 
 同SHA的final-r31驱动已自动进入原GPU4/5等待状态，两卡UUID锁定，未启动矩阵、未占用任何GPU。汇总脚本compare_five_systems.py仅处理已有JSON，分别生成decode和whole-request E2E五系统表；用第19轮12个容量点验证43个有效基线比较，全部decode领先，但whole-request存在6个较慢比较。该验证不属于最终第31轮吞吐。后续报告文件可以本地整理，远端被测checkout保持0ab88db24直至全部阶段结束。
+
+### 最终验收卡组迁移（用户授权，运行算法不变）
+
+用户明确允许其他GPU跑矩阵。重新检查A10>A11>A12后，A10 GPU0/1均空闲0MiB，优先选择它们；A11全部占用，A12原4/5仍占用。只终止本任务A12等待进程1436054（核实无子服务），未终止任何GPU任务。新卡组固定GPU-28724466-676c-013c-747a-ae88ed3f11ec / GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f。
+验收驱动增加显式卡号/UUID及四基线路径，所有源码SHA仍冻结、每阶段检查空闲并清理。顺序为LCS、LoopSpec_fixed、LoopCache、DFlash、AR完整矩阵，然后正确性/Host、采样、同前缀AR审计和Profiler；不把A10结果与旧A12结果拼成配对加速比。四基线复用任务1源码55bd66a5b0（LoopCache官方e8bb649c26）和原驱动/环境。新root独立保存原fixture副本并断言token IDs/模板完全一致。风险为基线参数或环境漏传，通过启动参数逐项核对、静态检查与真实启动验证；不改变任何运行算法、量化、prompt或计时公式。
