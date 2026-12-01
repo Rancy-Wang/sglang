@@ -1,0 +1,126 @@
+{
+  "correctness": {
+    "gamma_b1": {
+      "completed_rank_records": 4,
+      "gamma": 3.175
+    },
+    "gamma_b8": {
+      "completed_rank_records": 32,
+      "gamma": 2.9620991253644315
+    },
+    "host_b1": {
+      "bs": {
+        "median": 1.0,
+        "mean": 1,
+        "max": 1
+      },
+      "graph_bs": {
+        "median": 1.0,
+        "mean": 1,
+        "max": 1
+      },
+      "control_ms": {
+        "median": 0.200496,
+        "mean": 0.21789103684210526,
+        "max": 2.029282
+      },
+      "wait_ms": {
+        "median": 26.298045000000002,
+        "mean": 26.349102394736843,
+        "max": 28.078302
+      },
+      "total_ms": {
+        "median": 26.4932715,
+        "mean": 26.566993431578947,
+        "max": 29.020687
+      },
+      "plan_ms": {
+        "median": 0.00464,
+        "mean": 0.005171384210526316,
+        "max": 0.01753
+      },
+      "prepare_ms": {
+        "median": 0.047240000000000004,
+        "mean": 0.05134797368421053,
+        "max": 0.109741
+      },
+      "replay_ms": {
+        "median": 0.02793,
+        "mean": 0.04844784210526316,
+        "max": 1.668361
+      },
+      "readback_control_ms": {
+        "median": 0.0373005,
+        "mean": 0.038450252631578946,
+        "max": 0.062581
+      },
+      "publish_ms": {
+        "median": 0.0814,
+        "mean": 0.07447358421052631,
+        "max": 0.206671
+      }
+    },
+    "host_b8": {
+      "bs": {
+        "median": 8.0,
+        "mean": 8,
+        "max": 8
+      },
+      "graph_bs": {
+        "median": 8.0,
+        "mean": 8,
+        "max": 8
+      },
+      "control_ms": {
+        "median": 0.215036,
+        "mean": 0.2422655,
+        "max": 1.855802
+      },
+      "wait_ms": {
+        "median": 43.098213,
+        "mean": 43.08961998630137,
+        "max": 43.476355
+      },
+      "total_ms": {
+        "median": 43.3298295,
+        "mean": 43.33188548630137,
+        "max": 44.024148
+      },
+      "plan_ms": {
+        "median": 0.006444999999999999,
+        "mean": 0.006661356164383562,
+        "max": 0.01793
+      },
+      "prepare_ms": {
+        "median": 0.0476,
+        "mean": 0.050590876712328765,
+        "max": 0.220711
+      },
+      "replay_ms": {
+        "median": 0.028275,
+        "mean": 0.050974534246575345,
+        "max": 1.576759
+      },
+      "readback_control_ms": {
+        "median": 0.039400500000000005,
+        "mean": 0.04121348630136986,
+        "max": 0.110321
+      },
+      "publish_ms": {
+        "median": 0.08987049999999999,
+        "mean": 0.09282524657534247,
+        "max": 0.152571
+      }
+    }
+  },
+  "sampling": {
+    "gamma_b1": {
+      "completed_rank_records": 4,
+      "gamma": 2.988235294117647
+    },
+    "gamma_b8": {
+      "completed_rank_records": 32,
+      "gamma": 2.988235294117647
+    }
+  }
+}

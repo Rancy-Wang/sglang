@@ -244,12 +244,14 @@ def main():
     p.add_argument('--draft',type=Path)
     p.add_argument('--lcs-decoupled-layers',type=int,default=2)
     p.add_argument('--audit-reference',type=Path)
+    p.add_argument('--audit-tensors',type=Path)
     p.add_argument('--gpus',default='0,1')
     p.add_argument('--port',type=int,default=31421)
     p.add_argument('--server-python',default=sys.executable)
     p.add_argument('--attempt',default='r1')
     p.add_argument('--math-profile',choices=['native','invariant'],default='native')
     a=p.parse_args()
+    assert a.audit_tensors is None or a.phase == 'audit'
     if a.phase=='audit':
         assert a.system in ('ar','lcs')
         if a.system=='ar':
@@ -273,6 +275,10 @@ def main():
     if a.math_profile == 'invariant' and a.system != 'loopcache':
         env.update(SPECVQ_GEMM_FULL_PRECISION='1',SPECVQ_INVARIANT_MATH='1')
         env['PYTHONPATH']=str(REPO/'research/loopspec/experiments/2026-11-30-specvq/hooks')+':'+env['PYTHONPATH']
+    if a.audit_tensors is not None:
+        env['LCS_AUDIT_TENSORS'] = str(a.audit_tensors.resolve())
+    else:
+        env.pop('LCS_AUDIT_TENSORS', None)
     if a.audit_reference is not None:
         env['SGLANG_LCS_AUDIT_REFERENCE']=str(a.audit_reference.resolve())
         env['SGLANG_LCS_TRACE_LOGITS']='1'

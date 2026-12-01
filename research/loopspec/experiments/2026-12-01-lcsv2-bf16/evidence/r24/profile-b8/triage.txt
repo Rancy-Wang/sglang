@@ -1,0 +1,27 @@
+Triage View
+Mode: single-trace
+Framework: SGLang
+Input traces: /homes/ruoxi07/experiments/loopspec/2026-12-01-lcsv2-bf16/a13/profile/lcs-r24/l2048-b8/decode/filtered-TP-0.trace.json.gz
+
+Kernel Table
+##### decode
+| Kernel | Category | GPU time | Share | Launches | Python location (site share) | CPU op |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| matmul_kernel_persistent | gemm | 854.18 ms | 38.7% | 42460 | unresolved | cudaGraphLaunch |
+| _bf16_paged_mq_stage1 | other | 813.42 ms | 36.8% | 10890 | unresolved | cudaGraphLaunch |
+| void sglang::rmsnorm_hf_scalar_kernel<2048l, false, __nv_bfloat16> | norm | 152.27 ms | 6.9% | 42460 | unresolved | cudaGraphLaunch |
+| void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#12}::operator()() const::{lambda(c10::BFloat16)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#12}::operator()() const::{lambda(c10::BFloat16)#1} const&)::{lambda(int)#1}> | memory | 104.70 ms | 4.7% | 35379 | unresolved | cudaGraphLaunch |
+| void sglang::all_reduce_1shot_push_kernel<sglang::LoadStoreImpl<sglang::device::AlignedVector<__nv_bfloat162, 4ul>, 2u, false>, __nv_bfloat16, 2u, false> | communication | 91.02 ms | 4.1% | 21120 | unresolved | cudaGraphLaunch |
+| _merge_splits_and_tail_kernel | other | 49.28 ms | 2.2% | 10890 | unresolved | cudaGraphLaunch |
+| void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<c10::BFloat16>, std::array<char*, 3ul>, false> | elementwise | 44.46 ms | 2.0% | 21120 | unresolved | cudaGraphLaunch |
+| void sglang::fused_rope_kernel<true, 128l, false, __nv_bfloat16, __nv_bfloat16, long, 16u> | rope | 25.80 ms | 1.2% | 10560 | unresolved | cudaGraphLaunch |
+
+Overlap Opportunity Table
+| Priority | Verdict | Kernel | Python scope | Formal signal | Dep risk | Recommendation |
+| --- | --- | --- | --- | --- | --- | --- |
+| - | - | No rows cleared the 1.0% reporting bar. Use mapping/formal mode for overlap attribution. | - | - | - | - |
+
+Fuse Opportunity Table
+| Pattern | Confidence | Related GPU time | Share | Evidence kernels | Current kernel Python location | Candidate fused Python path | Rationale |
+| --- | --- | ---: | ---: | --- | --- | --- | --- |
+| No medium-confidence source-backed fusion opportunity matched this trace. | - | - | - | - | - | - | - |

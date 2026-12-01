@@ -72,6 +72,9 @@ try:
     CycleGraph.run_tick = audit_tick
     CycleGraph.finish = audit_finish
     print('LCS TARGET AUDIT: TEACHER FORCING; NOT GENERATION OR PERFORMANCE',file=sys.stderr,flush=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from audit_tensors import install as install_tensor_audit
+    install_tensor_audit('lcs')
 except BaseException:
     import traceback
     traceback.print_exc()

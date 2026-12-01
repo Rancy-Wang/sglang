@@ -2,7 +2,7 @@
 
 **状态：持续开发，未通过全部验收。** 第19轮已在任务1同一对A12 GPU完成双长度、多BS诊断扫描：11个容量内组合全部快于LoopSpec_fixed、LoopCache、DFlash和AR；BS8/16相对LoopSpec_fixed为2.40×/2.26×（Lin2048）和2.20×/2.07×（Lin4096）。2048/BS32的decode barrier已修复，4096/BS32为真实KV容量上限。默认dec2的γ、Host控制开销与完整logits一致性仍未全部达标，因此这些是真实服务诊断数据，不能作为全部验收通过的结论。
 
-用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。最新完整矩阵候选为`dfb9765a8867125655dca50babf1979e0222bafc`；独立开发worktree继续改进proposal策略。下文区分第10轮历史Profiler、最新第19轮矩阵与第21/22轮正确性诊断。
+用户已撤销此前AGENTS.md，原10轮限制不再适用，历史计数保留。最新完整矩阵候选为`dfb9765a8867125655dca50babf1979e0222bafc`；独立开发worktree继续改进proposal策略。下文区分第10轮历史Profiler、最新第19轮矩阵与第26轮正确性诊断和第24轮新Profiler。用户已明确确认：γ与一致性门槛继续使用任务1冻结输入。
 
 ## 最新正确性与Host状态
 
@@ -10,15 +10,17 @@
 - 第21轮Host两rank合并统计：BS8中位0.210806ms、均值0.267239ms、最大1.820161ms；BS1中位0.195657ms、均值0.217442ms。完整worker控制区间仅扣除显式GPU完成等待，含首次replay初始化；不能只用BS1中位数宣称全部<0.2ms。证据见[evidence/r21/host-gamma-r21.json](evidence/r21/host-gamma-r21.json)。
 - 第22轮原始AR logits同前缀审计：BS1/8分别254/2032个decode位置，argmax分叉0/13；13处全部在**AR自身原始logit**的一BF16 ULP内，不再使用LCS幅值代理。全部AR词表logits有限。共同top4中心化最大漂移仍为1.659234/3.602845，完整logits非bit-exact。此teacher-forcing审计不计γ或吞吐。位置对齐显式包含AR prefill产生的第一个token，并断言AR argmax和强制发布token都对应同一参考输出位置。
 - 第17轮dec4消融的greedy γ=3.256410/3.121352、sampling γ=3.215190/3.064857，仅作为独立消融；默认参数仍为2，不用dec4替代用户要求的dec2。
-- 第23轮独立重抽proposal通过原cycle生命周期、3/5token联合分布及新增top-p0.7五token联合分布；真实服务验证正在进行，尚未形成新结论。
+- 第23轮真实greedy γ BS1/8=3.175/2.962099，sampling=2.988235/2.988235；未全过门槛。第26轮`467f69449412`（含第25轮proposal更改）greedy=3.175/3.010370，sampling=3.135802/2.911175；BS8仍失败。按TP0每请求累计emitted/cycles汇总，未将两个TP rank重复计样本，见[evidence/r26/gamma.json](evidence/r26/gamma.json)。
+- 第24轮`11db40d71a`，未开Profiler的完整worker Host：BS8 TP0/1中位0.189852/0.190532ms，均值0.193957/0.193617ms，最大0.285011/0.299022ms。均值和中位已低于0.2ms，但非每周期都低于门槛；计时不含worker外层scheduler控制。首次replay初始化已移到全dummy的启动阶段，没有删掉首请求样本。证据见[evidence/r24/host-r24.json](evidence/r24/host-r24.json)。
+- 第27轮三次纯内核迁移完整chain proof为3/3 PASS，GPU attention/commit、120组GEMM与完整cycle oracle通过。命名空间CPU回归69通过、1项既有失败（无关ops/loopvq目录未列入ops.__all__），不宣称整套测试全绿。第28轮草稿QK算术对齐仍在验证。
 
 ## 实现与边界
 
 - `python/sglang/srt/speculative/lcs_v2_worker.py`：复用原生recurrent scheduler进行请求接纳、prefill、流式输出与结束；全部活跃decode请求共享一个四Tick cycle。GPU常驻请求bank，周期末发布实际接受长度。
 - `python/sglang/srt/speculative/lcs_v2/runtime.py`：Tick0为B×4，其余为B×5；每Tick48层，完整R4。target独立延续hidden；draft重新从embedding开始，不能把carried draft state交给target。Tick1/2 refinement与pivot，最后严格验证后一次批量提交四depth KV。
-- `python/sglang/srt/layers/attention/lcs_v2.py`：req_to_token分页映射，MQ1/4/5，BM16/BN32、Split-K，融合prefix LSE和异构尾窗。仅前两层draft读KV0，其余共享KVut；权重、hidden和所有KV均BF16，无KV量化。FP32累加/softmax/lm-head输出沿用配对数值配置。
+- `python/sglang/kernels/ops/attention/lcs_v2.py`（SRT持有scratch）：req_to_token分页映射，MQ1/4/5，BM16/BN32、Split-K，融合prefix LSE和异构尾窗。仅前两层draft读KV0，其余共享KVut；权重、hidden和所有KV均BF16，无KV量化。FP32累加/softmax/lm-head输出沿用配对数值配置。
 - `python/sglang/srt/speculative/lcs_v2/sampling.py`：实际q所有权、标准拒绝/正残差抽样、最大耦合refinement；greedy历史token后缀复用不用于sampling。
-- `python/sglang/srt/speculative/lcs_v2/linear.py`：小M invariant GEMM，沿用基线K累加顺序；prefill维持原实现。120组模型形状与bias/graph mutation逐bit核验。
+- `python/sglang/kernels/ops/gemm/lcs_v2.py`（SRT adapter隔离作用域）：小M invariant GEMM，沿用基线K累加顺序；prefill维持原实现。120组模型形状与bias/graph mutation逐bit核验。
 - 本轮将四个静态Tick区域录入一个完整cycle graph，并打包结果、批量future-length发布。在线替换权重需要重启，以避免派生embedding缓存失效。
 
 当前支持边界为Ouro R4/48层、CUDA、BF16、triton attention、page_size=1、禁用radix/overlap。拒绝尚未支持的penalty、grammar、logit_bias等请求，不能声称通用SGLang所有特性已覆盖。标准启动脚本见 [launch_lcs_bf16.sh](launch_lcs_bf16.sh)，评测入口见 [run_service.py](run_service.py)。
@@ -52,6 +54,19 @@ A12原物理GPU4/5，输入2048，BS8/16各先64token预热再128token诊断。�
 BS8/16累计kernel时间3124.64/5527.67ms；累计时间不是wall latency，不能直接从此反推E2E吞吐。Paged MQ仍占约35%，兼容AR的BF16 QK舍入残差有额外计算成本；GEMM占约43–44%。下一阶段先核实数值路径再优化这两项。Tail merge约2%、AllReduce约4%，当前证据不支持把它们当作主要瓶颈。
 
 启用Profiler时，BS8两rank prepare中位0.154/0.158ms、publish中位0.448/0.449ms；这些数字包含Profiler扰动，不能替代独立Host gate。未启用Profiler的实际控制开销及门槛失败见上表。BS16 TP1 recurrent JSONL导出为空，保留为不完整证据；GPU拆解只使用完整TP0 trace，不假定TP1相同。全量摘要含kernel次数/累计时间、CUDA API、CPU均值/中位/最大值，见 [profile-breakdown.json](evidence/r10/a12/profile-breakdown.json)。
+
+## 第24轮最新Profiler拆解
+
+源码`11db40d71a`，A13空闲GPU3/4，TP2，Lin2048，BS8/16，各64token预热+128token诊断；这不是原A12卡组的正式512token速度矩阵。原始TP0/TP1 trace均完整保留。通过CPU cycle launch与CUPTI correlation筛选decode GPU事件，并断言每周期198个MQ stage1，排除prefill与重复GPU annotation。以下为TP0累计kernel时间占比，含接纳/退出阶段；不将累计时间当wall latency。
+
+| 请求组BS | 周期数 | 累计kernel ms | GEMM | Paged MQ | Tail merge | AllReduce | RMSNorm | 其他 |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 55 | 2207.12 | 38.70% | 36.85% | 2.23% | 4.12% | 6.90% | 11.19% |
+| 16 | 64 | 3407.68 | 32.96% | 46.78% | 1.93% | 3.97% | 5.40% | 8.95% |
+
+当前主要GPU成本为GEMM与Paged MQ，尤其BS16前缀扫描。Tail merge和通信分别约2%和4%，没有证据将它们列为首要瓶颈。开Profiler时CPU阶段受到扰动，不能用此trace判断Host门槛。
+
+按llm-torch-profiler-analysis流程，完整三表（Kernel、Overlap Opportunity、Fuse Opportunity）分别见[BS8 triage](evidence/r24/profile-b8/triage.txt)、[BS16 triage](evidence/r24/profile-b16/triage.txt)。Graph内Python调用点显示unresolved/cudaGraphLaunch；未运行graph-off映射，不按名字猜源码。Overlap表没有越过1%报告阈值的可归因项，Fuse表没有中等置信度且有源码支撑的匹配；这不代表不存在优化机会。精确kernel函数名的时间汇总见同目录cycle-summary.json，launch/execution记录见[evidence/r24](evidence/r24)。
 
 ## 五系统对齐状态表
 
@@ -103,4 +118,4 @@ LCS在2048各BS的E2E中位为96.24/138.58/195.98/239.26/271.32/294.40tok/s；40
 
 第13轮实测Host BS8中位TP0/1为0.36075/0.35620ms，其中publish约0.249/0.241ms。第14轮保留原生batch、批量D2H/relay后，初测降至0.32460/0.31234ms，仍不满足0.2ms。第14轮publication生命周期oracle与完整cycle oracle通过；greedy γ BS1=3.175、BS8=2.953488，仍失败；采样 γ BS1=3.256410、BS8=2.983847，BS8仍失败。未改变原始门槛。
 
-第19轮矩阵结束后A12 GPU4/5均0MiB；随后同SHA新Profiler启动被占用预检拒绝：原卡组已被其他用户进程占用，未启动本任务服务，未终止他人任务。最新Profiler仍待空闲资源。第21/22轮A13驱动结束时均释放自身服务，随后第23轮在空闲预检后启动。第10轮Profiler仅为历史证据，不能代表最新GEMM/Host优化后的占比。
+第19轮矩阵结束后A12 GPU4/5均0MiB；随后同SHA新Profiler启动被占用预检拒绝：原卡组已被其他用户进程占用，未启动本任务服务，未终止他人任务。随后第24轮在A13空闲GPU3/4完成新Profiler，见上文；原配对A12卡组后续正式复测仍须等待空闲。第21/22轮A13驱动结束时均释放自身服务，随后第23轮在空闲预检后启动。第10轮Profiler仅为历史证据，不能代表最新GEMM/Host优化后的占比。

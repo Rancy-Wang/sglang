@@ -265,3 +265,10 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 第26轮默认dec2真实trace greedy γ BS1/8=3.175/3.010370，sampling=3.135802/2.911175，BS8未达标。候选来源诊断在740个可衔接周期里当前首draft命中654；历史/verify备选仅8个错误存在可挽回候选，单纯替换优先级不足以解释主要损失。用户已明确确认正确性也继续使用任务1冻结输入。
 本轮保持verify计算不变，仅将draft MQ1/MQ5最后行的QK乘积语义对齐原生AR的BF16逐元素产品舍入。原Tensor Core tile保留，修正使用已经载入的K，不增加前缀读取；tail draft分数同样舍入。动机为消除已量化的AR/TC算术差异对proposal的影响，不承诺能改善γ；dec2/4tick/拒绝采样/q所有权完全不变。
 风险是寄存器/运算开销增加及draft质量可能下降。先FP32 oracle和cycle联合分布，再冻结输入真实greedy/sampling；若无改善则回退本轮数学改动，保留证据。第27轮三个纯迁移的完整chain proof全部PASS；命名空间CPU/GPU回归另行记录。
+
+第27轮GPU回归在A13空闲GPU2完成：oracle、linear、cycle全部exit0。CPU namespace 69通过、1个已有loopvq分组失败；467f694494迁移前Git树已含此目录，未修改该无关模块以掩盖失败。proof完整核验范围467f694494..71f117211，三次迁移全部PASS；prepare参数重构、postpare元数据与路径修正逐项审查记录于evidence/r27/proof/review.md。第24轮profile两组已完整导出、相关三表与Host更新report；当前服务无存活进程后才更新dev checkout用于第28轮。
+
+### 第29轮完整logits与逐层同前缀诊断
+
+此前top4并列审计不能证明完整logits一致。新增仅audit phase可启用的--audit-tensors，保存原始全词表FP32 logits及4×48层BF16输出；AR正常生成，LCS仍显式teacher forcing，逐位置按generated+1对齐。诊断copies录入CUDA Graph并同步保存CPU文件，明确不得用于任何吞吐/Host数字。只TP0存数据，所有张量finite断言；每BS必须覆盖2×BS×127位置，重复/缺失立即失败。
+风险：图捕获buffer所有权、不同batch padding/输出位置错位、诊断改变时序。buffer跨图保留单一独立存储，服务禁用overlap；不把保存张量反馈给模型，不改变AR数值路径。用完整输出请求ID与位置映射核对，再定位首个不同层，避免仅从最终top4漂移推测原因。

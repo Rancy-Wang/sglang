@@ -51,6 +51,9 @@ try:
     RecurrentScheduler.forward = audit_forward
     TpModelWorker.sample_generation = audit_sample
     print("AR RAW LOGITS AUDIT: NOT PERFORMANCE", file=sys.stderr, flush=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from audit_tensors import install as install_tensor_audit
+    install_tensor_audit('ar')
 except BaseException:
     import traceback
     traceback.print_exc()
