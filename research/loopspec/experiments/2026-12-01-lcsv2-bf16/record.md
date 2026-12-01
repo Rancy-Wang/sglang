@@ -259,3 +259,9 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 第26轮远端主clone冻结467f694494做联合分布及真实trace/sampling；dev checkout仍11db40d71a用于已完成Profiler源码映射。新改动仅在本地进行。
 按kernel-organization要求，把callable attention、KV commit和GEMM入口归入sglang.kernels.ops对应group；runtime继续持有Graph scratch/request state，模型dispatch仍在SRT。先在原位置将PagedMQAttention调用体的partial/lse/splits显式传参，随后纯移动函数/更新导入，再独立添加lazy KernelSpec。严格按mechanical-refactor-verify分开prepare/move/postpare，搬迁体用重放proof核验，不在搬迁里改变数学、布局、split或tile。
 风险为导入/注册入口错位、scratch所有权变化、Triton编译路径变化；通过语法/namespace inventory/注册检查与GPU oracle再验证。源码定位和文档另作最小更新，历史profile和matrix保留原SHA，不用新布局冒充旧实测。
+
+### 第28轮草稿QK算术对齐
+
+第26轮默认dec2真实trace greedy γ BS1/8=3.175/3.010370，sampling=3.135802/2.911175，BS8未达标。候选来源诊断在740个可衔接周期里当前首draft命中654；历史/verify备选仅8个错误存在可挽回候选，单纯替换优先级不足以解释主要损失。用户已明确确认正确性也继续使用任务1冻结输入。
+本轮保持verify计算不变，仅将draft MQ1/MQ5最后行的QK乘积语义对齐原生AR的BF16逐元素产品舍入。原Tensor Core tile保留，修正使用已经载入的K，不增加前缀读取；tail draft分数同样舍入。动机为消除已量化的AR/TC算术差异对proposal的影响，不承诺能改善γ；dec2/4tick/拒绝采样/q所有权完全不变。
+风险是寄存器/运算开销增加及draft质量可能下降。先FP32 oracle和cycle联合分布，再冻结输入真实greedy/sampling；若无改善则回退本轮数学改动，保留证据。第27轮三个纯迁移的完整chain proof全部PASS；命名空间CPU/GPU回归另行记录。
