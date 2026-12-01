@@ -63,6 +63,8 @@ class CycleGraph:
         self.graphs = []
         self.capture = capture
         self.trace_logits = os.environ.get("SGLANG_LCS_TRACE_LOGITS") == "1"
+        if self.trace_logits:
+            self.refine_trace = torch.empty((batch,2,8),device=self.device,dtype=torch.int64)
         # SGLang's timeline folds recurrence into token addresses, not layers.
         self.k_ptrs = torch.tensor([self.pool.get_key_buffer(l).data_ptr() for l in range(self.layers)],device=self.device,dtype=torch.uint64)
         self.v_ptrs = torch.tensor([self.pool.get_value_buffer(l).data_ptr() for l in range(self.layers)],device=self.device,dtype=torch.uint64)
@@ -236,6 +238,10 @@ class CycleGraph:
             fresh = self.sample(chosen,tick,1)
             root = torch.where(moved,fresh,coupled)
         reset = moved | (root != self.chain[:,0])
+        if self.trace_logits:
+            self.refine_trace[:,tick-1].copy_(torch.stack((self.pivot,new_pivot,
+                self.chain[:,0],root,reset.long(),self.spec_len,self.base,
+                torch.where(pivot_now,j+1,self.width)),dim=-1))
         self.append(law[:,4],tick)
         if self.greedy:
             self.archive_tokens[:,tick-1].copy_(self.chain)

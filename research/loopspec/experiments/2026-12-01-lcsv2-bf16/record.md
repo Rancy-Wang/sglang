@@ -163,3 +163,9 @@
 第11轮3f43d913c，首次独立SSH命令缺少venv CUDA compatibility库环境，driver版本检查失败（exit1）；补齐原LD_LIBRARY_PATH后原代码运行exit0，未改系统驱动。原交互session的非空stdin曾被工具策略拒绝，后续使用可审查的显式SSH命令并复用已确认存活的ControlMaster。
 同输入真实AR对照：verify FP32最大误差2.09e-7至1.12e-5，最终BF16不同比例约0.07%–0.34%；固定/自适应split都存在，不足以把完整模型logit差异全部归因于此，但证明算子不bit-exact。
 第12轮目的：去掉TC score加抵消残差引入的舍入，降低p双BF16拆分余差。范围仅attention/lcs_v2.py；目标仍一次K/V前缀读取和MQ5，四个verify score直接使用AR逐元素BF16产品/FP32归约，第五行保留TC；P×V加第三个BF16残差乘积。风险：多一次TC dot增加时间、归约次序仍非ARbitexact。验证：原FP32数值oracle、真实AR算子对照量化改善；再以相同TP2 greedy/sampling/audit测真实模型。保持4tick/dec2/拒绝采样/commit规则，不改AR基线。
+
+### 第12轮结果 / 第13轮诊断
+
+728d035247：A10真实AR算子对照/原oracle/TP2 correctness driver全部exit0。BF16不同比例均值0.00204849→0.00100899，FP32最大误差1.12e-5→1.08e-5；仍非bitexact。greedy BS1 gamma3.175、BS8=2.975110。不能由单算子改善推断端到端验收。
+已在A12原物理GPU4/5开启该SHA完整matrix（r12-diagnostic），明确为未验收诊断，四基线同setting512预热+3repeats，用于暴露实际速度瓶颈；不将正确性失败的速度数据宣称通过。该clone冻结，后续候选使用另一个独立Git worktree。
+第13轮仅增加定位证据：既有trace开关下保存两次refinement的旧/新pivot、root、reset、chain长度与base；Host计时拆分plan/prepare/replay/readback/publish完整区间。无新行为配置、不改生成规则；关trace时无trace张量/复制。风险为诊断本身增加开销，traced生成不计速度，Host计时包含新增计时成本。验证静态、cycle oracle trace开关、同模型BS1/8真实trace与独立Host计时，量化丢失proposal来自pivot、handoff还是拒绝。

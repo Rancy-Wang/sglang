@@ -150,9 +150,13 @@ class LCSV2Worker(BaseSpecWorker):
         if key not in self.graphs:
             self.graphs[key] = CycleGraph(self,size,greedy,capture=self.use_graphs)
         graph = self.graphs[key]
+        prepare_started = time.perf_counter_ns() if started else 0
         self._prepare_cycle(planned,graph,greedy)
+        prepare_finished = time.perf_counter_ns() if started else 0
         graph.replay()
+        replay_finished = time.perf_counter_ns() if started else 0
         accepted = self._wait_counts(graph,count)
+        readback_finished = time.perf_counter_ns() if started else 0
         if graph.trace_logits and get_parallel().tp_rank == 0:
             # Diagnostic-only synchronization/logging; never enabled for timing.
             top_values = graph.target_top.values[:count].tolist()
@@ -160,17 +164,27 @@ class LCSV2Worker(BaseSpecWorker):
             widths = graph.width[:count].tolist()
             tokens = graph.tokens[:count].tolist()
             emitted = graph.output[:count].tolist()
+            refinements = graph.refine_trace[:count].tolist()
+            next_widths = self.bank.width[graph.bank_ids[:count]].tolist()
+            next_tokens = self.bank.tokens[graph.bank_ids[:count]].tolist()
             for i,(_,context) in enumerate(planned):
                 logger.info('LCS_TARGET %s',json.dumps(dict(rid=context.req.rid,
                     generated=context.generated,position=context.length,width=widths[i],
                     count=accepted[i],tokens=tokens[i],output=emitted[i],
-                    top_ids=top_ids[i],top_values=top_values[i])))
+                    top_ids=top_ids[i],top_values=top_values[i],
+                    refinements=refinements[i],next_width=next_widths[i],
+                    next_tokens=next_tokens[i])))
         result = self._publish_cycle(planned,graph,accepted,on_publish)
         if started:
             elapsed = time.perf_counter_ns()-started
             logger.info('LCS_HOST %s',json.dumps(dict(bs=count,graph_bs=graph.batch,
                 control_ms=(elapsed-self._wait_ns)/1.e6,wait_ms=self._wait_ns/1.e6,
-                total_ms=elapsed/1.e6)))
+                total_ms=elapsed/1.e6,
+                plan_ms=(prepare_started-started)/1.e6,
+                prepare_ms=(prepare_finished-prepare_started)/1.e6,
+                replay_ms=(replay_finished-prepare_finished)/1.e6,
+                readback_control_ms=(readback_finished-replay_finished-self._wait_ns)/1.e6,
+                publish_ms=(elapsed+started-readback_finished)/1.e6)))
         return result
 
     @span('lcs_v2.prepare',before=lambda self,planned,graph,greedy: {'bs':len(planned),'graph_bs':graph.batch})
