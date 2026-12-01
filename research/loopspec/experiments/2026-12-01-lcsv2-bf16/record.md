@@ -176,3 +176,11 @@
 
 第14轮目的：消除LCS逐请求拆批/结果复制，降低完整Host开销。范围：原生batch保留，worker只按请求建立GPU行映射；一次packed D2H获得token/length/count，CPU owned clone保证队列生命周期；GPU仅clone bonus/length，callback批量stash+publish；coordinator跳过已完成的逐请求D2H与事件。EOS/长度裁剪后的最后实际输出作为relay token。复用既有freeze_gc(False)保护capture，避免旧CycleGraph环引用在录制期间析构。算法、四tick、dec2、精确验证和拒绝采样不变。
 风险：批次/行映射、padding泄漏、返回值被后续replay覆盖、EOS后relay错token、GC保护行为。验证：静态/diff→publication oracle（多个native batch、混合接受数、dummy、replay及staging复写）→原cycle oracle（额外EOS relay断言）→真实TP2 greedy/Host/sampling；原A12矩阵clone仍冻结728d035247。所有原验收门槛保持，尚未达标。
+
+### 第14轮结果 / 第15轮GEMM tile诊断
+
+a34c7e6d6eb9ccbbf8b561e11309d08807d07627：publication oracle与cycle oracle均exit0，之前合成capture失败本轮未复现；真实TP2 greedy/Host及sampling driver退出0。A10 BS1/8 greedy γ=3.175/2.953488，sampling=3.256410/2.983847，BS8均仍未通过。Host BS8 TP0/1中位control=.32460/.31234ms、publish=.18834/.17858ms；只说明批量化有改善，不宣称<.2ms。
+
+第12轮完整A12诊断矩阵已收尾：10个有效cell、2048/BS32 invalid_decode_barrier、4096/BS32 KV pool OOM（申请512、available0）。BS8两长度相对fixed=1.9301×/1.8841×；BS16=1.6114×/1.5985×，4096/BS16低于LoopCache。报告已更新真实五系统诊断表，验收仍失败。A12原4/5释放为0MiB。
+
+第15轮仅新增GEMM tile sweep诊断，无服务算法修改。依据历史Profiler GEMM占43–44%，比较BM16/32/64、BN32/64/128，固定BK64/K累加顺序；对每个模型形状与实际M逐FP32 bit核对，通过者才计三次独立hot graph kernel中位值。禁止把microbenchmark当服务吞吐。风险为热cache偏差/低occupancy/不同tile数值差，后续选型必须重跑linear oracle和真实TP2。A10 GPU0在本任务结束后被其他进程占用，单卡诊断改用核对空闲的GPU1，不接触占用卡；A12独立clone可同时复核第14轮的真实正确性/审计。
