@@ -1,0 +1,36 @@
+# R32 KV correlation and LCS-v2 generalization
+
+## Identity and budget
+
+- User requests both Huginn-3.5B and Raven-Llama-3.2, R=32, exact forward gate, Part A and Part B, full JSON/report and release of task GPU allocations.
+- Status: in progress; candidate 1/10 (forward gate). No promotion authorized.
+- Local branch: loopspec-test; starting SHA: 1fd5341571b1c5b092a3f9b62ed21cd1e8b6ac7d.
+- Official LoopSpec reference: 41aa710ed7c9ce908cffa03597be5d1df19d7b56.
+- Official LoopCache reference: e8bb649c260dce7ece85958ce1288b131596c74e (read-only /tmp/loopspec-r32-reference/LoopCache).
+- Ouro source: A10 /homes/ruoxi07/experiments/loopspec-codesign-20261201/{scripts,results}; exp1_relaxed_kv_acceptance.py and exp1c_lcs_v2_and_quant_sim.py. Local read-only copies in /tmp/loopspec-r32-reference/{ouro_scripts,ouro_results}.
+
+## Six-part plan (presented before code edits)
+
+1. Purpose: test, rather than assume, transfer of shallow/early-recurrence sensitivity and LCS-v2 acceptance/gamma.
+2. Steps: complete weight manifest; native/custom 64-token gate for both models; 4–6 real reasoning prompts with 256 generated tokens and 256–384 probes; all core-layer 32x32 K/V cosines and depth/protection scans; 4x128-token greedy and sampling closed loops for LoopSpec, LoopCache and LCS-v2; report and cleanup.
+3. Scope: files under this experiment directory (engine.py, gate.py, part_a.py, closed_loop.py, analysis/report and evidence). Official repositories/model files remain unchanged. Code sync only via local commit/push origin loopspec-test and remote Git fetch/pull.
+4. Success: gate 64/64 exact greedy and max absolute logit difference <1e-3; complete requested matrices; exact greedy closed-loop output/stop alignment; actual normalized proposals and residual rejection distributions; all requested gamma/KV/FFN/acceptance metrics, even when results are negative.
+5. Risks: random initial latent and blockwise versus sequential rounding; Huginn complex RoPE and double final norm versus Raven Llama RoPE/GQA and single final norm; coda readout overhead; branch causal ownership, stale draft pruning; unsupported claims of physically fused traffic from logical simulation counters.
+6. Validation: py_compile locally; GPU runs on highest-priority available server with explicit Python, git SHA/model source hashes/template/full token IDs/seed/stops/backend. Gamma=32*committed_tokens/all_core_ticks, including warmup/refill/rollback/drain. Logical ideal-shared KV bytes and actual executed reads are separate; no inferred hardware bandwidth speedup. Count prelude/coda/readout rows and adapter work. K=16 plus one/two draft rows exceeds BM=16. All failed attempts retained. Stop code changes at 10/10 without new authorization.
+
+## Host discovery 2026-12-01
+
+- X5 session 99215, socket /tmp/ls-r32-x5.sock; ruoxi@x5; shell PID 2881729. Both model metadata present; weights still downloading at first inspection.
+- A10 session 66551, socket /tmp/ls-r32-a10.sock through X5; ruoxi07@a10.mit.edu; PID 1742769. Eight A100-80GB GPUs at 100% utilization: skip for isolated experiments. Existing ~/repo/sglang is ddtree at 398fc2c7261af88b93b772ab1c9d6c4dba612745; preserve it.
+- A11 session 11330, socket /tmp/ls-r32-a11.sock through X5; PID 1892168. All GPUs occupied 71–79 GiB, swap full: skip.
+- A12 session 98353, socket /tmp/ls-r32-a12.sock through X5; ruoxi07@a12.mit.edu; PID 882063. GPUs 0–6 idle/0 MiB; GPU7 occupied (not ours). Select A12 GPU0, GPU UUID 5a664f81-ad65-8947-c6c2-cbb7b4b50d4e. Host memory available 1.9 TiB, swap used 427 MiB.
+- Verified A12 /homes mount: s1-ib:/data_raid5/NFS/home. Both /homes/ruoxi07/models/{Huginn-3.5B,Raven-Llama-3.2} visible; validate shards before loading.
+- Python supplied by user: /homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/envs/sglang-loopvq-test/bin/python. Compatibility library directory: /homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat.
+- Inputs supplied by user: /homes/ruoxi07/experiments/loopvq/2026-11-30-specvq/aime25-inputs.json. Retokenize source problem text independently with each checkpoint's template; never reuse Ouro IDs as another model's input.
+- Model configs: Huginn 2+4x32+2, n_embd=5280, KV heads=55, dim=96; Raven 4+6x32+4, n_embd=2048, KV heads=8, dim=64. Both initialize random latent using truncated normal; control and record it without silently zeroing it.
+
+## Candidate 1/10
+
+- Scope: independently orchestrated prelude/core tick/coda using checkpoint block primitives and replaceable cache lookup by (recurrence, core_layer); native HF reference keeps its own cache.
+- Gate: pair RNG state before native and custom calls, preserving checkpoint initialization; compare all vocabulary logits for every one of 64 sequential predictions and every generated token. Additional explicit-state and block/cache tests precede downstream experiments.
+- Validation/result/SHA: pending.
