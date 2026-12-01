@@ -355,6 +355,7 @@ def loopcache(e,tr,mode='greedy',seed=71,budget=128):
         cycle_base=base.end
         for phase in range(32):
             e.meter.tick()
+            advanced_spec=set()
             if phase==0:
                 parents=[]
                 for slot in slots:
@@ -369,6 +370,7 @@ def loopcache(e,tr,mode='greedy',seed=71,budget=128):
                 if sr is not slot['v'] and sr.depth<32:
                     sr.cache.parents=list(slots[:i])
                     sr.advance(e,lambda r,l:r if l<2 and abs(r-phase)>=1 else phase)
+                    advanced_spec.add(sr)
             if phase<31 and (phase+1)%interval==0:
                 # Read all rows before changing the tree; break at first changed
                 # child so no descendant is processed under a stale prefix.
@@ -376,17 +378,24 @@ def loopcache(e,tr,mode='greedy',seed=71,budget=128):
                 for slot in slots:
                     candidates=[]
                     for row in (slot['v'],slot['s']):
-                        if row is not None and row.depth>=4 and not any(row is r for r,_ in candidates):
+                        due=row is slot['v'] or row in advanced_spec
+                        if row is not None and due and row.depth>=4 and not any(row is r for r,_ in candidates):
                             candidates.append((row,row.logits(e)))
                     observed.append(candidates)
                 for i,candidates in enumerate(observed):
                     if not candidates or i+1>=W or slots[i]['pos']+1>=len(tr['prompt']['input_ids'])+budget:continue
                     child=slots[i+1] if i+1<len(slots) else None
+                    # Official confidence policy chooses the source by its
+                    # top1/top2 margin, then tests advantage over the old child.
+                    # Stable max breaks ties toward the verifier, as take_k does.
+                    def confidence(z):
+                        top=z.topk(2).values.float()
+                        return float(top[0]-top[1])
+                    logits=max((lg for _,lg in candidates),key=confidence)
                     if child is None:
-                        logits=candidates[0][1];allow=True
+                        allow=True
                     else:
                         old=child['token'] if mode=='greedy' else int(child['q'].argmax())
-                        logits=max((lg for _,lg in candidates),key=lambda z:float(z.max()-z[old]))
                         allow=int(logits.argmax())!=old and float(logits.max()-logits[old])>=.125
                     if not allow:continue
                     token,q=sampler.propose(logits)

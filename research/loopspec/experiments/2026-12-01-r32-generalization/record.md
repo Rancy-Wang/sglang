@@ -92,3 +92,14 @@
 - Smoke: BOTH models, prompt0 x32, AR / LoopSpec d4 / LoopSpec(2,8) / LoopCache / LCS d4 K8 L0 / LCS d2 K16 early_r1, both greedy and sampling, all 12 runs/model completed, exit0; every greedy output exactly matches AR. Smoke wrappers Raven921674/Huginn921676 ended.
 - Raven sweep wrapper925245 GPU1; Huginn sweep wrapper recorded in live session98353 GPU2. Commands closed_loop.py --model <model> --part-a-dir <task>/{raven,huginn}-a --out <task>/r5-{raven,huginn}-sweep.json --stage sweep. Sixteen d/K configurations, each four prompts x128, greedy; AR paired per prompt. After passing, run --stage full --selection <sweep.json> to execute all baselines and selected LCS in both modes, four prompts x128.
 - GPUs4/5/7 belong to others; never terminate or clear them. Keep X5/A12 SSH sessions alive. Only this task's model processes release allocations on exit.
+
+## Candidate 6/10: LoopCache reference audit correction
+
+1. Purpose: match official confidence source selection before the final paired comparison. The prior smoke is a numerical/scheduling smoke, not a validated official-policy baseline.
+2. Steps: use top1-minus-top2 confidence to choose verifier versus speculative logits; preserve verifier tie breaking; exclude stale speculative readout after the speculative lane stops advancing at depth32; rerun both-model smoke then full comparison.
+3. Scope: closed_loop.py loopcache() only. Native engine, LCS, LoopSpec, sampling law and ongoing candidate5 sweep unchanged. Candidate5 d/K sweep remains valid for selection.
+4. Success: same public uniform method3 policy at the audited decision point, both-model smoke greedy exact, all full 4x128 greedy exact, both sampling closures finish.
+5. Risks: confidence-source choice changes LoopCache gamma/acceptance, so candidate5 smoke baseline numbers must not be reported as final. This remains a scalar schedule reproduction, not execution of the official fused runtime. Sampling extension remains explicitly labeled.
+6. Validation: local py_compile/diff inspection; remote A12 same GPUs and isolated environment, --stage smoke after sweep releases each GPU; --stage full --selection <candidate5 sweep>. Keep per-run SHA, output, exit code, exactness and resource ledger. No changed native forward thresholds.
+
+Reference audited: LoopCache e8bb649c260dce7ece85958ce1288b131596c74e, loopcache/cyclic.py lines286–292 (top2 confidence, verifier tie) and sdue predicate requiring specvalid. Update margin still uses top1-minus-old-child, as in the official transition; it is distinct from source-selection confidence. Sampling uses old proposal mode for the update decision to keep the proposal law independent of the sampled child.
