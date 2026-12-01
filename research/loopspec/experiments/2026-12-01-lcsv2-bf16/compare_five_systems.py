@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 NAMES = dict(
@@ -13,9 +14,38 @@ NAMES = dict(
 )
 ORDER = tuple(NAMES)
 GRID = [(length, bs) for length in (2048, 4096) for bs in (1, 2, 4, 8, 16, 32)]
+METRICS = (
+    "decode_tokens_s",
+    "e2e_tokens_s",
+    "ttft_ms",
+    "tpot_ms",
+    "peak_gpu_memory_gib",
+)
 
 
 def compare(baseline, lcs, launch):
+    baseline_launches = {
+        name: baseline["systems"][name]["launch"] for name in ORDER[:-1]
+    }
+    pair = set(re.findall(r"GPU-[0-9a-f-]+", launch["gpu"]))
+    assert len(pair) == 2, launch["gpu"]
+    for other in baseline_launches.values():
+        assert set(re.findall(r"GPU-[0-9a-f-]+", other["gpu"])) == pair
+        for flag in (
+            "--model-path",
+            "--tp-size",
+            "--dtype",
+            "--context-length",
+            "--max-running-requests",
+            "--mem-fraction-static",
+            "--chunked-prefill-size",
+            "--random-seed",
+            "--stream-interval",
+        ):
+            assert (
+                launch["command"][launch["command"].index(flag) + 1]
+                == other["command"][other["command"].index(flag) + 1]
+            ), flag
     cells = {(c["system"], c["length"], c["bs"]): c for c in baseline["cells"]}
     assert {(c["length"], c["bs"]) for c in lcs} == set(GRID)
     assert len(lcs) == len(GRID)
@@ -26,19 +56,24 @@ def compare(baseline, lcs, launch):
         row = dict(length=length, bs=bs, systems={})
         for system in ORDER:
             cell = cells[system, length, bs]
+            if cell["status"] == "ok":
+                assert len(cell["repeats"]) == 3
             row["systems"][system] = dict(
                 status=cell["status"],
+                ranges={
+                    metric: [
+                        min(repeat[metric] for repeat in cell["repeats"]),
+                        max(repeat[metric] for repeat in cell["repeats"]),
+                    ]
+                    for metric in METRICS
+                }
+                if cell["status"] == "ok"
+                else {},
                 **{
                     metric: cell.get(metric + "_median")
                     if cell["status"] == "ok"
                     else None
-                    for metric in (
-                        "decode_tokens_s",
-                        "e2e_tokens_s",
-                        "ttft_ms",
-                        "tpot_ms",
-                        "peak_gpu_memory_gib",
-                    )
+                    for metric in METRICS
                 },
             )
         actual = row["systems"]["lcs"]
@@ -62,6 +97,8 @@ def compare(baseline, lcs, launch):
     return dict(
         source_sha=launch["sha"],
         launch=launch,
+        baseline_launches=baseline_launches,
+        physical_gpu_pair=sorted(pair),
         rows=rows,
         comparisons=comparisons,
         decode_not_slower_than_fixed=bool(fixed)
