@@ -24,6 +24,7 @@ from sglang.srt.utils.recurrent_trace import span
 from .config import pipeline_layout
 from .info import LoopSpecInput
 from .pipeline import Pipeline
+from .prefix import SlotPrefix
 from .sampling import decide_endpoints
 from .utils import RequestContext, split_batch
 
@@ -79,6 +80,8 @@ class LoopSpecWorker(BaseSpecWorker):
             device=self.model_runner.device, enable_memory_saver=False,
         )
         self.private_pool.req_to_token.zero_()
+        from .metadata import MappingBank
+        self.mapping_bank = MappingBank(self.private_pool.req_to_token, self.width, self.total)
 
     def init_attention_backends(self):
         if self.model_runner.recurrent_runner is None:
@@ -146,7 +149,8 @@ class LoopSpecWorker(BaseSpecWorker):
                 raise RuntimeError("LoopSpec request identity reused before release")
             prefix = self.req_to_token_pool.req_to_token[row, :length].tolist()
             context = RequestContext(self, req, row, prefix)
-            context.pipeline = Pipeline(context, token, prefix, req.sampling_params.max_new_tokens, self.total, self.depths)
+            context.pipeline = Pipeline(context, token, SlotPrefix(context.committed_slots, length),
+                                        req.sampling_params.max_new_tokens, self.total, self.depths)
             context.pipeline.committed = len(req.output_ids) + 1
             context.pipeline.lanes[0].index = context.pipeline.committed
             context.pipeline.lanes[0].history = tuple(req.output_ids) + (token,)
@@ -159,19 +163,17 @@ class LoopSpecWorker(BaseSpecWorker):
         return result
 
     def _batch(self, rows):
-        device = self.model_runner.device
-        contexts, lanes = zip(*rows)
-        lengths = [len(l.prefix) + 1 for l in lanes]
-        return ForwardBatch(
+        values, lengths, length_sum = self.mapping_bank.prepare(rows)
+        tokens, request_rows, slots, positions, depths = values.unbind(0)
+        batch = ForwardBatch(
             forward_mode=ForwardMode.DECODE, batch_size=len(rows),
-            input_ids=torch.tensor([l.token for l in lanes], dtype=torch.int64, device=device),
-            req_pool_indices=torch.arange(1, len(rows) + 1, device=device),
-            seq_lens=torch.tensor(lengths, dtype=torch.int32, device=device),
-            seq_lens_sum=sum(lengths),
-            out_cache_loc=torch.tensor([l.slot for l in lanes], dtype=torch.int64, device=device),
-            positions=torch.tensor([n - 1 for n in lengths], dtype=torch.int64, device=device),
-            capture_hidden_mode=CaptureHiddenMode.NULL, spec_algorithm=SpeculativeAlgorithm.NONE,
+            input_ids=tokens, req_pool_indices=request_rows,
+            seq_lens=lengths, seq_lens_sum=length_sum,
+            out_cache_loc=slots, positions=positions,
+            capture_hidden_mode=CaptureHiddenMode.NULL,
+            spec_algorithm=SpeculativeAlgorithm.NONE,
         )
+        return batch, depths
 
     @span("loopspec.prepare_rows")
     def _prepare_rows(self, rows):
@@ -193,13 +195,7 @@ class LoopSpecWorker(BaseSpecWorker):
                 lane.slot = slot
                 context.owned.add(slot)
                 context.materialized[slot] = 0
-        for row, (context, lane) in enumerate(rows, 1):
-            if any(context.materialized.get(slot, self.total) <= lane.depth for slot in lane.prefix):
-                raise RuntimeError("LoopSpec read an unmaterialized prefix depth")
-            chain = lane.prefix + (lane.slot,)
-            self.private_pool.req_to_token[row, :len(chain)] = torch.tensor(
-                chain, dtype=torch.int32, device=self.model_runner.device)
-        batch = self._batch(rows)
+        batch, depths = self._batch(rows)
         fresh = [i for i, (_, lane) in enumerate(rows) if lane.hidden is None]
         if fresh:
             import copy
@@ -216,7 +212,6 @@ class LoopSpecWorker(BaseSpecWorker):
         hidden = torch.cat([lane.hidden for _, lane in rows]) if len(rows) > 1 else rows[0][1].hidden
         injected = torch.cat([lane.injected for _, lane in rows]) if self.model_runner.model.has_injection else None
         state = RecurrentState(hidden, injected)
-        depths = torch.tensor([lane.depth for _, lane in rows], dtype=torch.int64, device=self.model_runner.device)
         return batch, state, depths
 
     @span("loopspec.core")

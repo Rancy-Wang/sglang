@@ -39,6 +39,10 @@ class RequestContext:
         self.depths, self.total = worker.depths, worker.total
         self.committed_length = len(prefix)
         self.committed_slots = list(prefix)
+        self.mapping_base = worker.mapping_bank.acquire(
+            worker.req_to_token_pool.req_to_token[row], len(prefix))
+        self.pending_mapping_commit = None
+        self.mapping_released = False
         self.owned, self.materialized, self.logits = set(), {}, {}
         self.decisions = {}
         self.accepted, self.proposed = [0, 0], [0, 0]
@@ -109,6 +113,9 @@ class RequestContext:
         if lane.depth != self.total or lane.slot not in self.owned:
             raise RuntimeError("LoopSpec committed a slot without full target KV")
         self.worker.req_to_token_pool.req_to_token[self.row, self.committed_length] = lane.slot
+        if self.pending_mapping_commit is not None:
+            raise RuntimeError("LoopSpec mapping commit was not consumed before next step")
+        self.pending_mapping_commit = (self.committed_length, lane.slot)
         self.committed_slots.append(lane.slot)
         self.committed_length += 1
         self.req.kv.kv_allocated_len = self.committed_length
@@ -119,7 +126,7 @@ class RequestContext:
     def retain(self, lanes):
         retained = set()
         for lane in lanes:
-            retained.update(lane.prefix)
+            retained.update(lane.prefix.pending(self.committed_length))
             if lane.slot is not None:
                 retained.add(lane.slot)
         freed = self.owned - retained
@@ -128,6 +135,9 @@ class RequestContext:
         self.owned -= freed
         for slot in freed:
             self.materialized.pop(slot)
+        if not lanes and not self.mapping_released:
+            self.worker.mapping_bank.release(self.mapping_base)
+            self.mapping_released = True
         live = {lane.uid for lane in lanes}
         self.logits = {key: value for key, value in self.logits.items() if key in live}
         self.peak_slots = max(self.peak_slots,

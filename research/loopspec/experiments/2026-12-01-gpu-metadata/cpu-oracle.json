@@ -1,0 +1,75 @@
+{
+  "cuda": false,
+  "passed": true,
+  "cases": [
+    {
+      "bs": 1,
+      "input_length": 2048,
+      "depths": [
+        1
+      ],
+      "frames": 1053,
+      "max_tail": 3,
+      "graph_shapes": [],
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 2048,
+      "depths": [
+        1
+      ],
+      "frames": 1362,
+      "max_tail": 3,
+      "graph_shapes": [],
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 8192,
+      "depths": [
+        1
+      ],
+      "frames": 1362,
+      "max_tail": 3,
+      "graph_shapes": [],
+      "passed": true
+    },
+    {
+      "bs": 1,
+      "input_length": 2048,
+      "depths": [
+        1,
+        2
+      ],
+      "frames": 865,
+      "max_tail": 3,
+      "graph_shapes": [],
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 2048,
+      "depths": [
+        1,
+        2
+      ],
+      "frames": 1128,
+      "max_tail": 3,
+      "graph_shapes": [],
+      "passed": true
+    },
+    {
+      "bs": 8,
+      "input_length": 8192,
+      "depths": [
+        1,
+        2
+      ],
+      "frames": 1128,
+      "max_tail": 3,
+      "graph_shapes": [],
+      "passed": true
+    }
+  ]
+}

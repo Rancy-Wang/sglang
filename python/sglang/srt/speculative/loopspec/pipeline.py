@@ -7,6 +7,8 @@ never conflates accepting the first proposal with accepting the second.
 from dataclasses import dataclass, field
 from typing import Any
 
+from .prefix import SlotPrefix
+
 
 @dataclass
 class Lane:
@@ -14,7 +16,7 @@ class Lane:
     index: int
     token: int
     path: tuple[int, ...]
-    prefix: tuple[int, ...]
+    prefix: tuple[int, ...] | SlotPrefix
     history: tuple[int, ...]
     parent: int | None = None
     origin: int | None = None
@@ -33,7 +35,8 @@ class Pipeline:
         self.next_uid = 1
         self.committed = 1
         self.cycles = self.reused = self.restarts = 0
-        self.lanes = [Lane(0, 1, first_token, (0,), tuple(prefix), (first_token,))]
+        prefix = prefix if isinstance(prefix, SlotPrefix) else tuple(prefix)
+        self.lanes = [Lane(0, 1, first_token, (0,), prefix, (first_token,))]
 
     def _child(self, parent, token, origin):
         uid = self.next_uid
