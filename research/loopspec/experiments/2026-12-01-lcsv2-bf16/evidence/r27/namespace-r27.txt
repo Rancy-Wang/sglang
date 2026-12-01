@@ -1,0 +1,28 @@
+.......................................F..............................   [100%]
+=================================== FAILURES ===================================
+_____________________ test_operator_and_test_groups_agree ______________________
+
+    def test_operator_and_test_groups_agree():
+        """A new root-level model bundle must not bypass logical op grouping."""
+        root = Path(K.__file__).resolve().parents[3]
+        ops = root / "python/sglang/kernels/ops"
+        groups = set(K.ops.__all__)
+        assert {p.name for p in ops.glob("*.py")} == {"__init__.py"}
+>       assert {p.name for p in ops.iterdir() if (p / "__init__.py").is_file()} == groups
+E       AssertionError: assert {'activation'...eddings', ...} == {'activation'...eddings', ...}
+E         
+E         Extra items in the left set:
+E         'loopvq'
+E         Use -v to get more diff
+
+test/registered/unit/kernels/test_kernels_namespace.py:219: AssertionError
+=============================== warnings summary ===============================
+../../experiments/loopspec/tp2-20261106/environment/venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1464
+  /homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/registered/unit/kernels/test_kernels_namespace.py::test_operator_and_test_groups_agree
+1 failed, 69 passed, 1 warning in 37.11s

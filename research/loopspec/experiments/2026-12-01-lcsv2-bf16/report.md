@@ -12,7 +12,7 @@
 - 第17轮dec4消融的greedy γ=3.256410/3.121352、sampling γ=3.215190/3.064857，仅作为独立消融；默认参数仍为2，不用dec4替代用户要求的dec2。
 - 第23轮真实greedy γ BS1/8=3.175/2.962099，sampling=2.988235/2.988235；未全过门槛。第26轮`467f69449412`（含第25轮proposal更改）greedy=3.175/3.010370，sampling=3.135802/2.911175；BS8仍失败。按TP0每请求累计emitted/cycles汇总，未将两个TP rank重复计样本，见[evidence/r26/gamma.json](evidence/r26/gamma.json)。
 - 第24轮`11db40d71a`，未开Profiler的完整worker Host：BS8 TP0/1中位0.189852/0.190532ms，均值0.193957/0.193617ms，最大0.285011/0.299022ms。均值和中位已低于0.2ms，但非每周期都低于门槛；计时不含worker外层scheduler控制。首次replay初始化已移到全dummy的启动阶段，没有删掉首请求样本。证据见[evidence/r24/host-r24.json](evidence/r24/host-r24.json)。
-- 第27轮三次纯内核迁移完整chain proof为3/3 PASS，GPU attention/commit、120组GEMM与完整cycle oracle通过。命名空间CPU回归69通过、1项既有失败（无关ops/loopvq目录未列入ops.__all__），不宣称整套测试全绿。第28轮草稿QK算术对齐仍在验证。
+- 第27轮三次纯内核迁移完整chain proof为3/3 PASS，GPU attention/commit、120组GEMM与完整cycle oracle通过。命名空间CPU回归69通过、1项既有失败（无关ops/loopvq目录未列入ops.__all__），不宣称整套测试全绿。第28轮草稿QK对齐greedy γ=3.175/2.975110、sampling=3.135802/2.949202，未证明总体改善，已撤回该数学改动；第29轮仅补全词表与逐层审计。
 
 ## 实现与边界
 

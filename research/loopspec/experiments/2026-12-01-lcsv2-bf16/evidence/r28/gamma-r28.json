@@ -1,0 +1,30 @@
+{
+  "correctness": {
+    "1": {
+      "requests": 2,
+      "cycles": 80,
+      "emitted": 254,
+      "gamma": 3.175
+    },
+    "8": {
+      "requests": 16,
+      "cycles": 683,
+      "emitted": 2032,
+      "gamma": 2.9751098096632504
+    }
+  },
+  "sampling": {
+    "1": {
+      "requests": 2,
+      "cycles": 81,
+      "emitted": 254,
+      "gamma": 3.1358024691358026
+    },
+    "8": {
+      "requests": 16,
+      "cycles": 689,
+      "emitted": 2032,
+      "gamma": 2.949201741654572
+    }
+  }
+}

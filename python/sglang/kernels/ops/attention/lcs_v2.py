@@ -58,15 +58,6 @@ def _bf16_paged_mq_stage1(
                 qi = tl.load(Q + b * QB + i * QQ + h * QH + d)
                 rounded_score = tl.sum((qi[None, :] * k).to(tl.float32), 1)
                 scores = tl.where(r[:, None] == i, rounded_score[None, :], scores)
-        if Q_ROWS == 1 or Q_ROWS == 5:
-            # Drafts use the same BF16 product semantics as the frozen AR
-            # attention. Keep the shared Tensor Core tile; correct its draft
-            # row using K already loaded into registers.
-            draft_row = Q_ROWS - 1
-            draft_q = tl.load(Q + b * QB + draft_row * QQ + h * QH + d)
-            rounded_draft = tl.sum((draft_q[None, :] * k).to(tl.float32), 1)
-            correction = rounded_draft[None, :] - scores
-            scores += tl.where(r[:, None] == draft_row, correction, 0.0)
         scores = tl.where(pos[None, :] < end, scores * SCALE, -1.0e30)
         nm = tl.maximum(m, tl.max(scores, 1))
         p = tl.where(pos[None, :] < end, tl.exp(scores - nm[:, None]), 0.0)
@@ -130,8 +121,9 @@ def _merge_splits_and_tail_kernel(
     sv = tl.load(SV + offsets, sm[:, None], 0).to(tl.float32)
     vprod = vk * q[None, :].to(tl.float32)
     sprod = sk * q[None, :].to(tl.float32)
-    vprod = vprod.to(tl.bfloat16).to(tl.float32)
-    sprod = sprod.to(tl.bfloat16).to(tl.float32)
+    if Q_ROWS > 1:
+        vprod = tl.where(r < 4, vprod.to(tl.bfloat16).to(tl.float32), vprod)
+        sprod = tl.where(r < 4, sprod.to(tl.bfloat16).to(tl.float32), sprod)
     vs = tl.where(vm, tl.sum(vprod, 1) * SCALE, -1.0e30)
     ss = tl.where(sm, tl.sum(sprod, 1) * SCALE, -1.0e30)
     base = ((b * Q_ROWS + r) * H + h) * S

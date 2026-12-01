@@ -1,0 +1,13 @@
+/homes/ruoxi07/repo/sglang-lcsv2-bf16-dev/python/sglang/srt/layers/quantization/awq/awq.py:53: UserWarning: Only CUDA, HIP and XPU support AWQ currently.
+  warnings.warn(f"Only CUDA, HIP and XPU support AWQ currently.")
+/homes/ruoxi07/repo/sglang-lcsv2-bf16-dev/python/sglang/srt/layers/quantization/gguf.py:69: UserWarning: Only CUDA, MUSA and NPU support GGUF quantization currently.
+  warnings.warn(f"Only CUDA, MUSA and NPU support GGUF quantization currently.")
+[CI Test Method] TestTokenAllocatorTail.test_adjacent_tail_reuses_storage_without_reclaiming_prefix
+.[CI Test Method] TestTokenAllocatorTail.test_intervening_allocation_and_unrelated_storage_cannot_be_rolled_back
+.[CI Test Method] TestTokenAllocatorTail.test_ordinary_and_grouped_frees_own_mutable_indices
+.[CI Test Method] TestTokenAllocatorTail.test_sorted_allocator_retains_deferred_release_policy
+.
+----------------------------------------------------------------------
+Ran 4 tests in 0.003s
+
+OK

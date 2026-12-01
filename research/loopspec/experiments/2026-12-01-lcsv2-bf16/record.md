@@ -272,3 +272,5 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 
 此前top4并列审计不能证明完整logits一致。新增仅audit phase可启用的--audit-tensors，保存原始全词表FP32 logits及4×48层BF16输出；AR正常生成，LCS仍显式teacher forcing，逐位置按generated+1对齐。诊断copies录入CUDA Graph并同步保存CPU文件，明确不得用于任何吞吐/Host数字。只TP0存数据，所有张量finite断言；每BS必须覆盖2×BS×127位置，重复/缺失立即失败。
 风险：图捕获buffer所有权、不同batch padding/输出位置错位、诊断改变时序。buffer跨图保留单一独立存储，服务禁用overlap；不把保存张量反馈给模型，不改变AR数值路径。用完整输出请求ID与位置映射核对，再定位首个不同层，避免仅从最终top4漂移推测原因。
+
+第28轮e61aea7bf真实服务两阶段exit0，greedy γ BS1/8=3.175/2.975110，sampling=3.135802/2.949202，BS8仍均不达标；本轮未证明总体改善，因此撤回draft QK修正，保留数值/服务结果。R29逐层审计回到R27已通过oracle的数学实现。
