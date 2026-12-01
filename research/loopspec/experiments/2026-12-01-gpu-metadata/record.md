@@ -38,3 +38,7 @@
 - Python /homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python；Torch2.14.1+cu130，CUDA_HOME同environment/cuda13，LD_LIBRARY_PATH首先environment/compat（目录直接含libcuda.so）。初次sglang导入未设PYTHONPATH失败，设置当前repo/python后导入/CUDA通过。
 - 官方LoopCache SHA e8bb649c260dce7ece85958ce1288b131596c74e，已clone到用户指定 /homes/ruoxi07/repo/LoopCache-official。当前sglang适配器worker.py:164检查top_k=1；batching/decoder.py:20保留width=min(max_active,max(1,256//batch))。README要求SGLang0.5.9/Torch2.9.1/Transformers4.57.1，正在任务独立loopcache-env安装（PID891223）。实际width待运行记录。
 - 服务驱动在同候选计划内新增；输入采用既有AIME25原文、模板边界内token截断，每请求不同；pure decode定义为所有请求首token抵达后的客户端wall interval，排除此前全部prefill，分母按该时间实际剩余tokens计算；此口径不是GPU kernel-only，profile另外测。
+
+- 服务前资源重检阻止了GPU0/1及2/3两次启动：另一聊天的R32实验占用GPU1/2；未启动本任务模型。最终服务对固定A12 GPU4/5：GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6 / GPU-77884f42-7b1e-cd9f-5040-d63776da5190。
+- 首次4/5 AR启动因CUDA_HOME遗漏nvidia/cu13层而JIT失败，退出1，GPU已释放；修正CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13，nvcc13.0.88已核实。环境重试r1-env2，driver PID897399；生产代码未变。
+- LoopCache独立环境安装完成：Torch2.9.1+cu128、Transformers4.57.1、SGLang0.5.9；必须使用官方repo及其sglang子目录的PYTHONPATH，不能继承移植repo路径。只读observer记录实际width、graph使用与每active cycle的verified emission；不把该gamma冒称accepted/tested概率。

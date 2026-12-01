@@ -83,7 +83,7 @@ def command(a):
               '--chunked-prefill-size','512','--random-seed','0',
               '--stream-interval','1','--return-output-ids']
     if a.system == 'loopcache':
-        return [a.server_python,'-m','loopcache_sglang.launch_server',*common,
+        return [a.server_python,str(HERE/'observe_loopcache.py'),*common,
                 '--loopcache-method','3','--loopcache-model','ouro-2.6b-thinking']
     cmd = [a.server_python,'-m','sglang.launch_server',*common,
            '--attention-backend','triton','--sampling-backend','pytorch','--page-size','1',
