@@ -77,3 +77,12 @@
 
 - 候选3提交4277248d13778922f42997acffb372708ce36601；CUDA oracle六case（含hidden bank + prepare graph）exit0，真实模型18×128三方exact及接受统计全部通过（invariant-correctness-r3.json，exit0）。orig/fixed配对profile正在同GPU4/5执行，目录profile/{orig,fixed}-r3-invariant；性能门槛尚待结果。
 - 矩阵采集前完善同一计划内驱动：单次batch envelope提交整个BS，原生SGLang使用已有COLOCATED_BATCH_GEN防拆分；官方frontend原生批量提交。各cell具有唯一request IDs，完整512-token预热后另三次512-token测量。避免官方固定batch分组与短预热不同graph shape污染指标；不改变当前已冻结correctness/profile请求路径。采集脚本compileall/diff-check exit0，真实矩阵验证待执行。
+
+## 候选4/10（开始）
+
+1. 目的：候选3三方正确性通过，但BS8完整prepare_rows TP1 CPU中位0.3933035ms / GPU stream0.374384ms，不达0.3。保持硬门槛继续修复。
+2. 步骤：缓存固定容量各row-count的GPU视图与ForwardBatch；prepare输出固定地址；将固定pin-memory控制包H2D一并捕获到prepare graph，每步只更新host包并一次graph replay；仍在完整prepare_rows内分配slot与组装包，不移动计时边界。
+3. 范围：metadata.py、worker.py及GPU oracle对地址稳定/控制包回放检查；采集驱动不改变正确性/性能口径。
+4. 标准：沿用三方BS1/8×128 tokens与接受计数精确一致，六case生命周期oracle，BS8完整CPU/GPU prepare_rows中位均<0.3ms；BS16报告同测量。
+5. 风险：捕获H2D的pinned源生命周期、缓存views被重分配、ForwardBatch残留状态；保护host缓冲直至上一图完成、固定输出out写入、验证graph和eager均正确。
+6. 验证：静态/CPU → Git loopspec-test → CUDA oracle → 同A12 GPU4/5 invariant真实模型 → 完整CPU+GPU profiler。候选3完整profile已结束；自动矩阵前置断言失败，未启动AR矩阵。已用4/10。

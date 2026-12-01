@@ -85,7 +85,7 @@ class Owner:
             self.released = True
 
 
-def run(cuda, bs, length, depths):
+def run(cuda, bs, length, depths, eager=False):
     rng = random.Random(9271)
     bank, torch = None, None
     width = 4 if len(depths) == 1 else 15
@@ -97,7 +97,9 @@ def run(cuda, bs, length, depths):
         embeddings_cpu = ((torch.arange(512) % 7)[:, None] + torch.arange(16)[None, :] / 16).to(torch.bfloat16)
         embeddings = embeddings_cpu.cuda()
         bank.bind_prepare(lambda: embeddings[bank.values[0]], 16, torch.bfloat16)
-        bank.capture_prepare()
+        if not eager:
+            bank.capture_prepare()
+        hidden_address = bank.prepared_hidden.data_ptr()
     next_slot = bs * length + 1
     frames, graphs, max_tail = 0, {}, 0
     for wave in range(3):
@@ -130,10 +132,12 @@ def run(cuda, bs, length, depths):
                     rows.append((o, lane))
             if bank:
                 values, lengths, length_sum = bank.prepare(rows)
+                assert bank.prepared_hidden.data_ptr() == hidden_address
+                assert bank.hidden_views[len(rows)].data_ptr() == hidden_address
                 count = len(selected) * width
                 # Replay the exact fixed-address update under real graphs, with
                 # changing request order/length/branch slots on subsequent calls.
-                if count not in graphs:
+                if not eager and count not in graphs:
                     g = torch.cuda.CUDAGraph()
                     stream = torch.cuda.Stream()
                     stream.wait_stream(torch.cuda.current_stream())
@@ -143,7 +147,8 @@ def run(cuda, bs, length, depths):
                     with torch.cuda.graph(g):
                         bank.update(count)
                     graphs[count] = g
-                graphs[count].replay()
+                if not eager:
+                    graphs[count].replay()
                 actual, lens = values.cpu().tolist(), lengths.cpu().tolist()
                 saved = bank.mapping.cpu()
                 assert sum(lens) == length_sum
@@ -178,18 +183,19 @@ def run(cuda, bs, length, depths):
             assert not o.owned and o.released
         if bank:
             assert len(bank.free) == bs and len(set(bank.free)) == bs
-    return dict(bs=bs, input_length=length, depths=depths, frames=frames, max_tail=max_tail, graph_shapes=sorted(graphs), hidden_state_graph=cuda, passed=True)
+    return dict(bs=bs, input_length=length, depths=depths, frames=frames, max_tail=max_tail, graph_shapes=sorted(graphs), hidden_state_graph=cuda and not eager, passed=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cuda', action='store_true')
+    ap.add_argument('--eager', action='store_true')
     ap.add_argument('--output', type=Path, required=True)
     a = ap.parse_args()
     results = []
     for depths in ((1,), (1, 2)):
         for bs, length in ((1, 2048), (8, 2048), (8, 8192)):
-            result = run(a.cuda, bs, length, depths)
+            result = run(a.cuda, bs, length, depths, a.eager)
             results.append(result)
             print(json.dumps(result), flush=True)
     a.output.parent.mkdir(parents=True, exist_ok=True)

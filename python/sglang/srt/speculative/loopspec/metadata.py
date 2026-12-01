@@ -72,6 +72,11 @@ class MappingBank:
         self.control.copy_(self.host)
         self.copied = torch.cuda.Event()
         self.copy_pending = False
+        self.value_views = [self.values[:, :n] for n in range(self.capacity + 1)]
+        self.length_views = [self.lengths[:n] for n in range(self.capacity + 1)]
+        columns = self.values.unbind(0)
+        self.column_views = [tuple(column[:n] for column in columns)
+                             for n in range(self.capacity + 1)]
 
     def acquire(self, source, length):
         if not self.free:
@@ -133,16 +138,18 @@ class MappingBank:
         self.host_array[:count] = packet
         self.host_array[count:, 0] = -1
         self.host_array[count:, 6] = -1
-        self.control.copy_(self.host, non_blocking=True)
-        self.copied.record()
-        self.copy_pending = True
         if self.hidden_bank is None:
+            self.control.copy_(self.host, non_blocking=True)
             self.update(count)
         elif self.prepare_graph is None:
             self.run_preparation()
         else:
             self.prepare_graph.replay()
-        return self.values[:, :len(rows)], self.lengths[:len(rows)], length_sum
+        # A replay reads the pinned packet asynchronously. Protect its source
+        # through graph completion, including calls without a decision readback.
+        self.copied.record()
+        self.copy_pending = True
+        return self.value_views[len(rows)], self.length_views[len(rows)], length_sum
 
     def update(self, count):
         # Fixed-address buffers and bounded launch; this entry point is also
@@ -159,12 +166,16 @@ class MappingBank:
         self.prepare_embedding = prepare
         self.hidden_bank = torch.zeros((self.capacity + 1, hidden_size),
                                        dtype=dtype, device=self.mapping.device)
+        self.prepared_hidden = torch.empty((self.capacity, hidden_size),
+                                          dtype=dtype, device=self.mapping.device)
+        self.hidden_views = [self.prepared_hidden[:n] for n in range(self.capacity + 1)]
 
     def run_preparation(self):
+        self.control.copy_(self.host, non_blocking=True)
         self.update(self.capacity)
         embedding = self.prepare_embedding()
-        self.prepared_hidden = torch.where(
-            self.fresh[:, None], embedding, self.hidden_bank[self.state_rows])
+        torch.where(self.fresh[:, None], embedding, self.hidden_bank[self.state_rows],
+                    out=self.prepared_hidden)
 
     def capture_prepare(self, communication=None):
         from contextlib import nullcontext

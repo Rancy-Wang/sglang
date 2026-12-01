@@ -93,7 +93,7 @@ class LoopSpecWorker(BaseSpecWorker):
         self.mapping_bank.bind_prepare(
             lambda: model.get_input_embeddings()(self.mapping_bank.values[0]),
             model.config.hidden_size, model.get_input_embeddings().weight.dtype)
-
+        self.prepared_batches = {}
 
     @torch.no_grad()
     def init_cuda_graphs(self):
@@ -174,16 +174,21 @@ class LoopSpecWorker(BaseSpecWorker):
         return result
 
     def _batch(self, rows):
-        values, lengths, length_sum = self.mapping_bank.prepare(rows)
-        tokens, request_rows, slots, positions, depths = values.unbind(0)
-        batch = ForwardBatch(
-            forward_mode=ForwardMode.DECODE, batch_size=len(rows),
-            input_ids=tokens, req_pool_indices=request_rows,
-            seq_lens=lengths, seq_lens_sum=length_sum,
-            out_cache_loc=slots, positions=positions,
-            capture_hidden_mode=CaptureHiddenMode.NULL,
-            spec_algorithm=SpeculativeAlgorithm.NONE,
-        )
+        _, lengths, length_sum = self.mapping_bank.prepare(rows)
+        count = len(rows)
+        tokens, request_rows, slots, positions, depths = self.mapping_bank.column_views[count]
+        batch = self.prepared_batches.get(count)
+        if batch is None:
+            batch = ForwardBatch(
+                forward_mode=ForwardMode.DECODE, batch_size=count,
+                input_ids=tokens, req_pool_indices=request_rows,
+                seq_lens=lengths, seq_lens_sum=length_sum,
+                out_cache_loc=slots, positions=positions,
+                capture_hidden_mode=CaptureHiddenMode.NULL,
+                spec_algorithm=SpeculativeAlgorithm.NONE,
+            )
+            self.prepared_batches[count] = batch
+        batch.seq_lens_sum = length_sum
         return batch, depths
 
     @span("loopspec.prepare_rows")
@@ -207,7 +212,7 @@ class LoopSpecWorker(BaseSpecWorker):
                 context.owned.add(slot)
                 context.materialized[slot] = 0
         batch, depths = self._batch(rows)
-        state = RecurrentState(self.mapping_bank.prepared_hidden[:len(rows)])
+        state = RecurrentState(self.mapping_bank.hidden_views[len(rows)])
         return batch, state, depths
 
     @span("loopspec.core")
