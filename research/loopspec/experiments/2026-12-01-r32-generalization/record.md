@@ -43,4 +43,15 @@
 
 - Fix missing Raven chat template by explicitly labeled Question/Answer completion with native tokenizer special tokens. Huginn retains checkpoint chat template. No invented chat tokens; model input identities identical across native/custom.
 - Scope: engine.load_prompts only. Repeat unchanged 4x64 gate for both models, thresholds unchanged.
+- First environment attempt r2 failed during optional `kernels` import (new inherited package incompatible with huggingface_hub 0.36); no model forward ran. Removed broad base_torch.pth and linked only torch/torchgen/functorch/triton/nvidia/sympy/mpmath/networkx/jinja2/markupsafe/accelerate/psutil and metadata into dedicated env. No shared environment modified, no source changes; retry r2e2.
+- r2e2 wrappers: Raven PID 893580 GPU1, Huginn PID 893582 GPU2, both A12. SHA 499e817d737109c2618af558549f8e32653fd2b1. Both completed first real prompt 64/64 with max_logit_diff=0; additional 3 prompts running at this entry.
+- Final r2e2: BOTH models all FOUR prompts 64/64, max_logit_diff=0.0 for every step; both exit 0. Native HF cache and independent custom cache, own token trajectories. Gate JSON copied to evidence/. All gate model processes finished.
+
+## Candidate 3/10
+
+- Add Part A only, reuse unchanged independently validated engine. Four AIME25 problems x256 generated tokens, 64 uniformly spaced probes/problem (256 total). Full layer x32x32 post-RoPE K and V cosine matrices, per-prompt data, native shallow-prefix coda and target-prefix coda distinguished.
+- Scan depths 1,2,4,8; native core aligned baseline plus source15,23,31 and cyclic phase16; dec0/L0/L01/early_r1/early_r2/L0+early_r1. Store per-probe top1, exact filtered overlap alpha, raw KL(p32||qd), and aggregate by prompt. Cyclic phase16 explicitly means src=(16+r)%32; phase0 control equals aligned and is redundant. Part B exercises all actual phases.
+- Batch different policies at the same probe position; a depth32 check against stored sequential AR logits must pass 64/64 and maxdiff<1e-3 for batched mode. If batch numerical differences fail, run same candidate with --batch-size 1, without relaxing gate or accepting a biased baseline.
+- Per-position initial states drawn with native initializer, frozen and passed to native HF via input_states for an additional first64 check. No zero latent, no carried verifier state. Prelude/coda include all physical layers; no fake recurrence dimension for nonrecurrent layers.
+- Output artifacts: per-prompt .pt caches stay remote; JSON records full matrices, prompt IDs, trajectories, measurements, time and source/config identity. Abort if prior gate is not passed.
 - Result: pending.
