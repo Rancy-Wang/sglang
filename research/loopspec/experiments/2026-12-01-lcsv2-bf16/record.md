@@ -228,3 +228,9 @@ dfb9765a88：A10原oracle、commit Graph count变更、publication、cycle全部
 2bf9dc7e85：A13空闲GPU2/6上publication和cycle oracle均通过，真实TP2 correctness/sampling驱动exit0，结束后2/6均4MiB且无本任务进程。默认dec2 greedy γ BS1/8=3.175/2.975110，sampling=3.256410/2.915352，BS8均失败。两rank合并的Host BS8中位.210806ms、均值.267239ms、最大1.820161ms，仍未达.2ms；BS1中位.195657ms，但均值.217442ms，不能仅凭中位数称全部通过。计时含首次graph replay初始化；完整摘要远端a13/host-gamma-r21.json。
 第19轮A12矩阵2048/BS32已有有效512token warmup和测量（约794tok/s），修复了此前barrier失效；全矩阵未结束，继续冻结dfb9765a88。
 第22轮只补诊断：AR audit专用sitecustomize在原生sample_generation之前保存每请求每位置原始top4 logits及全vocab finite检查，保留真实采样不改输出。通过native recurrent plan建立request row映射，不从输出token猜身份；正常服务/矩阵不加载该hook。目的为替换原先LCS幅值代理ULP，仍不把top4一致冒称完整logits一致。风险为hook映射与诊断同步干扰，所有数据仅用于数值审计。先静态核查再同模型AR audit，与同前缀LCS审计对齐；继续保留原γ/速度门槛。
+
+### 第23轮独立重抽proposal补全
+
+第22轮AR/LCS同前缀audit驱动均exit0，原始logits逐位置汇总另行保存。第23轮范围仅runtime.finish与cycle oracle：greedy用已算出的最终verify预测作为旧suffix备选；sampling在失去可复用chain时，从已算出的verify/chain分布选择下一候选的q，再使用本周期从未使用过的独立uniform重新抽样。匹配root的合法chain部分继续保留；所有新增候选都必须经过下一轮完整R4拒绝采样，未提前提交KV，不增加forward、不改dec2/4tick。
+条件化依据：给定本周期全部已观察历史，新增q已确定，而新增uniform独立；因此新token条件分布恰为保存的q。q可以来自旧条件前缀，这是proposal质量问题，不改变标准拒绝采样所需的实际proposal所有权。与直接回收已被pivot条件化的旧token不同。不得将贪心suffix直接推广为sampling旧token复用。
+风险：未使用uniform索引冲突、绝对位置对齐、q与token不一致；已审查tick0 index5..7在其他路径未用。验证原eager/graph生命周期、3/5token完整联合分布，并新增T1/top-p.7五token联合分布；通过后真实TP2 greedy/sampling/Host。原门槛全部保持，γ改善尚未验证。

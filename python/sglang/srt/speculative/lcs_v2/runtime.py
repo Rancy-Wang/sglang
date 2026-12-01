@@ -292,8 +292,11 @@ class CycleGraph:
             desired = count[:,None] + self.arange3[None,:] + 1
             chain_index = desired - self.base[:,None]
             in_chain = (chain_index >= 0) & (chain_index < self.spec_len[:,None])
-            in_verify = desired < self.width[:,None]
-            candidates = self.tokens.gather(1,desired.clamp(0,3))
+            # Final target predictions are stronger guesses than the original
+            # draft suffix. After a rejection their conditioning prefix is
+            # stale, so they must still undergo the next complete R4 verify.
+            in_verify = desired <= self.width[:,None]
+            candidates = law.gather(1,(desired-1).clamp(0,3))
             available = in_verify
             # Newer guesses take priority; only their token/position survives.
             for archive in range(2):
@@ -321,13 +324,25 @@ class CycleGraph:
             next_width = 1 + contiguous.sum(-1)
             next_tokens = torch.cat((correction[:,None],candidates),1)
         else:
-            # A pivot has inspected future verify tokens. Selecting their old
-            # suffix changes its conditional law, so retain the validated
-            # sampling policy instead of recycling it with an incorrect q.
-            next_tokens = self.chain.clone()
-            next_tokens[:,0] = correction
-            next_width = torch.where(reuse,self.spec_len,1)
-            next_q = self.chain_probs[:,1:]
+            # A pivot has inspected the old verify suffix. Reusing those token
+            # draws with their old q would condition their distribution on that
+            # selection. Instead select a proposal LAW from existing forwards,
+            # then draw with independent, previously unused randomness. Given
+            # the entire old cycle, each fresh token has exactly the stored q;
+            # stale conditioning only affects efficiency, not exact rejection.
+            desired = count[:,None] + self.arange3[None,:] + 1
+            index = desired-self.base[:,None]
+            in_chain = (index>=0) & (index<self.spec_len[:,None])
+            in_verify = desired<=self.width[:,None]
+            verify_q = law.gather(1,(desired-1).clamp(0,3)[:,:,None].expand(-1,-1,self.vocab))
+            chain_q = self.chain_probs.gather(1,index.clamp(0,3)[:,:,None].expand(-1,-1,self.vocab))
+            next_q = torch.where(in_chain[:,:,None],chain_q,verify_q)
+            fresh = draw(next_q,self.uniforms[:,0,5:8,0])
+            keep = reuse[:,None] & in_chain & (index>0)
+            prior = self.chain.gather(1,index.clamp(0,3))
+            candidates = torch.where(keep,prior,fresh)
+            next_tokens = torch.cat((correction[:,None],candidates),1)
+            next_width = 1+(in_chain | in_verify).long().cumprod(-1).sum(-1)
         commit_verified_tail(self.k_ptrs,self.v_ptrs,self.ver_k,self.ver_v,self.slots,count,
                              self.depth_map,self.table,self.req_rows,self.lengths)
         self.new_lengths = self.lengths + count

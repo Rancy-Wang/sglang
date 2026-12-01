@@ -98,7 +98,7 @@ def check(capture,greedy):
         assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[6,7]
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
-def stochastic_chain(steps=3):
+def stochastic_chain(steps=3,top_p=1.0):
     """Joint three-token law through production refinement/pivot/reuse code.
 
     KV publication is independently covered above. The synthetic Markov target
@@ -139,7 +139,7 @@ def stochastic_chain(steps=3):
         runtime.commit_verified_tail=original_commit
     ids=torch.arange(1,batch+1,device=device)
     graph.bank_ids.copy_(ids);graph.req_rows.copy_(ids)
-    bank.temperature.fill_(1);bank.top_p.fill_(1)
+    bank.temperature.fill_(1);bank.top_p.fill_(top_p)
     histogram=torch.zeros(3**steps,device=device,dtype=torch.int64)
     torch.manual_seed(31918)
     for repeat in range(32):
@@ -157,7 +157,8 @@ def stochastic_chain(steps=3):
         powers=3**torch.arange(steps-1,-1,-1,device=device)
         code=(emitted[:,:steps]*powers).sum(-1)
         histogram+=torch.bincount(code,minlength=3**steps)
-    p=laws[3].double()
+    p=runtime.probabilities(laws[3].log(),torch.ones((vocab,1),device=device),
+                            torch.full((vocab,1),top_p,device=device)).double()
     expected=[]
     for sequence in itertools.product(range(3),repeat=steps):
         law=p[0,sequence[0]]
@@ -167,12 +168,12 @@ def stochastic_chain(steps=3):
     measured=histogram.double()/(batch*32)
     error=(measured-expected).abs().max().item()
     assert error<.0045,(error,measured.tolist(),expected.tolist())
-    return dict(samples=batch*32,joint_tokens=steps,max_error=error,
+    return dict(samples=batch*32,joint_tokens=steps,top_p=top_p,max_error=error,
                 expected=expected.tolist(),measured=measured.tolist(),passed=True)
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(),stochastic_chain_five=stochastic_chain(5))
+    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(),stochastic_chain_five=stochastic_chain(5),stochastic_top_p=stochastic_chain(5,.7))
     a.output.write_text(json.dumps(results,indent=2)+'\n')
     print(json.dumps(results,indent=2))
