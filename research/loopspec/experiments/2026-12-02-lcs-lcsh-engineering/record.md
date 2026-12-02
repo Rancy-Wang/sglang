@@ -248,3 +248,17 @@
 - Purpose/steps/scope: in the task reference process only, mark optional kernels unavailable before Transformers import; no model forward, SDPA, weight or math modification. This reproduces the absence of optional Hub replacement in the original environment.
 - Success/risk: actual checkpoint class loads with common Torch2.14 plus compatible HF4; assert same numerical gates. Optional integration removal must not replace any checkpoint operator; source uses ordinary torch attention/linear exclusively.
 - Verify compile/diff, rerun CPU PreTrainedModel lazy import and complete same-runtime HF/native gates. Retain E15 failures and use E16 artifact directory.
+
+### E16 same-runtime mathematical gate
+
+- Actual checkpoint HF code and native models both on Torch2.14.1, with original saved Torch2.8 nonzero latent states: Huginn24/24 and Raven24/24 predictions pass; every saved prelude tensor, every one of32 core endpoints and final logits are bitwise equal (maximum error0). Reference HF4 import overlay excludes optional Hub kernels, while native uses normal HF5 environment. No checkpoint forward was edited.
+- Native paged AR readiness services now running separately onGPU2(Huginn)/GPU1(Raven),21-request single/static/dynamic/reuse workload. This gate does not yet establish R32 LCS quality, CDB support, or performance.
+
+## E17 capacity configuration candidate: refine Ouro pool limit and increase usable memory
+
+1. Purpose: distinguish largest usable full-B cohort from SGLang's configured KV reserve and remote initialization OOM. Frozen E9 .85 pool reports42220 full-depth token capacity: B24 needs52320 and is not a throughput cell.
+2. Steps: refine .85 at B17,18,19,20 onGPU3; independently pair AR/LCS at .95 fraction and B20,21,22,23,24 onGPU6. Both use frozen E9 code/driver and original2K prompt IDs,128 output tokens, two repeats; E11 derived-ledger audit still required for old driver classification.
+3. Scope: launch configuration only, recorded here; no model/kernel edits or source changes to measurement clone. Existing GPU0 sweep continues through its planned real initialization OOM and4K sequence.
+4. Success: exact paired outputs, no request retractions, every requested cohort admitted in full, valid decode interval, largest successful tested integer B with adjacent failing admission cell; report whether .95 improves capacity and throughput.
+5. Risks: larger static reserve can leave insufficient graph scratch and cause real initialization/runtime OOM. Own isolated process only; no forced allocator bypass, unrelated weights or target-depth changes. Do not equate a giant empty-graph OOM with capacity for full2K requests.
+6. Verify fresh0MiB preflight, host memory/ports, per-point own-process lifecycle; retain launchSHA/config, raw streams, peak memory, admission/OOM phase and exit statuses. Same GPU pairs within each profile; no mixed-profile speedup ratio.
