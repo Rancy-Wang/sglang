@@ -164,3 +164,19 @@
 - Success: exact phase-specific KV through interleaved/reordered owners, graph/eager greedy/sampling; joint sampling laws; native services exact tokens/stops. Profile must show a single core forward for a mixed-phase worker dispatch; paired2K performance must demonstrate whether fusion helps.
 - Risks: accidental target/draft depth mixing, phase0 padding affecting arithmetic, publication of incomplete rows, wrong RNG conditioning and masked state transitions. Existing single-phase/full-cycle paths remain test references; no quality tolerance changes.
 - Validation: compile/diff, direct attention depth selection and actual AR equality, synthetic mixed-phase KV/probability tests, native strict service/profile and independent2K AR/LCS. E7 remote checkout frozen until its sequence exits.
+
+### E8 verification
+
+- SHA7368fcd62: per-request depth-map native-AR attention28/28 bitwise; synthetic single/shared core lifecycle8/8 exact outputs and per-depth KV; mixed-core3/5-token/top-p joint-law oracle exit0.
+- TP2 strict services21/21 exact, mixed-depth verified. Short static8 decode512.53tok/s vs pairedAR162.89. TP1 onGPU3 also21/21 exact and mixed-depth verified; short static8 decode338.90tok/s vs pairedAR104.51. These are short prompts, not the final2K table.
+- TP2 original2K AR/LCS independent repeat active under E8 source, PID2641955, e8/long. No sync while running. Raven nativeAR diagnostic under same source also activeGPU2, not a numerical gate.
+- Raven probe1 was stdin/spawn failure; probe2 direct AutoTokenizer imported incompatible checkpoint Transformers4 config; native SGLang get_tokenizer resolves it. Probe3 correctly refused nonzero GPU because importing SGLang in the controller created a4MiB CUDA context; probe4 uses saved prompt IDs and CPU-only controller. None of these are model-quality failures or OOMs.
+
+## E9 candidate plan: isolated service throughput/capacity driver
+
+- Purpose: measure true SGLang TP1/TP2 throughput and capacity with fresh per-point processes, shared recorded inputs and actual acceptance denominators. Preserve old results as historical data.
+- Scope: extend task validate_service command/lifecycle with optional capacity settings and workload callback; add task-local sweep_service.py reusing lifecycle and batch-stream reader. Production algorithms unchanged.
+- Workload: recorded checkpoint-template2K/4K prompt IDs, batch envelope and colocated admission,128 generated tokens, warmup then repetitions. Each method/point creates a new engine; target-onlyLCS. Explicitly refuse unimplemented Hybrid modes.
+- Success: strict token equality against pairedAR per point when available, complete streams/stops, valid decode interval, throughput/acceptance/peak GPU memory/launchSHA persisted. Continue2K sizes through real CUDA OOM while separately labeling pool/admission limits; never count throttled concurrency as successful full-B capacity.
+- Risks: reserved KV versus physical limits, graph capture OOM before decode, server retracting requests, asynchronous streams and initial-token barrier. Keep raw server logs, classify failure phase, retain invalid cells rather than invent numbers. No altered allocator or forced target-depth reduction to manufacture OOM.
+- Validation: local pure aggregation/failure classification checks, one clean A12 small point, then full planned sweep after E8 jobs end. GPU preflight and own-process-only cleanup remain mandatory.

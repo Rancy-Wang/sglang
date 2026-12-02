@@ -205,14 +205,16 @@ def command(args, method):
     cmd = [args.python, "-m", "sglang.launch_server", "--model-path", str(args.model),
            "--trust-remote-code", "--host", "127.0.0.1", "--port", str(args.port),
            "--tp-size", str(len(args.gpus.split(","))), "--dtype", "bfloat16",
-           "--context-length", "8192", "--max-running-requests", "8",
-           "--mem-fraction-static", ".80", "--disable-radix-cache", "--page-size", "1",
+           "--context-length", "8192", "--max-running-requests", str(getattr(args, "batch_size", 8)),
+           "--mem-fraction-static", str(getattr(args, "memory_fraction", .80)), "--disable-radix-cache", "--page-size", "1",
            "--chunked-prefill-size", "512", "--attention-backend", "triton",
            "--sampling-backend", "pytorch", "--disable-overlap-schedule",
            "--return-output-ids", "--incremental-streaming-output", "--stream-interval", "1",
            "--random-seed", "0", "--cuda-graph-backend-decode", "full",
-           "--cuda-graph-bs-decode", "1", "2", "4", "8",
+           "--cuda-graph-bs-decode", *map(str, getattr(args, "graph_sizes", [1, 2, 4, 8])),
            "--cuda-graph-backend-prefill", "disabled", "--enable-fp32-lm-head"]
+    if getattr(args, "max_total_tokens", None) is not None:
+        cmd += ["--max-total-tokens", str(args.max_total_tokens)]
     if "Ouro" in str(args.model):
         cmd += ["--ouro-decode-profile", "optimized", "--triton-attention-num-kv-splits", "8"]
     if method == "lcs":
@@ -222,7 +224,7 @@ def command(args, method):
     return cmd
 
 
-def run(args, method, fixture):
+def run(args, method, fixture, workload_fn=workload):
     directory = args.output / method
     directory.mkdir(parents=True, exist_ok=False)
     snapshot = require_idle(args.gpus)
@@ -236,6 +238,8 @@ def run(args, method, fixture):
     if args.invariant:
         env.update(SPECVQ_GEMM_FULL_PRECISION="1", SPECVQ_INVARIANT_MATH="1")
         env["PYTHONPATH"] = str(args.repo / "research/loopspec/experiments/2026-11-30-specvq/hooks") + ":" + env["PYTHONPATH"]
+    if getattr(args, "colocated", False):
+        env["SGLANG_ENABLE_COLOCATED_BATCH_GEN"] = "1"
     profiling = args.profile_cdb and method == "lcs"
     if profiling:
         env.update(SGLANG_RECURRENT_TRACE="1", SGLANG_PROFILE_V2="0")
@@ -266,7 +270,7 @@ def run(args, method, fixture):
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Server readiness deadline exceeded")
                 time.sleep(1)
-        rows = workload(url, fixture, directory, profile_cdb=profiling)
+        rows = workload_fn(url, fixture, directory, profile_cdb=profiling)
         save(directory / "outputs.json", rows)
         evidence = cdb_evidence(directory / "profile")
         save(directory / "cdb-evidence.json", evidence)
