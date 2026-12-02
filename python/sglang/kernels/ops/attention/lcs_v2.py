@@ -252,7 +252,6 @@ def _bf16_paged_mq_stage1(
         k = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         v = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         scores = tl.dot(q, tl.trans(k))
-        scores = tl.where(r[:, None] == i, rounded_score[None, :], scores)
         scores = tl.where(pos[None, :] < end, scores * SCALE, -1.0e30)
         nm = tl.maximum(m, tl.max(scores, 1))
         p = tl.where(pos[None, :] < end, tl.exp(scores - nm[:, None]), 0.0)
@@ -280,6 +279,12 @@ def _merge_splits_and_tail_kernel(
     SV,
     Mask,
     Out,
+    BankIDs,
+    TailDepths,
+    BANKED: tl.constexpr,
+    VS: tl.constexpr,
+    VB: tl.constexpr,
+    SB: tl.constexpr,
     QB: tl.constexpr,
     QQ: tl.constexpr,
     QH: tl.constexpr,
@@ -301,12 +306,16 @@ def _merge_splits_and_tail_kernel(
     q = tl.load(Q + b * QB + r * QQ + h * QH + d)
     mask = Mask + b * MB + r * MQ
     vm, sm = tl.load(mask + t) != 0, tl.load(mask + W + t) != 0
-    offsets = ((b * W + t[:, None]) * H + h) * D + d[None, :]
+    owner = tl.load(BankIDs + b).to(tl.int64) if BANKED else b
+    depth = tl.load(TailDepths + b).to(tl.int64) if BANKED else 0
+    offsets = (t[:, None] * H + h) * D + d[None, :]
+    voffsets = depth * VS + owner * VB + offsets
+    soffsets = owner * SB + offsets
     # Mask loads: invalid old branches can hold NaNs, not just arbitrary values.
-    vk = tl.load(VK + offsets, vm[:, None], 0).to(tl.float32)
-    vv = tl.load(VV + offsets, vm[:, None], 0).to(tl.float32)
-    sk = tl.load(SK + offsets, sm[:, None], 0).to(tl.float32)
-    sv = tl.load(SV + offsets, sm[:, None], 0).to(tl.float32)
+    vk = tl.load(VK + voffsets, vm[:, None], 0).to(tl.float32)
+    vv = tl.load(VV + voffsets, vm[:, None], 0).to(tl.float32)
+    sk = tl.load(SK + soffsets, sm[:, None], 0).to(tl.float32)
+    sv = tl.load(SV + soffsets, sm[:, None], 0).to(tl.float32)
     vprod = vk * q[None, :].to(tl.float32)
     sprod = sk * q[None, :].to(tl.float32)
     vs = tl.where(vm, tl.sum(vprod, 1) * SCALE, -1.0e30)
@@ -344,9 +353,10 @@ def paged_mq_bf16(
     lse,
     splits,
     depths=None,
+    bank_ids=None,
 ):
     b, qr, h, d = q.shape
-    width = vk.shape[1]
+    width = vk.shape[-3]
     if any(x.dtype != torch.bfloat16 for x in (q, k, v, vk, vv, sk, sv)):
         raise ValueError("LCS-v2 requires BF16 Q/K/V, including temporary tails")
     _bf16_paged_mq_stage1[(b, h, splits)](
@@ -383,6 +393,12 @@ def paged_mq_bf16(
         sv,
         mask,
         out,
+        bank_ids,
+        depths,
+        bank_ids is not None,
+        vk.stride(0) if bank_ids is not None else 0,
+        vk.stride(-4),
+        sk.stride(0),
         *q.stride()[:3],
         *out.stride()[:3],
         *mask.stride()[:2],

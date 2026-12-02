@@ -44,7 +44,7 @@ class PagedMQAttention:
         )
 
     def __call__(
-        self, q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out, depths=None
+        self, q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out, depths=None, bank_ids=None
     ):
         if self.verify_splits is not None:
             ar_equivalent_verify(
@@ -76,4 +76,5 @@ class PagedMQAttention:
             self.lse,
             self.splits,
             depths=depths,
+            bank_ids=bank_ids,
         )

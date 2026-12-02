@@ -142,7 +142,10 @@ class CycleGraph:
         self.hidden = torch.zeros(
             (batch, self.block_width, self.hidden_dim), device=self.device, dtype=torch.bfloat16
         )
-        if not self.bank.private_kv:
+        if getattr(worker, "direct_bank_kv", False):
+            for name in ("ver_k", "ver_v", "spec_k", "spec_v"):
+                setattr(self, name, self.bank.pipeline[name])
+        elif not self.bank.private_kv:
             shape = (self.stages, self.layers, batch, self.block_width, self.heads, self.dim)
             self.ver_k, self.ver_v = [
                 torch.zeros(shape, device=self.device, dtype=torch.bfloat16)
@@ -152,6 +155,7 @@ class CycleGraph:
                 torch.zeros(shape[1:], device=self.device, dtype=torch.bfloat16)
                 for _ in range(2)
             ]
+        if not self.bank.private_kv:
             self.q_out = {
                 r: torch.empty(
                     (batch, r, self.heads, self.dim),
@@ -592,6 +596,7 @@ class CycleGraph:
             self.table,
             self.req_rows,
             self.lengths,
+            bank_ids=self.bank_ids if getattr(self.worker, "direct_bank_kv", False) else None,
         )
 
     def replay(self):
@@ -662,20 +667,27 @@ class MixedCycleGraph(CycleGraph):
     def attend(self, q, k, v, layer_id):
         layer = layer_id % self.layers
         q, k, v = [x.view(self.batch, self.block_width + 1, self.heads, self.dim) for x in (q, k, v)]
-        self.ver_k[self.phases, layer, self.batch_indices] = k[:, :self.block_width]
-        self.ver_v[self.phases, layer, self.batch_indices] = v[:, :self.block_width]
-        draft_slot = (self.phases - 1).clamp_min(0)
-        self.spec_k[layer, self.batch_indices, draft_slot] = k[:, self.block_width]
-        self.spec_v[layer, self.batch_indices, draft_slot] = v[:, self.block_width]
+        direct = getattr(self.worker, "direct_bank_kv", False)
+        if direct:
+            from sglang.kernels.ops.kvcache.recurrent_tail import store_bank_tail
+            store_bank_tail(k, v, self.ver_k[:, layer], self.ver_v[:, layer],
+                            self.spec_k[layer], self.spec_v[layer], self.bank_ids, self.phases, self.bank.dummy)
+        else:
+            self.ver_k[self.phases, layer, self.batch_indices] = k[:, :self.block_width]
+            self.ver_v[self.phases, layer, self.batch_indices] = v[:, :self.block_width]
+            draft_slot = (self.phases - 1).clamp_min(0)
+            self.spec_k[layer, self.batch_indices, draft_slot] = k[:, self.block_width]
+            self.spec_v[layer, self.batch_indices, draft_slot] = v[:, self.block_width]
         out = self.q_out[self.block_width + 1]
 
         def invoke(rows, query, output, depths, mask):
+            vk = self.ver_k[:, layer] if direct else self.ver_k[depths, layer, self.batch_indices]
+            vv = self.ver_v[:, layer] if direct else self.ver_v[depths, layer, self.batch_indices]
             self.attention[rows](query, self.pool.get_key_buffer(layer),
                 self.pool.get_value_buffer(layer), self.table, self.req_rows,
-                self.depth_map, self.lengths,
-                self.ver_k[depths, layer, self.batch_indices],
-                self.ver_v[depths, layer, self.batch_indices],
-                self.spec_k[layer], self.spec_v[layer], mask, output, depths=depths)
+                self.depth_map, self.lengths, vk, vv,
+                self.spec_k[layer], self.spec_v[layer], mask, output, depths=depths,
+                bank_ids=self.bank_ids if direct else None)
 
         if layer < self.worker.decoupled_layers:
             invoke(self.block_width, q[:, :self.block_width], out[:, :self.block_width], self.phases, self.tail_mask[:, :self.block_width])
@@ -718,6 +730,8 @@ class MixedCycleGraph(CycleGraph):
         if not self.greedy:
             self.proposals = self.bank.proposals[self.bank_ids]
         for name, stored in self.bank.pipeline.items():
+            if getattr(self.worker, "direct_bank_kv", False) and name in ("ver_k", "ver_v", "spec_k", "spec_v"):
+                continue
             if name == "chain_probs" and self.greedy:
                 continue
             axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
@@ -763,6 +777,8 @@ class MixedCycleGraph(CycleGraph):
             self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
         self.finish(law[:, :self.block_width])
         for name, stored in self.bank.pipeline.items():
+            if getattr(self.worker, "direct_bank_kv", False) and name in ("ver_k", "ver_v", "spec_k", "spec_v"):
+                continue
             if name == "chain_probs" and self.greedy:
                 continue
             axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0

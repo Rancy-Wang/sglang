@@ -17,6 +17,9 @@ def _commit_verified_tail(
     Table,
     Rows,
     Lengths,
+    BankIDs,
+    BANKED: tl.constexpr,
+    STORE_B: tl.constexpr,
     B: tl.constexpr,
     LAYERS: tl.constexpr,
     WIDTH: tl.constexpr,
@@ -33,7 +36,8 @@ def _commit_verified_tail(
         logical = tl.load(Slots + tl.load(Offsets + b) + row).to(tl.int64)
         physical = tl.load(DepthMap + ut * MAP_S + logical).to(tl.int64)
         x = tile * BLOCK + tl.arange(0, BLOCK)
-        source = ((plane * B + b) * WIDTH + row) * H * D + x
+        stored = tl.load(BankIDs + b).to(tl.int64) if BANKED else b
+        source = ((plane * STORE_B + stored) * WIDTH + row) * H * D + x
         k, v = tl.load(VK + source, x < H * D, 0), tl.load(VV + source, x < H * D, 0)
         kp = tl.load(KPtrs + layer).to(tl.pointer_type(tl.bfloat16))
         vp = tl.load(VPtrs + layer).to(tl.pointer_type(tl.bfloat16))
@@ -46,7 +50,7 @@ def _commit_verified_tail(
 
 
 def commit_verified_tail(
-    k_ptrs, v_ptrs, vk, vv, slots, counts, depth_map, table, rows, lengths
+    k_ptrs, v_ptrs, vk, vv, slots, counts, depth_map, table, rows, lengths, bank_ids=None
 ):
     """Publish accepted rows after every target stage; lengths are old values.
 
@@ -54,7 +58,8 @@ def commit_verified_tail(
     one contiguous reservation suffix to release, even though the slot IDs and
     their physical pages can be noncontiguous. Lengths advance after this op.
     """
-    repeats, layers, b, width, h, d = vk.shape
+    repeats, layers, stored_rows, width, h, d = vk.shape
+    b = len(counts)
     assert width in (4, 8) and repeats == depth_map.shape[0]
     offsets = counts.cumsum(0) - counts
     _commit_verified_tail[(b * width, repeats * layers, triton.cdiv(h * d, 256))](
@@ -69,6 +74,9 @@ def commit_verified_tail(
         table,
         rows,
         lengths,
+        bank_ids,
+        bank_ids is not None,
+        stored_rows,
         b,
         layers,
         width,
@@ -143,3 +151,32 @@ def publish_private_tail(table, owners, lengths, slots, counts):
     _publish_private_tail[(len(owners),)](
         table, owners, lengths, slots, counts, slots.shape[1], table.stride(0)
     )
+
+
+@triton.jit
+def _store_bank_tail(K, V, VK, VV, SK, SV, Owners, Phases,
+                     KB: tl.constexpr, KQ: tl.constexpr, VB: tl.constexpr, VQ: tl.constexpr,
+                     STAGE_S: tl.constexpr, OWNER_S: tl.constexpr, SPEC_OWNER_S: tl.constexpr,
+                     WIDTH: tl.constexpr, HD: tl.constexpr, DUMMY: tl.constexpr, BLOCK: tl.constexpr):
+    batch, row, tile = tl.program_id(0), tl.program_id(1), tl.program_id(2)
+    owner = tl.load(Owners + batch).to(tl.int64)
+    phase = tl.load(Phases + batch).to(tl.int64)
+    offset = tile * BLOCK + tl.arange(0, BLOCK)
+    valid = (offset < HD) & (owner != DUMMY)
+    k = tl.load(K + batch * KB + row * KQ + offset, valid, 0)
+    v = tl.load(V + batch * VB + row * VQ + offset, valid, 0)
+    if row < WIDTH:
+        target = phase * STAGE_S + owner * OWNER_S + row * HD + offset
+        tl.store(VK + target, k, valid)
+        tl.store(VV + target, v, valid)
+    else:
+        target = owner * SPEC_OWNER_S + tl.maximum(phase - 1, 0) * HD + offset
+        tl.store(SK + target, k, valid)
+        tl.store(SV + target, v, valid)
+
+
+def store_bank_tail(k, v, vk, vv, sk, sv, owners, phases, dummy):
+    width, heads, dim = vk.shape[-3:]
+    _store_bank_tail[(len(owners), width + 1, triton.cdiv(heads * dim, 256))](
+        k, v, vk, vv, sk, sv, owners, phases, *k.stride()[:2], *v.stride()[:2],
+        vk.stride(0), vk.stride(1), sk.stride(0), width, heads * dim, dummy, 256)

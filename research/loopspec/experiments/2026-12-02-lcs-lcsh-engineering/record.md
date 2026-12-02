@@ -438,3 +438,18 @@
 4. Success: native cuBLAS/Tensor Core execution verified by clean environment; service correctness with explicit 1-ULP adjudication; A12 AR and LCS key points meet user targets. No claim before measured. Follow with direct bank KV addressing/MQ9/CDB common-runtime optimization, then LCSH.
 5. Risks: fused BF16 arithmetic may differ at near-ties; stream RNG behavior retained. MQ shared-prefix reductions require numerical validation, no target-depth approximation. Capacity limits remain distinct from CUDA OOM.
 6. Validation: compile/diff, Git sync, fresh idle allowed GPU; separate clean processes. Start AR Ouro2K B1/16, RavenB1/32, HuginnB1/8 and LCS OuroB1/8/16; no invariant flags or hook environment. Full scan only after throughput/quality gates.
+
+## E34 compact plan: remove pipeline KV traffic and CDB staging overhead
+
+1. Purpose: meet the requested throughput targets without abandoning mixed-depth ownership or fused Tensor Core math.
+2. Steps: Ouro MQ reads/writes request-bank KV in place via owner/depth strides; one fused current-phase KV store and accepted-only commit, no full-bank gathers. Reuse target embedding onTP1. Replace CDB whole-row tensor expression with one length-masked mapping kernel; capture prelude and fuse replay metadata/state staging.
+3. Scope: existing LCS files, attention/commit kernels, timeline_pool.py/recurrent_runner.py; no new production files. E33 calibration source remains frozen remotely until own jobs finish.
+4. Success: no per-tick full ver/spec KV copies; clean native throughput at user thresholds, dynamic ownership/stop checks and BF16 low-margin adjudication. Keep debug exact path optional only.
+5. Risks: bank row/depth strides and stale ownership; accepted-only publication must stay intact. Captured injection lifetime must survive subsequent graph replay. Do not remove necessary ownership copies.
+6. Validation: compile/diff and focused ownership tests appropriate to changed addressing; actual native GPU calibration and CDB service runs without invariant. Stop redundant audits; proceed to MQ9 and LCSH after key gates.
+
+### E33 calibration result
+
+- Commits4473cdaad+812880c09, native BF16/no invariant:2K B1 AR Ouro36.8183,Raven33.4892,Huginn12.6231tok/s. Single-request restoration meets user thresholds.
+- Large-B cells invalid: all-but-last requests completed before final admission; no full-B decode figure claimed. Remove the task driver's artificial max_total_tokens cap and retain normal memory-fraction pool sizing for remeasurement. Do not change production admission to hide this.
+- Ouro LCS init failed due a leftover `rounded_score` line after removing the old SIMT correction; fixed in E34 before GPU validation. No LCS performance claimed from E33. All own jobs completed and allowed GPUs0MiB.

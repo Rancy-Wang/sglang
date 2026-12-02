@@ -10,7 +10,7 @@ import torch
 from sglang.srt.speculative import lcs_info as runtime
 
 
-def check(capture, greedy, mixed_core=False, block_width=4, stages=4):
+def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=False):
     device, batch, size, layers, heads, dim, vocab = "cuda", 2, 4, 2, 1, 64, 16
     bank = runtime.RequestBank(size, vocab, device, block_width, stages)
     capacity = 2048
@@ -44,7 +44,7 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4):
 
     model = NS(config=NS(num_hidden_layers=layers, vocab_size=vocab, hidden_size=dim),
                model=NS(advance_loop=advance), lm_head=None, logits_processor=logits)
-    worker = NS(bank=bank, req_to_token_pool=NS(req_to_token=table), embedding_table=embedding,
+    worker = NS(direct_bank_kv=direct, bank=bank, req_to_token_pool=NS(req_to_token=table), embedding_table=embedding,
                 decoupled_layers=1, model_runner=NS(device=device, model=model,
                 token_to_kv_pool=pool, attn_backend=NS()),
                 graph_pool=torch.cuda.graph_pool_handle() if capture else None)
@@ -127,9 +127,10 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--direct-bank", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    results = [check(capture, greedy, mixed, width, stages)
+    results = [check(capture, greedy, mixed, width, stages, direct=args.direct_bank and mixed)
                for width, stages in ((4, 4), (8, 4), (8, 8)) for mixed in (False, True)
                for capture in (False, True) for greedy in (True, False)]
     args.output.write_text(json.dumps(results, indent=2) + "\n")

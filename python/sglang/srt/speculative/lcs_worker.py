@@ -45,6 +45,7 @@ class LCSWorker(BaseSpecWorker):
         self.speculative_num_draft_tokens = self.block_width
         self.recurrent_decode_steps = self.policy.loops_per_stage
         self.graph_type = R32CycleGraph if self.policy.private_kv else MixedCycleGraph
+        self.direct_bank_kv = not self.policy.private_kv and os.environ.get("SGLANG_LCS_AR_EQUIVALENT_VERIFY") != "1"
         self.adaptive_controller = None
         self.decoupled_layers = get_spec().lcs_decoupled_layers
         self.contexts, self.graphs = {}, {}
@@ -72,12 +73,15 @@ class LCSWorker(BaseSpecWorker):
         if self.model_runner.token_to_kv_pool.dtype != torch.bfloat16:
             raise ValueError('LCS-v2 KV must be BF16')
         embedding = model.get_input_embeddings()
-        self.embedding_table = torch.empty((embedding.num_embeddings,model.config.hidden_size),
-                                           device=embedding.weight.device,dtype=torch.bfloat16)
-        for start in range(0,len(self.embedding_table),2048):
-            end = min(start+2048,len(self.embedding_table))
-            ids = torch.arange(start,end,device=embedding.weight.device)
-            self.embedding_table[start:end].copy_(embedding(ids))
+        if get_parallel().tp_size == 1:
+            self.embedding_table = embedding.weight[:embedding.num_embeddings]
+        else:
+            self.embedding_table = torch.empty((embedding.num_embeddings,model.config.hidden_size),
+                                               device=embedding.weight.device,dtype=torch.bfloat16)
+            for start in range(0,len(self.embedding_table),2048):
+                end = min(start+2048,len(self.embedding_table))
+                ids = torch.arange(start,end,device=embedding.weight.device)
+                self.embedding_table[start:end].copy_(embedding(ids))
         if os.environ.get("SGLANG_LCS_DEBUG_INVARIANT_LINEAR") == "1":
             install_decode_linear(model)
         self.output_host = torch.empty((self.block_width+2)*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)

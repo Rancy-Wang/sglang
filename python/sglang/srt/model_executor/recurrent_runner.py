@@ -12,6 +12,8 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 
 import torch
+import triton
+import triton.language as tl
 
 from sglang.srt.mem_cache.timeline_pool import MixedTimelineRuntime
 from sglang.srt.model_executor.forward_batch_info import (
@@ -23,6 +25,28 @@ from sglang.srt.model_executor.forward_context import ForwardContext, forward_co
 from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 from sglang.srt.utils.recurrent_trace import span
+
+
+@triton.jit
+def _stage_metadata(I, R, L, C, P, D, OI, OR, OL, OC, OP, OD,
+                    COUNT: tl.constexpr, ROWS: tl.constexpr, BLOCK: tl.constexpr):
+    row = tl.arange(0, BLOCK)
+    valid = row < COUNT
+    tl.store(OI + row, tl.load(I + row, valid, 0), row < ROWS)
+    tl.store(OR + row, tl.load(R + row, valid, 0), row < ROWS)
+    tl.store(OL + row, tl.load(L + row, valid, 1), row < ROWS)
+    tl.store(OC + row, tl.load(C + row, valid, 0), row < ROWS)
+    tl.store(OP + row, tl.load(P + row, valid, 0), row < ROWS)
+    tl.store(OD + row, tl.load(D + row, valid, 0), row < ROWS)
+
+
+@triton.jit
+def _stage_state(H, I, OH, OI, COUNT: tl.constexpr, TOTAL: tl.constexpr,
+                 INJECTED: tl.constexpr, BLOCK: tl.constexpr):
+    offset = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    tl.store(OH + offset, tl.load(H + offset, offset < COUNT, 0), offset < TOTAL)
+    if INJECTED:
+        tl.store(OI + offset, tl.load(I + offset, offset < COUNT, 0), offset < TOTAL)
 
 
 def use_recurrent_execution(model, server_args):
@@ -76,6 +100,7 @@ class RecurrentRunner:
         self.graphs = {}
         self.prefill_graphs = {}
         self.finish_graphs = {}
+        self.prepare_graphs = {}
         self.graph_pool = None
 
     def init_graphs(self, *, decode_sizes=None, prefill=True):
@@ -97,6 +122,7 @@ class RecurrentRunner:
             # cohort finishing this loop can be smaller than the core batch.
             for rows in self.graphs:
                 self.finish_graphs[rows] = RecurrentCoreGraph(self, rows, role="finish")
+                self.prepare_graphs[rows] = RecurrentCoreGraph(self, rows, role="prepare")
 
     @span("recurrent.execute_core")
     def execute_core(self, batch, state, depths, *, token_rows=None):
@@ -114,6 +140,13 @@ class RecurrentRunner:
 
     @span("recurrent.prepare")
     def prepare(self, batch, *, token_rows=None):
+        if batch.forward_mode.is_decode():
+            for rows, graph in self.prepare_graphs.items():
+                if rows >= batch.batch_size:
+                    return graph.replay(batch, None, batch.req_pool_indices)
+        return self._prepare(batch, token_rows=token_rows)
+
+    def _prepare(self, batch, *, token_rows=None):
         depths = torch.zeros_like(batch.req_pool_indices)
         mapped, backend = self.timeline.target_batch(
             batch, "pre", depths, token_rows
@@ -246,6 +279,9 @@ class RecurrentCoreGraph:
             token_rows = torch.bucketize(
                 self.token_positions, self.batch.extend_seq_lens.cumsum(0), right=True
             ).clamp_max(self.rows - 1)
+        if self.role == "prepare":
+            self.output = self.recurrent._prepare(self.batch, token_rows=token_rows)
+            return
         execute = self.recurrent.advance if self.role == "core" else self.recurrent._finish
         self.output = execute(
             self.batch, self.state, self.depths, token_rows=token_rows
@@ -253,30 +289,39 @@ class RecurrentCoreGraph:
 
     def replay(self, batch, state, depths):
         count = batch.batch_size
-        tokens = len(state.hidden)
+        tokens = len(batch.input_ids) if self.role == "prepare" else len(state.hidden)
         if (batch.forward_mode.is_extend() != self.is_extend
                 or not 0 < count <= self.rows or tokens > self.tokens):
             raise ValueError("Incompatible recurrent core graph batch")
-        for name in ("input_ids", "req_pool_indices", "seq_lens", "out_cache_loc", "positions"):
-            target, source = getattr(self.batch, name), getattr(batch, name)
-            size = count if name in ("req_pool_indices", "seq_lens") else tokens
-            target[:size].copy_(source)
-            target[size:].fill_(1 if name == "seq_lens" else 0)
-        if self.is_extend:
+        if not self.is_extend:
+            _stage_metadata[(1,)](
+                batch.input_ids, batch.req_pool_indices, batch.seq_lens, batch.out_cache_loc, batch.positions, depths,
+                self.batch.input_ids, self.batch.req_pool_indices, self.batch.seq_lens,
+                self.batch.out_cache_loc, self.batch.positions, self.depths,
+                count, self.rows, triton.next_power_of_2(self.rows))
+        else:
+            for name in ("input_ids", "req_pool_indices", "seq_lens", "out_cache_loc", "positions"):
+                target, source = getattr(self.batch, name), getattr(batch, name)
+                size = count if name in ("req_pool_indices", "seq_lens") else tokens
+                target[:size].copy_(source)
+                target[size:].fill_(1 if name == "seq_lens" else 0)
             for name in ("extend_seq_lens", "extend_prefix_lens", "extend_start_loc"):
                 target = getattr(self.batch, name)
                 target[:count].copy_(getattr(batch, name))
                 target[count:].zero_()
-        self.depths[:count].copy_(depths)
-        self.depths[count:].zero_()
-        self.state.hidden[:tokens].copy_(state.hidden)
-        self.state.hidden[tokens:].zero_()
-        if self.state.injected is not None:
-            if state.injected is None:
+            self.depths[:count].copy_(depths)
+            self.depths[count:].zero_()
+        if self.role != "prepare":
+            if self.state.injected is not None and state.injected is None:
                 raise ValueError("Recurrent model requires carried input injection")
-            self.state.injected[:tokens].copy_(state.injected)
-            self.state.injected[tokens:].zero_()
+            _stage_state[(triton.cdiv(self.state.hidden.numel(), 1024),)](
+                state.hidden, state.injected, self.state.hidden, self.state.injected,
+                state.hidden.numel(), self.state.hidden.numel(), self.state.injected is not None, 1024)
         self.graph.replay()
+        if self.role == "prepare":
+            # Injection survives every core replay in the shared capture pool.
+            return RecurrentState(self.output.hidden[:tokens].clone(),
+                self.output.injected[:tokens].clone() if self.output.injected is not None else None)
         if self.role == "finish":
             output = copy.copy(self.output)
             # Sampling can outlive the next core replay in the shared pool.

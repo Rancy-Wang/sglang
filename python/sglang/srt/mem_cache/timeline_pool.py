@@ -9,11 +9,28 @@ import copy
 import logging
 
 import torch
+import triton
+import triton.language as tl
 
 from sglang.srt.constants import GPU_MEMORY_TYPE_KV_CACHE
 from sglang.srt.mem_cache.allocator.token import TokenToKVPoolAllocator
 from sglang.srt.mem_cache.kv_index_translator import KVIndexTranslator
 from sglang.srt.mem_cache.memory_pool import KvBufferDesc, MHATokenToKVPool
+
+
+@triton.jit
+def _map_active_prefix(Source, Table, Rows, Lengths, Depths, Mapping,
+                       SOURCE_S: tl.constexpr, TABLE_S: tl.constexpr, MAP_S: tl.constexpr,
+                       SINGLE: tl.constexpr, BLOCK: tl.constexpr):
+    row, tile = tl.program_id(0), tl.program_id(1)
+    length = tl.load(Lengths + row)
+    if tile * BLOCK < length:
+        column = tile * BLOCK + tl.arange(0, BLOCK)
+        owner = tl.load(Rows + row).to(tl.int64)
+        depth = 0 if SINGLE else tl.load(Depths + row).to(tl.int64)
+        logical = tl.load(Source + owner * SOURCE_S + column, column < length, 0).to(tl.int64)
+        physical = tl.load(Mapping + depth * MAP_S + logical, column < length, 0)
+        tl.store(Table + (row + 1) * TABLE_S + column, physical, column < length)
 
 
 class TimelineSlots:
@@ -392,10 +409,9 @@ class MixedTimelineRuntime:
             depths = torch.zeros_like(depths)
         # The scratch rows are execution-row identities, not source Req ids.
         # Mask stale cells beyond the current prefix before using them as ids.
-        logical = self.source[batch.req_pool_indices.long()].long()
-        valid = self.columns[None, :] < batch.seq_lens[:, None]
-        logical = torch.where(valid, logical, 0)
-        table[1 : count + 1].copy_(mapping[depths[:, None], logical])
+        _map_active_prefix[(count, triton.cdiv(self.source.shape[1], 256))](
+            self.source, table, batch.req_pool_indices, batch.seq_lens, depths, mapping,
+            self.source.stride(0), table.stride(0), mapping.stride(0), mapping.shape[0] == 1, 256)
         if token_rows is None:
             if not batch.forward_mode.is_decode_or_idle():
                 raise ValueError("Packed extend requires token-to-row indices")
