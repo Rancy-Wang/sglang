@@ -346,3 +346,13 @@
 3. Success: large-pool native reference bitwise parity and32-depth private lifecycle eager/capture gates; then real Raven/Huginn services complete strict output/stop and mixed-depth checks.
 4. Risks: larger index scratch modestly increases graph memory; no changes to attention reduction or accepted-token decisions. Preserve E22–E24 failures and diagnostic logs.
 5. Validation: compile/diff; freshGPU3 large/private-pipeline gates; freshGPU1/2 independent paired AR/LCS services with diagnostics disabled and normal CUDA Graphs.
+
+## E26 candidate: batch-independent native R32 attention split policy
+
+- E25 (745b3ad8f + pre-validation fixture correction4d78880a9): private attention36/36 including>2^31 offsets and full32-depth pipeline2/2 eager/capture pass. Both real services complete without access errors and mixed-depth traces are present; strict parity fails Raven17/21 andHuginn18/21. HuginnAR itself changes output for the same prompt between single/static/dynamic scenarios (65 versus89 tokens), so numerical/RNG scheduling invariance must be established before reporting speed.
+1. Purpose: align target attention reduction policy between ordinary AR and private verify rows independent of packed batch composition.
+2. Steps: native recurrent model config declares static split-K; generic Triton backend reads that descriptor and uses configured max split count, as the existing optimized Ouro profile already does. Private path already uses that same count.
+3. Scope: configs/raven.py model descriptor and triton_backend.py policy resolution; no checkpoint operators, latent initializer or target depth changes.
+4. Success: identical token+stop outputs for all21 requests and stable repeated-prompt AR outputs; if not, isolate latent RNG ownership next. Native mathematical gate remains separate from batching numerical stability.
+5. Risks: fixed reduction can affect performance relative to dynamic heuristic; measure pairedAR under the same policy and preserve prior failed results. It cannot mask differing model computations or allow approximate target KV.
+6. Validation: compile/diff, freshGPU1/2 paired real services with full outputs and graph/CDB traces. Need an additional full-depth-single-graph AR baseline before final speedup reporting: current AR uses one recurrent graph per depth and may include substantial dispatcher overhead.

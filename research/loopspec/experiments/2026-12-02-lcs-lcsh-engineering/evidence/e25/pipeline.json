@@ -1,0 +1,58 @@
+[
+  {
+    "capture": false,
+    "passed": true,
+    "mixed_dispatches": 14,
+    "full_target_core_depths_verified": 32,
+    "copied_tail_kv_bytes": 0,
+    "output_ids": {
+      "1": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "2": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    "request_reordering": true
+  },
+  {
+    "capture": true,
+    "passed": true,
+    "mixed_dispatches": 14,
+    "full_target_core_depths_verified": 32,
+    "copied_tail_kv_bytes": 0,
+    "output_ids": {
+      "1": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "2": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    "request_reordering": true
+  }
+]

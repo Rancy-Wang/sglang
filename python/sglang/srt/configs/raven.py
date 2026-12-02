@@ -7,6 +7,9 @@ from transformers import PretrainedConfig
 
 class RavenConfig(PretrainedConfig):
     model_type = "huginn_raven"
+    # Target rows must retain their reduction tree when CDB changes membership.
+    # The split count still comes from the ordinary Triton backend setting.
+    recurrent_static_kv_splits = True
     attribute_map = {
         "hidden_size": "n_embd",
         "num_attention_heads": "n_heads",
