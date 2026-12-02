@@ -1,0 +1,41 @@
+{
+  "quality": {
+    "step_spans": 356,
+    "mixed_spans": 314,
+    "gpu_stream_ms_p50": 10.21452808380127,
+    "gpu_stream_ms_p95": 13.003744125366211,
+    "launch_checks": [
+      {
+        "file": "cdb-TP-0.trace.json.gz",
+        "worker_spans": 178,
+        "graph_launch_count_histogram": {
+          "1": 178
+        }
+      },
+      {
+        "file": "cdb-TP-1.trace.json.gz",
+        "worker_spans": 178,
+        "graph_launch_count_histogram": {
+          "1": 178
+        }
+      }
+    ],
+    "profile_timings_not_uninstrumented_throughput": true
+  },
+  "quality-tp1": {
+    "step_spans": 184,
+    "mixed_spans": 176,
+    "gpu_stream_ms_p50": 14.692495822906494,
+    "gpu_stream_ms_p95": 17.13225555419922,
+    "launch_checks": [
+      {
+        "file": "cdb-TP-0.trace.json.gz",
+        "worker_spans": 184,
+        "graph_launch_count_histogram": {
+          "1": 184
+        }
+      }
+    ],
+    "profile_timings_not_uninstrumented_throughput": true
+  }
+}

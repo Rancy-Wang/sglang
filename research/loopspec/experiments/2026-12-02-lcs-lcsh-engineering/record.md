@@ -232,3 +232,12 @@
 - Success: unchanged <1e-3 max-logit and exact-token HF/native math gate on same saved nonzero states, then actual paged AR services. No performance claim from an SDPA oracle.
 - Risks: cross-Torch attention implementation can remain a source of difference; diagnose separately without relaxing quality requirements. Reference operation order is correctness-first; later fusion must preserve these roundings and pass the same gate.
 - Validation: local compile/diff, full24-step native gates with E12 reference artifacts, saved per-core errors and exit status. E9 frozen performance checkout remains untouched.
+
+## E15 candidate plan: remove cross-Torch confounding from HF math gate
+
+- E14 Huginn strict weight load passes;24/24 predicted tokens match but logits fail. Raven prompt0 all8 predictions and all32 core tensors match bitwise; other prompts diverge after several initially exact recurrences. Threshold remains unchanged. Reference Torch2.8 and native Torch2.14 use different backend libraries, so this test mixes port correctness with backend migration.
+- Purpose: pair original checkpoint HF code and native model on the same Torch2.14 runtime, while supplying the actual saved Torch2.8 nonzero latent states to both. Preserve the original cross-version failures.
+- Scope/steps: task oracle accepts --initial-states; actual HF forward receives those tensors without modifying checkpoint code. Build a task-private read-only import overlay for Transformers4.57.1/tokenizers0.22.2/hub0.36.2 from existing Conda packages, using current Python3.12/Torch2.14; verify imports/ABI before GPU launch. No shared environment or protected directory changes.
+- Success: same unchanged strict logits/token gate; recorded Torch and Transformers versions; distinguish mathematical port evidence from service/paged-CDB validation.
+- Risks: Python ABI or optional dependency incompatibility; stop at import failure rather than silently patching checkpoint or replacing target law. Each reference/native process runs alone on its freshly idle assigned GPU.
+- Verification: local syntax, CPU overlay imports, HF reference regeneration using saved states, then native oracle; stage errors retained. Any remaining error requires localization, not a larger tolerance.

@@ -30,6 +30,7 @@ def reference(args):
         lambda module, inputs, output: state.update(prelude=output.detach().cpu()))
     model.transformer.core_block[-1].register_forward_hook(
         lambda module, inputs, output: state.setdefault('core', []).append(output.detach().cpu()))
+    initial_fixture = torch.load(args.initial_states, map_location='cpu', weights_only=False) if args.initial_states else None
     runs = []
     for question in ['Compute 17 times 23.', 'Explain why there are infinitely many primes.',
                      'Find the sum of the first 20 positive odd integers.']:
@@ -41,8 +42,12 @@ def reference(args):
         cache, start, steps = None, 0, []
         for step in range(args.steps):
             state.clear()
+            supplied = {}
+            if initial_fixture is not None:
+                state['initial'] = initial_fixture['runs'][len(runs)]['steps'][step]['initial']
+                supplied['input_states'] = state['initial'].cuda()
             output = model(input_ids=current, num_steps=32, use_cache=True,
-                past_key_values=cache, cache_position=torch.arange(start, start+current.shape[1], device='cuda'))
+                past_key_values=cache, cache_position=torch.arange(start, start+current.shape[1], device='cuda'), **supplied)
             cache = output.past_key_values
             logits = output.logits[0, -1].cpu()
             steps.append(dict(state, input_ids=current.cpu(), start=start, logits=logits))
@@ -143,6 +148,7 @@ def main():
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--write-reference', action='store_true')
+    parser.add_argument('--initial-states', type=Path)
     parser.add_argument('--steps', type=int, default=8)
     parser.add_argument('--port', type=int, default=31581)
     args = parser.parse_args()

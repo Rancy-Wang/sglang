@@ -1,0 +1,51 @@
+{
+  "reference_torch": "2.8.0+cu128",
+  "current_torch": "2.14.1+cu130",
+  "cases": [
+    {
+      "dtype": "torch.float32",
+      "std": 0.008703882797784892,
+      "scale": 1.0,
+      "legacy_bitwise_equal": true,
+      "graph_replay_passed": true,
+      "mean": 1.568628431414254e-05,
+      "sample_std": 0.008589406497776508
+    },
+    {
+      "dtype": "torch.float32",
+      "std": 0.008703882797784892,
+      "scale": 72.6636084983398,
+      "legacy_bitwise_equal": true,
+      "graph_replay_passed": true,
+      "mean": 0.0011398217175155878,
+      "sample_std": 0.624137282371521
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "std": 0.008703882797784892,
+      "scale": 1.0,
+      "legacy_bitwise_equal": true,
+      "graph_replay_passed": true,
+      "mean": -3.169093542965129e-05,
+      "sample_std": 0.008551575243473053
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "std": 0.008703882797784892,
+      "scale": 72.6636084983398,
+      "legacy_bitwise_equal": true,
+      "graph_replay_passed": true,
+      "mean": -0.0023041709791868925,
+      "sample_std": 0.6212329864501953
+    },
+    {
+      "dtype": "torch.bfloat16",
+      "std": 0.0,
+      "scale": 72.6636084983398,
+      "legacy_bitwise_equal": true,
+      "graph_replay_passed": true,
+      "mean": 0.0,
+      "sample_std": 0.0
+    }
+  ]
+}
