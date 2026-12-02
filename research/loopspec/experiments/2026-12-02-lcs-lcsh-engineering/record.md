@@ -318,3 +318,13 @@
 4. Success: real full-depth AR versus LCS exact tokens/stops for both models in single/static/dynamic/reused-slot services, mixed-depth trace and allocator checks; unchanged Ouro parity. Native HF mathematical gate is already established but does not replace this service test.
 5. Risks: random latent initialization across batch shapes, checkpoint norm/linear rounding, per-role depth addressing, extra reservations on cancellation/retraction and scheduler fairness. Preserve nonzero latent distribution and32 loops, diagnose failures without loosening parity. R32 TP remains1.
 6. Validation: local compile/diff, focused lifecycle/publication and E21 backend gates as warranted, then separate clean native AR/LCS services on fresh idle GPUs1/2. Use context4096 for Huginn short tests;4K extension remains a separate requirement. All source synchronized byGit after existing jobs complete.
+
+## E23 candidate: fixture compatibility and synchronous R32 diagnostics
+
+- E22 commit91c6df1bc: Ouro21/21 service parity passes; Huginn full-depth CDB AR completes21 requests. Huginn LCS loads/captures but first verification cycle reports illegal memory access at final synchronization; no quality/performance pass. Raven fixture failed in checkpoint remote config underHF5 before model execution. All own processes exited and allowed GPUs are0MiB.
+1. Purpose: localize R32 illegal access and allow native Raven fixtures without changing weights, recurrence, or output gate.
+2. Steps: tokenizer fixture uses SGLang native get_config/get_tokenizer; record explicit Question/Answer formatting only when checkpoint supplies no chat template (as in existing HF reference). Add diagnostic --eager switch to task driver; run CUDA_LAUNCH_BLOCKING=1 in isolated test process. Explicitly type native attention softmax scratchFP32.
+3. Scope: task validate_service.py, native private attention scratch dtype inlcs_utils.py; runtime default remains graph-enabled. No model or KV mathematics changes.
+4. Success: fixture CPU construction and precise eager traceback or full exact parity; graph mode must subsequently pass separately. No throughput reported from diagnostic execution.
+5. Risks: tokenizer fixes may change prompt IDs; preserve and compare fixture hashes, retain old artifacts. Eager success cannot establish graph safety; no tests are weakened.
+6. Validate compile/diff, freshGPU Huginn eager paired test with synchronous errors; Raven normal graph paired test after fixture fix. Record all exits and exact failure location.

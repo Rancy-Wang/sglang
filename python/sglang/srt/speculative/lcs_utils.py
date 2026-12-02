@@ -199,8 +199,8 @@ class NativePagedTailAttention:
         count = batch * rows
         self.indptr = torch.zeros(count + 1, device=device, dtype=torch.int32)
         self.indices = torch.zeros(count * (max_length + 16), device=device, dtype=torch.int32)
-        self.partial = torch.empty((count, heads, splits, dim), device=device)
-        self.lse = torch.empty((count, heads, splits), device=device)
+        self.partial = torch.empty((count, heads, splits, dim), device=device, dtype=torch.float32)
+        self.lse = torch.empty((count, heads, splits), device=device, dtype=torch.float32)
         self.split_counts = torch.full((count,), splits, device=device, dtype=torch.int32)
         self.output = torch.empty((count, heads, dim), device=device, dtype=torch.bfloat16)
         self.locations = torch.zeros(count, device=device, dtype=torch.int64)

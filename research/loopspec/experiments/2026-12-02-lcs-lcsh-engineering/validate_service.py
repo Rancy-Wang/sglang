@@ -45,9 +45,10 @@ def require_idle(gpus):
 
 
 def fixtures(model):
-    from transformers import AutoTokenizer
+    from sglang.srt.utils.hf_transformers import get_config, get_tokenizer
 
-    tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)
+    config = get_config(str(model), trust_remote_code=True)
+    tok = get_tokenizer(str(model), trust_remote_code=True, config=config)
     questions = [
         "Compute 17 times 23 and explain your calculation.",
         "Find the sum of the first 20 positive odd integers.",
@@ -61,16 +62,17 @@ def fixtures(model):
     prompts = []
     for question in questions:
         messages = [{"role": "user", "content": question}]
-        if not tok.chat_template:
-            raise ValueError("Checkpoint has no chat template; define and record one explicitly")
-        rendered = tok.apply_chat_template(messages, tokenize=False,
-                                           enable_thinking=True, add_generation_prompt=True)
+        rendered = (tok.apply_chat_template(messages, tokenize=False,
+                    enable_thinking=True, add_generation_prompt=True)
+                    if tok.chat_template else f"Question: {question}\nAnswer:")
         if "Ouro-2.6B-Thinking" in str(model) and "<think>" not in rendered:
             raise AssertionError("Thinking prompt missing <think>")
         prompts.append({"messages": messages, "rendered": rendered,
-                        "input_ids": tok.encode(rendered, add_special_tokens=False)})
+                        "input_ids": tok.encode(rendered, add_special_tokens=not bool(tok.chat_template))})
     return {"model": str(model), "chat_template": tok.chat_template,
-            "enable_thinking": True, "prompts": prompts}
+            "enable_thinking": bool(tok.chat_template),
+            "prompt_format": "checkpoint_chat_template" if tok.chat_template else "Question: {question}\nAnswer:",
+            "prompts": prompts}
 
 
 def generate(url, case, delay=0):
@@ -210,7 +212,7 @@ def command(args, method):
            "--chunked-prefill-size", "512", "--attention-backend", "triton",
            "--sampling-backend", "pytorch", "--disable-overlap-schedule",
            "--return-output-ids", "--incremental-streaming-output", "--stream-interval", "1",
-           "--random-seed", "0", "--cuda-graph-backend-decode", "full",
+           "--random-seed", "0", "--cuda-graph-backend-decode", "disabled" if getattr(args, "eager", False) else "full",
            "--cuda-graph-bs-decode", *map(str, getattr(args, "graph_sizes", [1, 2, 4, 8])),
            "--cuda-graph-backend-prefill", "disabled", "--enable-fp32-lm-head"]
     if getattr(args, "max_total_tokens", None) is not None:
@@ -302,6 +304,7 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
     parser.add_argument("--profile-cdb", action="store_true")
+    parser.add_argument("--eager", action="store_true", help="Diagnostic only: disable decode graph capture")
     parser.add_argument("--context-length", type=int, default=8192)
     args = parser.parse_args()
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
