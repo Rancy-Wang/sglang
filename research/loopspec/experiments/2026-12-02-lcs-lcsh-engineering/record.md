@@ -510,3 +510,13 @@
 4. Success: Ouro independent Base_10k/B3b service quality (single/static/dynamic/reuse), native clean throughput and graph replay evidence; target-only LCS remains free of draft modules/weights. Extend checkpoint/model policy to R32 after Ouro path validates.
 5. Risks: rejected context publication, borrowed feature lifetime across graph replays, head conditioning positions, sampling proposal law and draft memory accounting. Reuse full target verify; no target approximation or mixed draft checkpoints.
 6. Validation: syntax/registration/strict checkpoint loading; isolated A12 idleGPU; quality first with raw and1-ULP ledgers, then reference-matrix performance in separate clean engines; full-B and whole-cohort/E2E retained. R32 extension follows with matching checkpoint architecture, no retraining.
+
+### E39 result / E40 draft initialization fix
+
+- Both Hybrid services fail before serving: draft Module.to(BF16) casts the RoPE table, while native fused RoPE requires FP32. No quality/performance result exists for E39 Hybrid. LCS direct-bank and R32 ownership regressions both exit0.
+1. Purpose: satisfy the native fused RoPE buffer contract.
+2. Steps: preserve original FP32 tables across draft weight conversion; no recomputation or BF16-to-FP32 roundtrip.
+3. Scope: HybridDraft initialization in lcs_utils.py only.
+4. Success: both independent Hybrid services initialize and complete the existing quality matrix.
+5. Risks: shared rotary modules may alias tables; preserve original references consistently. Target weights and pure LCS remain unaffected.
+6. Validation: syntax/diff, commit/push/pull after E39 exits; repeat Base_10k/B3b service quality with raw parity, BF16 boundary evidence and CDB profiling. Native kernels only.

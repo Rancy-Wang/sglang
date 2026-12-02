@@ -323,7 +323,16 @@ class HybridDraft:
         else:
             state = load_file(str(root / "model.safetensors"), device="cpu")
         with torch.device(device):
-            self.model = DFlashDraftModel(config).to(dtype=torch.bfloat16).eval()
+            self.model = DFlashDraftModel(config)
+            # Module.to also casts buffers, but native fused CUDA RoPE requires
+            # its original FP32 table. Preserve it rather than upcasting a
+            # rounded BF16 table after the weight conversion.
+            rope_tables = [(layer.self_attn.rotary_emb,
+                            layer.self_attn.rotary_emb.cos_sin_cache)
+                           for layer in self.model.layers]
+            self.model.to(dtype=torch.bfloat16).eval()
+            for rope, table in rope_tables:
+                rope.cos_sin_cache = table
         expected = set(dict(self.model.named_parameters()))
         mapped = set()
         for key in state:
