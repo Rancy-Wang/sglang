@@ -1,0 +1,250 @@
+{
+  "checked_at": "2026-12-02T17:53:30+08:00",
+  "host": "a12.mit.edu",
+  "code_sha": "830c0e88faadd9bf3d5f80dcea38bafa59423c4a",
+  "source_hashes": {
+    "ouro_6methods.json": "92e04137c2abe1312feed81d35b5d9fa3521b7ba21ffd64f2288355caee5a2a4",
+    "ouro_phase_a_cache.json": "3a4fb4c34640bc7662a1c118f9db962f97fff01b54fc221d51f88aa77b699917",
+    "raven_phase_a_cache.json": "0ae83805f020b733a065b4a3c63942a15eba2f6021d80ad8987933210f0f44c5",
+    "huginn_phase_a_cache.json": "b8541be3d7145b64777689ea308c16ecea81e34a8eef857a09ad10912a72d06c",
+    "train_dflash_huginn.json": "926d5994e2276eeba93ac81af9159b8b1cba7a57e5b2be325469a5fb5431c7a6",
+    "train_dflash_raven.json": "35b02c3ebee0c0369cad56d82d443b9bb6e29bb9485fe05d9f2e5bbea1315a5d",
+    "raven_6methods.json": "3c2b944343e899a4977d9aef82d241665d785a543395fc2a6b2f9ef2d77d5c52",
+    "huginn_6methods.json": "f1d8fc4b1e507b0741a71934e08bd6ba97fdee19acf88c049a7bcfc49dee62c0"
+  },
+  "entries": 138,
+  "measurements": 132,
+  "oom": [
+    {
+      "model": "huginn",
+      "L": 2048,
+      "B": 8,
+      "method": "Floodgate"
+    },
+    {
+      "model": "huginn",
+      "L": 2048,
+      "B": 8,
+      "method": "LCS_v2"
+    },
+    {
+      "model": "huginn",
+      "L": 2048,
+      "B": 8,
+      "method": "Hybrid_LCS_DFlash_K8"
+    },
+    {
+      "model": "huginn",
+      "L": 4096,
+      "B": 4,
+      "method": "Floodgate"
+    },
+    {
+      "model": "huginn",
+      "L": 4096,
+      "B": 4,
+      "method": "LCS_v2"
+    },
+    {
+      "model": "huginn",
+      "L": 4096,
+      "B": 4,
+      "method": "Hybrid_LCS_DFlash_K8"
+    }
+  ],
+  "models": {
+    "ouro": {
+      "rows": 7,
+      "wins": {
+        "Hybrid_LCS_DFlash_K8": 7
+      },
+      "ratios": [
+        {
+          "L": 2048,
+          "B": 1,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 5.24182333247489,
+          "hybrid_vs_lcs": 1.4268489309498773
+        },
+        {
+          "L": 2048,
+          "B": 4,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 3.8540224200461592,
+          "hybrid_vs_lcs": 1.1988052201112736
+        },
+        {
+          "L": 2048,
+          "B": 8,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 3.8656232214001145,
+          "hybrid_vs_lcs": 1.0997247409326425
+        },
+        {
+          "L": 2048,
+          "B": 16,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 3.8317492595375975,
+          "hybrid_vs_lcs": 1.081960255642101
+        },
+        {
+          "L": 4096,
+          "B": 1,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 7.093088418430885,
+          "hybrid_vs_lcs": 1.6478374077824391
+        },
+        {
+          "L": 4096,
+          "B": 4,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 5.432654439068302,
+          "hybrid_vs_lcs": 1.3062417142393334
+        },
+        {
+          "L": 4096,
+          "B": 8,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 5.625162689804772,
+          "hybrid_vs_lcs": 1.2649015667375567
+        }
+      ]
+    },
+    "raven": {
+      "rows": 9,
+      "wins": {
+        "Hybrid_LCS_DFlash_K8": 2,
+        "LCS_v2": 7
+      },
+      "ratios": [
+        {
+          "L": 2048,
+          "B": 1,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 4.94944774851317,
+          "hybrid_vs_lcs": 1.0314270538243626
+        },
+        {
+          "L": 2048,
+          "B": 4,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.635600877759133,
+          "hybrid_vs_lcs": 0.9542435032151778
+        },
+        {
+          "L": 2048,
+          "B": 8,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.815650423551119,
+          "hybrid_vs_lcs": 0.9790938389918661
+        },
+        {
+          "L": 2048,
+          "B": 16,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.0936551724137935,
+          "hybrid_vs_lcs": 0.9138467222957786
+        },
+        {
+          "L": 2048,
+          "B": 32,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.120585063359396,
+          "hybrid_vs_lcs": 0.9340412528647823
+        },
+        {
+          "L": 4096,
+          "B": 1,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 4.600385170919595,
+          "hybrid_vs_lcs": 1.0411899313501145
+        },
+        {
+          "L": 4096,
+          "B": 4,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.44256541161455,
+          "hybrid_vs_lcs": 0.9534015818125792
+        },
+        {
+          "L": 4096,
+          "B": 8,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.701542744461199,
+          "hybrid_vs_lcs": 0.9577957370386124
+        },
+        {
+          "L": 4096,
+          "B": 16,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.131240715623587,
+          "hybrid_vs_lcs": 0.9460170970509066
+        }
+      ]
+    },
+    "huginn": {
+      "rows": 7,
+      "wins": {
+        "LCS_v2": 3,
+        "Hybrid_LCS_DFlash_K8": 2,
+        "LoopCache": 2
+      },
+      "ratios": [
+        {
+          "L": 2048,
+          "B": 1,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.904718693284936,
+          "hybrid_vs_lcs": 0.9499121265377856
+        },
+        {
+          "L": 2048,
+          "B": 2,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 4.052046488125316,
+          "hybrid_vs_lcs": 0.9564646946564885
+        },
+        {
+          "L": 2048,
+          "B": 4,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 3.742069374444115,
+          "hybrid_vs_lcs": 1.0007135495124078
+        },
+        {
+          "L": 2048,
+          "B": 8,
+          "winner": "LoopCache",
+          "hybrid_vs_ar": null,
+          "hybrid_vs_lcs": null
+        },
+        {
+          "L": 4096,
+          "B": 1,
+          "winner": "Hybrid_LCS_DFlash_K8",
+          "hybrid_vs_ar": 2.6486220472440944,
+          "hybrid_vs_lcs": 1.019704433497537
+        },
+        {
+          "L": 4096,
+          "B": 2,
+          "winner": "LCS_v2",
+          "hybrid_vs_ar": 2.491850989522701,
+          "hybrid_vs_lcs": 0.9064154139318231
+        },
+        {
+          "L": 4096,
+          "B": 4,
+          "winner": "LoopCache",
+          "hybrid_vs_ar": null,
+          "hybrid_vs_lcs": null
+        }
+      ]
+    }
+  },
+  "final_gpu_output": "\r<phase_a_cache.json; printf 'FINAL_GPU_CHECK_DONE\\n'\r\n2026-12-02T09:53:30+00:00\r\na12.mit.edu\r\n0, GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n1, GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n2, GPU-70859fd0-1839-71a2-2ad4-76f495f0d055, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n3, GPU-39c78864-d732-8bfa-43f0-8180d77e086c, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n4, GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n5, GPU-77884f42-7b1e-cd9f-5040-d63776da5190, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n6, GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n7, GPU-dd758a5b-7f25-6e0d-84cf-1f58b217f9cf, NVIDIA A100-SXM4-80GB, 0 MiB, 0 %\r\n    PID STAT     ELAPSED COMMAND\r\nraven_exit=0\r\nhuginn_exit=0\r\n8d81c7d27bc1a1d52dd298977740be5f82e798c3737e988261e2adc945b40956  /homes/ruoxi07/experiments/three-models-6methods-20261202/scripts/bench_r32_6methods.py\r\nb8541be3d7145b64777689ea308c16ecea81e34a8eef857a09ad10912a72d06c  /homes/ruoxi07/experiments/three-models-6methods-20261202/results/huginn_phase_a_cache.json\r\n3a4fb4c34640bc7662a1c118f9db962f97fff01b54fc221d51f88aa77b699917  /homes/ruoxi07/experiments/three-models-6methods-20261202/results/ouro_phase_a_cache.json\r\n0ae83805f020b733a065b4a3c63942a15eba2f6021d80ad8987933210f0f44c5  /homes/ruoxi07/experiments/three-models-6methods-20261202/results/raven_phase_a_cache.json\r\nFINAL_GPU_CHECK_DONE\r\nruoxi07@a12:~$ ",
+  "exit_codes": {
+    "raven": 0,
+    "huginn": 0
+  }
+}

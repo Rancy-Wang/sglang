@@ -1,0 +1,79 @@
+{
+  "model": "raven",
+  "trainable_M": 358.21,
+  "cfg": {
+    "model_kind": "raven",
+    "d_model": 2048,
+    "vocab_size": 128256,
+    "d_draft": 2048,
+    "n_layers": 5,
+    "n_heads": 32,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "interm": 8192,
+    "markov_rank": 128,
+    "rope_theta": 500000,
+    "use_qk_norm": false
+  },
+  "val_init": {
+    "n_eval": 256,
+    "std_mean_tau": 1.574,
+    "std_pos_acc": [
+      0.3047,
+      0.1914,
+      0.1289,
+      0.1328,
+      0.0703,
+      0.0391,
+      0.043
+    ],
+    "pfx_tail_tau": 0.41,
+    "pfx_tail_acc": [
+      0.2695,
+      0.125,
+      0.0977,
+      0.0742
+    ]
+  },
+  "val_mid": {
+    "n_eval": 256,
+    "std_mean_tau": 1.699,
+    "std_pos_acc": [
+      0.3555,
+      0.2031,
+      0.1758,
+      0.1211,
+      0.0742,
+      0.0664,
+      0.0664
+    ],
+    "pfx_tail_tau": 0.527,
+    "pfx_tail_acc": [
+      0.332,
+      0.1875,
+      0.0938,
+      0.0703
+    ]
+  },
+  "val_final": {
+    "n_eval": 256,
+    "std_mean_tau": 1.812,
+    "std_pos_acc": [
+      0.3945,
+      0.2539,
+      0.1875,
+      0.1367,
+      0.0742,
+      0.0742,
+      0.082
+    ],
+    "pfx_tail_tau": 0.59,
+    "pfx_tail_acc": [
+      0.3789,
+      0.1914,
+      0.0898,
+      0.0742
+    ]
+  },
+  "final_loss_avg50": 4.596334533691406
+}

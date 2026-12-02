@@ -42,6 +42,20 @@
 - 成功标准：原 gate 不变，B>1 与完整矩阵完成；无性能门槛。
 - 风险：历史 c2 gate 所在运行含越界，不能据其数值下结论；必须完整重跑 Phase B。
 - 验证：本地 compile/diff；等待当前 Huginn c2 自然退出后再 pull，GPU 0 MiB 后从 Phase A 缓存复跑。
+- c3 提交 830c0e88faadd9bf3d5f80dcea38bafa59423c4a；本地 compile/diff 通过，A12 source worktree 同 SHA。
+- Huginn c2 自然退出码 0，但结果因已确认缓冲区越界作废，原 JSON 另存 huginn_6methods.c2-invalid-buffer.json。
+- c3 Raven GPU 1 / logs/bench_raven_c3.log、Huginn GPU 0 / PID 2506234 / logs/bench_huginn_c3.log；均从 Phase A 缓存复跑，最终退出码均为 0。
+- 三模型矩阵精确匹配：7/9/7 行 × 6 方法，132 项数值 + 6 项 OOM，无 missing；Phase A 对应方法与缓存逐项完全一致。
+- 6 OOM 均为 Huginn 的 2048/B8 和 4096/B4，方法 Floodgate/LCS/Hybrid。
+- GPU 最终检查时间 2026-12-02T17:53:30+08:00，0/1/2/3/6 均 0 MiB，交接训练/评测和本次重跑进程均已退出，未发送终止信号。
+- 原 benchmark SHA256 与接手时相同；四个受保护目录源码未编辑。正式 loopspec 分支未晋升。
+- 环境实查 torch=2.8.0+cu128 / transformers=4.57.1 / triton=3.4.0 / sglang=0.5.5；sglang.__file__ 位于该 conda 环境的 site-packages。本任务是独立脚本评测，不是 SGLang v0.5.22 验收。
+- 完整结果、gate 限制、指标口径和失败候选说明见 report.md；源结果 hash 与 GPU 快照见 evidence/completion-audit.json。
+
+## 最终状态
+- 运行与全量汇总完成；OOM 及未覆盖的逐点正确性检查如实保留。
+- Ouro Floodgate p0 63/64，不能称全矩阵无损通过；Raven/Huginn 现有 2k/B1 gates 64/64。
+- 保留 X5/A12 持久会话；没有停止其他任务。
 
 ## 初步数据审计
 - Ouro Floodgate gate p0=63/64、p1=64/64，原脚本显式放行 (index=26, AR=4, FG=3)；不称全量正确性通过。
