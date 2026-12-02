@@ -1,0 +1,152 @@
+{
+  "passed": false,
+  "requests": [
+    {
+      "label": "b1-r0",
+      "index": 0,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b1-r1",
+      "index": 0,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 0,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 1,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 2,
+      "passed": false,
+      "first_difference": 65,
+      "ar_token": 442,
+      "lcs_token": 965
+    },
+    {
+      "label": "b8-r0",
+      "index": 3,
+      "passed": false,
+      "first_difference": 81,
+      "ar_token": 5345,
+      "lcs_token": 26163
+    },
+    {
+      "label": "b8-r0",
+      "index": 4,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 5,
+      "passed": false,
+      "first_difference": 25,
+      "ar_token": 357,
+      "lcs_token": 260
+    },
+    {
+      "label": "b8-r0",
+      "index": 6,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 7,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 0,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 1,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 2,
+      "passed": false,
+      "first_difference": 69,
+      "ar_token": 1042,
+      "lcs_token": 442
+    },
+    {
+      "label": "b8-r1",
+      "index": 3,
+      "passed": false,
+      "first_difference": 81,
+      "ar_token": 5345,
+      "lcs_token": 26163
+    },
+    {
+      "label": "b8-r1",
+      "index": 4,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 5,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 6,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 7,
+      "passed": true,
+      "first_difference": null,
+      "ar_token": null,
+      "lcs_token": null
+    }
+  ],
+  "passed_count": 13,
+  "total": 18,
+  "criterion": "strict free-running output token IDs and stop reason; no teacher forcing"
+}

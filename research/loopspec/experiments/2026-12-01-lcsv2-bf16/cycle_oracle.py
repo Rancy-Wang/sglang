@@ -98,7 +98,7 @@ def check(capture,greedy):
         assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[6,7]
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
-def stochastic_chain(steps=3,top_p=1.0):
+def stochastic_chain(steps=3,top_p=1.0,step_mode=False):
     """Joint three-token law through production refinement/pivot/reuse code.
 
     KV publication is independently covered above. The synthetic Markov target
@@ -134,7 +134,24 @@ def stochastic_chain(steps=3,top_p=1.0):
     original_commit=runtime.commit_verified_tail
     runtime.commit_verified_tail=lambda *args:None
     try:
-        graph=runtime.CycleGraph(worker,batch,False,capture=True)
+        if step_mode:
+            class StepCycle:
+                def __init__(self):
+                    self.parts=[runtime.CycleGraph(worker,batch,False,capture=True,step=phase)
+                                for phase in range(4)]
+
+                def __getattr__(self,name):
+                    return getattr(self.parts[-1],name)
+
+                def replay(self):
+                    for part in self.parts:
+                        part.bank_ids.copy_(self.bank_ids)
+                        part.uniforms.copy_(self.uniforms)
+                        part.replay()
+
+            graph=StepCycle()
+        else:
+            graph=runtime.CycleGraph(worker,batch,False,capture=True)
     finally:
         runtime.commit_verified_tail=original_commit
     ids=torch.arange(1,batch+1,device=device)
@@ -168,12 +185,13 @@ def stochastic_chain(steps=3,top_p=1.0):
     measured=histogram.double()/(batch*32)
     error=(measured-expected).abs().max().item()
     assert error<.0045,(error,measured.tolist(),expected.tolist())
-    return dict(samples=batch*32,joint_tokens=steps,top_p=top_p,max_error=error,
+    return dict(samples=batch*32,joint_tokens=steps,top_p=top_p,step_mode=step_mode,max_error=error,
                 expected=expected.tolist(),measured=measured.tolist(),passed=True)
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(),stochastic_chain_five=stochastic_chain(5),stochastic_top_p=stochastic_chain(5,.7))
+    p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--step-mode',action='store_true');a=p.parse_args()
+    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(step_mode=a.step_mode),stochastic_chain_five=stochastic_chain(5,step_mode=a.step_mode),stochastic_top_p=stochastic_chain(5,.7,step_mode=a.step_mode))
     a.output.write_text(json.dumps(results,indent=2)+'\n')
     print(json.dumps(results,indent=2))

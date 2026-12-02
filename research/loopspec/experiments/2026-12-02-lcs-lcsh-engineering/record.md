@@ -99,3 +99,25 @@
 - E3 adds a native-AR-order target attention operator, registered in the existing attention kernel namespace. Target uses native fixed split count, complete per-query prefix+causal suffix length and sequential merge; transient target tails remain separate from committed KV. Draft uses existing MQ1 path. Public old attention wrapper defaults remain for historical diagnostics; production CycleGraph explicitly selects aligned target arithmetic.
 - Extended existing test/manual/kernels/lcs_v2_ar_parity.py --strict: actual native AR operator is the oracle, FP32 equality before BF16 cast, CUDA Graph replay, randomized page layout and NaNs in masked rejected suffixes. Sixteen batch/length/scale cases. No baseline implementation edits.
 - E3 local changed-source compile and diff checks passed. GPU arithmetic and service validation pending; do not claim target preservation from source inspection alone.
+
+### E3 verification
+
+- SHA68774f9b17d2682b24c4a54221255fe4d9286958: GPU arithmetic oracle16/16 cases bitwise FP32 equal to native AR for target rows; graph replay equal; masked NaN tails safe. Draft deliberately not required to match target arithmetic.
+- Cycle lifecycle/joint-distribution oracle exit0. Strict native services21/21 exact token+stop parity across single/static8/staggered8/reuse4, exit0. All GPUs returned0MiB. Mixed-depth gate remains explicitly false.
+- Repeating original2K AR/LCS service fixture under frozen E3 source, independent sequential processes on0/1, port31563, logs e3/long. Do not update remote source until complete.
+
+## E4 candidate plan: loop-boundary CDB state ownership
+
+- Purpose: admission between recurrent steps, per-request phase retained across scheduler dispatches; current full four-tick dispatch only admits at cycle boundaries.
+- Scope: lcs_info persistent per-request pipeline state and one-step graph mode; lcs_worker groups pending native requests by phase, reuses loopspec.utils.split_batch, and publishes only completed full-depth spans. Existing full-cycle mode stays as an independent oracle/reference, not a second implementation family.
+- Ownership: bank indexed by native request slot, never ephemeral packed row; saved hidden/verify/draft state follows slot through batch reorder. Reserve commit slots only on final phase. Partial phases perform no token D2H; bounded host mapping copies have event protection. Cancellation/reuse must reinitialize phase0 state.
+- Success: graph/eager synthetic interleaving, row reorder, mixed greedy/sampling, EOS and slot reuse pass; real strict AR parity plus profiler evidence of simultaneous different request phases. Dynamic arrivals alone are insufficient.
+- Risk: stale phase state, padding writes, mutable pinned control buffers, graph scratch ownership and extra state memory. Initial implementation groups same-phase rows for core execution; does not claim one shared GEMM across phases or optimal performance until profiling/optimization.
+- Verify local syntax then interleaving lifecycle oracle, independent native AR/LCS service parity, trace audit and paired latency. Full LCSH/R32 support remains a later gate.
+
+### E4 local implementation / planned GPU checks
+
+- Added phase-indexed CUDA Graphs and request-owned pipeline state to existing lcs_info.py; full-cycle reference still uses the same tick bodies. Native recurrent scheduler dispatches one step; worker reuses LoopSpec split_batch and retains request phases, final-phase-only KV reservations/readback. Per-graph pinned owner buffers use copy-completion events before reuse.
+- Added cdb_oracle.py: two staggered live requests, phase-group snapshots, row reordering through dummy positions, exact outputs and committed lengths in eager/graph and greedy/sampling. Extended existing cycle oracle --step-mode to exercise nontrivial3/5-token/top-p joint laws through production step graphs; publication oracle updated for per-graph owner packets.
+- Strict service driver --profile-cdb records actual lcs.cdb_step spans and phase sets, marking mixed-depth verified only when a multi-phase dispatch has a GPU stream interval. Same-phase groups share GEMMs; different phases currently run separate groups, explicitly reported. Profile timing is diagnostic, not throughput acceptance data.
+- Local syntax/diff checks passed. GPU validation pending. No R32 or LCSH support is advertised by this candidate.

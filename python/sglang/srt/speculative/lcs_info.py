@@ -33,6 +33,7 @@ class Context:
     greedy: bool
     cycles: int = 0
     generated: int = 0
+    phase: int = 0
 
 
 class RequestBank:
@@ -48,10 +49,39 @@ class RequestBank:
         self.temperature = torch.zeros((n, 1, 1), device=device)
         self.top_p = torch.ones((n, 1, 1), device=device)
         self.eos = torch.full((n, 8), -1, device=device, dtype=torch.int64)
+        self.pipeline = {}
+
+    def bind_pipeline(self, layers, heads, dim, hidden, sampling=False, trace=False):
+        """Allocate request-owned in-flight state once, outside graph capture."""
+        n, device = len(self.tokens), self.tokens.device
+        if not self.pipeline:
+            shapes = {
+                "hidden": (n, 4, hidden),
+                "ver_k": (4, layers, n, 4, heads, dim),
+                "ver_v": (4, layers, n, 4, heads, dim),
+                "spec_k": (layers, n, 4, heads, dim),
+                "spec_v": (layers, n, 4, heads, dim),
+            }
+            self.pipeline.update({name: torch.zeros(shape, device=device, dtype=torch.bfloat16)
+                                  for name, shape in shapes.items()})
+            for name, shape in {
+                "base": (n,), "start": (n,), "pivot": (n,), "spec_len": (n,),
+                "chain": (n, 4), "archive_tokens": (n, 2, 4),
+                "archive_base": (n, 2), "archive_length": (n, 2),
+            }.items():
+                self.pipeline[name] = torch.zeros(shape, device=device, dtype=torch.int64)
+            self.pipeline["spec_len"].fill_(1)
+            self.pipeline["pivot"].fill_(-1)
+        if sampling and "chain_probs" not in self.pipeline:
+            self.pipeline["chain_probs"] = torch.zeros(
+                (n, 4, self.proposals.shape[-1]), device=device, dtype=torch.float32
+            )
+        if trace and "refine_trace" not in self.pipeline:
+            self.pipeline["refine_trace"] = torch.zeros((n, 2, 8), device=device, dtype=torch.int64)
 
 
 class CycleGraph:
-    def __init__(self, worker, batch, greedy, capture=True):
+    def __init__(self, worker, batch, greedy, capture=True, step=None):
         self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
         self.model = self.runner.model
         self.pool = self.runner.token_to_kv_pool
@@ -64,10 +94,23 @@ class CycleGraph:
         self.dim = self.pool.head_dim
         self.vocab = self.model.config.vocab_size
         self.hidden_dim = self.model.config.hidden_size
+        self.step = step
+        if step is not None:
+            if step not in range(4):
+                raise ValueError("Invalid LCS phase")
+            self.bank.bind_pipeline(self.layers, self.heads, self.dim,
+                                    self.hidden_dim, sampling=not greedy,
+                                    trace=os.environ.get("SGLANG_LCS_TRACE_LOGITS") == "1")
         self.bank_ids = torch.full(
             (batch,), self.bank.dummy, device=self.device, dtype=torch.int64
         )
         self.owner_rows = None
+        if step is not None:
+            # Different phase graphs can be enqueued before any token readback.
+            self.owner_host = torch.empty(batch, dtype=torch.int64, pin_memory=True)
+            self.owner_numpy = self.owner_host.numpy()
+            self.owner_copy_done = torch.cuda.Event()
+            self.owner_copy_pending = False
         self.req_rows = torch.zeros(batch, device=self.device, dtype=torch.int64)
         self.slots = torch.zeros((batch, 4), device=self.device, dtype=torch.int64)
         self.uniforms = torch.zeros(
@@ -152,12 +195,11 @@ class CycleGraph:
 
         stream = torch.cuda.Stream(device=self.device)
         stream.wait_stream(torch.cuda.current_stream())
-        # One executable contains all four static tick regions. The capture
-        # allocator sees their complete lifetimes; replay needs one host launch.
+        # Production captures one phase; the full-cycle reference captures all
+        # four. Both execute the same tick bodies and publication logic.
         with torch.cuda.stream(stream), model_capture_mode():
             for _ in range(2):
-                for tick in range(4):
-                    self.run_tick(tick)
+                self.run()
         stream.synchronize()
         graph = torch.cuda.CUDAGraph()
         communication = (
@@ -173,8 +215,7 @@ class CycleGraph:
             model_capture_mode(),
             torch.cuda.graph(graph, stream=stream),
         ):
-            for tick in range(4):
-                self.run_tick(tick)
+            self.run()
         self.graphs.append(graph)
         torch.cuda.current_stream().wait_stream(stream)
         # Instantiate/upload the executable while all owners are dummy rows.
@@ -523,5 +564,38 @@ class CycleGraph:
             for graph in self.graphs:
                 graph.replay()
         else:
+            self.run()
+
+    def run(self):
+        if self.step is None:
             for tick in range(4):
                 self.run_tick(tick)
+            return
+        if self.step:
+            self.req_rows.copy_(torch.where(self.bank_ids == self.bank.dummy, 0, self.bank_ids))
+            self.tokens = self.bank.tokens[self.bank_ids]
+            self.remaining = self.bank.remaining[self.bank_ids]
+            self.width = torch.minimum(self.bank.width[self.bank_ids], self.remaining).clamp_min(1)
+            self.lengths = self.bank.lengths[self.bank_ids]
+            self.temperature = self.bank.temperature[self.bank_ids]
+            self.top_p = self.bank.top_p[self.bank_ids]
+            if not self.greedy:
+                self.proposals = self.bank.proposals[self.bank_ids]
+            for name, stored in self.bank.pipeline.items():
+                if name == "chain_probs" and self.greedy:
+                    continue
+                axis = 2 if name.startswith("ver_") else 1 if name.startswith("spec_") and name != "spec_len" else 0
+                value = stored.index_select(axis, self.bank_ids)
+                if name in ("hidden", "ver_k", "ver_v", "spec_k", "spec_v"):
+                    getattr(self, name).copy_(value)
+                else:
+                    setattr(self, name, value)
+            # Dummy padding may be replayed repeatedly during capture warmup.
+            self.spec_len = torch.where(self.bank_ids == self.bank.dummy, 1, self.spec_len)
+        self.run_tick(self.step)
+        if self.step < 3:
+            for name, stored in self.bank.pipeline.items():
+                if name == "chain_probs" and self.greedy:
+                    continue
+                axis = 2 if name.startswith("ver_") else 1 if name.startswith("spec_") and name != "spec_len" else 0
+                stored.index_copy_(axis, self.bank_ids, getattr(self, name))

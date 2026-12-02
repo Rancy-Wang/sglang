@@ -28,14 +28,17 @@ def check(publish):
     reqs = [NS(rid=str(i), kv=NS(kv_allocated_len=length))
             for i, length in enumerate((20, 30, 40))]
     batches = [NS(reqs=reqs[:2]), NS(reqs=reqs[2:])]
-    assert worker.split_recurrent_batch(batches[0]) == [batches[0]]
+    assert worker.split_recurrent_batch(batches[1]) == [batches[1]]
     contexts = [Context(req, row, length, True)
                 for req, row, length in zip(reqs, (7, 3, 5), (20, 30, 40))]
     planned = [(batches[0], contexts[0]), (batches[0], contexts[1]),
                (batches[1], contexts[2])]
     inputs = NS(batch=4,owner_rows=None,
+                step=3,owner_host=torch.empty(4,dtype=torch.int64,pin_memory=True),
+                owner_copy_done=torch.cuda.Event(),owner_copy_pending=False,
                 bank_ids=torch.empty(4,device='cuda',dtype=torch.int64),
                 slots=torch.empty((4,4),device='cuda',dtype=torch.int64))
+    inputs.owner_numpy=inputs.owner_host.numpy()
     # Unchanged membership, reordered membership and a smaller active batch
     # must all preserve/update the graph input map and its dummy rows correctly.
     for plan, expected in ((planned,[7,3,5,9]),(planned,[7,3,5,9]),

@@ -146,7 +146,7 @@ def metrics(rows):
                                    for row in rows]}
 
 
-def workload(url, fixture, directory):
+def workload(url, fixture, directory, profile_cdb=False):
     results = []
     # A second wave tests slot reuse after the first dynamic cohort has exited.
     for mode, limits in (("single", [128]), ("static", [128] * 8),
@@ -157,15 +157,47 @@ def workload(url, fixture, directory):
                   "sampling_params": {"temperature": 0, "top_k": 1, "top_p": 1,
                                       "ignore_eos": False, "max_new_tokens": limit}}
                  for i, limit in enumerate(limits)]
-        with ThreadPoolExecutor(max_workers=len(cases)) as executor:
-            futures = [executor.submit(generate, url, case,
-                                       i * .15 if mode in ("dynamic", "reuse") else 0)
-                       for i, case in enumerate(cases)]
-            rows = [future.result() for future in futures]
+        profiling = profile_cdb and mode == "dynamic"
+        if profiling:
+            (directory / "profile").mkdir()
+            with http(url, "/start_profile", {"output_dir": str(directory / "profile"),
+                      "activities": ["CPU", "GPU"], "profile_id": "cdb",
+                      "with_stack": False, "record_shapes": False,
+                      "detailed_annotations": True}) as response:
+                response.read()
+        try:
+            with ThreadPoolExecutor(max_workers=len(cases)) as executor:
+                futures = [executor.submit(generate, url, case,
+                                           i * .15 if mode in ("dynamic", "reuse") else 0)
+                           for i, case in enumerate(cases)]
+                rows = [future.result() for future in futures]
+        finally:
+            if profiling:
+                with http(url, "/stop_profile", {}) as response:
+                    response.read()
         save(directory / f"{mode}.json", rows)
-        save(directory / f"{mode}-metrics.json", metrics(rows))
+        save(directory / f"{mode}-metrics.json", {**metrics(rows),
+             "diagnostic_profile_enabled": profiling})
         results.extend(rows)
     return results
+
+
+def cdb_evidence(directory):
+    rows, files = [], sorted(directory.glob("*recurrent*.jsonl"))
+    for path in files:
+        for line in path.read_text().splitlines():
+            record = json.loads(line)
+            if record["stage"] != "lcs.cdb_step":
+                continue
+            requests = record.get("input", {}).get("requests", [])
+            phases = {r["phase"] for r in requests}
+            if len(phases) > 1 and record.get("gpu_stream_ms", 0) > 0:
+                rows.append({"file": path.name, "id": record["id"],
+                             "requests": requests, "gpu_stream_ms": record["gpu_stream_ms"]})
+    return {"mixed_phase_dispatches": len(rows), "examples": rows[:8],
+            "trace_files": [str(path) for path in files],
+            "execution": "same-phase groups within mixed-phase native scheduler dispatch",
+            "shared_gemm_across_phases": False}
 
 
 def command(args, method):
@@ -203,12 +235,16 @@ def run(args, method, fixture):
     if args.invariant:
         env.update(SPECVQ_GEMM_FULL_PRECISION="1", SPECVQ_INVARIANT_MATH="1")
         env["PYTHONPATH"] = str(args.repo / "research/loopspec/experiments/2026-11-30-specvq/hooks") + ":" + env["PYTHONPATH"]
+    profiling = args.profile_cdb and method == "lcs"
+    if profiling:
+        env.update(SGLANG_RECURRENT_TRACE="1", SGLANG_PROFILE_V2="0")
     cmd = command(args, method)
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.repo, text=True).strip()
     save(directory / "launch.json", {"command": cmd, "sha": sha, "gpu": snapshot,
          "host": socket.gethostname(), "env": {k: env.get(k) for k in
          ("PYTHONPATH", "CUDA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME",
-          "SGLANG_CACHE_DIR", "SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH")},
+          "SGLANG_CACHE_DIR", "SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH",
+          "SGLANG_RECURRENT_TRACE", "SGLANG_PROFILE_V2")},
          "weights": {"target": str(args.model), "draft": None, "floodgate": None}})
     process = None
     url = f"http://127.0.0.1:{args.port}"
@@ -229,11 +265,12 @@ def run(args, method, fixture):
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Server readiness deadline exceeded")
                 time.sleep(1)
-        rows = workload(url, fixture, directory)
+        rows = workload(url, fixture, directory, profile_cdb=profiling)
         save(directory / "outputs.json", rows)
+        evidence = cdb_evidence(directory / "profile")
+        save(directory / "cdb-evidence.json", evidence)
         save(directory / "execution.json", {"completed": True, "sha": sha,
-             "mixed_depth_execution_verified": False,
-             "note": "Arrival/reuse workload only; mixed-depth evidence is a separate gate"})
+             "mixed_depth_execution_verified": evidence["mixed_phase_dispatches"] > 0})
         return rows
     except Exception as error:
         save(directory / "execution.json", {"completed": False, "error": repr(error), "sha": sha})
@@ -259,6 +296,7 @@ def main():
     parser.add_argument("--port", type=int, default=31561)
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
+    parser.add_argument("--profile-cdb", action="store_true")
     args = parser.parse_args()
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
         parser.error("This task only allocates physical GPUs 0,1,2,3,6")
@@ -271,7 +309,8 @@ def main():
     reference = run(args, "ar", fixture)
     candidate = run(args, "lcs", fixture)
     result = parity(reference, candidate)
-    result["mixed_depth_execution_verified"] = False
+    result["mixed_depth_execution_verified"] = cdb_evidence(
+        args.output / "lcs/profile")["mixed_phase_dispatches"] > 0
     save(args.output / "parity.json", result)
     print(json.dumps(result, indent=2))
     return 0 if result["passed"] else 1
