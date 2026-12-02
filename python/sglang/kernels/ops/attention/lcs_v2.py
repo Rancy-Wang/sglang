@@ -6,6 +6,107 @@ import triton.language as tl
 
 
 @triton.jit
+def _ar_verify_stage1(
+    Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
+    KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
+    MB: tl.constexpr, MQ: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+):
+    b = tl.program_id(0).to(tl.int64)
+    rh, split = tl.program_id(1), tl.program_id(2)
+    r, h = rh // H, rh % H
+    d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
+    row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
+    valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
+    length = prefix + tl.sum(valid_tail.to(tl.int32), 0)
+    # Match decode_attention._fwd_kernel_stage1, including MIN_BLOCK_KV=32.
+    chunk = tl.cdiv(tl.cdiv(length, S), 32) * 32
+    start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
+    maximum, denominator = -float("inf"), 0.0
+    acc = tl.zeros((D,), tl.float32)
+    if end > start:
+        q = tl.load(Q + b * QB + r * QQ + h * QH + d)
+        for offset in range(start, end, 64):
+            pos = offset + n
+            committed = (pos < prefix) & (pos < end)
+            logical = tl.load(Table + row * WIDTH + pos, committed, 0).to(tl.int64)
+            slot = tl.load(DepthMap + logical, committed, 0).to(tl.int64)
+            tail = pos - prefix
+            uncommitted = (tail >= 0) & (pos < end)
+            pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
+            pv = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
+            tail_offset = ((b * 4 + tail[:, None]) * H + h) * D + d[None, :]
+            tk = tl.load(VK + tail_offset, uncommitted[:, None], 0)
+            tv = tl.load(VV + tail_offset, uncommitted[:, None], 0)
+            k = tl.where(committed[:, None], pk, tk)
+            v = tl.where(committed[:, None], pv, tv)
+            scores = tl.sum((q[None, :] * k).to(tl.float32), 1)
+            scores *= SCALE
+            scores = tl.where(pos < end, scores, -float("inf"))
+            next_maximum = tl.maximum(tl.max(scores, 0), maximum)
+            rescale = tl.exp(maximum - next_maximum)
+            p = tl.exp(scores - next_maximum)
+            acc *= rescale
+            acc += tl.sum(p[:, None] * v, 0)
+            denominator = denominator * rescale + tl.sum(p, 0)
+            maximum = next_maximum
+        base = ((b * 4 + r) * H + h) * S + split
+        tl.store(Partial + base * D + d, acc / denominator)
+        tl.store(LSE + base, maximum + tl.log(denominator))
+
+
+@triton.jit
+def _ar_verify_stage2(
+    Partial, LSE, Out, Lengths, Mask,
+    OB: tl.constexpr, OQ: tl.constexpr, OH: tl.constexpr,
+    MB: tl.constexpr, MQ: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr,
+):
+    b = tl.program_id(0).to(tl.int64)
+    rh = tl.program_id(1)
+    r, h = rh // H, rh % H
+    d, t = tl.arange(0, D), tl.arange(0, 4)
+    prefix = tl.load(Lengths + b)
+    valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
+    length = prefix + tl.sum(valid_tail.to(tl.int32), 0)
+    chunk = tl.cdiv(tl.cdiv(length, S), 32) * 32
+    maximum, denominator = -float("inf"), 0.0
+    acc = tl.zeros((D,), tl.float32)
+    base = ((b * 4 + r) * H + h) * S
+    # Same sequential reduction and compiler staging as native AR stage2.
+    for split in tl.range(0, S, num_stages=2):
+        start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
+        if end > start:
+            value = tl.load(Partial + (base + split) * D + d)
+            logit = tl.load(LSE + base + split)
+            next_maximum = tl.maximum(logit, maximum)
+            old_scale = tl.exp(maximum - next_maximum)
+            acc *= old_scale
+            weight = tl.exp(logit - next_maximum)
+            acc += weight * value
+            denominator = denominator * old_scale + weight
+            maximum = next_maximum
+    tl.store(Out + b * OB + r * OQ + h * OH + d, acc / denominator)
+
+
+def ar_equivalent_verify(q, k, v, table, rows, depth_map, lengths, vk, vv,
+                         mask, out, partial, lse, splits):
+    """Read causal target tails without committing them into the target pool."""
+    b, _, h, d = q.shape
+    _ar_verify_stage1[(b, 4 * h, splits)](
+        q, k, v, table, rows, depth_map, lengths, vk, vv, mask, partial, lse,
+        *q.stride()[:3], *k.stride()[:2], table.stride(0), *mask.stride()[:2],
+        h, d, splits, d**-0.5, num_warps=4, num_stages=2,
+    )
+    _ar_verify_stage2[(b, 4 * h)](
+        partial, lse, out, lengths, mask, *out.stride()[:3], *mask.stride()[:2],
+        h, d, splits, num_warps=4, num_stages=2,
+    )
+    return out
+
+
+@triton.jit
 def _bf16_paged_mq_stage1(
     Q,
     K,

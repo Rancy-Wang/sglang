@@ -95,7 +95,8 @@ class CycleGraph:
         }
         self.attention = {
             r: PagedMQAttention(
-                batch, r, self.heads, self.dim, self.table.shape[1], self.device
+                batch, r, self.heads, self.dim, self.table.shape[1], self.device,
+                verify_splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
             )
             for r in (1, 4, 5)
         }

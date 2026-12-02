@@ -21,6 +21,20 @@ from sglang.kernels.spec import (
 
 register_kernel(
     KernelSpec(
+        op="attention.lcs_ar_equivalent_verify",
+        backend=KernelBackend.TRITON,
+        target="sglang.kernels.ops.attention.lcs_v2:ar_equivalent_verify",
+        capabilities=frozenset({CapabilityRequirement.cuda(min_sm=(8, 0))}),
+        format_signature=FormatSignature(
+            supported_dtypes=("bfloat16",),
+            in_place=True,
+            description="Causal recurrent verify with native AR split/reduction arithmetic and uncommitted tails.",
+        ),
+    )
+)
+
+register_kernel(
+    KernelSpec(
         op="attention.paged_mq_bf16",
         backend=KernelBackend.TRITON,
         target="sglang.kernels.ops.attention.lcs_v2:paged_mq_bf16",

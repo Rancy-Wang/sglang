@@ -194,6 +194,7 @@ def run(args, method, fixture):
     directory.mkdir(parents=True, exist_ok=False)
     snapshot = require_idle(args.gpus)
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", args.port))
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=args.gpus, OMP_NUM_THREADS="4",
                PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(args.repo / "python"),

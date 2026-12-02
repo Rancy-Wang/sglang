@@ -77,3 +77,25 @@
 - Local pure checks exit0: exact match; token/length/stop mismatches rejected; duplicate/missing/unpaired requests rejected; invalid decode barrier produces null throughput. Syntax and git diff --check pass.
 - Registry fixture repair: add speculative_draft_depth=None to original incomplete SimpleNamespace, preserving custom-hook behavior assertions. This is not a production fallback or test weakening.
 - This driver intentionally does not run capacity scans or advertise LCSH before quality gates. Sampling distribution oracle remains separate from greedy sequence parity.
+
+### E1 strict quality result
+
+- Independent AR/LCS TP2 services both exit0, GPUs0/1 released to0MiB.
+- Exact free-running parity:13/18 requests pass; BS1 2/2, BS8 11/16. First differing positions include25,65,69,81. Full evidence remote e1/strict-parity.json. This is a FAILED strict quality gate; historical ULP acceptance is not applied.
+
+## E3 candidate plan: target attention arithmetic alignment
+
+- Evidence: native optimized AR uses fixed8 splits,32-token split alignment,64-token reduction tiles and sequential split merge over the complete per-query context. LCS uses shared-prefix splits, triple-BF16 PV dot and separate tail merge. These are distinct floating-point reduction trees even after QK product rounding alignment.
+- Purpose: target verify reads committed prefix plus its causal verify suffix as one logical sequence, matching AR partition/reduction. Draft retains current fast attention; target depth and KV precision unchanged.
+- Scope: existing kernels/ops/attention/lcs_v2.py and SRT attention wrapper; lcs_info.py passes actual native split count. Add task-local direct native-AR-vs-verify oracle. No alternate target model or argmax heuristic.
+- Success: same Q/K/V and lengths give bitwise native-AR outputs across prefix/tail boundaries, graph/eager and padding; then strict service parity. Performance impact must be measured; no assumed speed improvement.
+- Risks: masked invalid tails, numerical codegen/FMA differences, per-query prefix read overhead, stride/index errors. Compare against actual production AR kernel, not an oracle reimplementing the candidate formula.
+- Validation order: local syntax -> GPU arithmetic/graph oracle -> lifecycle checks -> unchanged-input independent services. Keep current E2 remote checkout frozen until its jobs finish.
+
+### E2 remote result / E3 implementation
+
+- Registry suite after fixture correction: exit0 (29 tests). New short-prompt AR service completed; launching the subsequent LCS service hit TCP TIME_WAIT because the port probe omitted SO_REUSEADDR. This is a driver failure, not model parity. E3 adds reuse to the bind probe; a live listener still prevents launch.
+- E1 repeatability: AR BS8 repeats match8/8; LCS matches6/8, consistent with batch-dependent LCS split selection. This does not alone prove causality.
+- E3 adds a native-AR-order target attention operator, registered in the existing attention kernel namespace. Target uses native fixed split count, complete per-query prefix+causal suffix length and sequential merge; transient target tails remain separate from committed KV. Draft uses existing MQ1 path. Public old attention wrapper defaults remain for historical diagnostics; production CycleGraph explicitly selects aligned target arithmetic.
+- Extended existing test/manual/kernels/lcs_v2_ar_parity.py --strict: actual native AR operator is the oracle, FP32 equality before BF16 cast, CUDA Graph replay, randomized page layout and NaNs in masked rejected suffixes. Sixteen batch/length/scale cases. No baseline implementation edits.
+- E3 local changed-source compile and diff checks passed. GPU arithmetic and service validation pending; do not claim target preservation from source inspection alone.

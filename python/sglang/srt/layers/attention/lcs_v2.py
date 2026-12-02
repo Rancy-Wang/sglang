@@ -7,7 +7,7 @@ these to physical recurrent slots. Rejected tails never enter the main pool.
 import torch
 import triton
 
-from sglang.kernels.ops.attention.lcs_v2 import paged_mq_bf16
+from sglang.kernels.ops.attention.lcs_v2 import ar_equivalent_verify, paged_mq_bf16
 
 
 def pick_splits(batch, heads, max_length, sm_count=108):
@@ -19,10 +19,21 @@ def pick_splits(batch, heads, max_length, sm_count=108):
 class PagedMQAttention:
     """Graph-owned scratch; Q/Out views may have non-contiguous row strides."""
 
-    def __init__(self, batch, rows, heads, dim, max_length, device, sm_count=108):
+    def __init__(self, batch, rows, heads, dim, max_length, device, sm_count=108,
+                 verify_splits=None):
         if rows not in (1, 4, 5) or dim not in (64, 128):
             raise ValueError("LCS-v2 requires MQ1/4/5 and head dimension 64/128")
         self.splits = pick_splits(batch, heads, max_length, sm_count)
+        self.verify_splits = verify_splits if rows in (4, 5) else None
+        if self.verify_splits is not None:
+            self.verify_partial = torch.empty(
+                (batch, 4, heads, verify_splits, dim), device=device, dtype=torch.float32
+            )
+            self.verify_lse = torch.empty(
+                (batch, 4, heads, verify_splits), device=device, dtype=torch.float32
+            )
+            # Only the draft row uses the shared-prefix / separate-tail path.
+            rows = 1
         self.partial = torch.empty(
             (batch, rows, heads, self.splits, dim), device=device, dtype=torch.float32
         )
@@ -33,6 +44,18 @@ class PagedMQAttention:
     def __call__(
         self, q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out
     ):
+        if self.verify_splits is not None:
+            ar_equivalent_verify(
+                q, k, v, table, rows, depth_map, lengths, vk, vv, mask, out,
+                self.verify_partial, self.verify_lse, self.verify_splits,
+            )
+            if q.shape[1] == 4:
+                return out
+            paged_mq_bf16(
+                q[:, 4:], k, v, table, rows, depth_map, lengths, vk, vv, sk, sv,
+                mask[:, 4:], out[:, 4:], self.partial, self.lse, self.splits,
+            )
+            return out
         return paged_mq_bf16(
             q,
             k,

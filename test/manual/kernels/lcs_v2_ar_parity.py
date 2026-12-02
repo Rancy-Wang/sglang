@@ -15,7 +15,7 @@ from sglang.kernels.ops.attention.decode_attention import decode_attention_fwd_n
 from sglang.srt.layers.attention.lcs_v2 import PagedMQAttention
 
 
-def compare(batch, length, query_scale):
+def compare(batch, length, query_scale, strict=False):
     torch.manual_seed(7219 + length + batch)
     device = "cuda"
     heads, dim, rows = 8, 128, 5
@@ -34,7 +34,16 @@ def compare(batch, length, query_scale):
         mask[:, row, :row + 1] = True
     mask[:, 4, :3] = True
     mask[:, 4, 4:7] = True
-    operation = PagedMQAttention(batch, rows, heads, dim, length + 8, device)
+    if strict:
+        # Inactive speculative suffixes may contain NaNs from rejected work.
+        for owner in range(batch):
+            width = 1 + owner % 4
+            mask[owner, :4, width:4] = False
+            tails[0][owner, width:] = float("nan")
+            tails[1][owner, width:] = float("nan")
+        mask[:, 4, :4] = False
+    operation = PagedMQAttention(batch, rows, heads, dim, length + 8, device,
+                                 verify_splits=8 if strict else None)
     actual = torch.empty_like(query, dtype=torch.float32)
     operation(query, *kv, table, owners, depth, lengths, *tails, mask, actual)
 
@@ -70,14 +79,25 @@ def compare(batch, length, query_scale):
                 bf16_max=(left.bfloat16().float()-right.bfloat16().float()).abs().max().item(),
                 bf16_different_fraction=(left.bfloat16()!=right.bfloat16()).float().mean().item())
         diagnostics.append(result)
+        if strict and splits == 8:
+            assert torch.equal(actual[:, :4], reference[:, :4]), result
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                operation(query, *kv, table, owners, depth, lengths, *tails, mask, actual)
+            graph.replay()
+            assert torch.equal(actual[:, :4], reference[:, :4]), "graph target mismatch"
+            result["target_fp32_bitwise_equal"] = True
+            result["graph_target_fp32_bitwise_equal"] = True
     return dict(batch=batch, length=length, query_scale=query_scale, diagnostics=diagnostics)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--strict", action="store_true",
+                        help="Require native AR bitwise target equality, including graph replay")
     args = parser.parse_args()
-    result = [compare(batch, length, scale) for batch in (1, 8)
+    result = [compare(batch, length, scale, args.strict) for batch in (1, 8)
               for length in (2047, 2048, 4095, 4096) for scale in (1.0, 3.0)]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
