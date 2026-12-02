@@ -262,3 +262,11 @@
 4. Success: exact paired outputs, no request retractions, every requested cohort admitted in full, valid decode interval, largest successful tested integer B with adjacent failing admission cell; report whether .95 improves capacity and throughput.
 5. Risks: larger static reserve can leave insufficient graph scratch and cause real initialization/runtime OOM. Own isolated process only; no forced allocator bypass, unrelated weights or target-depth changes. Do not equate a giant empty-graph OOM with capacity for full2K requests.
 6. Verify fresh0MiB preflight, host memory/ports, per-point own-process lifecycle; retain launchSHA/config, raw streams, peak memory, admission/OOM phase and exit statuses. Same GPU pairs within each profile; no mixed-profile speedup ratio.
+
+## E18 candidate plan: use explicit checkpoint context limits in service driver
+
+- Huginn service E16 refused the driver's fixed8192 context before model loading; checkpoint declares4096. This is an argument mismatch, not OOM or model math failure. Raven service is still running and must finish before syncing its checkout.
+- Purpose/steps/scope: make task validate_service.command accept an explicit context_length (default8192 preserves existing Ouro runs); run Huginn short-prompt readiness with4096. Production model/attention code unchanged.
+- Success: Huginn native AR loads/captures/generates the21-request workload within checkpoint limits. Longer4K+128 benchmark will require an explicitly recorded context extension and separate correctness validation, not a silent global bypass.
+- Risks: requested context versus fixture token budget; keep max context and token counts in launch.json. No inference depth or weight changes.
+- Validation: compile, generated-command check, freshGPU2 AR readiness after Raven's current service completes. Existing E9/E17 clones stay frozen.

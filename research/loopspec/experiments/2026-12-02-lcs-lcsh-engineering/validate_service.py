@@ -205,7 +205,7 @@ def command(args, method):
     cmd = [args.python, "-m", "sglang.launch_server", "--model-path", str(args.model),
            "--trust-remote-code", "--host", "127.0.0.1", "--port", str(args.port),
            "--tp-size", str(len(args.gpus.split(","))), "--dtype", "bfloat16",
-           "--context-length", "8192", "--max-running-requests", str(getattr(args, "batch_size", 8)),
+           "--context-length", str(getattr(args, "context_length", 8192)), "--max-running-requests", str(getattr(args, "batch_size", 8)),
            "--mem-fraction-static", str(getattr(args, "memory_fraction", .80)), "--disable-radix-cache", "--page-size", "1",
            "--chunked-prefill-size", "512", "--attention-backend", "triton",
            "--sampling-backend", "pytorch", "--disable-overlap-schedule",
@@ -302,6 +302,7 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
     parser.add_argument("--profile-cdb", action="store_true")
+    parser.add_argument("--context-length", type=int, default=8192)
     args = parser.parse_args()
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
         parser.error("This task only allocates physical GPUs 0,1,2,3,6")
