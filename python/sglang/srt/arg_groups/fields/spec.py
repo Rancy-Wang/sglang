@@ -40,8 +40,8 @@ class Spec(msgspec.Struct):
         ),
     ] = None
     lcs_decoupled_layers: A[
-        int, "LCS-v2 draft-only shallow KV0 protection layer count."
-    ] = 4
+        Optional[int], "LCS draft-only KV0 layers; default Ouro=2, Raven/Huginn=0."
+    ] = None
     uno_lora_path: A[Optional[str], "Path to the UNO draft LoRA checkpoint."] = None
     speculative_draft_model_path: A[
         Optional[str],

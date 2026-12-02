@@ -142,6 +142,8 @@ def main():
         parser.error("Only physical GPUs0,1,2,3,6 are authorized for this task")
     if not args.batches or min(args.batches) < 1 or args.repeats < 1:
         parser.error("Positive batches and repetitions required")
+    if args.invariant:
+        parser.error("Invariant GEMM is prohibited in performance measurements")
     raw = args.fixture.read_bytes()
     fixture = json.loads(raw)
     if fixture["model_path"] != str(args.model):
@@ -161,7 +163,8 @@ def main():
                 print(json.dumps({key: result[key] for key in ("method", "length", "batch", "status")}), flush=True)
                 if result["status"] in ("error", "parity_failure"):
                     return 1
-                if result["status"] == "cuda_oom":
+                if result["status"] in ("cuda_oom", "configured_kv_capacity_limit", "kv_pool_exhaustion"):
+                    # Report the actual boundary; never manufacture an empty-graph OOM by doubling admission failures.
                     break
                 if not batches and args.extend_to_oom and length == 2048:
                     batches.append(batch * 2)

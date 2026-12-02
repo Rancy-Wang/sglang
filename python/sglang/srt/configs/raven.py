@@ -9,7 +9,6 @@ class RavenConfig(PretrainedConfig):
     model_type = "huginn_raven"
     # Target rows must retain their reduction tree when CDB changes membership.
     # The split count still comes from the ordinary Triton backend setting.
-    recurrent_static_kv_splits = True
     attribute_map = {
         "hidden_size": "n_embd",
         "num_attention_heads": "n_heads",
@@ -26,7 +25,7 @@ class RavenConfig(PretrainedConfig):
         block_size=4096,
         mean_recurrence=32,
         post_kv_repeats=1,
-        recurrent_init_mode="position",
+        recurrent_init_mode="stream",
         n_layers_in_prelude=2,
         n_layers_in_recurrent_block=4,
         n_layers_in_coda=2,

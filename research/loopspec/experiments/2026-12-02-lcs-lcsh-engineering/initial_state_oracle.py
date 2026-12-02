@@ -85,25 +85,6 @@ def position_cases(initialize):
     return results
 
 
-def norm_shape_diagnostics():
-    from sglang.srt.models.raven import CheckpointRMSNorm
-    results = []
-    for width in (2048, 5280):
-        norm = CheckpointRMSNorm(width, 1e-5).cuda().bfloat16()
-        norm.weight.data.uniform_(.5, 1.5)
-        x = torch.randn((512, width), device="cuda", dtype=torch.bfloat16)
-        full = norm(x)
-        full_mean = x.float().pow(2).mean(-1, keepdim=True)
-        for chunk in (1, 2, 4, 8, 9, 18, 36, 72, 128):
-            split = torch.cat([norm(v) for v in x.split(chunk)])
-            means = torch.cat([v.float().pow(2).mean(-1, keepdim=True) for v in x.split(chunk)])
-            results.append({"width": width, "chunk": chunk,
-                            "bf16_different_elements": (full != split).sum().item(),
-                            "mean_different_rows": (full_mean != means).sum().item(),
-                            "max_error": (full.float()-split.float()).abs().max().item()})
-    return results
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--reference", type=Path, required=True)
@@ -151,7 +132,7 @@ def main():
         results.append({"dtype": str(dtype), "std": std, "scale": scale,
                         "legacy_bitwise_equal": True, "graph_replay_passed": True,
                         "mean": output.float().mean().item(), "sample_std": output.float().std().item()})
-    result = {"reference_torch": reference["torch"], "current_torch": torch.__version__, "cases": results, "position_cases": position_cases(initialize_recurrent_state), "norm_shape_diagnostics": norm_shape_diagnostics()}
+    result = {"reference_torch": reference["torch"], "current_torch": torch.__version__, "cases": results, "position_cases": position_cases(initialize_recurrent_state)}
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 

@@ -12,7 +12,6 @@ import torch
 import triton
 import triton.language as tl
 from torch import nn
-from torch.nn import functional as F
 
 from sglang.srt.layers.layernorm import RMSNorm
 from sglang.srt.layers.linear import ColumnParallelLinear
@@ -85,18 +84,30 @@ def initialize_recurrent_state(injected, std, scale, *, positions=None, tokens=N
     return hidden
 
 
-class CheckpointRMSNorm(nn.Module):
-    """Released checkpoint rounds the normalized value before weight multiply."""
-
-    def __init__(self, dim, eps):
-        super().__init__()
-        self.weight = nn.Parameter(torch.ones(dim))
-        self.eps = eps
-
-    def forward(self, hidden):
-        value = hidden.float()
-        value = value * torch.rsqrt(value.pow(2).mean(-1, keepdim=True) + self.eps)
-        return value.to(hidden.dtype) * self.weight
+@triton.jit
+def _huginn_rope(Q, K, Bias, Positions, Freq, OQ, OK,
+                 QS: tl.constexpr, KS: tl.constexpr, OQS: tl.constexpr, OKS: tl.constexpr,
+                 HEADS: tl.constexpr, DIM: tl.constexpr, BLOCK: tl.constexpr):
+    row, head = tl.program_id(0).to(tl.int64), tl.program_id(1)
+    pair = tl.arange(0, BLOCK)
+    valid = pair < DIM // 2
+    pos = tl.load(Positions + row).to(tl.int64)
+    real, imag = 2 * pair, 2 * pair + 1
+    cosine = tl.load(Freq + pos * DIM + real, valid, 0)
+    sine = tl.load(Freq + pos * DIM + imag, valid, 0)
+    for kind in tl.static_range(2):
+        source = Q if kind == 0 else K
+        stride = QS if kind == 0 else KS
+        target = OQ if kind == 0 else OK
+        out_stride = OQS if kind == 0 else OKS
+        a = tl.load(source + row * stride + head * DIM + real, valid, 0).to(tl.float32)
+        b = tl.load(source + row * stride + head * DIM + imag, valid, 0).to(tl.float32)
+        ba = tl.load(Bias + (kind * HEADS + head) * DIM + real, valid, 0).to(tl.float32)
+        bb = tl.load(Bias + (kind * HEADS + head) * DIM + imag, valid, 0).to(tl.float32)
+        a = (a + ba).to(source.dtype.element_ty).to(tl.float32)
+        b = (b + bb).to(source.dtype.element_ty).to(tl.float32)
+        tl.store(target + row * out_stride + head * DIM + real, a * cosine - b * sine, valid)
+        tl.store(target + row * out_stride + head * DIM + imag, a * sine + b * cosine, valid)
 
 
 class HuginnRotary(nn.Module):
@@ -115,48 +126,43 @@ class HuginnRotary(nn.Module):
         self.frequencies = original.to(device=self.frequencies.device)
         return self
 
-    def forward(self, positions, query, key):
-        frequencies = self.frequencies[positions].unsqueeze(1)
-
-        def rotate(value):
-            pairs = value.unflatten(-1, (-1, 2)).float()
-            real = pairs[..., 0] * frequencies[..., 0] - pairs[..., 1] * frequencies[..., 1]
-            imag = pairs[..., 1] * frequencies[..., 0] + pairs[..., 0] * frequencies[..., 1]
-            return torch.stack((real, imag), -1).flatten(-2).to(value.dtype)
-
-        return rotate(query), rotate(key)
+    def forward(self, positions, query, key, bias):
+        output_q, output_k = torch.empty_like(query), torch.empty_like(key)
+        dim, heads = bias.shape[-1], bias.shape[-2]
+        _huginn_rope[(len(positions), heads)](
+            query, key, bias, positions, self.frequencies, output_q, output_k,
+            query.stride(0), key.stride(0), output_q.stride(0), output_k.stride(0),
+            heads, dim, triton.next_power_of_2(dim // 2),
+            num_warps=4, enable_fp_fusion=False,
+        )
+        return output_q, output_k
 
 
 class RavenDecoderLayer(LlamaDecoderLayer):
     def __init__(self, config, **kwargs):
         super().__init__(config, **kwargs)
-        self.input_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
-        self.post_attention_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+        self.input_layernorm = RMSNorm(config.hidden_size, config.norm_eps)
+        self.post_attention_layernorm = RMSNorm(config.hidden_size, config.norm_eps)
 
     def prepare_attention(self, positions, hidden):
         attn = self.self_attn
         packed, _ = attn.qkv_proj(self.input_layernorm(hidden))
         query, key, value = packed.split([attn.q_size, attn.kv_size, attn.kv_size], -1)
-        query, key = attn.rotary_emb.forward_native(positions, query, key)
+        query, key = attn.rotary_emb(positions, query, key)
         return query, key, value
-
-    def checkpoint_mlp(self, hidden):
-        packed, _ = self.mlp.gate_up_proj(hidden)
-        gate, up = packed.chunk(2, -1)
-        return self.mlp.down_proj(F.silu(gate) * up)[0]
 
     def finish_attention(self, hidden, output):
         hidden = output + hidden
-        return self.checkpoint_mlp(self.post_attention_layernorm(hidden)) + hidden
+        return self.mlp(self.post_attention_layernorm(hidden)) + hidden
 
 
 class HuginnDecoderLayer(RavenDecoderLayer):
     def __init__(self, config, **kwargs):
         super().__init__(config, **kwargs)
-        self.input_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
-        self.post_attention_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
-        self.pre_feedforward_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
-        self.post_feedforward_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+        self.input_layernorm = RMSNorm(config.hidden_size, config.norm_eps)
+        self.post_attention_layernorm = RMSNorm(config.hidden_size, config.norm_eps)
+        self.pre_feedforward_layernorm = RMSNorm(config.hidden_size, config.norm_eps)
+        self.post_feedforward_layernorm = RMSNorm(config.hidden_size, config.norm_eps)
         attn = self.self_attn
         if attn.num_heads != attn.num_kv_heads:
             raise ValueError("Huginn Q/K bias layout requires equal Q and KV head counts")
@@ -167,14 +173,12 @@ class HuginnDecoderLayer(RavenDecoderLayer):
         attn = self.self_attn
         packed, _ = attn.qkv_proj(self.input_layernorm(hidden))
         query, key, value = packed.split([attn.q_size, attn.kv_size, attn.kv_size], -1)
-        query = query.view(-1, attn.num_heads, attn.head_dim) + attn.qk_bias[0]
-        key = key.view(-1, attn.num_kv_heads, attn.head_dim) + attn.qk_bias[1]
-        query, key = attn.rotary_emb(positions, query, key)
-        return query.flatten(1), key.flatten(1), value
+        query, key = attn.rotary_emb(positions, query, key, attn.qk_bias)
+        return query, key, value
 
     def finish_attention(self, hidden, output):
         hidden = self.post_attention_layernorm(output + hidden)
-        output = self.checkpoint_mlp(self.pre_feedforward_layernorm(hidden))
+        output = self.mlp(self.pre_feedforward_layernorm(hidden))
         return self.post_feedforward_layernorm(output + hidden)
 
 
@@ -243,8 +247,7 @@ class RavenForCausalLM(nn.Module):
         self.pre = build(p, "pre", 0, p, 1)
         self.core = build(c, "core", p, c, r)
         self.post = build(o, "post", p + c * r, o, config.post_kv_repeats)
-        norm_class = RMSNorm if self.post_norm else CheckpointRMSNorm
-        self.norm = norm_class(config.hidden_size, eps=config.norm_eps)
+        self.norm = RMSNorm(config.hidden_size, eps=config.norm_eps)
         self.lm_head = ParallelLMHead(
             config.vocab_size, config.hidden_size, prefix=add_prefix("lm_head", prefix)
         )

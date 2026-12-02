@@ -81,145 +81,6 @@ class SDPA(nn.Module):
         return y.transpose(1, 2).reshape(-1, self.heads * self.dim)
 
 
-def shape_audit(model, args):
-    fixture = torch.load(args.reference, map_location="cpu", weights_only=False)
-    states = [core.reshape(-1, model.config.hidden_size)[-1]
-              for run in fixture["runs"] for step in run["steps"] for core in step["core"]]
-    inputs = torch.stack(states).cuda()
-    results = []
-    def compare(name, function, value):
-        expected = function(value)
-        for chunk in (1, 9, 32):
-            actual = torch.cat([function(part) for part in value.split(chunk)])
-            results.append({"operator": name, "chunk": chunk, "rows": len(value),
-                            "different_elements": (actual != expected).sum().item(),
-                            "max_error": (actual.float()-expected.float()).abs().max().item()})
-    for index, block in enumerate(model.layers):
-        for name in ("input_layernorm", "post_attention_layernorm",
-                     "pre_feedforward_layernorm", "post_feedforward_layernorm"):
-            op = getattr(block, name, None)
-            if op is not None:
-                compare(f"layer{index}.{name}", op, inputs)
-        # Keep GEMM diagnostics bounded while spanning all32 core depths.
-        value = inputs[:32]
-        compare(f"layer{index}.qkv", lambda x: block.self_attn.qkv_proj(x)[0], value)
-        compare(f"layer{index}.mlp", block.checkpoint_mlp, value)
-    compare("final_norm", model.norm, inputs)
-    compare("adapter", lambda x: model.adapter(x)[0], torch.cat((inputs[:32], inputs[:32]), -1))
-    report = {"model": str(args.model), "torch": torch.__version__,
-              "reference": str(args.reference), "diagnostic_only": True, "components": results,
-              "all_exact": all(x["different_elements"] == 0 for x in results)}
-    args.output.write_text(json.dumps(report, indent=2)+"\n")
-    print(json.dumps({"all_exact": report["all_exact"], "different": [r for r in results if r["different_elements"]]}, indent=2))
-
-
-class NativeCausalAttention(nn.Module):
-    """Diagnostic native operator with independently constructed causal lists."""
-    def __init__(self, heads, kv_heads, dim, maximum):
-        super().__init__()
-        from sglang.kernels.ops.attention.decode_attention import decode_attention_fwd_normal, decode_attention_fwd_grouped
-        self.heads, self.kv_heads, self.dim, self.maximum = heads, kv_heads, dim, maximum
-        self.operation = decode_attention_fwd_normal if heads == kv_heads else decode_attention_fwd_grouped
-        self.key = torch.zeros((maximum, kv_heads, dim), device="cuda", dtype=torch.bfloat16)
-        self.value = torch.zeros_like(self.key)
-        self.history = {name: torch.empty((maximum, count, dim), device="cuda", dtype=torch.bfloat16)
-                        for name, count in (("q", heads), ("k", kv_heads), ("v", kv_heads), ("o", heads))}
-
-    def forward(self, q, k, v, batch):
-        pos = self.positions
-        q = q.reshape(-1, self.heads, self.dim)
-        k, v = [x.reshape(-1, self.kv_heads, self.dim) for x in (k, v)]
-        self.key[pos], self.value[pos] = k, v
-        lengths = pos + 1
-        pointers = torch.cat((torch.zeros(1, device="cuda", dtype=torch.int32), lengths.cumsum(0).int()))
-        indices = torch.cat([torch.arange(int(p)+1, device="cuda", dtype=torch.int64) for p in pos])
-        n = len(pos)
-        output = torch.empty_like(q)
-        self.operation(q, self.key, self.value, output, pointers, indices,
-                       torch.empty((n, self.heads, 8, self.dim), device="cuda", dtype=torch.float32),
-                       torch.empty((n, self.heads, 8), device="cuda", dtype=torch.float32),
-                       torch.full((n,), 8, device="cuda", dtype=torch.int32), 8, self.dim ** -.5, 1.)
-        for name, tensor in (("q", q), ("k", k), ("v", v), ("o", output)):
-            self.history[name][pos] = tensor
-        return output.flatten(1)
-
-
-def packed_audit(model, args):
-    fixture = torch.load(args.reference, map_location="cpu", weights_only=False)
-    steps = fixture["runs"][0]["steps"]
-    ids = torch.cat([step["input_ids"].flatten() for step in steps]).cuda()
-    attention = []
-    for block in model.layers:
-        attn = block.self_attn
-        attn.attn = nn.ModuleList(NativeCausalAttention(attn.num_heads, attn.num_kv_heads, attn.head_dim, len(ids))
-                                 for _ in attn.attn)
-        attention.extend(attn.attn)
-    trace = {"counts": {}, "values": {}, "positions": None}
-    def hook(name):
-        def capture(module, inputs, output):
-            index = trace["counts"].get(name, 0)
-            trace["counts"][name] = index + 1
-            output = output[0] if isinstance(output, tuple) else output
-            for label, value in (("input", inputs[0]), ("output", output)):
-                key = name + f".call{index}." + label
-                if key not in trace["values"]:
-                    trace["values"][key] = torch.empty((len(ids), *value.shape[1:]), device=value.device, dtype=value.dtype)
-                trace["values"][key][trace["positions"]] = value
-        return capture
-    handles = []
-    for name, module in model.named_modules():
-        if name.split(".")[-1] in (
-            "input_layernorm", "post_attention_layernorm", "pre_feedforward_layernorm", "post_feedforward_layernorm", "norm") and hasattr(module, "weight"):
-            handles.append(module.register_forward_hook(hook(name)))
-    def evaluate(chunk):
-        trace["values"] = {}
-        states = torch.empty((len(ids), 33, model.config.hidden_size), device="cuda", dtype=torch.bfloat16)
-        logits = []
-        for start in range(0, len(ids), chunk):
-            current = ids[start:start+chunk]
-            pos = torch.arange(start, start+len(current), device="cuda")
-            trace["positions"], trace["counts"] = pos, {}
-            for attn in attention:
-                attn.positions = pos
-            hidden, injected = model.prepare_recurrent(current, pos, None)
-            states[pos, 0] = injected
-            for depth in range(32):
-                hidden = model.advance_recurrent(hidden, pos, [(depth, 0, len(current), None, None)], injected)
-                states[pos, depth+1] = hidden
-            logits.append(model.readout_recurrent(hidden, pos, [(31, 0, len(current), None, None)]))
-        return states, torch.cat(logits), [{k: v.clone() for k, v in attn.history.items()} for attn in attention], trace["values"]
-    sequential = evaluate(1)
-    packed = evaluate(8)
-    def difference(a, b):
-        differing = a != b
-        locations = differing.nonzero()
-        return {"different_elements": differing.sum().item(),
-                "max_error": (a.float()-b.float()).abs().max().item(),
-                "first_indices": locations[:8].tolist()}
-    report = {"model": str(args.model), "diagnostic_only": True, "input_ids": ids.tolist(),
-              "states": difference(sequential[0], packed[0]), "logits": difference(sequential[1], packed[1]),
-              "attention": [{"layer": i, **{name: difference(a[name], b[name]) for name in a}}
-                            for i, (a, b) in enumerate(zip(sequential[2], packed[2]))]}
-    report["focused_operators"] = {name: difference(sequential[3][name], packed[3][name]) for name in sequential[3]}
-    report["norm_changed_identical_input_rows"] = {}
-    for name in sequential[3]:
-        if not name.endswith(".input"):
-            continue
-        out = name[:-5] + "output"
-        same_input = (sequential[3][name] == packed[3][name]).flatten(1).all(1)
-        different_output = (sequential[3][out] != packed[3][out]).flatten(1).any(1)
-        rows = (same_input & different_output).nonzero().flatten().tolist()
-        if rows:
-            report["norm_changed_identical_input_rows"][name[:-6]] = rows
-    report["serving_seed"] = model.recurrent_seed
-    for handle in handles:
-        handle.remove()
-    report["all_exact"] = not report["states"]["different_elements"] and not report["logits"]["different_elements"]
-    args.output.write_text(json.dumps(report, indent=2)+"\n")
-    print(json.dumps({k: v for k, v in report.items() if k != "attention"}, indent=2))
-    print(json.dumps([r for r in report["attention"] if any(r[k]["different_elements"] for k in ("q", "k", "v", "o"))][:8], indent=2))
-
-
 def native(args):
     from safetensors import safe_open
     from sglang.srt.configs.raven import RavenConfig
@@ -229,7 +90,7 @@ def native(args):
     from sglang.srt.distributed.parallel_state import init_distributed_environment, initialize_model_parallel
     config = RavenConfig(**json.loads((args.model / 'config.json').read_text()))
     publish(ServerArgs(model_path=str(args.model), dtype='bfloat16',
-        disable_cuda_graph=True, attention_backend='triton', random_seed=0), role='test',
+        disable_cuda_graph=True, attention_backend='triton'), role='test',
         ranks=SpawnRanks(world_rank=0, gpu_id=0))
     init_distributed_environment(world_size=1, rank=0, local_rank=0,
         distributed_init_method=f'tcp://127.0.0.1:{args.port}', backend='nccl')
@@ -243,10 +104,6 @@ def native(args):
                 for name in handle.keys():
                     yield name, handle.get_tensor(name)
     loaded = model.load_weights(weights())
-    if args.shape_audit:
-        return shape_audit(model, args)
-    if args.packed_audit:
-        return packed_audit(model, args)
     attention = []
     for block in model.layers:
         attn = block.self_attn
@@ -294,8 +151,6 @@ def main():
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--write-reference', action='store_true')
-    parser.add_argument('--shape-audit', action='store_true')
-    parser.add_argument('--packed-audit', action='store_true')
     parser.add_argument('--initial-states', type=Path)
     parser.add_argument('--steps', type=int, default=8)
     parser.add_argument('--port', type=int, default=31581)

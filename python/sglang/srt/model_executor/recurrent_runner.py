@@ -31,9 +31,8 @@ def use_recurrent_execution(model, server_args):
     from sglang.srt.environ import envs
 
     server_args = resolved_view(server_args)
-    # An explicit comparator for the ordinary full-depth CUDA Graph path.
-    # Speculative algorithms always retain their native CDB execution/storage.
-    if server_args.speculative_algorithm is None and os.getenv("SGLANG_RECURRENT_AR_FULL_GRAPH") == "1":
+    # Ordinary AR runs the complete target in one graph; depth scheduling is opt-in.
+    if server_args.speculative_algorithm is None and os.getenv("SGLANG_RECURRENT_AR_CDB") != "1":
         return False
     return (
         getattr(model, "supports_recurrent_execution", False)

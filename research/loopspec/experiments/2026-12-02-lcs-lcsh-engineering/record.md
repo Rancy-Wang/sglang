@@ -427,3 +427,14 @@
 4. Success: reproducible first divergence and a concrete causal operator observation. Preserve E30/E31 evidence with their unspecified-seed limitation.
 5. Risks: extra diagnostic buffers are not benchmark memory; per-row exact comparisons require retaining full tensors until both paths finish. No hooks replace values.
 6. Validation: compile/diff, Git sync, freshGPU3 sequential models; repeat fixed-seed diagnostic if needed, record seed explicitly in output.
+
+## User correction / E33 performance restoration
+
+- User explicitly stops E28/E29 and subsequent operator-shape/zero-ULP audit branch. Stopped own E32 wrapper2869849 and child2870445 only, after identity check. No external job touched. No further operator audit iterations.
+- New acceptance: rare greedy differences may pass only with recorded low-margin BF16 1-ULP evidence. Preserve raw mismatches; do not simply relabel all differences. No invariant GEMM in quality or performance runs. E9/E17/E28 invariant throughput is withdrawn from official comparisons.
+1. Purpose: restore fused native BF16 execution and default full-depth AR graphs, then optimize LCS traffic and finish LCSH promptly.
+2. Steps: fused Raven norms/MLP/RoPE; fused Huginn complex RoPE+bias while preserving architecture; stream latent default and adaptive split-K; AR CDB opt-in. Default MQ fast path, model-specific dec2/dec0, current-depth R32 draft KV. Remove obsolete audit extensions and stop invalid capacity doubling.
+3. Scope: existing raven config/model, triton backend, recurrent selector, LCS policy/worker/info, MQ wrapper, existing validation/sweep drivers. Retain E10/E12/E19/E25 correctness fixes and historical artifacts. No new production file family.
+4. Success: native cuBLAS/Tensor Core execution verified by clean environment; service correctness with explicit 1-ULP adjudication; A12 AR and LCS key points meet user targets. No claim before measured. Follow with direct bank KV addressing/MQ9/CDB common-runtime optimization, then LCSH.
+5. Risks: fused BF16 arithmetic may differ at near-ties; stream RNG behavior retained. MQ shared-prefix reductions require numerical validation, no target-depth approximation. Capacity limits remain distinct from CUDA OOM.
+6. Validation: compile/diff, Git sync, fresh idle allowed GPU; separate clean processes. Start AR Ouro2K B1/16, RavenB1/32, HuginnB1/8 and LCS OuroB1/8/16; no invariant flags or hook environment. Full scan only after throughput/quality gates.

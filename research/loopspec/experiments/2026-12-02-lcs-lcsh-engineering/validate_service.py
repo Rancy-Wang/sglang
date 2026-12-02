@@ -220,7 +220,7 @@ def command(args, method):
     if "Ouro" in str(args.model):
         cmd += ["--ouro-decode-profile", "optimized", "--triton-attention-num-kv-splits", "8"]
     if method == "lcs":
-        cmd += ["--speculative-algorithm", "LCS", "--lcs-decoupled-layers", "4"]
+        cmd += ["--speculative-algorithm", "LCS"]
     elif method != "ar":
         raise ValueError(f"No validated service adapter for {method}")
     return cmd
@@ -236,14 +236,13 @@ def run(args, method, fixture, workload_fn=workload):
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=args.gpus, OMP_NUM_THREADS="4",
                PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(args.repo / "python"),
                SGLANG_CACHE_DIR=str(args.output / "cache"))
-    # Match the established BF16 profile for BOTH AR and LCS; record its source.
     if args.invariant:
-        env.update(SPECVQ_GEMM_FULL_PRECISION="1", SPECVQ_INVARIANT_MATH="1")
-        env["PYTHONPATH"] = str(args.repo / "research/loopspec/experiments/2026-11-30-specvq/hooks") + ":" + env["PYTHONPATH"]
+        raise ValueError("Invariant GEMM is prohibited by the corrected measurement protocol")
+    for name in ("SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH", "SGLANG_LCS_DEBUG_INVARIANT_LINEAR", "SGLANG_LCS_AR_EQUIVALENT_VERIFY"):
+        env.pop(name, None)
     if getattr(args, "colocated", False):
         env["SGLANG_ENABLE_COLOCATED_BATCH_GEN"] = "1"
-    env["SGLANG_RECURRENT_AR_FULL_GRAPH"] = (
-        "1" if method == "ar" and getattr(args, "full_graph_ar", False) else "0")
+    env["SGLANG_RECURRENT_AR_CDB"] = "1" if method == "ar" and getattr(args, "cdb_ar", False) else "0"
     profiling = ((args.profile_cdb and method == "lcs") or
                  (getattr(args, "profile_ar", False) and method == "ar"))
     if profiling:
@@ -254,7 +253,7 @@ def run(args, method, fixture, workload_fn=workload):
          "host": socket.gethostname(), "env": {k: env.get(k) for k in
          ("PYTHONPATH", "CUDA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME",
           "SGLANG_CACHE_DIR", "SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH",
-          "SGLANG_RECURRENT_TRACE", "SGLANG_PROFILE_V2", "SGLANG_RECURRENT_AR_FULL_GRAPH")},
+          "SGLANG_RECURRENT_TRACE", "SGLANG_PROFILE_V2", "SGLANG_RECURRENT_AR_CDB")},
          "weights": {"target": str(args.model), "draft": None, "floodgate": None}})
     process = None
     url = f"http://127.0.0.1:{args.port}"
@@ -307,6 +306,7 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
     parser.add_argument("--profile-cdb", action="store_true")
+    parser.add_argument("--cdb-ar", action="store_true", help="Explicit diagnostic CDB AR comparator")
     parser.add_argument("--full-graph-ar", action="store_true", help="Use ordinary full-depth graph for AR comparator")
     parser.add_argument("--profile-ar", action="store_true", help="Diagnostic only: profile AR dynamic workload")
     parser.add_argument("--eager", action="store_true", help="Diagnostic only: disable decode graph capture")

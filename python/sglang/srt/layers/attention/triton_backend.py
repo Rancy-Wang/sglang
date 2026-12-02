@@ -355,9 +355,7 @@ class TritonAttnBackend(AttentionBackend):
         self.static_kv_splits = get_bool_env_var(
             "SGLANG_TRITON_DECODE_ATTN_STATIC_KV_SPLITS", "false"
         )
-        if self.ouro_decode_profile == "optimized" or getattr(
-            model_runner.model_config.hf_config, "recurrent_static_kv_splits", False
-        ):
+        if self.ouro_decode_profile == "optimized":
             # A speculative lane must not change another row's reduction tree
             # through the batch-global max/min length heuristic.
             self.static_kv_splits = True

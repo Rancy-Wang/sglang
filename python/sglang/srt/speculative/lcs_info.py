@@ -823,7 +823,7 @@ class R32CycleGraph(MixedCycleGraph):
             carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
             for step in range(loops):
                 depths = torch.cat(((self.phases * loops + step)[:, None].expand(-1, width),
-                                    torch.full_like(self.phases[:, None], step)), 1)
+                                    (self.phases * loops + step)[:, None]), 1)
                 self.prepare_role("core", depths)
                 carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
             self.prepare_role("post", zeros)

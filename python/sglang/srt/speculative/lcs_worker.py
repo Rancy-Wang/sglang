@@ -78,7 +78,7 @@ class LCSWorker(BaseSpecWorker):
             end = min(start+2048,len(self.embedding_table))
             ids = torch.arange(start,end,device=embedding.weight.device)
             self.embedding_table[start:end].copy_(embedding(ids))
-        if not self.policy.private_kv:
+        if os.environ.get("SGLANG_LCS_DEBUG_INVARIANT_LINEAR") == "1":
             install_decode_linear(model)
         self.output_host = torch.empty((self.block_width+2)*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)
         model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'

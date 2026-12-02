@@ -12,12 +12,13 @@ class ModelPolicy:
     stages: int
     loops_per_stage: int
     private_kv: bool
+    decoupled_layers: int
 
 
 def model_policy(config):
     policies = {
-        "ouro": ModelPolicy(4, 4, 1, False),
-        "huginn_raven": ModelPolicy(8, 8, 4, True),
+        "ouro": ModelPolicy(4, 4, 1, False, 2),
+        "huginn_raven": ModelPolicy(8, 8, 4, True, 0),
     }
     try:
         policy = policies[config.model_type]
@@ -156,7 +157,8 @@ def handle_server_args(server_args):
     layers = model.n_layers_in_recurrent_block if policy.private_kv else model.num_hidden_layers
     if policy.private_kv and (cfg.tp_size != 1 or model.post_kv_repeats != 1):
         raise ValueError('R32 LCS requires TP1 and compact target coda KV')
-    if not 0 <= cfg.lcs_decoupled_layers <= layers:
+    decoupled = policy.decoupled_layers if cfg.lcs_decoupled_layers is None else cfg.lcs_decoupled_layers
+    if not 0 <= decoupled <= layers:
         raise ValueError('lcs_decoupled_layers exceeds physical core layers')
     if cfg.dtype not in ('bfloat16', 'bf16') or cfg.kv_cache_dtype not in ('auto','bf16','bfloat16'):
         raise ValueError('LCS-v2 requires explicit BF16 model dtype and BF16 KV')
@@ -164,7 +166,7 @@ def handle_server_args(server_args):
         raise ValueError('LCS-v2 BF16 does not support KV quantization')
     if not cfg.disable_overlap_schedule:
         raise ValueError('LCS-v2 currently requires --disable-overlap-schedule')
-    declare_resolution(server_args, 'lcs_v2', speculative_num_draft_tokens=policy.block_width,
+    declare_resolution(server_args, 'lcs_v2', lcs_decoupled_layers=decoupled, speculative_num_draft_tokens=policy.block_width,
                        speculative_num_steps=policy.block_width - 1, speculative_eagle_topk=1)
 
 
