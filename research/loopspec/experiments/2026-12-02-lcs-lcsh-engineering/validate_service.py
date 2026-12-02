@@ -242,7 +242,10 @@ def run(args, method, fixture, workload_fn=workload):
         env["PYTHONPATH"] = str(args.repo / "research/loopspec/experiments/2026-11-30-specvq/hooks") + ":" + env["PYTHONPATH"]
     if getattr(args, "colocated", False):
         env["SGLANG_ENABLE_COLOCATED_BATCH_GEN"] = "1"
-    profiling = args.profile_cdb and method == "lcs"
+    env["SGLANG_RECURRENT_AR_FULL_GRAPH"] = (
+        "1" if method == "ar" and getattr(args, "full_graph_ar", False) else "0")
+    profiling = ((args.profile_cdb and method == "lcs") or
+                 (getattr(args, "profile_ar", False) and method == "ar"))
     if profiling:
         env.update(SGLANG_RECURRENT_TRACE="1", SGLANG_PROFILE_V2="0")
     cmd = command(args, method)
@@ -251,7 +254,7 @@ def run(args, method, fixture, workload_fn=workload):
          "host": socket.gethostname(), "env": {k: env.get(k) for k in
          ("PYTHONPATH", "CUDA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME",
           "SGLANG_CACHE_DIR", "SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH",
-          "SGLANG_RECURRENT_TRACE", "SGLANG_PROFILE_V2")},
+          "SGLANG_RECURRENT_TRACE", "SGLANG_PROFILE_V2", "SGLANG_RECURRENT_AR_FULL_GRAPH")},
          "weights": {"target": str(args.model), "draft": None, "floodgate": None}})
     process = None
     url = f"http://127.0.0.1:{args.port}"
@@ -304,6 +307,8 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
     parser.add_argument("--profile-cdb", action="store_true")
+    parser.add_argument("--full-graph-ar", action="store_true", help="Use ordinary full-depth graph for AR comparator")
+    parser.add_argument("--profile-ar", action="store_true", help="Diagnostic only: profile AR dynamic workload")
     parser.add_argument("--eager", action="store_true", help="Diagnostic only: disable decode graph capture")
     parser.add_argument("--context-length", type=int, default=8192)
     args = parser.parse_args()

@@ -366,3 +366,19 @@
 4. Success: exact state equality under row reorder, padding, independent chunking, graph/eager and changed batch widths; changed position/seed changes state; distribution/quantization agrees statistically with legacy initializer. Then both real services21/21 exact token/stop and repeated-prompt consistency.
 5. Risks: this intentionally changes seeded stream consumption from the old global CUDA RNG, so old seeded output sequences are not claimed unchanged. Marginal noise law and checkpoint math remain separately gated. Same seed/token/position uses common randomness across requests by design; output token sampling remains separate. Keep explicit stream compatibility and document protocol in artifacts.
 6. Validation: compile/diff; freshGPU3 initializer law/invariance plus existing actualTorch2.8 legacy gate; freshGPU1/2 paired graph services. Native HF math oracle uses supplied original states and remains independent of this serving RNG protocol. Performance follows correctness, with full-depth AR graph baseline still pending.
+
+## E28 candidate plan: full-depth CUDA Graph AR comparator
+
+1. Purpose: measure LCS against a full-target AR graph, avoiding the extra per-depth scheduler dispatch of the current CDB AR comparator. Retain prior CDB AR measurements and their provenance.
+2. Steps: add an explicit AR-only environment selector that bypasses recurrent scheduling and its timeline storage, using the already implemented ordinary full-depth model.forward and standard CUDA Graph runner. Add task-driver flag, launch metadata and optional AR graph profiling. LCS keeps native CDB unchanged.
+3. Scope: recurrent_runner.py capability selection; existing validate_service.py and sweep_service.py measurement controls. No target depth, checkpoint math, draft weights or formal branch changes.
+4. Success: exact token/stop parity of full-graph AR versus LCS and prior CDB AR under identical fixtures/seed/latent protocol; actual trace confirms one full-depth graph launch per AR step; separate clean paired performance cells.
+5. Risks: ordinary and timeline KV layouts may expose addressing or graph-capture errors; larger full-depth graph scratch changes capacity. Retain failures, never count a faster incorrect path, and do not combine hardware/protocol denominators.
+6. Validation: compile/diff; synchronize only after E27 processes finish. Fresh idleGPU services for Ouro first, then Raven/Huginn. Compare saved E27 CDB AR outputs in addition to paired LCS; profile diagnostic runs separately from throughput sweeps.
+
+- E28 also records read-only operator diagnostics in the existing initializer oracle: compare checkpoint RMSNorm/FP32 mean across row chunk sizes for H2048/H5280. This diagnoses residual batch-dependent numeric differences without changing norms or relaxing service parity.
+
+### E27 result
+
+- Commit515ccb2a1: initializer legacy5/5 exact actualTorch2.8 states; position-mode5/5 reorder/chunk/padding/eager/graph cases pass, 1048576 samples/case and empirical CDF distance<=.001421. Initializer process exit0.
+- Real services still fail strict parity: Raven17/21 (single0@126, static0@126, static7@87, dynamic0@69), Huginn18/21 (single0/dynamic0/reuse0@17). Both complete all21 requests and mixed-depth traces pass; controllerexit1. Raven repeated-promptAR becomes invariant; HuginnstaticAR remains89tokens versus65single/dynamic. RNG invariance is necessary but not sufficient; retain numerical diagnostics. No R32 speed claim. All allowed GPUs returned0MiB.

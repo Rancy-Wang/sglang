@@ -135,6 +135,8 @@ def main():
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--memory-fraction", type=float, default=.85)
     parser.add_argument("--invariant", action="store_true")
+    parser.add_argument("--full-graph-ar", action="store_true")
+    parser.add_argument("--context-length", type=int, default=8192)
     args = parser.parse_args()
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
         parser.error("Only physical GPUs0,1,2,3,6 are authorized for this task")
