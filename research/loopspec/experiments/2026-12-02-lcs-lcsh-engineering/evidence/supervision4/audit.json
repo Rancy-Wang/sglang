@@ -1,0 +1,202 @@
+{
+  "audited_utc": "2026-12-02T19:43:08.326387+00:00",
+  "complete": true,
+  "method_point_statuses": {
+    "ok": 142,
+    "configured_kv_capacity_limit": 17,
+    "cuda_oom": 8
+  },
+  "original_matrix_sglang_points": 92,
+  "original_matrix_all_ok": true,
+  "quality_cases": 12,
+  "quality_requests": 228,
+  "strictly_identical_requests": 169,
+  "first_divergences": 59,
+  "reference_output_tokens": 17514,
+  "boundary_or_branch_stop_cases_passed": 12,
+  "kernel_cases": {
+    "ownership": 27,
+    "private-mq": 12,
+    "hybrid-mq": 4,
+    "r32-ownership": 2
+  },
+  "launch_audit": [
+    "only allowed GPUs",
+    "no invariant flags",
+    "no Floodgate",
+    "AR/LCS target-only",
+    "two128-token repeats",
+    "valid decode windows",
+    "acceptance ledgers match"
+  ],
+  "capacity_bounds_090": [
+    {
+      "model": "ouro",
+      "method": "lcs",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 20,
+      "first_failed_batch": 21,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-ouro-lcs-L2048-mem0.90/lcs/L2048-B21/lcs"
+    },
+    {
+      "model": "raven",
+      "method": "lcs",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 64,
+      "first_failed_batch": 65,
+      "failure_status": "cuda_oom",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/refine-raven-lcs-mem0.90-B65/lcs/L2048-B65/lcs"
+    },
+    {
+      "model": "huginn",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-huginn-lcsh-dflash-L2048-mem0.90/lcsh-dflash/L2048-B12/lcsh-dflash"
+    },
+    {
+      "model": "huginn",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-huginn-lcsh-dspark-L2048-mem0.90/lcsh-dspark/L2048-B12/lcsh-dspark"
+    },
+    {
+      "model": "huginn",
+      "method": "lcs",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-huginn-lcs-L2048-mem0.90/lcs/L2048-B12/lcs"
+    },
+    {
+      "model": "huginn",
+      "method": "ar",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-huginn-ar-L2048-mem0.90/ar/L2048-B12/ar"
+    },
+    {
+      "model": "ouro",
+      "method": "ar",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 20,
+      "first_failed_batch": 21,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-ouro-ar-L2048-mem0.90/ar/L2048-B21/ar"
+    },
+    {
+      "model": "ouro",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 19,
+      "first_failed_batch": 20,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-ouro-lcsh-dflash-L2048-mem0.90/lcsh-dflash/L2048-B20/lcsh-dflash"
+    },
+    {
+      "model": "ouro",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 19,
+      "first_failed_batch": 20,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-ouro-lcsh-dspark-L2048-mem0.90/lcsh-dspark/L2048-B20/lcsh-dspark"
+    },
+    {
+      "model": "raven",
+      "method": "ar",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 82,
+      "first_failed_batch": 83,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-raven-ar-L2048-mem0.90/ar/L2048-B83/ar"
+    },
+    {
+      "model": "raven",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 62,
+      "first_failed_batch": 63,
+      "failure_status": "cuda_oom",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/refine-raven-lcsh-dflash-mem0.90-B63/lcsh-dflash/L2048-B63/lcsh-dflash"
+    },
+    {
+      "model": "raven",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "memory_fraction": 0.9,
+      "max_successful_batch": 62,
+      "first_failed_batch": 63,
+      "failure_status": "cuda_oom",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/refine-raven-lcsh-dspark-mem0.90-B63/lcsh-dspark/L2048-B63/lcsh-dspark"
+    }
+  ],
+  "capacity_bounds_080": [
+    {
+      "model": "raven",
+      "method": "lcs",
+      "length": 2048,
+      "memory_fraction": 0.8,
+      "max_successful_batch": 72,
+      "first_failed_batch": 73,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/refine-raven-lcs-mem0.80-B73/lcs/L2048-B73/lcs"
+    },
+    {
+      "model": "raven",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "memory_fraction": 0.8,
+      "max_successful_batch": 69,
+      "first_failed_batch": 70,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/refine-raven-lcsh-dflash-mem0.80-B70/lcsh-dflash/L2048-B70/lcsh-dflash"
+    },
+    {
+      "model": "raven",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "memory_fraction": 0.8,
+      "max_successful_batch": 69,
+      "first_failed_batch": 70,
+      "failure_status": "configured_kv_capacity_limit",
+      "source_directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/refine-raven-lcsh-dspark-mem0.80-B70/lcsh-dspark/L2048-B70/lcsh-dspark"
+    }
+  ],
+  "launch_guard_attempts": [
+    {
+      "method": "lcs",
+      "length": 4096,
+      "batch": 1,
+      "status": "error",
+      "measurements": [],
+      "error": "RuntimeError('Selected GPUs must be 0 MiB before launch:\\n6, GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0, NVIDIA A100-SXM4-80GB, 1, 0\\n')",
+      "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-raven-lcs-L4096-mem0.90/lcs/L4096-B1/lcs",
+      "failure_phase": "initialization",
+      "unique_prompts": 1,
+      "target_only": true,
+      "source": "/homes/ruoxi07/lcs-lcsh-20261202/e46/matrix-raven-lcs-L4096-mem0.90/results.json",
+      "source_sha256": "84d5f8ac4ae3d499eed94f3d224f5eeee25c68a81267f6c704c0a4aef1bbe67f"
+    }
+  ]
+}

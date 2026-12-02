@@ -1,0 +1,10 @@
+python/sglang/kernels/ops/attention/lcs_v2.py
+python/sglang/srt/models/ouro.py
+python/sglang/srt/speculative/lcs_info.py
+python/sglang/srt/speculative/lcs_utils.py
+python/sglang/srt/speculative/lcs_worker.py
+research/loopspec/experiments/2026-12-02-lcs-lcsh-engineering/cdb_oracle.py
+research/loopspec/experiments/2026-12-02-lcs-lcsh-engineering/evidence/supervision4/kernel-ownership-e45.json
+research/loopspec/experiments/2026-12-02-lcs-lcsh-engineering/evidence/supervision4/profile-before.json
+research/loopspec/experiments/2026-12-02-lcs-lcsh-engineering/private_tail_oracle.py
+research/loopspec/experiments/2026-12-02-lcs-lcsh-engineering/record.md

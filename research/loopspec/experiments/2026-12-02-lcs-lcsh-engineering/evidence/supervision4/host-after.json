@@ -1,0 +1,19 @@
+{
+  "sha": "66c280111",
+  "source": "/homes/ruoxi07/lcs-lcsh-20261202/e46/ouro-dflash-host/lcsh-dflash/L2048-B16/lcsh-dflash/server.log",
+  "active_B": 16,
+  "samples": 62,
+  "median": {
+    "bs": 16.0,
+    "graph_bs": 16.0,
+    "control_ms": 0.3232635,
+    "wait_ms": 20.326214999999998,
+    "total_ms": 20.645688,
+    "plan_ms": 0.010445,
+    "prepare_ms": 0.14592,
+    "replay_ms": 0.008529499999999999,
+    "readback_control_ms": 0.0388495,
+    "publish_ms": 0.119585
+  },
+  "scope": "host timing instrumentation; excluded from clean throughput table"
+}

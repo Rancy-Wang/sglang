@@ -1,0 +1,63 @@
+{
+  "checked_utc": "2026-12-02T19:43:11.159367+00:00",
+  "runtime_sha": "66c280111a60c6b71659503eefd0aa6c39156002",
+  "branch": "loopspec-test",
+  "gpus": [
+    {
+      "index": 0,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 1,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 2,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 3,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 4,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 5,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 6,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 7,
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_used_mib": 0,
+      "utilization_pct": 0
+    }
+  ],
+  "task_processes": [],
+  "allowed_gpus_released": true,
+  "excluded_gpus": [
+    4,
+    5,
+    7
+  ],
+  "ssh_masters_retained": true
+}

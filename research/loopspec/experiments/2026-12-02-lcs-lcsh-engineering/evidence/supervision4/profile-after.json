@@ -1,0 +1,518 @@
+{
+  "sha": "66c280111",
+  "source": "/homes/ruoxi07/lcs-lcsh-20261202/e46/ouro-dflash-profile/lcsh-dflash/L2048-B16/lcsh-dflash/server.log",
+  "summary": [
+    {
+      "graph": "HybridTailGraph",
+      "batch": 1,
+      "active_rows": 1,
+      "phase": null,
+      "samples": 102,
+      "median_ms": {
+        "known_context_kv.0": 0.023552000522613525,
+        "known_context_kv.1": 0.023552000522613525,
+        "known_context_kv.2": 0.023552000522613525,
+        "known_context_kv.3": 0.023552000522613525,
+        "known_context_kv.4": 0.023552000522613525,
+        "replay": 1.1376639604568481
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 1,
+      "active_rows": 1,
+      "phase": 0,
+      "samples": 29,
+      "median_ms": {
+        "replay": 6.616064071655273
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 1,
+      "active_rows": 1,
+      "phase": 1,
+      "samples": 29,
+      "median_ms": {
+        "dflash_features.1": 0.0071680000983178616,
+        "dflash_features.12": 0.0071680000983178616,
+        "dflash_features.23": 0.0071680000983178616,
+        "dflash_features.34": 0.0071680000983178616,
+        "dflash_features.45": 0.0071680000983178616,
+        "project_shallow": 0.05222399905323982,
+        "replay": 6.815743923187256
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 1,
+      "active_rows": 1,
+      "phase": 2,
+      "samples": 29,
+      "median_ms": {
+        "dflash_features.1": 0.0071680000983178616,
+        "dflash_features.12": 0.0071680000983178616,
+        "dflash_features.23": 0.0071680000983178616,
+        "dflash_features.34": 0.0071680000983178616,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.050175998359918594,
+        "replay": 6.752255916595459
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 1,
+      "active_rows": 1,
+      "phase": 3,
+      "samples": 27,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.05119999870657921,
+        "project_committed": 0.04710400104522705,
+        "append_context": 0.12083200365304947,
+        "replay": 7.2478718757629395
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 2,
+      "active_rows": 2,
+      "phase": null,
+      "samples": 22,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.0071680000983178616,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.04505600035190582,
+        "project_committed": 0.04710400104522705,
+        "append_context": 0.12339199706912041,
+        "replay": 8.219136238098145
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 4,
+      "active_rows": 3,
+      "phase": null,
+      "samples": 18,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.048128001391887665,
+        "project_committed": 0.05119999870657921,
+        "append_context": 0.12697599828243256,
+        "replay": 9.142271995544434
+      }
+    },
+    {
+      "graph": "HybridTailGraph",
+      "batch": 2,
+      "active_rows": 2,
+      "phase": null,
+      "samples": 52,
+      "median_ms": {
+        "known_context_kv.0": 0.02457600086927414,
+        "known_context_kv.1": 0.023552000522613525,
+        "known_context_kv.2": 0.023552000522613525,
+        "known_context_kv.3": 0.023552000522613525,
+        "known_context_kv.4": 0.023552000522613525,
+        "replay": 1.3558720350265503
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 4,
+      "active_rows": 4,
+      "phase": null,
+      "samples": 20,
+      "median_ms": {
+        "dflash_features.1": 0.0071680000983178616,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.0071680000983178616,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.048128001391887665,
+        "project_committed": 0.05119999870657921,
+        "append_context": 0.12697599828243256,
+        "replay": 9.447423934936523
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 8,
+      "active_rows": 5,
+      "phase": null,
+      "samples": 18,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.0071680000983178616,
+        "project_shallow": 0.05222399905323982,
+        "project_committed": 0.05119999870657921,
+        "append_context": 0.13363199681043625,
+        "replay": 11.421696186065674
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 8,
+      "active_rows": 6,
+      "phase": null,
+      "samples": 13,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.05222399905323982,
+        "project_committed": 0.05222399905323982,
+        "append_context": 0.13414399325847626,
+        "replay": 11.618304252624512
+      }
+    },
+    {
+      "graph": "HybridTailGraph",
+      "batch": 4,
+      "active_rows": 3,
+      "phase": null,
+      "samples": 133,
+      "median_ms": {
+        "known_context_kv.0": 0.02457600086927414,
+        "known_context_kv.1": 0.02457600086927414,
+        "known_context_kv.2": 0.02457600086927414,
+        "known_context_kv.3": 0.023552000522613525,
+        "known_context_kv.4": 0.02457600086927414,
+        "replay": 1.6783360242843628
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 8,
+      "active_rows": 7,
+      "phase": null,
+      "samples": 43,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.05222399905323982,
+        "project_committed": 0.05222399905323982,
+        "append_context": 0.13414399325847626,
+        "replay": 12.040191650390625
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 8,
+      "active_rows": 8,
+      "phase": null,
+      "samples": 32,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.05222399905323982,
+        "project_committed": 0.053247999399900436,
+        "append_context": 0.13414399325847626,
+        "replay": 12.517375946044922
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 9,
+      "phase": null,
+      "samples": 13,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15462400019168854,
+        "replay": 16.773120880126953
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 10,
+      "phase": null,
+      "samples": 7,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15564799308776855,
+        "replay": 16.76595115661621
+      }
+    },
+    {
+      "graph": "HybridTailGraph",
+      "batch": 4,
+      "active_rows": 4,
+      "phase": null,
+      "samples": 120,
+      "median_ms": {
+        "known_context_kv.0": 0.02457600086927414,
+        "known_context_kv.1": 0.023552000522613525,
+        "known_context_kv.2": 0.02457600086927414,
+        "known_context_kv.3": 0.02457600086927414,
+        "known_context_kv.4": 0.02457600086927414,
+        "replay": 1.7070080041885376
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 11,
+      "phase": null,
+      "samples": 16,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15564799308776855,
+        "replay": 17.02911949157715
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 12,
+      "phase": null,
+      "samples": 19,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15564799308776855,
+        "replay": 17.368064880371094
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 13,
+      "phase": null,
+      "samples": 10,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15513599663972855,
+        "replay": 17.371135711669922
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 14,
+      "phase": null,
+      "samples": 54,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15564799308776855,
+        "replay": 17.99014377593994
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 15,
+      "phase": null,
+      "samples": 48,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15564799308776855,
+        "replay": 18.4135684967041
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 16,
+      "active_rows": 16,
+      "phase": null,
+      "samples": 62,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.008191999979317188,
+        "dflash_features.23": 0.008191999979317188,
+        "dflash_features.34": 0.008191999979317188,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.055296000093221664,
+        "project_committed": 0.060416001826524734,
+        "append_context": 0.15564799308776855,
+        "replay": 18.79756736755371
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 4,
+      "active_rows": 3,
+      "phase": 3,
+      "samples": 4,
+      "median_ms": {
+        "dflash_features.1": 0.007680000038817525,
+        "dflash_features.12": 0.007680000038817525,
+        "dflash_features.23": 0.0071680000983178616,
+        "dflash_features.34": 0.0071680000983178616,
+        "dflash_features.45": 0.0071680000983178616,
+        "project_shallow": 0.04864000156521797,
+        "project_committed": 0.05273599922657013,
+        "append_context": 0.12851200252771378,
+        "replay": 8.989183902740479
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 4,
+      "active_rows": 3,
+      "phase": 0,
+      "samples": 2,
+      "median_ms": {
+        "replay": 8.290304183959961
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 4,
+      "active_rows": 3,
+      "phase": 1,
+      "samples": 2,
+      "median_ms": {
+        "dflash_features.1": 0.009728000033646822,
+        "dflash_features.12": 0.010239999741315842,
+        "dflash_features.23": 0.009728000033646822,
+        "dflash_features.34": 0.009216000325977802,
+        "dflash_features.45": 0.009216000325977802,
+        "project_shallow": 0.04761600121855736,
+        "replay": 8.511328220367432
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 4,
+      "active_rows": 3,
+      "phase": 2,
+      "samples": 2,
+      "median_ms": {
+        "dflash_features.1": 0.010239999741315842,
+        "dflash_features.12": 0.009728000033646822,
+        "dflash_features.23": 0.010239999741315842,
+        "dflash_features.34": 0.009728000033646822,
+        "dflash_features.45": 0.009216000325977802,
+        "project_shallow": 0.043007999658584595,
+        "replay": 8.432191848754883
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 2,
+      "active_rows": 2,
+      "phase": 0,
+      "samples": 8,
+      "median_ms": {
+        "replay": 7.448064088821411
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 2,
+      "active_rows": 2,
+      "phase": 1,
+      "samples": 8,
+      "median_ms": {
+        "dflash_features.1": 0.009728000033646822,
+        "dflash_features.12": 0.009216000325977802,
+        "dflash_features.23": 0.009216000325977802,
+        "dflash_features.34": 0.009216000325977802,
+        "dflash_features.45": 0.009728000033646822,
+        "project_shallow": 0.04505600035190582,
+        "replay": 7.601680040359497
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 2,
+      "active_rows": 2,
+      "phase": 2,
+      "samples": 8,
+      "median_ms": {
+        "dflash_features.1": 0.009728000033646822,
+        "dflash_features.12": 0.009216000325977802,
+        "dflash_features.23": 0.009216000325977802,
+        "dflash_features.34": 0.009216000325977802,
+        "dflash_features.45": 0.009728000033646822,
+        "project_shallow": 0.04249599948525429,
+        "replay": 7.571536064147949
+      }
+    },
+    {
+      "graph": "MixedCycleGraph",
+      "batch": 2,
+      "active_rows": 2,
+      "phase": 3,
+      "samples": 8,
+      "median_ms": {
+        "dflash_features.1": 0.008191999979317188,
+        "dflash_features.12": 0.007680000038817525,
+        "dflash_features.23": 0.0071680000983178616,
+        "dflash_features.34": 0.0071680000983178616,
+        "dflash_features.45": 0.008191999979317188,
+        "project_shallow": 0.04608000069856644,
+        "project_committed": 0.04966400004923344,
+        "append_context": 0.12492799758911133,
+        "replay": 8.116735935211182
+      }
+    }
+  ],
+  "scope": "CUDA Event profile only; exclude from clean throughput table",
+  "event_count": 958
+}
