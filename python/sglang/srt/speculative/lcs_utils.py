@@ -156,10 +156,10 @@ def handle_server_args(server_args):
     model = model_config_of(server_args).hf_config
     policy = model_policy(model)
     if hybrid:
-        if model.model_type != "ouro" or cfg.tp_size != 1:
-            raise ValueError("LCSH currently requires Ouro TP1; R32 draft checkpoint adapter is not yet validated")
-        if not cfg.speculative_draft_model_path:
-            raise ValueError("LCSH requires --speculative-draft-model-path for the draft architecture/weights")
+        if cfg.tp_size != 1:
+            raise ValueError("LCSH requires TP1")
+        if not cfg.speculative_draft_model_path and not cfg.lcs_draft_checkpoint:
+            raise ValueError("LCSH requires draft model weights or --lcs-draft-checkpoint")
     elif cfg.lcs_draft_checkpoint:
         raise ValueError("LCS target-only mode does not load draft checkpoints")
     layers = model.n_layers_in_recurrent_block if policy.private_kv else model.num_hidden_layers
@@ -309,21 +309,59 @@ class HybridDraft:
 
         started = time.perf_counter()
         cfg = get_spec()
-        root = Path(cfg.speculative_draft_model_path)
-        config = Qwen3Config(**json.loads((root / "config.json").read_text()))
         device = worker.model_runner.device
+        target = worker.model_runner.model
+        self.r32 = worker.policy.private_kv
+        self.target_hidden_size = target.config.hidden_size
         checkpoint = cfg.lcs_draft_checkpoint
+        root = Path(cfg.speculative_draft_model_path or ".")
+        bundle = torch.load(checkpoint, map_location="cpu", weights_only=True) if checkpoint else None
         markov = None
-        if checkpoint:
-            bundle = torch.load(checkpoint, map_location="cpu", weights_only=True)
-            if bundle.get("fusion") is not None or bundle.get("tied_markov") is not None:
-                raise ValueError("LCSH requires ordinary DFlash or GatedMarkov checkpoint, not MultiUT/tied adapters")
-            state = bundle["draft_model"]
-            markov = bundle.get("dspark_markov")
+        extras = {}
+        self.use_qk_norm = True
+        if self.r32:
+            if bundle is None or "cfg" not in bundle:
+                raise ValueError("R32 LCSH requires its trained R32 checkpoint")
+            architecture = bundle["cfg"]
+            if architecture["d_model"] != self.target_hidden_size or architecture["vocab_size"] != target.config.vocab_size:
+                raise ValueError("R32 draft and target dimensions differ")
+            self.use_qk_norm = architecture["use_qk_norm"]
+            config = Qwen3Config(hidden_size=architecture["d_draft"],
+                intermediate_size=architecture["interm"], num_hidden_layers=architecture["n_layers"],
+                num_attention_heads=architecture["n_heads"], num_key_value_heads=architecture["n_kv_heads"],
+                head_dim=architecture["head_dim"], vocab_size=architecture["vocab_size"],
+                rms_norm_eps=1.e-5, max_position_embeddings=65536,
+                rope_parameters={"rope_type": "default", "rope_theta": architecture["rope_theta"]},
+                dflash_config={"target_layer_ids": [0, 7, 15, 23, 31], "mask_token_id": 0})
+            state, markov = {}, {}
+            for key, value in bundle["state_dict"].items():
+                if key.startswith("markov."):
+                    markov[key.removeprefix("markov.")] = value
+                elif key in ("mask_emb", "slot_pos_emb", "emb_in.weight", "head_out.weight"):
+                    extras[key] = value
+                else:
+                    pieces = key.split(".")
+                    if pieces[0] == "layers" and pieces[2] in ("q_proj", "k_proj", "v_proj", "o_proj", "q_norm", "k_norm"):
+                        pieces.insert(2, "self_attn")
+                    elif pieces[0] == "layers" and pieces[2] in ("gate_proj", "up_proj", "down_proj"):
+                        pieces.insert(2, "mlp")
+                    state[".".join(pieces)] = value
         else:
-            state = load_file(str(root / "model.safetensors"), device="cpu")
+            config = Qwen3Config(**json.loads((root / "config.json").read_text()))
+            if bundle is not None:
+                if bundle.get("fusion") is not None or bundle.get("tied_markov") is not None:
+                    raise ValueError("LCSH requires ordinary DFlash or GatedMarkov checkpoint, not MultiUT/tied adapters")
+                state, markov = bundle["draft_model"], bundle.get("dspark_markov")
+            else:
+                state = load_file(str(root / "model.safetensors"), device="cpu")
         with torch.device(device):
             self.model = DFlashDraftModel(config)
+            if self.r32:
+                self.model.fc = torch.nn.Linear(5 * self.target_hidden_size, config.hidden_size, bias=False)
+                if not self.use_qk_norm:
+                    for layer in self.model.layers:
+                        layer.self_attn.q_norm = torch.nn.Identity()
+                        layer.self_attn.k_norm = torch.nn.Identity()
             # Module.to also casts buffers, but native fused CUDA RoPE requires
             # its original FP32 table. Preserve it rather than upcasting a
             # rounded BF16 table after the weight conversion.
@@ -357,11 +395,24 @@ class HybridDraft:
         self.mask_token = int(config.dflash_config["mask_token_id"])
         self.hidden_size = config.hidden_size
         self.heads, self.dim = config.num_key_value_heads, config.head_dim
-        if config.num_attention_heads != self.heads or config.hidden_size != worker.model_runner.model.config.hidden_size:
-            raise ValueError("Ouro LCSH requires a matching-width MHA draft")
-        target = worker.model_runner.model
-        target.set_dflash_layers_to_capture(self.layer_ids)
-        target.model.capture_current_loop = True
+        self.query_heads = config.num_attention_heads
+        self.mask_embedding = self.slot_embedding = self.emb_in = self.head_out = None
+        self.embedding_scale = float(target.config.init_values["embed_scale"]) if self.r32 else 1.0
+        if self.r32:
+            expected_extras = {"mask_emb", "slot_pos_emb"}
+            if self.target_hidden_size != self.hidden_size:
+                expected_extras |= {"emb_in.weight", "head_out.weight"}
+            if set(extras) != expected_extras:
+                raise ValueError(f"Unexpected R32 draft adapters: {set(extras) ^ expected_extras}")
+            extras = {k: v.to(device=device, dtype=torch.bfloat16) for k, v in extras.items()}
+            self.mask_embedding, self.slot_embedding = extras["mask_emb"], extras["slot_pos_emb"]
+            self.slot_embedding[0].zero_()
+            self.emb_in, self.head_out = extras.get("emb_in.weight"), extras.get("head_out.weight")
+        else:
+            if self.query_heads != self.heads or self.hidden_size != self.target_hidden_size:
+                raise ValueError("Ouro LCSH requires a matching-width MHA draft")
+            target.set_dflash_layers_to_capture(self.layer_ids)
+            target.model.capture_current_loop = True
         aux = worker.model_runner.spec_aux_config
         aux.dflash_draft_num_layers = len(self.model.layers)
         aux.dflash_draft_cell_size_per_token = len(self.model.layers) * self.heads * self.dim * 4
@@ -383,7 +434,7 @@ class HybridDraft:
     def context_kv(self, hidden, positions, layer):
         attn = layer.self_attn
         key, value = attn.kv_proj_only(self.model.prepare_context_hidden_for_kv(layer, hidden))
-        key = attn.apply_k_rope(positions, attn.apply_k_norm(key))
+        key = attn.apply_k_rope(positions, attn.apply_k_norm(key) if self.use_qk_norm else key)
         return key.view(-1, self.heads, self.dim), value.view(-1, self.heads, self.dim)
 
     def append_context(self, hidden, positions, locations, valid=None):

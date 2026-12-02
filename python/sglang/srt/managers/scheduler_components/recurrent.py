@@ -212,9 +212,12 @@ class RecurrentScheduler:
         offset = 0
         for work in works:
             length = len(work.state.hidden)
-            work.state = RecurrentState(advanced.hidden[offset:offset+length].clone(), work.state.injected,
-                tuple(x[offset:offset+length].clone() for x in advanced.features)
-                if advanced.features and work.depth == self.total - 1 else None)
+            features = (tuple(x[offset:offset+length].clone() for x in advanced.features)
+                        if advanced.features and work.depth == self.total - 1 else None)
+            capture = getattr(self.policy, "capture_prefill_features", None)
+            if capture is not None:
+                features = capture(work.state, advanced.hidden[offset:offset+length], work.depth) or features
+            work.state = RecurrentState(advanced.hidden[offset:offset+length].clone(), work.state.injected, features)
             work.depth += 1
             offset += length
         return used_graph

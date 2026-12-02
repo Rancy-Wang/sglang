@@ -269,10 +269,11 @@ def command(args, method):
     if method == "lcs":
         cmd += ["--speculative-algorithm", "LCS"]
     elif method.startswith("lcsh-"):
-        if not getattr(args, "draft_model", None):
-            raise ValueError("LCSH requires --draft-model")
-        cmd += ["--speculative-algorithm", "LCSH", "--speculative-draft-model-path", str(args.draft_model),
-                "--lcs-draft-variant", method.split("-", 1)[1]]
+        if not getattr(args, "draft_model", None) and not getattr(args, "draft_checkpoint", None):
+            raise ValueError("LCSH requires --draft-model or --draft-checkpoint")
+        cmd += ["--speculative-algorithm", "LCSH", "--lcs-draft-variant", method.split("-", 1)[1]]
+        if getattr(args, "draft_model", None):
+            cmd += ["--speculative-draft-model-path", str(args.draft_model)]
         if getattr(args, "draft_checkpoint", None):
             cmd += ["--lcs-draft-checkpoint", str(args.draft_checkpoint)]
     elif method != "ar":

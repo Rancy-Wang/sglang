@@ -119,6 +119,15 @@ class LCSWorker(BaseSpecWorker):
     def split_recurrent_batch(self,batch):
         return split_batch(batch)
 
+    def capture_prefill_features(self, previous, hidden, depth):
+        """Request-owned R32 taps; decode owns its equivalent graph buffers."""
+        if not self.hybrid or not self.hybrid.r32:
+            return None
+        features = list(previous.features or (previous.injected.clone(),))
+        if depth in (7, 15, 23, 31):
+            features.append(hidden.clone())
+        return tuple(features)
+
     @torch.no_grad()
     def finish_recurrent_prefill(self,batch,result,target_features=None):
         if self.hybrid:

@@ -128,11 +128,56 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False, shared=Fals
                 accepted_only_mapping_publication=True)
 
 
+def check_hybrid_mq(heads, kv_heads, dim, capture):
+    from sglang.srt.layers.attention.lcs_v2 import PagedMQAttention
+    torch.manual_seed(713)
+    b, width, length = 3, 8, 257
+    q = torch.randn((b, width, heads, dim), device="cuda", dtype=torch.bfloat16)
+    k, v = [torch.randn((b * length + 1, kv_heads, dim), device="cuda", dtype=torch.bfloat16) for _ in range(2)]
+    table = torch.arange(1, b * length + 1, device="cuda", dtype=torch.int32).reshape(b, length)
+    owners = torch.tensor([2, 0, 1], device="cuda")
+    lengths = torch.tensor([257, 63, 0], device="cuda")
+    mapping = torch.arange(len(k), device="cuda")[None]
+    vk, vv, sk, sv = [torch.randn((b, width, kv_heads, dim), device="cuda", dtype=torch.bfloat16) for _ in range(4)]
+    mask = torch.ones((b, width, 2 * width), device="cuda", dtype=torch.bool)
+    mask[:, :, width + 3:] = False
+    out = torch.empty_like(q)
+    op = PagedMQAttention(b, width, heads, dim, length, "cuda")
+    def run():
+        op(q, k, v, table, owners, mapping, lengths, vk, vv, sk, sv, mask, out)
+    run()
+    if capture:
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            run()
+        graph.replay()
+    reference = []
+    for row in range(b):
+        slots = table[int(owners[row]), :int(lengths[row])].long()
+        keys = torch.cat((k[slots], vk[row], sk[row, :3])).transpose(0, 1)[None].float()
+        vals = torch.cat((v[slots], vv[row], sv[row, :3])).transpose(0, 1)[None].float()
+        value = torch.nn.functional.scaled_dot_product_attention(q[row].transpose(0, 1)[None].float(),
+            keys, vals, enable_gqa=heads != kv_heads)
+        reference.append(value[0].transpose(0, 1))
+    reference = torch.stack(reference)
+    torch.testing.assert_close(out.float(), reference, atol=.012, rtol=.025)
+    return dict(hybrid_mq=True, heads=heads, kv_heads=kv_heads, dim=dim, capture=capture,
+                max_abs_error=(out.float()-reference).abs().max().item(), passed=True)
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('--output', type=Path, required=True)
     p.add_argument('--large', action='store_true')
     p.add_argument('--shared', action='store_true')
+    p.add_argument('--hybrid', action='store_true')
     args = p.parse_args(); results = []
+    if args.hybrid:
+        for heads, kv_heads, dim in ((32, 8, 64), (16, 16, 128)):
+            for capture in (False, True):
+                results.append(check_hybrid_mq(heads, kv_heads, dim, capture))
+        args.output.write_text(json.dumps(results, indent=2) + '\n')
+        print(json.dumps(results, indent=2))
+        raise SystemExit(0)
     for width in ((8,) if args.shared else (4, 8)):
         for planes in (1, 32):
             for heads, kv_heads, dim in ((32, 8, 64), (55, 55, 96)):

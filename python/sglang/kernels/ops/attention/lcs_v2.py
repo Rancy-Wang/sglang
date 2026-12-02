@@ -224,6 +224,7 @@ def _bf16_paged_mq_stage1(
     WIDTH: tl.constexpr,
     Q_ROWS: tl.constexpr,
     H: tl.constexpr,
+    KVH: tl.constexpr,
     D: tl.constexpr,
     W: tl.constexpr,
     S: tl.constexpr,
@@ -249,8 +250,8 @@ def _bf16_paged_mq_stage1(
         pos = offset + n
         logical = tl.load(Table + row * WIDTH + pos, pos < end, 0).to(tl.int64)
         slot = tl.load(DepthMap + map_offset + logical, pos < end, 0).to(tl.int64)
-        k = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
-        v = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
+        k = tl.load(K + slot[:, None] * KN + (h // (H // KVH)) * KH + d[None, :], pos[:, None] < end, 0)
+        v = tl.load(V + slot[:, None] * KN + (h // (H // KVH)) * KH + d[None, :], pos[:, None] < end, 0)
         scores = tl.dot(q, tl.trans(k))
         scores = tl.where(pos[None, :] < end, scores * SCALE, -1.0e30)
         nm = tl.maximum(m, tl.max(scores, 1))
@@ -295,6 +296,7 @@ def _merge_splits_and_tail_kernel(
     MQ: tl.constexpr,
     Q_ROWS: tl.constexpr,
     H: tl.constexpr,
+    KVH: tl.constexpr,
     D: tl.constexpr,
     W: tl.constexpr,
     S: tl.constexpr,
@@ -308,7 +310,7 @@ def _merge_splits_and_tail_kernel(
     vm, sm = tl.load(mask + t) != 0, tl.load(mask + W + t) != 0
     owner = tl.load(BankIDs + b).to(tl.int64) if BANKED else b
     depth = tl.load(TailDepths + b).to(tl.int64) if BANKED else 0
-    offsets = (t[:, None] * H + h) * D + d[None, :]
+    offsets = (t[:, None] * KVH + h // (H // KVH)) * D + d[None, :]
     voffsets = depth * VS + owner * VB + offsets
     soffsets = owner * SB + offsets
     # Mask loads: invalid old branches can hold NaNs, not just arbitrary values.
@@ -357,6 +359,9 @@ def paged_mq_bf16(
 ):
     b, qr, h, d = q.shape
     width = vk.shape[-3]
+    kv_heads = k.shape[-2]
+    if h % kv_heads or vk.shape[-2] != kv_heads or sk.shape[-2] != kv_heads:
+        raise ValueError("LCS MQ query/KV head layout mismatch")
     if any(x.dtype != torch.bfloat16 for x in (q, k, v, vk, vv, sk, sv)):
         raise ValueError("LCS-v2 requires BF16 Q/K/V, including temporary tails")
     _bf16_paged_mq_stage1[(b, h, splits)](
@@ -375,6 +380,7 @@ def paged_mq_bf16(
         table.stride(0),
         qr,
         h,
+        kv_heads,
         d,
         width,
         splits,
@@ -405,6 +411,7 @@ def paged_mq_bf16(
         *mask.stride()[:2],
         qr,
         h,
+        kv_heads,
         d,
         width,
         splits,

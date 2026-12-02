@@ -99,9 +99,13 @@ class RequestBank:
             )
         if trace and "refine_trace" not in self.pipeline:
             self.pipeline["refine_trace"] = torch.zeros((n, self.stages - 2, 8), device=device, dtype=torch.int64)
-        if getattr(self, "hybrid_hidden_size", 0) and "shallow_context" not in self.pipeline:
-            self.pipeline["shallow_context"] = torch.zeros(
-                (n, self.stages - 1, self.hybrid_hidden_size), device=device, dtype=torch.bfloat16)
+        if getattr(self, "hybrid_hidden_size", 0):
+            if self.private_kv and "hybrid_features" not in self.pipeline:
+                self.pipeline["hybrid_features"] = torch.zeros(
+                    (n, self.block_width, 5, hidden), device=device, dtype=torch.bfloat16)
+            elif not self.private_kv and "shallow_context" not in self.pipeline:
+                self.pipeline["shallow_context"] = torch.zeros(
+                    (n, self.stages - 1, self.hybrid_hidden_size), device=device, dtype=torch.bfloat16)
 
 
 
@@ -577,15 +581,18 @@ class CycleGraph:
             next_width = torch.where(reusable, self.spec_len.clamp_max(self.stages), 1)
             if not self.greedy:
                 next_q = self.chain_probs[:, 1:]
-            feature_index = (self.start[:, None] + self.columns[None]).clamp(0, self.stages - 2)
-            head_context = self.shallow_context.gather(1, feature_index[:, :, None].expand(-1, -1, hybrid.hidden_size))
-            old_context = self.bank.head_context[self.bank_ids]
-            self.bank.head_context.index_copy_(0, self.bank_ids,
-                torch.where(active[:, None, None], head_context, old_context))
+            if not hybrid.r32:
+                feature_index = (self.start[:, None] + self.columns[None]).clamp(0, self.stages - 2)
+                head_context = self.shallow_context.gather(1, feature_index[:, :, None].expand(-1, -1, hybrid.hidden_size))
+                old_context = self.bank.head_context[self.bank_ids]
+                self.bank.head_context.index_copy_(0, self.bank_ids,
+                    torch.where(active[:, None, None], head_context, old_context))
         self.commit(count)
         if hybrid is not None:
-            features = [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, :self.block_width].reshape(-1, self.hidden_dim)
-                        for i in hybrid.layer_ids]
+            features = ([self.hybrid_features[:, :, i].reshape(-1, self.hidden_dim) for i in range(5)]
+                        if hybrid.r32 else
+                        [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, :self.block_width].reshape(-1, self.hidden_dim)
+                         for i in hybrid.layer_ids])
             projected = hybrid.project(features)
             positions = self.lengths[:, None] + self.columns[None]
             locations = self.table[self.req_rows[:, None], positions].long().flatten()
@@ -796,7 +803,7 @@ class MixedCycleGraph(CycleGraph):
         # attention hook resolves per-request depth, so this scalar is only an
         # entry-point selector, never a target-depth approximation.
         hidden, logits = self.advance_model(hidden, fb, first)
-        if getattr(self.worker, "hybrid", None) is not None:
+        if getattr(self.worker, "hybrid", None) is not None and not self.bank.private_kv:
             hybrid = self.worker.hybrid
             draft_features = [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, -1]
                               for i in hybrid.layer_ids]
@@ -904,10 +911,19 @@ class R32CycleGraph(MixedCycleGraph):
                 injected = torch.cat((target_injected, injected[:, width:]), 1).flatten(0, 1)
                 target_hidden = torch.where(first[:, None, None], initial[:, :width], hidden[:, :width])
                 carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
+            if getattr(self.worker, "hybrid", None) is not None:
+                pre_features = injected.view(self.batch, width + 1, -1)[:, :width]
+                self.hybrid_features[:, :, 0] = torch.where(first[:, None, None], pre_features, self.hybrid_features[:, :, 0])
             for step in range(loops):
                 depths = (self.phases * loops + step)[:, None].expand(-1, width + 1)
                 self.prepare_role("core", depths)
                 carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
+            if getattr(self.worker, "hybrid", None) is not None:
+                target_features = carried.view(self.batch, width + 1, -1)[:, :width]
+                for index, phase in enumerate((1, 3, 5, 7), 1):
+                    if self.fixed_phase in (None, phase):
+                        self.hybrid_features[:, :, index] = torch.where(
+                            (self.phases == phase)[:, None, None], target_features, self.hybrid_features[:, :, index])
             self.prepare_role("post", zeros[:, -1:] if draft_only_post else zeros, draft_only_post)
             post_fb, post_groups = (small_fb, small_groups) if draft_only_post else (fb, groups)
             readout = carried.view(self.batch, width + 1, -1)[:, -1].contiguous() if draft_only_post else carried
@@ -947,10 +963,11 @@ class HybridTailGraph:
         self.columns = torch.arange(self.width, device=self.device)
         self.table = worker.req_to_token_pool.req_to_token
         heads, dim = self.hybrid.heads, self.hybrid.dim
-        self.attention = PagedMQAttention(batch, self.width, heads, dim, self.table.shape[1], self.device)
+        self.attention = PagedMQAttention(batch, self.width, self.hybrid.query_heads, dim, self.table.shape[1], self.device)
         shape = (batch, self.width, heads, dim)
-        self.noise_k, self.noise_v, self.head_k, self.head_v, self.output = [
-            torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(5)]
+        self.noise_k, self.noise_v, self.head_k, self.head_v = [
+            torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(4)]
+        self.output = torch.empty((batch, self.width, self.hybrid.query_heads, dim), device=self.device, dtype=torch.bfloat16)
         if not greedy:
             self.bank.ensure_sampling()
         if capture:
@@ -965,9 +982,15 @@ class HybridTailGraph:
         tokens = self.bank.tokens[self.bank_ids].clone()
         input_ids = torch.where(self.columns[None] < head_width[:, None], tokens, hybrid.mask_token)
         positions = (lengths[:, None] + self.columns[None]).flatten()
-        hidden = torch.nn.functional.embedding(input_ids, self.worker.embedding_table).flatten(0, 1)
+        hidden = torch.nn.functional.embedding(input_ids, self.worker.embedding_table) * hybrid.embedding_scale
+        if hybrid.r32:
+            if hybrid.emb_in is not None:
+                hidden = torch.nn.functional.linear(hidden, hybrid.emb_in)
+            hidden = torch.where((self.columns[None] < head_width[:, None])[:, :, None], hidden, hybrid.mask_embedding)
+            hidden = hidden + hybrid.slot_embedding
+        hidden = hidden.flatten(0, 1)
         known_context = self.bank.head_context[self.bank_ids].flatten(0, 1)
-        known_mask = self.columns[None] < (head_width - 1)[:, None]
+        known_mask = (self.columns[None] < (head_width - 1)[:, None]) if not hybrid.r32 else torch.zeros((batch, width), device=self.device, dtype=torch.bool)
         tail_mask = torch.cat((torch.ones((batch, width), device=self.device, dtype=torch.bool), known_mask), -1)
         tail_mask = tail_mask[:, None].expand(-1, width, -1)
         residual = None
@@ -978,16 +1001,20 @@ class HybridTailGraph:
                 hidden, residual = layer.input_layernorm(hidden, residual)
             attn = layer.self_attn
             qkv = attn.qkv_proj(hidden)[0]
-            table_qk_norm_rope_(qkv, positions, attn.q_norm.weight, attn.k_norm.weight,
-                attn.rotary_emb.cos_sin_cache, attn.num_heads, attn.num_kv_heads,
-                attn.head_dim, attn.q_norm.variance_epsilon)
+            if hybrid.use_qk_norm:
+                table_qk_norm_rope_(qkv, positions, attn.q_norm.weight, attn.k_norm.weight,
+                    attn.rotary_emb.cos_sin_cache, attn.num_heads, attn.num_kv_heads,
+                    attn.head_dim, attn.q_norm.variance_epsilon)
             q, k, v = qkv.split([attn.q_size, attn.kv_size, attn.kv_size], -1)
+            if not hybrid.use_qk_norm:
+                q, k = attn.rotary_emb(positions, q, k)
             self.noise_k.copy_(k.view_as(self.noise_k))
             self.noise_v.copy_(v.view_as(self.noise_v))
-            k, v = hybrid.context_kv(known_context, positions, layer)
-            self.head_k.copy_(k.view_as(self.head_k))
-            self.head_v.copy_(v.view_as(self.head_v))
-            self.attention(q.view(batch, width, hybrid.heads, hybrid.dim),
+            if not hybrid.r32:
+                k, v = hybrid.context_kv(known_context, positions, layer)
+                self.head_k.copy_(k.view_as(self.head_k))
+                self.head_v.copy_(v.view_as(self.head_v))
+            self.attention(q.view(batch, width, hybrid.query_heads, hybrid.dim),
                 hybrid.context_k[index], hybrid.context_v[index], self.table, owners,
                 hybrid.identity_map, lengths, self.noise_k, self.noise_v, self.head_k,
                 self.head_v, tail_mask, self.output)
@@ -996,7 +1023,10 @@ class HybridTailGraph:
             hidden = layer.mlp(hidden)
         hidden, _ = hybrid.model.norm(hidden, residual)
         hidden = hidden.view(batch, width, -1)
-        logits = torch.matmul(hidden[:, 1:], self.runner.model.lm_head.weight.T)
+        readout = hidden[:, 1:]
+        if hybrid.head_out is not None:
+            readout = torch.nn.functional.linear(readout, hybrid.head_out)
+        logits = torch.matmul(readout, self.runner.model.lm_head.weight.T)
         proposals = self.bank.proposals[self.bank_ids].clone() if not self.greedy else None
         previous = tokens[:, 0]
         for column in range(width - 1):

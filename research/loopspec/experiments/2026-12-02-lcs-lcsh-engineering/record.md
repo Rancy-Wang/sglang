@@ -520,3 +520,14 @@
 4. Success: both independent Hybrid services initialize and complete the existing quality matrix.
 5. Risks: shared rotary modules may alias tables; preserve original references consistently. Target weights and pure LCS remain unaffected.
 6. Validation: syntax/diff, commit/push/pull after E39 exits; repeat Base_10k/B3b service quality with raw parity, BF16 boundary evidence and CDB profiling. Native kernels only.
+
+### E41 R32 Hybrid adapter plan (E40 quality running independently)
+
+1. Purpose: extend the same LCSH path to the existing Raven/Huginn trained drafts, without retraining or loading a second draft.
+2. Steps: strict checkpoint mapping into native DFlash layers, learned mask/slot embeddings and Huginn width projections; per-request prelude/depth8/16/24/32 features; accepted-only context publication; GQA prefix/tail addressing. R32 reference conditions on known token embeddings, without Ouro shallow hidden context.
+3. Scope: existing lcs_* trio, one scheduler feature callback, existing MQ kernel. No target model changes or new file family.
+4. Success: both models initialize with matching weights and pass single/static/dynamic/reuse quality; dflash/dspark ablation explicitly disables/enables the same checkpoint's Markov head.
+5. Risks: mixed-depth feature ownership, GQA head indexing, draft normalization/embedding scale and context lifetime. Preserve target full-depth verification and default stream RNG; quality initializer override remains explicit.
+6. Validation: syntax/diff, strict weight key/shape load, GQA numerical/ownership check, clean idle A12 GPU quality for both variants before throughput. Do not synchronize source while E40 model processes are active.
+
+- E40 commit5624500b7: Ouro Base_10k and B3b services both exit0. Each passes21/21 authorized boundary decisions, raw strict14/21, seven first divergences over1768 reference tokens; all <=1BF16ULP with unchanged stop reasons. Later divergent-prefix tokens are not independently adjudicated. Both GPUs released0MiB. Proceed to clean reference throughput; E41 adapter retains native target math.
