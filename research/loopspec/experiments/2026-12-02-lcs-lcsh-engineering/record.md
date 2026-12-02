@@ -417,3 +417,13 @@
 4. Success: component input/output error counts identify whether a norm, projection, activation-adjacent input or other transition first changes. No tolerance or gate changes.
 5. Risks: hooks add synchronization/memory and are diagnostic-only; do not report timing. Hooks copy tensors and return no replacement values.
 6. Validation: compile/diff, Git sync, freshGPU3 run both existing packed audits, inspect focused records before proposing a production correction.
+
+### E31 result / E32 reproducible norm trace plan
+
+- E31 diagnostics complete but first divergence moves (Raven becomes exact in that run). Audit identified a diagnostic reproducibility bug: ServerArgs chose a fresh unspecified serving random_seed, overriding the earlier torch.manual_seed for the position-keyed initializer. Production service drivers already explicitly use seed0. Do not attribute changed E30/E31 locations to hooks or claim a fixed root cause.
+1. Purpose: pin diagnostic serving seed to0 and capture all norm boundaries, avoiding a stale focused location from a different seeded trajectory.
+2. Steps: native oracle explicitly publishes random_seed=0; diagnostic hooks record input/output of every checkpoint norm at every recurrence. Report rows where the norm input is bitwise identical but its output differs across packing.
+3. Scope: native_r32_oracle.py only; no production or quality criterion changes.
+4. Success: reproducible first divergence and a concrete causal operator observation. Preserve E30/E31 evidence with their unspecified-seed limitation.
+5. Risks: extra diagnostic buffers are not benchmark memory; per-row exact comparisons require retaining full tensors until both paths finish. No hooks replace values.
+6. Validation: compile/diff, Git sync, freshGPU3 sequential models; repeat fixed-seed diagnostic if needed, record seed explicitly in output.

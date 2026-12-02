@@ -154,26 +154,22 @@ def packed_audit(model, args):
         attn.attn = nn.ModuleList(NativeCausalAttention(attn.num_heads, attn.num_kv_heads, attn.head_dim, len(ids))
                                  for _ in attn.attn)
         attention.extend(attn.attn)
-    focus_depth, focus_blocks = (7, (1, 2)) if model.layout == "huginn" else (5, (3, 4))
     trace = {"counts": {}, "values": {}, "positions": None}
     def hook(name):
         def capture(module, inputs, output):
             index = trace["counts"].get(name, 0)
             trace["counts"][name] = index + 1
-            if index != focus_depth:
-                return
             output = output[0] if isinstance(output, tuple) else output
             for label, value in (("input", inputs[0]), ("output", output)):
-                key = name + "." + label
+                key = name + f".call{index}." + label
                 if key not in trace["values"]:
                     trace["values"][key] = torch.empty((len(ids), *value.shape[1:]), device=value.device, dtype=value.dtype)
                 trace["values"][key][trace["positions"]] = value
         return capture
     handles = []
     for name, module in model.named_modules():
-        if any(name.startswith(f"core.{index}.") for index in focus_blocks) and name.split(".")[-1] in (
-            "input_layernorm", "post_attention_layernorm", "pre_feedforward_layernorm", "post_feedforward_layernorm",
-            "qkv_proj", "o_proj", "gate_up_proj", "down_proj"):
+        if name.split(".")[-1] in (
+            "input_layernorm", "post_attention_layernorm", "pre_feedforward_layernorm", "post_feedforward_layernorm", "norm") and hasattr(module, "weight"):
             handles.append(module.register_forward_hook(hook(name)))
     def evaluate(chunk):
         trace["values"] = {}
@@ -205,6 +201,17 @@ def packed_audit(model, args):
               "attention": [{"layer": i, **{name: difference(a[name], b[name]) for name in a}}
                             for i, (a, b) in enumerate(zip(sequential[2], packed[2]))]}
     report["focused_operators"] = {name: difference(sequential[3][name], packed[3][name]) for name in sequential[3]}
+    report["norm_changed_identical_input_rows"] = {}
+    for name in sequential[3]:
+        if not name.endswith(".input"):
+            continue
+        out = name[:-5] + "output"
+        same_input = (sequential[3][name] == packed[3][name]).flatten(1).all(1)
+        different_output = (sequential[3][out] != packed[3][out]).flatten(1).any(1)
+        rows = (same_input & different_output).nonzero().flatten().tolist()
+        if rows:
+            report["norm_changed_identical_input_rows"][name[:-6]] = rows
+    report["serving_seed"] = model.recurrent_seed
     for handle in handles:
         handle.remove()
     report["all_exact"] = not report["states"]["different_elements"] and not report["logits"]["different_elements"]
@@ -222,7 +229,7 @@ def native(args):
     from sglang.srt.distributed.parallel_state import init_distributed_environment, initialize_model_parallel
     config = RavenConfig(**json.loads((args.model / 'config.json').read_text()))
     publish(ServerArgs(model_path=str(args.model), dtype='bfloat16',
-        disable_cuda_graph=True, attention_backend='triton'), role='test',
+        disable_cuda_graph=True, attention_backend='triton', random_seed=0), role='test',
         ranks=SpawnRanks(world_rank=0, gpu_id=0))
     init_distributed_environment(world_size=1, rank=0, local_rank=0,
         distributed_init_method=f'tcp://127.0.0.1:{args.port}', backend='nccl')
