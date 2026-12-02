@@ -201,3 +201,18 @@
 - E10 Torch2.8 actual-reference generation exit0; current-env native initializer exact5/5 BF16/FP32/zero/embedding-scale cases, graph replay and progressing RNG checks pass. e10/{torch28-states.pt,initial-state.json}; large tensor stays remote. NativeRaven fullAR service still pending.
 - E9 smoke streams complete, but broad text regex incorrectly marks server_args.retraction_policy as a real retraction. Measurements and raw request metadata are intact. Keep the frozen E9 sequence running; correct derived classifications from request num_retractions without mutating original artifacts.
 - E11 purpose/scope: change only task sweep classifier to actual per-request num_retractions, preserve token and failure gates; add pure negative regression for server argument text. No runtime kernel or measurement scheduling changes. Revalidate accounting locally; use saved raw rows to audit E9 cells. Any genuine nonzero retraction still invalidates full-B throughput.
+
+## E12 candidate plan: faithful Huginn native AR foundation
+
+1. Purpose: fix the existing native Raven family's unsupported Huginn checkpoint layout before claiming any Huginn LCS quality or speed. Huginn has four sandwich norms, Q/K bias, adjacent-pair FP32 complex RoPE, and final norm both before and after coda; the current Llama fallback omits these operations.
+2. Steps: implement explicit layout selection and Huginn block arithmetic using existing SGLang projections/attention; map all checkpoint weights strictly; compare to actual checkpoint HF forward with supplied nonzero latent states, then exercise a clean native AR service.
+3. Scope: models/raven.py and task-local native-model oracle/record. No checkpoint/reference modifications, no new production file, no depth change; Ouro and Raven layout behavior remain separately gated.
+4. Success: all weights accounted for, full32-loop greedy predictions match HF on prefill plus cached decode; record logit errors and stage diagnostics. Separate model-math SDPA gate from actual paged service gate. No LCS performance claim until subsequent exact AR/LCS service gates pass.
+5. Risks: BF16 cast order in RMSNorm/SwiGLU, complex RoPE, tied weights and pre-coda normalization. Preserve the checkpoint's arithmetic initially; optimize only after independent numerical evidence. Graph capture must avoid tensor-dependent host control flow.
+6. Validation: syntax/diff; actual Torch2.8 checkpoint reference artifacts in a clean GPU process; current-env native model math with identical supplied latent tensors and logical KV timelines; then fresh Huginn AR server with complete outputs. Existing E9 GPU0 sweep stays on its frozen clone and is never interrupted. Iteration budget waiver retained.
+
+### E8/E10 follow-up evidence
+
+- E8 original2K TP2 strict parity18/18; batch8 decode267.23–269.61tok/s vs pairedAR131.94–132.30. This asynchronous fixture is distinct from the E9 batch-envelope sweep.
+- E8 profiler audit: TP2 356 worker spans (314 mixed-phase), TP1 184 (176 mixed-phase), exactly one cudaGraphLaunch per worker span. Instrumented step p50/p95 TP2 10.21/13.00ms and TP1 14.69/17.13ms; diagnostic only.
+- E10 Raven nativeAR service completed21 requests, exit0;8 identical static prompts produced one unique output. This establishes readiness/repeatability, not HF numerical equivalence or Raven LCS parity.

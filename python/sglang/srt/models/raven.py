@@ -10,6 +10,7 @@ import math
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 from sglang.srt.layers.layernorm import RMSNorm
 from sglang.srt.layers.linear import ColumnParallelLinear
@@ -48,6 +49,79 @@ def initialize_recurrent_state(injected, std, scale):
     return hidden
 
 
+class HuginnRMSNorm(nn.Module):
+    """Released checkpoint rounds the normalized value before weight multiply."""
+
+    def __init__(self, dim, eps):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(dim))
+        self.eps = eps
+
+    def forward(self, hidden):
+        value = hidden.float()
+        value = value * torch.rsqrt(value.pow(2).mean(-1, keepdim=True) + self.eps)
+        return value.to(hidden.dtype) * self.weight
+
+
+class HuginnRotary(nn.Module):
+    """Adjacent complex pairs with FP32 frequencies and arithmetic."""
+
+    def __init__(self, dim, maximum, base):
+        super().__init__()
+        inverse = 1.0 / (base ** (torch.arange(0, dim, 2, dtype=torch.float32) / dim))
+        angles = torch.outer(torch.arange(maximum, dtype=torch.float32), inverse)
+        self.register_buffer("frequencies", torch.stack((angles.cos(), angles.sin()), -1), persistent=False)
+
+    def _apply(self, fn, recurse=True):
+        # Model-wide dtype conversion must not quantize checkpoint frequencies.
+        original = self.frequencies
+        super()._apply(fn, recurse=recurse)
+        self.frequencies = original.to(device=self.frequencies.device)
+        return self
+
+    def forward(self, positions, query, key):
+        frequencies = self.frequencies[positions].unsqueeze(1)
+
+        def rotate(value):
+            pairs = value.unflatten(-1, (-1, 2)).float()
+            real = pairs[..., 0] * frequencies[..., 0] - pairs[..., 1] * frequencies[..., 1]
+            imag = pairs[..., 1] * frequencies[..., 0] + pairs[..., 0] * frequencies[..., 1]
+            return torch.stack((real, imag), -1).flatten(-2).to(value.dtype)
+
+        return rotate(query), rotate(key)
+
+
+class HuginnDecoderLayer(LlamaDecoderLayer):
+    def __init__(self, config, **kwargs):
+        super().__init__(config, **kwargs)
+        self.input_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
+        self.post_attention_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
+        self.pre_feedforward_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
+        self.post_feedforward_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
+        attn = self.self_attn
+        if attn.num_heads != attn.num_kv_heads:
+            raise ValueError("Huginn Q/K bias layout requires equal Q and KV head counts")
+        attn.qk_bias = nn.Parameter(torch.zeros(2, 1, attn.num_heads, attn.head_dim))
+        attn.rotary_emb = HuginnRotary(attn.head_dim, config.max_position_embeddings, config.rope_theta)
+
+    def prepare_attention(self, positions, hidden):
+        attn = self.self_attn
+        packed, _ = attn.qkv_proj(self.input_layernorm(hidden))
+        query, key, value = packed.split([attn.q_size, attn.kv_size, attn.kv_size], -1)
+        query = query.view(-1, attn.num_heads, attn.head_dim) + attn.qk_bias[0]
+        key = key.view(-1, attn.num_kv_heads, attn.head_dim) + attn.qk_bias[1]
+        query, key = attn.rotary_emb(positions, query, key)
+        return query.flatten(1), key.flatten(1), value
+
+    def finish_attention(self, hidden, output):
+        hidden = self.post_attention_layernorm(output + hidden)
+        packed, _ = self.mlp.gate_up_proj(self.pre_feedforward_layernorm(hidden))
+        gate, up = packed.chunk(2, -1)
+        # HF materializes BF16 SiLU before the multiplication.
+        output = self.mlp.down_proj(F.silu(gate) * up)[0]
+        return self.post_feedforward_layernorm(output + hidden)
+
+
 class RavenForCausalLM(nn.Module):
     has_injection = True
 
@@ -63,7 +137,10 @@ class RavenForCausalLM(nn.Module):
             )
         self.config = config
         self.start_layer, self.end_layer = 0, config.logical_attention_layers
-        self.post_norm = config.head_dim == 128
+        self.layout = "huginn" if getattr(config, "qk_bias", False) else (
+            "olmo2" if config.head_dim == 128 else "llama"
+        )
+        self.post_norm = self.layout == "olmo2"
         self.embed_tokens = VocabParallelEmbedding(
             config.vocab_size,
             config.hidden_size,
@@ -76,7 +153,8 @@ class RavenForCausalLM(nn.Module):
             gather_output=True,
             prefix=add_prefix("adapter", prefix),
         )
-        block_class = Olmo2DecoderLayer if self.post_norm else LlamaDecoderLayer
+        block_class = {"llama": LlamaDecoderLayer, "olmo2": Olmo2DecoderLayer,
+                       "huginn": HuginnDecoderLayer}[self.layout]
 
         def build(count, name, offset, stride, repeats):
             blocks = nn.ModuleList()
@@ -107,7 +185,8 @@ class RavenForCausalLM(nn.Module):
         self.pre = build(p, "pre", 0, p, 1)
         self.core = build(c, "core", p, c, r)
         self.post = build(o, "post", p + c * r, o, r)
-        self.norm = RMSNorm(config.hidden_size, eps=config.norm_eps)
+        norm_class = HuginnRMSNorm if self.layout == "huginn" else RMSNorm
+        self.norm = norm_class(config.hidden_size, eps=config.norm_eps)
         self.lm_head = ParallelLMHead(
             config.vocab_size, config.hidden_size, prefix=add_prefix("lm_head", prefix)
         )
@@ -126,8 +205,10 @@ class RavenForCausalLM(nn.Module):
     def _blocks(self, blocks, hidden, positions, groups):
         for block in blocks:
             attn = block.self_attn
-            source = hidden if self.post_norm else block.input_layernorm(hidden)
-            if self.post_norm:
+            if self.layout == "huginn":
+                q, k, v = block.prepare_attention(positions, hidden)
+            elif self.post_norm:
+                source = hidden
                 packed, _ = attn.qkv_proj(source)
                 q, k, v = packed.split(
                     [attn.q_size, attn.kv_size, attn.kv_size], dim=-1
@@ -135,6 +216,7 @@ class RavenForCausalLM(nn.Module):
                 q, k = attn._apply_qk_norm(q, k)
                 q, k = attn.rotary_emb(positions, q, k)
             else:
+                source = block.input_layernorm(hidden)
                 q, k, v = attn.forward_prepare_native(positions, source)
             parts = []
             for depth, start, end, batch, backend in groups:
@@ -149,6 +231,9 @@ class RavenForCausalLM(nn.Module):
                         )
                     )
             output = attn.o_proj(torch.cat(parts))[0]
+            if self.layout == "huginn":
+                hidden = block.finish_attention(hidden, output)
+                continue
             hidden = hidden + (
                 block.post_attention_layernorm(output) if self.post_norm else output
             )
@@ -178,6 +263,8 @@ class RavenForCausalLM(nn.Module):
         return self._blocks(self.core, hidden, positions, groups)
 
     def post_hidden(self, hidden, positions, groups):
+        if self.layout == "huginn":
+            hidden = self.norm(hidden)
         return self.norm(self._blocks(self.post, hidden, positions, groups))
 
     def readout_recurrent(self, hidden, positions, groups):
@@ -254,6 +341,7 @@ class RavenForCausalLM(nn.Module):
             ".attn.proj.": ".self_attn.o_proj.",
             ".attn.q_norm.": ".self_attn.q_norm.",
             ".attn.k_norm.": ".self_attn.k_norm.",
+            ".attn.qk_bias": ".self_attn.qk_bias",
             ".mlp.fc.": ".mlp.gate_up_proj.",
             ".mlp.proj.": ".mlp.down_proj.",
             ".norm_1.": ".post_attention_layernorm."
@@ -262,6 +350,8 @@ class RavenForCausalLM(nn.Module):
             ".norm_2.": ".post_feedforward_layernorm."
             if self.post_norm
             else ".post_attention_layernorm.",
+            ".norm_3.": ".pre_feedforward_layernorm.",
+            ".norm_4.": ".post_feedforward_layernorm.",
         }
         for source, target in replacements.items():
             name = name.replace(source, target)
