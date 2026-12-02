@@ -216,3 +216,10 @@
 - E8 original2K TP2 strict parity18/18; batch8 decode267.23–269.61tok/s vs pairedAR131.94–132.30. This asynchronous fixture is distinct from the E9 batch-envelope sweep.
 - E8 profiler audit: TP2 356 worker spans (314 mixed-phase), TP1 184 (176 mixed-phase), exactly one cudaGraphLaunch per worker span. Instrumented step p50/p95 TP2 10.21/13.00ms and TP1 14.69/17.13ms; diagnostic only.
 - E10 Raven nativeAR service completed21 requests, exit0;8 identical static prompts produced one unique output. This establishes readiness/repeatability, not HF numerical equivalence or Raven LCS parity.
+
+## E13 candidate plan: native oracle launcher rank registration
+
+- E12 reference generation completed for Huginn and Raven (3 prompts ×8 predictions, actual32 loops). Native oracle exited before constructing embeddings: legacy publish shim omitted the mandatory SpawnRanks bundle. This is a harness startup failure, not a numerical result.
+- Purpose/steps/scope: replace the oracle's legacy context shim with runtime_context.publish(role=test, ranks=SpawnRanks(world_rank=0,gpu_id=0)); model source unchanged.
+- Success/risks: real TP1 process groups and model construction agree on rank; do not mock projections, weights or target arithmetic. No changes to logits/token thresholds.
+- Validation: compile/diff, same saved actual HF latent inputs and outputs, full native numerical oracle for each model, then service only after math gate. Preserve E12 failed log, write new E13 artifacts.

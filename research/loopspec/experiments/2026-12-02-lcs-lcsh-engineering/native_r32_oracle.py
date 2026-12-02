@@ -77,11 +77,13 @@ def native(args):
     from safetensors import safe_open
     from sglang.srt.configs.raven import RavenConfig
     from sglang.srt.models.raven import RavenForCausalLM
-    from sglang.srt.server_args import ServerArgs, set_global_server_args_for_scheduler
+    from sglang.srt.server_args import ServerArgs
+    from sglang.srt.runtime_context import SpawnRanks, publish
     from sglang.srt.distributed.parallel_state import init_distributed_environment, initialize_model_parallel
     config = RavenConfig(**json.loads((args.model / 'config.json').read_text()))
-    set_global_server_args_for_scheduler(ServerArgs(model_path=str(args.model), dtype='bfloat16',
-        disable_cuda_graph=True, attention_backend='triton'))
+    publish(ServerArgs(model_path=str(args.model), dtype='bfloat16',
+        disable_cuda_graph=True, attention_backend='triton'), role='test',
+        ranks=SpawnRanks(world_rank=0, gpu_id=0))
     init_distributed_environment(world_size=1, rank=0, local_rank=0,
         distributed_init_method=f'tcp://127.0.0.1:{args.port}', backend='nccl')
     initialize_model_parallel()
