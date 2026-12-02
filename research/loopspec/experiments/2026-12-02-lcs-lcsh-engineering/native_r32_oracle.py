@@ -81,6 +81,38 @@ class SDPA(nn.Module):
         return y.transpose(1, 2).reshape(-1, self.heads * self.dim)
 
 
+def shape_audit(model, args):
+    fixture = torch.load(args.reference, map_location="cpu", weights_only=False)
+    states = [core.reshape(-1, model.config.hidden_size)[-1]
+              for run in fixture["runs"] for step in run["steps"] for core in step["core"]]
+    inputs = torch.stack(states).cuda()
+    results = []
+    def compare(name, function, value):
+        expected = function(value)
+        for chunk in (1, 9, 32):
+            actual = torch.cat([function(part) for part in value.split(chunk)])
+            results.append({"operator": name, "chunk": chunk, "rows": len(value),
+                            "different_elements": (actual != expected).sum().item(),
+                            "max_error": (actual.float()-expected.float()).abs().max().item()})
+    for index, block in enumerate(model.layers):
+        for name in ("input_layernorm", "post_attention_layernorm",
+                     "pre_feedforward_layernorm", "post_feedforward_layernorm"):
+            op = getattr(block, name, None)
+            if op is not None:
+                compare(f"layer{index}.{name}", op, inputs)
+        # Keep GEMM diagnostics bounded while spanning all32 core depths.
+        value = inputs[:32]
+        compare(f"layer{index}.qkv", lambda x: block.self_attn.qkv_proj(x)[0], value)
+        compare(f"layer{index}.mlp", block.checkpoint_mlp, value)
+    compare("final_norm", model.norm, inputs)
+    compare("adapter", lambda x: model.adapter(x)[0], torch.cat((inputs[:32], inputs[:32]), -1))
+    report = {"model": str(args.model), "torch": torch.__version__,
+              "reference": str(args.reference), "diagnostic_only": True, "components": results,
+              "all_exact": all(x["different_elements"] == 0 for x in results)}
+    args.output.write_text(json.dumps(report, indent=2)+"\n")
+    print(json.dumps({"all_exact": report["all_exact"], "different": [r for r in results if r["different_elements"]]}, indent=2))
+
+
 def native(args):
     from safetensors import safe_open
     from sglang.srt.configs.raven import RavenConfig
@@ -104,6 +136,8 @@ def native(args):
                 for name in handle.keys():
                     yield name, handle.get_tensor(name)
     loaded = model.load_weights(weights())
+    if args.shape_audit:
+        return shape_audit(model, args)
     attention = []
     for block in model.layers:
         attn = block.self_attn
@@ -151,6 +185,7 @@ def main():
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--write-reference', action='store_true')
+    parser.add_argument('--shape-audit', action='store_true')
     parser.add_argument('--initial-states', type=Path)
     parser.add_argument('--steps', type=int, default=8)
     parser.add_argument('--port', type=int, default=31581)

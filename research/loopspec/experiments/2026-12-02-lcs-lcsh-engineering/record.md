@@ -382,3 +382,18 @@
 
 - Commit515ccb2a1: initializer legacy5/5 exact actualTorch2.8 states; position-mode5/5 reorder/chunk/padding/eager/graph cases pass, 1048576 samples/case and empirical CDF distance<=.001421. Initializer process exit0.
 - Real services still fail strict parity: Raven17/21 (single0@126, static0@126, static7@87, dynamic0@69), Huginn18/21 (single0/dynamic0/reuse0@17). Both complete all21 requests and mixed-depth traces pass; controllerexit1. Raven repeated-promptAR becomes invariant; HuginnstaticAR remains89tokens versus65single/dynamic. RNG invariance is necessary but not sufficient; retain numerical diagnostics. No R32 speed claim. All allowed GPUs returned0MiB.
+
+## E29 diagnostic plan: actual-checkpoint operator shape audit
+
+1. Purpose: isolate remaining R32 service divergence using saved actual HF core states and loaded checkpoint weights; random RMS inputs in E28 show changed FP32 means but no BF16 differences, which is not a root-cause proof.
+2. Steps: extend the existing native model oracle with a diagnostic mode comparing each checkpoint norm, QKV projection, MLP and injection adapter across chunks1/9/32 using identical real input rows and the same invariant GEMM setup as services.
+3. Scope: task native_r32_oracle.py only; production math unchanged. Reuse E16 actual-HF saved states without rewriting them.
+4. Success: complete component-wise exact/difference counts and maximum errors; this is diagnostic evidence, not a relaxed correctness gate. If all components are invariant, trace attention/prefill ownership next.
+5. Risks: synthetic rearrangement of real states does not reproduce entire service state; no claim of end-to-end quality or performance follows. Preserve all failures and full-depth execution.
+6. Validation: compile/diff, Git sync only after E28 services finish; fresh idleGPU3 load one model at a time. Save numeric diagnostics in e29 and retain source SHA/env.
+
+### E28 result
+
+- Commit09e1b6569: full-depth AR graph services all complete. Ouro21/21 strict tokens/stops pass (exit0); Raven17/21 andHuginn19/21 fail (exit1). Raven full-graphAR equals E27CDB-AR21/21; Huginn20/21, still batch-dependent. All allowed GPUs released0MiB.
+- OuroAR dynamic trace has127 cudaGraphLaunch calls; each belongs to a distinct scheduler.forward span with exactly1launch. Other137 scheduler spans contain0launches. Short-prompt static8 (not2K): AR106.7509tok/s,LCS337.6861tok/s. Full matrix must be remeasured with this explicitly labeled comparator.
+- E28 initializer/regression process exit0. Random RMS diagnostic has FP32 mean changes across chunks, but final BF16 equality for all18cases. This does not prove actual checkpoint activations are invariant; E29 audits those.
