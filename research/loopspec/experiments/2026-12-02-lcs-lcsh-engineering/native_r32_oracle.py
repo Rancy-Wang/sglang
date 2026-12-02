@@ -154,12 +154,35 @@ def packed_audit(model, args):
         attn.attn = nn.ModuleList(NativeCausalAttention(attn.num_heads, attn.num_kv_heads, attn.head_dim, len(ids))
                                  for _ in attn.attn)
         attention.extend(attn.attn)
+    focus_depth, focus_blocks = (7, (1, 2)) if model.layout == "huginn" else (5, (3, 4))
+    trace = {"counts": {}, "values": {}, "positions": None}
+    def hook(name):
+        def capture(module, inputs, output):
+            index = trace["counts"].get(name, 0)
+            trace["counts"][name] = index + 1
+            if index != focus_depth:
+                return
+            output = output[0] if isinstance(output, tuple) else output
+            for label, value in (("input", inputs[0]), ("output", output)):
+                key = name + "." + label
+                if key not in trace["values"]:
+                    trace["values"][key] = torch.empty((len(ids), *value.shape[1:]), device=value.device, dtype=value.dtype)
+                trace["values"][key][trace["positions"]] = value
+        return capture
+    handles = []
+    for name, module in model.named_modules():
+        if any(name.startswith(f"core.{index}.") for index in focus_blocks) and name.split(".")[-1] in (
+            "input_layernorm", "post_attention_layernorm", "pre_feedforward_layernorm", "post_feedforward_layernorm",
+            "qkv_proj", "o_proj", "gate_up_proj", "down_proj"):
+            handles.append(module.register_forward_hook(hook(name)))
     def evaluate(chunk):
+        trace["values"] = {}
         states = torch.empty((len(ids), 33, model.config.hidden_size), device="cuda", dtype=torch.bfloat16)
         logits = []
         for start in range(0, len(ids), chunk):
             current = ids[start:start+chunk]
             pos = torch.arange(start, start+len(current), device="cuda")
+            trace["positions"], trace["counts"] = pos, {}
             for attn in attention:
                 attn.positions = pos
             hidden, injected = model.prepare_recurrent(current, pos, None)
@@ -168,7 +191,7 @@ def packed_audit(model, args):
                 hidden = model.advance_recurrent(hidden, pos, [(depth, 0, len(current), None, None)], injected)
                 states[pos, depth+1] = hidden
             logits.append(model.readout_recurrent(hidden, pos, [(31, 0, len(current), None, None)]))
-        return states, torch.cat(logits), [{k: v.clone() for k, v in attn.history.items()} for attn in attention]
+        return states, torch.cat(logits), [{k: v.clone() for k, v in attn.history.items()} for attn in attention], trace["values"]
     sequential = evaluate(1)
     packed = evaluate(8)
     def difference(a, b):
@@ -181,6 +204,9 @@ def packed_audit(model, args):
               "states": difference(sequential[0], packed[0]), "logits": difference(sequential[1], packed[1]),
               "attention": [{"layer": i, **{name: difference(a[name], b[name]) for name in a}}
                             for i, (a, b) in enumerate(zip(sequential[2], packed[2]))]}
+    report["focused_operators"] = {name: difference(sequential[3][name], packed[3][name]) for name in sequential[3]}
+    for handle in handles:
+        handle.remove()
     report["all_exact"] = not report["states"]["different_elements"] and not report["logits"]["different_elements"]
     args.output.write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps({k: v for k, v in report.items() if k != "attention"}, indent=2))

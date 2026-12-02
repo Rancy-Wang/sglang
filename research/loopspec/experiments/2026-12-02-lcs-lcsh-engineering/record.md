@@ -407,3 +407,13 @@
 4. Success: retain complete exact/error counts and first differing layer/token/operator; all-exact means investigate scheduler/private-slot behavior next. This is a diagnostic and cannot stand in for service parity.
 5. Risks: isolated backend lacks production allocator/CDB; its sequential and packed paths share the native attention operator, so this tests packing/numeric behavior rather than independently proving attention mathematics.
 6. Validation: compile/diff, Git sync, fresh idleGPU3 one model at a time; immutable E16 fixture, invariant GEMM env, sourceSHA and output JSON retained under e30.
+
+### E30 result / E31 focused arithmetic trace plan
+
+- Commit596339770: isolated native target packing reproduces differences without CDB scheduler/private allocator: Raven first affected token4, after core recurrence5; Huginn token10, after recurrence7. Earliest chronological attention discrepancy is already in Q/K/V (Raven coreblock4 atdepth5; Huginn coreblock2 atdepth7); preceding attention outputs match. Therefore focus on arithmetic between those attention calls rather than changing KV ownership speculatively. Diagnostic processes exit0; all GPUs released.
+1. Purpose: identify the first exact operator that diverges on the reproduced actual model trajectory.
+2. Steps: attach diagnostic forward hooks to norm/linear modules in the immediately preceding and first affected core blocks, at the exact recurrence. Capture identical-position input/output for sequential versus packed execution.
+3. Scope: existing native_r32_oracle.py only; no production changes.
+4. Success: component input/output error counts identify whether a norm, projection, activation-adjacent input or other transition first changes. No tolerance or gate changes.
+5. Risks: hooks add synchronization/memory and are diagnostic-only; do not report timing. Hooks copy tensors and return no replacement values.
+6. Validation: compile/diff, Git sync, freshGPU3 run both existing packed audits, inspect focused records before proposing a production correction.
