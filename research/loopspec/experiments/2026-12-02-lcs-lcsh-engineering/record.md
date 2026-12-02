@@ -270,3 +270,12 @@
 - Success: Huginn native AR loads/captures/generates the21-request workload within checkpoint limits. Longer4K+128 benchmark will require an explicitly recorded context extension and separate correctness validation, not a silent global bypass.
 - Risks: requested context versus fixture token budget; keep max context and token counts in launch.json. No inference depth or weight changes.
 - Validation: compile, generated-command check, freshGPU2 AR readiness after Raven's current service completes. Existing E9/E17 clones stay frozen.
+
+## E19 candidate plan: role-aware R32 KV capacity without unused coda planes
+
+1. Purpose: native full-depth Raven/Huginn AR currently allocates32 coda KV copies although only final coda executes. This inflates logical attention layers324→200(Raven),194→132(Huginn) when corrected, without merging any recurrent-core depths.
+2. Steps: describe role(layer_count,depth_count) in RavenConfig; default target-only coda plane with explicit full-depth-plane compatibility option. Model's post attention IDs and timeline pool capacities derive from the same description. Normalize a role's depth to0 only when its declared plane count is1.
+3. Scope: configs/raven.py, models/raven.py, mem_cache/timeline_pool.py and task native oracle. No production file added. Full target core retains32 distinct planes; no draft-state/target-state aliasing is enabled implicitly. Raven LCS/LoopSpec remain rejected until their independent gates.
+4. Success: identical native/HF math and exact pre/post service token+stop outputs; memory capacity accounting equals actual allocated role sizes. Explicit legacy32-coda-plane mode stays available for diagnostics. Ordinary AR first, CDB opt-in remains a separate later candidate.
+5. Risks: role-depth translation, old timeline users, zero-role Ouro config, hidden-state-independent logical IDs. Preserve default constructor behavior for existing slot-map tests and Ouro; all sharing must come from explicit role plane counts.
+6. Verify local syntax/config dimensions and CPU slot mapping tests, same-runtime native/HF oracle, then independent AR services with same fixture/seed on same GPUs. Current E9/E17 measurement clones remain frozen and untouched.

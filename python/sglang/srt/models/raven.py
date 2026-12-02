@@ -204,7 +204,7 @@ class RavenForCausalLM(nn.Module):
         )
         self.pre = build(p, "pre", 0, p, 1)
         self.core = build(c, "core", p, c, r)
-        self.post = build(o, "post", p + c * r, o, r)
+        self.post = build(o, "post", p + c * r, o, config.post_kv_repeats)
         norm_class = RMSNorm if self.post_norm else CheckpointRMSNorm
         self.norm = norm_class(config.hidden_size, eps=config.norm_eps)
         self.lm_head = ParallelLMHead(
@@ -243,7 +243,7 @@ class RavenForCausalLM(nn.Module):
                     else nullcontext()
                 ):
                     parts.append(
-                        attn.attn[depth](
+                        attn.attn[depth if len(attn.attn) > 1 else 0](
                             q[start:end], k[start:end], v[start:end], batch
                         )
                     )
@@ -299,6 +299,8 @@ class RavenForCausalLM(nn.Module):
             else set()
         )
         final = self.config.mean_recurrence - 1
+        if self.config.post_kv_repeats == 1 and endpoints - {final + 1}:
+            raise ValueError("Intermediate coda endpoints require explicit depth-separated post KV")
         runtime = getattr(self, "timeline_runtime", None)
         if runtime is not None:
             runtime.ensure_prefill(forward_batch.out_cache_loc, endpoints | {final + 1})

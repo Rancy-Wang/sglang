@@ -113,6 +113,31 @@ class TestRecurrentAdmission(unittest.TestCase):
         self.assertEqual(component.pending[0].depth, 2)
 
 class TestFixedPlanes(unittest.TestCase):
+    def test_target_coda_capacity_keeps_all_core_depths(self):
+        from sglang.srt.configs.raven import RavenConfig
+        from sglang.srt.mem_cache.timeline_pool import FixedDepthSlots
+        huginn = RavenConfig()
+        raven = RavenConfig(n_layers_in_prelude=4, n_layers_in_recurrent_block=6,
+                            n_layers_in_coda=4)
+        self.assertEqual(huginn.logical_attention_layers, 132)
+        self.assertEqual(raven.logical_attention_layers, 200)
+        self.assertEqual(RavenConfig(post_kv_repeats=32).logical_attention_layers, 194)
+        for cls in (FixedDepthSlots, TimelineSlots):
+            planes = cls(8, 32, {"pre": 2, "core": 4, "post": 2}, "cpu",
+                         {"pre": 1, "core": 32, "post": 1})
+            for depth in range(32):
+                planes.ensure([1, 2], "core", depth)
+            planes.ensure([1, 2], "post", 31)
+            core = planes.maps["core"][:, :3]
+            self.assertEqual(core[:, 0].tolist(), [0] * 32)
+            self.assertEqual(len(set(core[:, 1:].flatten().tolist())), 64)
+            self.assertEqual(planes.maps["post"].shape, (1, 9))
+            self.assertNotEqual(int(planes.maps["post"][0, 1]), 0)
+            planes.release(torch.tensor([1, 2]))
+            if cls is TimelineSlots:
+                self.assertEqual(planes.live_slots, 0)
+                self.assertFalse(planes.maps["post"].count_nonzero())
+
     def test_distinct_planes_and_stable_logical_reuse(self):
         from sglang.srt.mem_cache.timeline_pool import FixedDepthSlots
         planes = FixedDepthSlots(8, 4, {"pre": 1, "core": 1, "post": 0}, "cpu")

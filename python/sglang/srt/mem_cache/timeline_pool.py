@@ -18,11 +18,14 @@ from sglang.srt.mem_cache.memory_pool import KvBufferDesc, MHATokenToKVPool
 
 class TimelineSlots:
     static = False
-    def __init__(self, size, repeats, roles, device):
+    def __init__(self, size, repeats, roles, device, role_repeats=None):
         self.size, self.repeats, self.roles, self.device = size, repeats, roles, device
+        self.role_repeats = role_repeats or {
+            role: 1 if role == "pre" else repeats for role in roles
+        }
         self.maps = {
             role: torch.zeros(
-                (1 if role == "pre" else repeats, size + 1),
+                (self.role_repeats[role], size + 1),
                 dtype=torch.int64,
                 device=device,
             )
@@ -34,7 +37,7 @@ class TimelineSlots:
     def clear(self):
         self.entries = {}
         self.free_ids = {
-            role: list(range(1, self.size * (1 if role == "pre" else self.repeats) + 1))
+            role: list(range(1, self.size * self.role_repeats[role] + 1))
             for role in self.maps
         }
         for table in self.maps.values():
@@ -43,6 +46,8 @@ class TimelineSlots:
     def ensure(self, logical_ids, role, depth):
         if role not in self.maps:
             return
+        if self.role_repeats[role] == 1:
+            depth = 0
         values = (
             logical_ids.tolist()
             if isinstance(logical_ids, torch.Tensor)
@@ -101,12 +106,12 @@ class FixedDepthSlots:
 
     static = True
 
-    def __init__(self, size, repeats, roles, device):
+    def __init__(self, size, repeats, roles, device, role_repeats=None):
         ids = torch.arange(size + 1, dtype=torch.int64, device=device)
         self.maps = {}
         for role, count in roles.items():
             if count:
-                depths = 1 if role == "pre" else repeats
+                depths = (role_repeats or {}).get(role, 1 if role == "pre" else repeats)
                 self.maps[role] = ids[None, :] + size * torch.arange(depths, device=device)[:, None]
                 self.maps[role][:, 0] = 0
 
@@ -118,6 +123,8 @@ class FixedDepthSlots:
 
     def ensure(self, logical_ids, role, depth):
         # No host readback or map mutation at token boundaries.
+        if role in self.maps and len(self.maps[role]) == 1:
+            depth = 0
         if role in self.maps and not 0 <= depth < len(self.maps[role]):
             raise ValueError("Invalid fixed KV plane")
 
@@ -126,21 +133,22 @@ class TimelineTokenToKVPool(MHATokenToKVPool):
     def __init__(self, size, *, recurrent_config, fixed_depth_slots=False, **kwargs):
         self.logical_size = size
         self.repeats = recurrent_config.total_ut_steps
-        if recurrent_config.model_type == "ouro":
-            p, c, o = 0, recurrent_config.num_hidden_layers, 0
+        if hasattr(recurrent_config, "recurrent_kv_layout"):
+            layout = recurrent_config.recurrent_kv_layout
+        elif recurrent_config.model_type == "ouro":
+            layout = {"pre": (0, 1), "core": (recurrent_config.num_hidden_layers, self.repeats), "post": (0, self.repeats)}
         else:
-            p, c, o = (
-                recurrent_config.n_layers_in_prelude,
-                recurrent_config.n_layers_in_recurrent_block,
-                recurrent_config.n_layers_in_coda,
-            )
-        self.roles = {"pre": p, "core": c, "post": o}
-        self.logical_to_physical = (
-            list(range(p))
-            + [p + i for _ in range(self.repeats) for i in range(c)]
-            + [p + c + i for _ in range(self.repeats) for i in range(o)]
-        )
-        self.capacities = [size] * p + [size * self.repeats] * (c + o)
+            raise ValueError("Recurrent model must declare its KV role layout")
+        self.roles = {role: layout[role][0] for role in ("pre", "core", "post")}
+        self.role_repeats = {role: layout[role][1] for role in self.roles}
+        self.logical_to_physical, self.capacities = [], []
+        offset = 0
+        for role, count in self.roles.items():
+            repeats = self.role_repeats[role]
+            self.logical_to_physical.extend(offset + i for _ in range(repeats) for i in range(count))
+            self.capacities.extend([size * repeats] * count)
+            offset += count
+        p, c, o = self.roles.values()
         if (
             kwargs.get("post_capture_active")
             or kwargs.get("quant_method") is not None
@@ -158,7 +166,7 @@ class TimelineTokenToKVPool(MHATokenToKVPool):
         )
         super().__init__(size * self.repeats, **kwargs)
         slots_cls = FixedDepthSlots if fixed_depth_slots else TimelineSlots
-        self.timeline = slots_cls(size, self.repeats, self.roles, self.device)
+        self.timeline = slots_cls(size, self.repeats, self.roles, self.device, self.role_repeats)
         logging.getLogger(__name__).info(
             "Recurrent timeline KV: physical_layers=%d logical_layers=%d full_depth_capacity=%d core_slots=%d",
             p + c + o,
@@ -303,6 +311,8 @@ class TimelineRuntime:
     def bind(self, batch, role, depth):
         if role not in self.pool.timeline.maps:
             return batch
+        if len(self.pool.timeline.maps[role]) == 1:
+            depth = 0
         key = (role, depth)
         mapping = self.pool.timeline.maps[role][depth]
         self.tables[key].copy_(mapping[self.source.long()])
@@ -314,6 +324,8 @@ class TimelineRuntime:
     def target_batch(self, batch, role, depth):
         if role not in self.pool.timeline.maps:
             return batch, self.backend
+        if len(self.pool.timeline.maps[role]) == 1:
+            depth = 0
         mapped = self.bind(batch, role, depth)
         backend = self.backends[(role, depth)]
         backend.init_forward_metadata(mapped)
@@ -376,7 +388,7 @@ class MixedTimelineRuntime:
         if depths.shape != (count,):
             raise ValueError("One recurrent depth is required per sequence")
         mapping = self.pool.timeline.maps[role]
-        if role == "pre":
+        if mapping.shape[0] == 1:
             depths = torch.zeros_like(depths)
         # The scratch rows are execution-row identities, not source Req ids.
         # Mask stale cells beyond the current prefix before using them as ids.

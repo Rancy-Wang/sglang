@@ -22,6 +22,7 @@ class RavenConfig(PretrainedConfig):
         intermediate_size=17920,
         block_size=4096,
         mean_recurrence=32,
+        post_kv_repeats=1,
         n_layers_in_prelude=2,
         n_layers_in_recurrent_block=4,
         n_layers_in_coda=2,
@@ -47,6 +48,7 @@ class RavenConfig(PretrainedConfig):
         self.n_layers_in_recurrent_block = n_layers_in_recurrent_block
         self.n_layers_in_coda = n_layers_in_coda
         self.mean_recurrence = mean_recurrence
+        self.post_kv_repeats = post_kv_repeats
         self.total_ut_steps = mean_recurrence
         self.norm_eps = self.rms_norm_eps = norm_eps
         self.bias = self.attention_bias = bias
@@ -81,6 +83,8 @@ class RavenConfig(PretrainedConfig):
         )
         if type(mean_recurrence) is not int or mean_recurrence < 1:
             raise ValueError("Raven mean_recurrence must be a positive integer")
+        if type(post_kv_repeats) is not int or post_kv_repeats not in (1, mean_recurrence):
+            raise ValueError("post_kv_repeats must be 1 (target coda) or mean_recurrence")
         if (
             any(
                 type(n) is not int or n < 0
@@ -97,8 +101,15 @@ class RavenConfig(PretrainedConfig):
             raise ValueError("Raven serving requires test_time_noise=0")
 
     @property
+    def recurrent_kv_layout(self):
+        # A full target executes coda once. Intermediate draft coda timelines
+        # require explicit opt-in; core KV always remains depth-separated.
+        return {
+            "pre": (self.n_layers_in_prelude, 1),
+            "core": (self.n_layers_in_recurrent_block, self.mean_recurrence),
+            "post": (self.n_layers_in_coda, self.post_kv_repeats),
+        }
+
+    @property
     def logical_attention_layers(self):
-        # Post prefixes are depth dependent just like recurrent-core prefixes.
-        return self.n_layers_in_prelude + self.mean_recurrence * (
-            self.n_layers_in_recurrent_block + self.n_layers_in_coda
-        )
+        return sum(layers * depths for layers, depths in self.recurrent_kv_layout.values())
