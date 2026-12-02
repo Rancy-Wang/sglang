@@ -195,3 +195,9 @@
 - Success: compare BF16 state tensors to actual Torch2.8 initialization with same seed/shape; finite bounded samples and moments; CUDA Graph capture/replay with progressing random state; then native Raven AR service starts/generates. Full HF output gate and request-stable random latent ownership for future LCS remain separate required checks.
 - Risks: dtype rounding, altered RNG consumption, scale application and dependency imports causing idle-GPU controller checks to fail. Keep CPU controller CUDA visibility empty and model process explicitly bound to a freshly idle GPU.
 - Validation: source/compile checks, old-env reference generation then current-env exact initializer/graph oracle onGPU1, fresh nativeRaven AR service onGPU2. E9 measurement clone remains frozen.
+
+### E10 initializer validation / E11 accounting correction plan
+
+- E10 Torch2.8 actual-reference generation exit0; current-env native initializer exact5/5 BF16/FP32/zero/embedding-scale cases, graph replay and progressing RNG checks pass. e10/{torch28-states.pt,initial-state.json}; large tensor stays remote. NativeRaven fullAR service still pending.
+- E9 smoke streams complete, but broad text regex incorrectly marks server_args.retraction_policy as a real retraction. Measurements and raw request metadata are intact. Keep the frozen E9 sequence running; correct derived classifications from request num_retractions without mutating original artifacts.
+- E11 purpose/scope: change only task sweep classifier to actual per-request num_retractions, preserve token and failure gates; add pure negative regression for server argument text. No runtime kernel or measurement scheduling changes. Revalidate accounting locally; use saved raw rows to audit E9 cells. Any genuine nonzero retraction still invalidates full-B throughput.

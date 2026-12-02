@@ -29,6 +29,12 @@ def classify_failure(log):
     return "error"
 
 
+def has_retractions(rows):
+    if not rows or any("num_retractions" not in row["meta"] for row in rows):
+        raise ValueError("Missing request retraction ledger")
+    return any(row["meta"]["num_retractions"] > 0 for row in rows)
+
+
 def acceptance(rows, method):
     if method == "ar":
         return {"gamma": 1.0, "accept_rate_pct": None}
@@ -81,9 +87,9 @@ def measure_cell(args, fixture, method, length, batch):
         save(directory / "measurements.json", summaries)
         return output
 
-    status, error = "ok", None
+    status, error, measured_rows = "ok", None, []
     try:
-        run(launch, method, fixture, workload_fn=workload)
+        measured_rows = run(launch, method, fixture, workload_fn=workload)
     except Exception as failure:
         error = repr(failure)
         log = cell / method / "server.log"
@@ -92,7 +98,7 @@ def measure_cell(args, fixture, method, length, batch):
     log_path = cell / method / "server.log"
     log = log_path.read_text(errors="replace") if log_path.exists() else ""
     if status == "ok":
-        if re.search(r"retract(?:ed|ing|ion|s)?[^\n]*(?:request|req)|KV cache pool is full", log, re.I):
+        if has_retractions(measured_rows):
             status = "retraction_concurrency_invalid"
         elif not all(summary["decode_valid"] for summary in summaries):
             status = "invalid_decode_interval"
