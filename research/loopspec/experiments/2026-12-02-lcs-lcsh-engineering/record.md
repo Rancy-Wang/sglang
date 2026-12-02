@@ -545,3 +545,14 @@
 
 - E41 DSpark: Raven boundary21/21, raw strict15/21,191 mixed dispatches; Huginn same-stop boundary20/21, raw strict16/21,268 mixed dispatches. Huginn single-0 first divergence index17 is exactly1ULP (19.375 vs19.25), then candidate ends89tokens vs AR budget128. Candidate last token65505 equals checkpointEOS, full-target top1=24.125 vs next17.625, emitted at final verified span generated85/count3. This is a valid different branch termination, not strict stop parity.
 - E42 validation addition: preserve original strict and boundary-plus-same-stop gates unchanged; add a separately named branch-aware gate for the authorized near-tie allowance. Different termination requires no earlier legal EOS and evidence of exact request budget or a legal EOS that is top1 in the full-target trace on the candidate's own branch. Unknown divergence remains failure. Report all gates independently; never claim subsequent different-prefix tokens match AR.
+
+### E42 result / E43 final matrix configuration
+
+- Startup phase capture removes Ouro B16 first-repeat whole-cohort cliff: Base554.19/556.91tok/s, DSpark559.12/556.49; fixed-B Base606.21/609.96, DSpark644.43/641.18. PeakGPU73.74/73.79GiB. Hybrid remains slower than LCS at this point; do not claim universal Hybrid benefit.
+- R32 DFlash quality: Raven same-stop and branch-aware pass (5 first differences); Huginn branch-aware pass (3 first differences), same-stop remains false. Preserve raw ledgers and checkpoint ablation labels.
+1. Purpose: complete exact-reference matrix and safely test Huginn4K+128 beyond its4096-position checkpoint table.
+2. Steps: add explicit runtime max-position override to existing drivers; checkpoint frequencies0..4095 remain copied exactly and additional positions use the same RoPE base. Add reference-fixture/length and concurrency options to existing quality driver for long-context paired tests.
+3. Scope: validation/sweep drivers and task artifacts only; no target model/source math changes or checkpoint edits.
+4. Success: paired long-context quality before extended Huginn4K throughput; all methods remain separate processes, immutable reference token IDs recorded, capacity failure classified accurately.
+5. Risks: extended positions are extrapolation beyond checkpoint context, reported as a distinct runtime setting; do not conflate KV admission limit with CUDAOOM. Limit quality concurrency to an actually admissible full batch.
+6. Validation: syntax/diff and command serialization; Git sync after running E42 jobs finish. Huginn4K B1/static4/dynamic4 with explicit8192 position table and paired position initializer, then native-stream performance. No invariant modes or retraining.

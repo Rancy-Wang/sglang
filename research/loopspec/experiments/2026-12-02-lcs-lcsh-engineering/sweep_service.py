@@ -185,6 +185,7 @@ def main():
     parser.add_argument("--draft-checkpoint", type=Path)
     parser.add_argument("--full-graph-ar", action="store_true")
     parser.add_argument("--context-length", type=int, default=8192)
+    parser.add_argument("--model-max-position-embeddings", type=int, help="Explicit runtime RoPE table extension, paired across methods")
     args = parser.parse_args()
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
         parser.error("Only physical GPUs0,1,2,3,6 are authorized for this task")

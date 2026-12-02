@@ -228,6 +228,7 @@ def workload(url, fixture, directory, profile_cdb=False):
     for mode, limits in (("single", [128]), ("static", [128] * 8),
                          ("dynamic", [128, 16, 96, 8, 64, 32, 128, 24]),
                          ("reuse", [32, 8, 64, 16])):
+        limits = limits[:fixture.get("quality_concurrency", 8)]
         cases = [{"rid": f"{mode}-{i}", "mode": mode,
                   "input_ids": fixture["prompts"][i]["input_ids"],
                   "sampling_params": {"temperature": 0, "top_k": 1, "top_p": 1,
@@ -291,8 +292,13 @@ def command(args, method):
            "--cuda-graph-backend-prefill", "disabled"]
     if getattr(args, "fp32_lm_head", False):
         cmd += ["--enable-fp32-lm-head"]
+    overrides = {}
     if getattr(args, "recurrent_init_mode", None):
-        cmd += ["--json-model-override-args", json.dumps({"recurrent_init_mode": args.recurrent_init_mode})]
+        overrides["recurrent_init_mode"] = args.recurrent_init_mode
+    if getattr(args, "model_max_position_embeddings", None):
+        overrides["max_position_embeddings"] = args.model_max_position_embeddings
+    if overrides:
+        cmd += ["--json-model-override-args", json.dumps(overrides)]
     if getattr(args, "max_total_tokens", None) is not None:
         cmd += ["--max-total-tokens", str(args.max_total_tokens)]
     if "Ouro" in str(args.model):
@@ -407,12 +413,27 @@ def main():
     parser.add_argument("--profile-ar", action="store_true", help="Diagnostic only: profile AR dynamic workload")
     parser.add_argument("--eager", action="store_true", help="Diagnostic only: disable decode graph capture")
     parser.add_argument("--context-length", type=int, default=8192)
+    parser.add_argument("--model-max-position-embeddings", type=int, help="Explicit runtime RoPE table extension; checkpoint files are unchanged")
+    parser.add_argument("--reference-fixture", type=Path)
+    parser.add_argument("--prompt-length", type=int, choices=(2048, 4096))
+    parser.add_argument("--quality-concurrency", type=int, choices=(1, 2, 4, 8), default=8)
     args = parser.parse_args()
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
         parser.error("This task only allocates physical GPUs 0,1,2,3,6")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     fixture = fixtures(args.model)
+    fixture["quality_concurrency"] = args.quality_concurrency
+    if args.reference_fixture:
+        raw = args.reference_fixture.read_bytes()
+        reference_fixture = json.loads(raw)
+        if reference_fixture["model_path"] != str(args.model) or args.prompt_length is None:
+            parser.error("Reference fixture must match model and specify --prompt-length")
+        inputs = reference_fixture["input_ids"][str(args.prompt_length)]
+        fixture["prompts"] = [{"input_ids": inputs[i % len(inputs)]} for i in range(8)]
+        fixture["prompt_format"] = "exact_reference_token_ids_no_second_chat_template"
+        fixture["reference_fixture"] = str(args.reference_fixture)
+        fixture["reference_sha256"] = hashlib.sha256(raw).hexdigest()
     save(args.output / "fixture.json", fixture)
     save(args.output / "fixture-sha.json", {"sha256": hashlib.sha256(
         (args.output / "fixture.json").read_bytes()).hexdigest()})
