@@ -74,3 +74,9 @@
 6. 验证：本地 compile/diff；loopspec-test commit/push/pull；A12 GPU 1/0 启动前确认 0 MiB，复查内存/进程/端口；全矩阵完成后核验日志退出码、缓存 hash、GPU 释放。
 - 原 Huginn PID 2483628 已自然退出，当前无本任务 GPU 进程；不重启或中断任何存活任务。
 - 保留用户取消轮次预算上限的授权，继续编号 c4，不重置任务历史。
+- c4 提交 165e36a50146ed4bcad13ca7a870c4cd0aa0a6e7，本地 compile/diff 通过，push/pull 后远端 HEAD 一致。
+- Raven PID 2519910 / GPU 1、Huginn PID 2519997 / GPU 0，分别 logs/bench_raven_c4.log 与 logs/bench_huginn_c4.log，最终退出码均 0；两个 LCS gate 均 64/64。
+- 结果仍为 23 配置、138 项：132 项数值与 6 项 OOM，无缺失；所有 R32 row.use_quest=False；三份 Phase A hash 不变且方法数据逐项一致。
+- 最新排名：Ouro Hybrid 7/7；Raven LCS 8/9、Hybrid 1/9；Huginn LCS 3/7、Hybrid 2/7、LoopCache 2/7。旧 c3 结果及排名保留为历史，不混合。
+- 2026-12-02T18:08:29+08:00，GPU 0/1/2/3/6 均 0 MiB，本轮进程已自然退出；未操作 4/5/7。
+- 当前报告与 evidence/{raven,huginn}_6methods.json 已更新到 c4；最新审计为 evidence/completion-audit-c4.json，旧 completion-audit.json 为 c3 历史。

@@ -4,19 +4,19 @@
   "gate": {
     "Floodgate": {
       "agree": "64/64",
-      "tok_s": 29.75,
+      "tok_s": 29.73,
       "gamma": 3.3,
       "accept_rate": 0.697
     },
     "LCS_v2": {
       "agree": "64/64",
-      "tok_s": 49.5,
+      "tok_s": 49.54,
       "gamma": 6,
       "accept_rate": 0.9649
     },
     "Hybrid_d4_L2k": {
       "agree": "64/64",
-      "tok_s": 47.41,
+      "tok_s": 47.37,
       "gamma": 5.833,
       "accept_rate": 0.8286,
       "head": 0.9508,
@@ -24,7 +24,7 @@
       "skip": 0
     },
     "Hybrid_d4_L4k": {
-      "tok_s": 22.38,
+      "tok_s": 22.42,
       "gamma": 2.87,
       "accept_rate": 0.6515,
       "head": 0.8298,
@@ -33,7 +33,7 @@
     },
     "Hybrid_d8_L2k": {
       "agree": "64/64",
-      "tok_s": 27.85,
+      "tok_s": 27.86,
       "gamma": 3.045,
       "accept_rate": 0.6716,
       "head": 0.9737,
@@ -41,7 +41,7 @@
       "skip": 0
     },
     "Hybrid_d8_L4k": {
-      "tok_s": 22.71,
+      "tok_s": 22.74,
       "gamma": 2.6,
       "accept_rate": 0.6154,
       "head": 0.9487,
@@ -56,21 +56,21 @@
       "B": 1,
       "use_quest": false,
       "AR": {
-        "dt": 11.611036988906562,
+        "dt": 11.61440477380529,
         "tok_s": 11.02,
         "gamma": 1,
         "accept_rate": 1
       },
       "Floodgate": {
-        "tok_s": 35.08,
+        "tok_s": 35.05,
         "gamma": 3.879,
         "accept_rate": 0.748,
         "draft_gpu_ms": 14.835,
-        "verify_gpu_ms": 95.281
+        "verify_gpu_ms": 95.403
       },
       "LCS_v2": {
-        "dt": 2.284639866091311,
-        "tok_s": 56.9,
+        "dt": 2.2829928109422326,
+        "tok_s": 56.94,
         "gamma": 6.842,
         "accept_rate": 0.9823,
         "accept_head": 0.9823,
@@ -79,15 +79,15 @@
         "avg_tail_T": 0
       },
       "Hybrid_LCS_DFlash_K8": {
-        "tok_s": 54.05,
+        "tok_s": 54.08,
         "gamma": 6.6,
         "accept_rate": 0.8889,
         "accept_head": 0.9737,
         "accept_tail": 0.0833,
         "reuse_rate": 1,
         "tail_skip_rate": 0.25,
-        "draft_gpu_ms": 1.625,
-        "verify_gpu_ms": 119.378
+        "draft_gpu_ms": 1.629,
+        "verify_gpu_ms": 119.457
       },
       "LoopSpec": {
         "tok_s": 24.78,
@@ -105,7 +105,7 @@
       "B": 2,
       "use_quest": false,
       "AR": {
-        "dt": 12.933202361688018,
+        "dt": 12.934579323977232,
         "tok_s": 19.79,
         "gamma": 1,
         "accept_rate": 1
@@ -114,12 +114,12 @@
         "tok_s": 59.58,
         "gamma": 3.686,
         "accept_rate": 0.7344,
-        "draft_gpu_ms": 16.595,
-        "verify_gpu_ms": 106.731
+        "draft_gpu_ms": 16.6,
+        "verify_gpu_ms": 106.727
       },
       "LCS_v2": {
-        "dt": 3.1606693249195814,
-        "tok_s": 83.84,
+        "dt": 3.163121623918414,
+        "tok_s": 83.78,
         "gamma": 5.761,
         "accept_rate": 0.9648,
         "accept_head": 0.9648,
@@ -128,15 +128,15 @@
         "avg_tail_T": 0
       },
       "Hybrid_LCS_DFlash_K8": {
-        "tok_s": 80.19,
+        "tok_s": 79.93,
         "gamma": 5.652,
         "accept_rate": 0.888,
         "accept_head": 0.9495,
         "accept_tail": 0.3043,
         "reuse_rate": 0.8913,
         "tail_skip_rate": 0.087,
-        "draft_gpu_ms": 2.252,
-        "verify_gpu_ms": 137.704
+        "draft_gpu_ms": 2.256,
+        "verify_gpu_ms": 137.697
       },
       "LoopSpec": {
         "tok_s": 35.89,
@@ -154,21 +154,21 @@
       "B": 4,
       "use_quest": false,
       "AR": {
-        "dt": 15.181351008825004,
+        "dt": 15.180281443987042,
         "tok_s": 33.73,
         "gamma": 1,
         "accept_rate": 1
       },
       "Floodgate": {
-        "tok_s": 95.02,
+        "tok_s": 95.03,
         "gamma": 3.447,
         "accept_rate": 0.7126,
-        "draft_gpu_ms": 19.388,
-        "verify_gpu_ms": 125.232
+        "draft_gpu_ms": 19.389,
+        "verify_gpu_ms": 125.251
       },
       "LCS_v2": {
-        "dt": 4.162338314112276,
-        "tok_s": 126.13,
+        "dt": 4.161948562134057,
+        "tok_s": 126.14,
         "gamma": 5.048,
         "accept_rate": 0.9335,
         "accept_head": 0.9335,
@@ -177,7 +177,7 @@
         "avg_tail_T": 0
       },
       "Hybrid_LCS_DFlash_K8": {
-        "tok_s": 126.22,
+        "tok_s": 126.41,
         "gamma": 5.19,
         "accept_rate": 0.8397,
         "accept_head": 0.9379,
@@ -185,7 +185,7 @@
         "reuse_rate": 0.87,
         "tail_skip_rate": 0,
         "draft_gpu_ms": 2.525,
-        "verify_gpu_ms": 160.579
+        "verify_gpu_ms": 160.582
       },
       "LoopSpec": {
         "tok_s": 51.8,
@@ -201,9 +201,9 @@
     {
       "L": 2048,
       "B": 8,
-      "use_quest": true,
+      "use_quest": false,
       "AR": {
-        "dt": 16.637774602975696,
+        "dt": 16.637658684980124,
         "tok_s": 61.55,
         "gamma": 1,
         "accept_rate": 1
@@ -233,20 +233,20 @@
       "B": 1,
       "use_quest": false,
       "AR": {
-        "dt": 12.59298699023202,
-        "tok_s": 10.16,
+        "dt": 12.591440207324922,
+        "tok_s": 10.17,
         "gamma": 1,
         "accept_rate": 1
       },
       "Floodgate": {
-        "tok_s": 21.86,
+        "tok_s": 21.85,
         "gamma": 2.529,
         "accept_rate": 0.6047,
-        "draft_gpu_ms": 15.521,
-        "verify_gpu_ms": 99.826
+        "draft_gpu_ms": 15.522,
+        "verify_gpu_ms": 99.801
       },
       "LCS_v2": {
-        "dt": 5.002692023757845,
+        "dt": 5.002816253807396,
         "tok_s": 26.39,
         "gamma": 3.3,
         "accept_rate": 0.8519,
@@ -256,15 +256,15 @@
         "avg_tail_T": 0
       },
       "Hybrid_LCS_DFlash_K8": {
-        "tok_s": 26.91,
+        "tok_s": 26.87,
         "gamma": 3.447,
         "accept_rate": 0.7099,
         "accept_head": 0.8725,
         "accept_tail": 0.1379,
         "reuse_rate": 0.6316,
         "tail_skip_rate": 0,
-        "draft_gpu_ms": 2.245,
-        "verify_gpu_ms": 124.915
+        "draft_gpu_ms": 2.246,
+        "verify_gpu_ms": 124.927
       },
       "LoopSpec": {
         "tok_s": 14.84,
@@ -282,7 +282,7 @@
       "B": 2,
       "use_quest": false,
       "AR": {
-        "dt": 14.902528893202543,
+        "dt": 14.904798708856106,
         "tok_s": 17.18,
         "gamma": 1,
         "accept_rate": 1
@@ -291,12 +291,12 @@
         "tok_s": 36.02,
         "gamma": 2.417,
         "accept_rate": 0.5862,
-        "draft_gpu_ms": 17.963,
-        "verify_gpu_ms": 115.792
+        "draft_gpu_ms": 17.96,
+        "verify_gpu_ms": 115.776
       },
       "LCS_v2": {
-        "dt": 5.632001053076237,
-        "tok_s": 47.23,
+        "dt": 5.6326330550946295,
+        "tok_s": 47.22,
         "gamma": 3.5,
         "accept_rate": 0.8559,
         "accept_head": 0.8559,
@@ -305,15 +305,15 @@
         "avg_tail_T": 0
       },
       "Hybrid_LCS_DFlash_K8": {
-        "tok_s": 42.81,
+        "tok_s": 42.83,
         "gamma": 3.263,
         "accept_rate": 0.6988,
         "accept_head": 0.8458,
         "accept_tail": 0.1897,
         "reuse_rate": 0.6125,
         "tail_skip_rate": 0,
-        "draft_gpu_ms": 2.61,
-        "verify_gpu_ms": 148.713
+        "draft_gpu_ms": 2.611,
+        "verify_gpu_ms": 148.722
       },
       "LoopSpec": {
         "tok_s": 24.18,
@@ -329,10 +329,10 @@
     {
       "L": 4096,
       "B": 4,
-      "use_quest": true,
+      "use_quest": false,
       "AR": {
-        "dt": 19.10610615182668,
-        "tok_s": 26.8,
+        "dt": 19.108209981117398,
+        "tok_s": 26.79,
         "gamma": 1,
         "accept_rate": 1
       },
