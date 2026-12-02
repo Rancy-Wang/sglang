@@ -397,3 +397,13 @@
 - Commit09e1b6569: full-depth AR graph services all complete. Ouro21/21 strict tokens/stops pass (exit0); Raven17/21 andHuginn19/21 fail (exit1). Raven full-graphAR equals E27CDB-AR21/21; Huginn20/21, still batch-dependent. All allowed GPUs released0MiB.
 - OuroAR dynamic trace has127 cudaGraphLaunch calls; each belongs to a distinct scheduler.forward span with exactly1launch. Other137 scheduler spans contain0launches. Short-prompt static8 (not2K): AR106.7509tok/s,LCS337.6861tok/s. Full matrix must be remeasured with this explicitly labeled comparator.
 - E28 initializer/regression process exit0. Random RMS diagnostic has FP32 mean changes across chunks, but final BF16 equality for all18cases. This does not prove actual checkpoint activations are invariant; E29 audits those.
+
+### E29 result / E30 packed-target diagnostic plan
+
+- Commit80ebabb56: both actual-weight shape audits exit0; every tested norm/QKV/MLP/adapter is bitwise invariant across chunks1/9/32 using E16 HF core states. This excludes those tested inputs, not every possible service activation.
+1. Purpose: find the earliest numeric divergence between sequential target evaluation and packed verification on identical token IDs and causal KV prefixes.
+2. Steps: existing native oracle adds a native Triton decode backend with independently built causal CSR per token; replay one saved prompt plus continuation as chunks1 and8. Compare prelude, all32 target core outputs, final logits and each attention Q/K/V/output by layer/token.
+3. Scope: native_r32_oracle.py diagnostic only. No production algorithms, tolerance, model depth or weights changed.
+4. Success: retain complete exact/error counts and first differing layer/token/operator; all-exact means investigate scheduler/private-slot behavior next. This is a diagnostic and cannot stand in for service parity.
+5. Risks: isolated backend lacks production allocator/CDB; its sequential and packed paths share the native attention operator, so this tests packing/numeric behavior rather than independently proving attention mathematics.
+6. Validation: compile/diff, Git sync, fresh idleGPU3 one model at a time; immutable E16 fixture, invariant GEMM env, sourceSHA and output JSON retained under e30.
