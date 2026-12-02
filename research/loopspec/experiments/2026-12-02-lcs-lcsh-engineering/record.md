@@ -149,3 +149,9 @@
 - Success: production synthetic oracle verifies per-owner/per-position/per-depth KV values through reorder, graph/eager and greedy/sampling; sampling joint laws unchanged; strict native services/CDB pass; record graph+runtime memory. No unverified memory-saving claim.
 - Risks: shared graph pool aliasing, stale depth data at commit, lazy allocation captured accidentally. Every sampling buffer allocated outside capture, cross-graph bank remains outside shared pool; test alternate graph orders and owner reuse.
 - Validation: compile/diff, GPU CDB and joint-law oracles, then strict services and memory logs. E5 source stays frozen remotely until its process exits.
+
+### E6 first validation / E7 oracle correction plan
+
+- E6 cdb oracle exit1 at(owner1,phase3,layer1) before any service launch. Expected synthetic key was computed in integer arithmetic then cast, but production fixture computes two BF16 additions separately. Near300, tie rounding differs (e.g.301 rounds300 before+10, versus311 rounding312). This must be corrected in the independent expected-value construction, not by accepting approximate KV values.
+- E7 scope: fixture expected expression only, match defined BF16 operations and include actual/expected tensor values on failure. Re-run unchanged E6 runtime CDB and distribution tests, then independent services. Success remains exact KV equality and exact token/stop parity. No tolerance or gate reduction.
+- E5 full services both exit0;2K B1 LCS98.3–98.5tok/s, B8~151–153tok/s. Mixed-phase grouping overhead prevents realizing the kernel improvement. Need single shared core pass across phases; numerical gate still needs aggregation from recorded IDs.

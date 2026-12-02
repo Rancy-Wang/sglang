@@ -1,0 +1,147 @@
+{
+  "mixed_phase_dispatches": 338,
+  "examples": [
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 133,
+      "requests": [
+        {
+          "rid": "dynamic-0",
+          "phase": 3,
+          "position": 36
+        },
+        {
+          "rid": "dynamic-1",
+          "phase": 0,
+          "position": 35
+        }
+      ],
+      "gpu_stream_ms": 14.373920440673828
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 149,
+      "requests": [
+        {
+          "rid": "dynamic-1",
+          "phase": 1,
+          "position": 35
+        },
+        {
+          "rid": "dynamic-0",
+          "phase": 0,
+          "position": 40
+        }
+      ],
+      "gpu_stream_ms": 13.873408317565918
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 164,
+      "requests": [
+        {
+          "rid": "dynamic-1",
+          "phase": 2,
+          "position": 35
+        },
+        {
+          "rid": "dynamic-0",
+          "phase": 1,
+          "position": 40
+        }
+      ],
+      "gpu_stream_ms": 14.89247989654541
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 177,
+      "requests": [
+        {
+          "rid": "dynamic-1",
+          "phase": 3,
+          "position": 35
+        },
+        {
+          "rid": "dynamic-0",
+          "phase": 2,
+          "position": 40
+        }
+      ],
+      "gpu_stream_ms": 15.532256126403809
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 195,
+      "requests": [
+        {
+          "rid": "dynamic-0",
+          "phase": 3,
+          "position": 40
+        },
+        {
+          "rid": "dynamic-1",
+          "phase": 0,
+          "position": 36
+        }
+      ],
+      "gpu_stream_ms": 14.432319641113281
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 211,
+      "requests": [
+        {
+          "rid": "dynamic-1",
+          "phase": 1,
+          "position": 36
+        },
+        {
+          "rid": "dynamic-0",
+          "phase": 0,
+          "position": 44
+        }
+      ],
+      "gpu_stream_ms": 13.888863563537598
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 226,
+      "requests": [
+        {
+          "rid": "dynamic-1",
+          "phase": 2,
+          "position": 36
+        },
+        {
+          "rid": "dynamic-0",
+          "phase": 1,
+          "position": 44
+        }
+      ],
+      "gpu_stream_ms": 14.882816314697266
+    },
+    {
+      "file": "cdb-recurrent-2601055.jsonl",
+      "id": 239,
+      "requests": [
+        {
+          "rid": "dynamic-1",
+          "phase": 3,
+          "position": 36
+        },
+        {
+          "rid": "dynamic-0",
+          "phase": 2,
+          "position": 44
+        }
+      ],
+      "gpu_stream_ms": 15.212736129760742
+    }
+  ],
+  "trace_files": [
+    "/homes/ruoxi07/lcs-lcsh-20261202/e4/quality/lcs/profile/cdb-recurrent-2601055.jsonl",
+    "/homes/ruoxi07/lcs-lcsh-20261202/e4/quality/lcs/profile/cdb-recurrent-2601068.jsonl"
+  ],
+  "execution": "same-phase groups within mixed-phase native scheduler dispatch",
+  "shared_gemm_across_phases": false
+}

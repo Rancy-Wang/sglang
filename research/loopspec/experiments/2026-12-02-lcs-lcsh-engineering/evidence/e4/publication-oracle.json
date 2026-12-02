@@ -1,0 +1,18 @@
+[
+  {
+    "passed": true,
+    "active_requests": 3,
+    "graph_bucket": 4,
+    "native_batches": 2,
+    "graph_and_staging_reuse": true,
+    "future_map": false
+  },
+  {
+    "passed": true,
+    "active_requests": 3,
+    "graph_bucket": 4,
+    "native_batches": 2,
+    "graph_and_staging_reuse": true,
+    "future_map": true
+  }
+]

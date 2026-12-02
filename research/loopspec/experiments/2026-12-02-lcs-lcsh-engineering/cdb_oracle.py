@@ -106,8 +106,8 @@ def check(capture, greedy):
         for phase in range(4):
             physical = depth_map[phase, logical]
             for layer in range(layers):
-                expected = torch.arange(anchor, anchor + count, device=device) + phase * 100 + layer * 10
-                assert torch.equal(keys[layer][physical, 0, 0], expected.bfloat16()), (owner, phase, layer)
+                expected = torch.arange(anchor, anchor + count, device=device).bfloat16() + phase * 100 + layer * 10
+                assert torch.equal(keys[layer][physical, 0, 0], expected.bfloat16()), (owner, phase, layer, keys[layer][physical, 0, 0].tolist(), expected.tolist())
                 assert torch.equal(values[layer][physical, 0, 0], (expected.bfloat16() + 1000)), (owner, phase, layer)
     return {"capture": capture, "greedy": greedy, "passed": True,
             "mixed_phase_dispatches": len(mixed), "phase_examples": mixed[:3],

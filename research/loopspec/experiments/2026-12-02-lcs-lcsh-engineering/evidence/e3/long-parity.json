@@ -1,0 +1,115 @@
+{
+  "passed": true,
+  "passed_count": 18,
+  "total": 18,
+  "requests": [
+    {
+      "label": "b1-r0",
+      "index": 0,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b1-r1",
+      "index": 0,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 0,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 1,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 2,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 3,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 4,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 5,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 6,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r0",
+      "index": 7,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 0,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 1,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 2,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 3,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 4,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 5,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 6,
+      "passed": true,
+      "first_difference": null
+    },
+    {
+      "label": "b8-r1",
+      "index": 7,
+      "passed": true,
+      "first_difference": null
+    }
+  ]
+}
