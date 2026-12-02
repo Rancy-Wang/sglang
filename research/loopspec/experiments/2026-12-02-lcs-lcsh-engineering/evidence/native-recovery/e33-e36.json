@@ -1,0 +1,5347 @@
+{
+  "e33": {
+    "huginn-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 13.6171875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577210.892375887,
+            "decode_end": 2577220.953264152,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 10.060888265259564,
+            "decode_tokens_s": 12.623139890990876,
+            "e2e_seconds": 11.976605249103159,
+            "e2e_tokens_s": 10.68750262179552,
+            "tpot_ms": 79.21959263983909,
+            "ttft_ms": 1915.7169838435948,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/huginn-ar/ar/L2048-B1/ar",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 8,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 53.39453125,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577319.24732254,
+            "decode_end": 2577329.31208887,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 10.064766330178827,
+            "decode_tokens_s": null,
+            "e2e_seconds": 32.816486234776676,
+            "e2e_tokens_s": 31.203828242733515,
+            "tpot_ms": 124.94837074113394,
+            "ttft_ms": 7084.065443545114,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/huginn-ar/ar/L2048-B8/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 8,
+        "target_only": true
+      }
+    ],
+    "ouro-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 9.490234375,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577192.036700823,
+            "decode_end": 2577195.486077138,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 3.449376315344125,
+            "decode_tokens_s": 36.81825013845435,
+            "e2e_seconds": 4.687494173180312,
+            "e2e_tokens_s": 27.306700610393758,
+            "tpot_ms": 27.160443427906497,
+            "ttft_ms": 1238.1178578361869,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/ouro-ar/ar/L2048-B1/ar",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 16,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 16,
+            "output_tokens": 2048,
+            "peak_gpu_memory_gib": 58.3515625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577286.39840343,
+            "decode_end": 2577289.84891334,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 3.450509910006076,
+            "decode_tokens_s": null,
+            "e2e_seconds": 21.734358123037964,
+            "e2e_tokens_s": 94.22868567851391,
+            "tpot_ms": 89.9624842215388,
+            "ttft_ms": 6421.027885982767,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/ouro-ar/ar/L2048-B16/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 16,
+        "target_only": true
+      }
+    ],
+    "raven-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 4.169921875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577207.896768922,
+            "decode_end": 2577211.689034232,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 3.7922653099521995,
+            "decode_tokens_s": 33.48921808469166,
+            "e2e_seconds": 4.6867142659612,
+            "e2e_tokens_s": 27.311244666576325,
+            "tpot_ms": 29.86035677127716,
+            "ttft_ms": 894.4489560090005,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/raven-ar/ar/L2048-B1/ar",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 32,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 32,
+            "output_tokens": 4096,
+            "peak_gpu_memory_gib": 30.787109375,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577311.713488284,
+            "decode_end": 2577315.506672561,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 3.793184277135879,
+            "decode_tokens_s": null,
+            "e2e_seconds": 26.255055188201368,
+            "e2e_tokens_s": 156.00805142625188,
+            "tpot_ms": 104.98310382650729,
+            "ttft_ms": 8751.373922772473,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/raven-ar/ar/L2048-B32/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 32,
+        "target_only": true
+      },
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 64,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 64,
+            "output_tokens": 8192,
+            "peak_gpu_memory_gib": 58.22265625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577456.590490329,
+            "decode_end": 2577460.375136116,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 3.784645786974579,
+            "decode_tokens_s": null,
+            "e2e_seconds": 45.73495874321088,
+            "e2e_tokens_s": 179.1189983573793,
+            "tpot_ms": 191.42862544892316,
+            "ttft_ms": 17192.360192486376,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/raven-ar/ar/L2048-B64/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 32,
+        "target_only": true
+      }
+    ],
+    "ouro-lcs/results.json": [
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 1,
+        "status": "error",
+        "measurements": [],
+        "error": "RuntimeError('Server exited -9; see /homes/ruoxi07/lcs-lcsh-20261202/e33/ouro-lcs/lcs/L2048-B1/lcs/server.log')",
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e33/ouro-lcs/lcs/L2048-B1/lcs",
+        "failure_phase": "initialization",
+        "unique_prompts": 1,
+        "target_only": true
+      }
+    ]
+  },
+  "e34": {
+    "huginn-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 8,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 71.95703125,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577731.25887119,
+            "decode_end": 2577741.337675886,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 10.078804696444422,
+            "decode_tokens_s": null,
+            "e2e_seconds": 32.838411714416,
+            "e2e_tokens_s": 31.182994138247743,
+            "tpot_ms": 125.02924949581566,
+            "ttft_ms": 7081.409683392849,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/huginn-ar/ar/L2048-B8/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 8,
+        "target_only": true
+      }
+    ],
+    "ouro-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 16,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 16,
+            "output_tokens": 2048,
+            "peak_gpu_memory_gib": 71.8515625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577715.000680026,
+            "decode_end": 2577718.461296476,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 3.4606164498254657,
+            "decode_tokens_s": null,
+            "e2e_seconds": 21.93343211710453,
+            "e2e_tokens_s": 93.37343964526606,
+            "tpot_ms": 90.5979616284704,
+            "ttft_ms": 6499.034630629467,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/ouro-ar/ar/L2048-B16/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 16,
+        "target_only": true
+      }
+    ],
+    "raven-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 32,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 32,
+            "output_tokens": 4096,
+            "peak_gpu_memory_gib": 72.1953125,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577735.536904932,
+            "decode_end": 2577739.338400991,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 3.80149605916813,
+            "decode_tokens_s": null,
+            "e2e_seconds": 28.010946365073323,
+            "e2e_tokens_s": 146.2285474619764,
+            "tpot_ms": 111.20147731095116,
+            "ttft_ms": 9664.768917791662,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/raven-ar/ar/L2048-B32/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 32,
+        "target_only": true
+      },
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 64,
+        "status": "invalid_decode_interval",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 64,
+            "output_tokens": 8192,
+            "peak_gpu_memory_gib": 72.28515625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577888.241333205,
+            "decode_end": 2577892.036252172,
+            "tokens_before_decode_barrier": [
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              128,
+              1
+            ],
+            "decode_valid": false,
+            "decode_seconds": 3.794918967410922,
+            "decode_tokens_s": null,
+            "e2e_seconds": 46.45212924107909,
+            "e2e_tokens_s": 176.35359527837434,
+            "tpot_ms": 193.4093505615166,
+            "ttft_ms": 17646.698642689444,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/raven-ar/ar/L2048-B64/ar",
+        "failure_phase": "workload",
+        "unique_prompts": 32,
+        "target_only": true
+      }
+    ],
+    "ouro-lcs/results.json": [
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 71.6171875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2577740.444699282,
+            "decode_end": 2577741.589502205,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 1.1448029233142734,
+            "decode_tokens_s": 110.93612482428622,
+            "e2e_seconds": 2.1948895333334804,
+            "e2e_tokens_s": 58.31728570211936,
+            "tpot_ms": 9.014196246569082,
+            "ttft_ms": 1050.086610019207,
+            "gamma": 3.097560975609756,
+            "accept_rate_pct": 69.91869918699187,
+            "verify_cycles": 41,
+            "accepted_draft_tokens": 86,
+            "nominal_proposal_slots": 123,
+            "decoded_tokens_excluding_prefill": 127,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/ouro-lcs/lcs/L2048-B1/lcs",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 72.0234375,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 988,
+            "decode_start": 2577819.894831078,
+            "decode_end": 2577822.121383505,
+            "tokens_before_decode_barrier": [
+              17,
+              7,
+              6,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 2.226552426815033,
+            "decode_tokens_s": 443.73534083510555,
+            "e2e_seconds": 8.054164697881788,
+            "e2e_tokens_s": 127.1391930027589,
+            "tpot_ms": 19.482566617561254,
+            "ttft_ms": 5393.23346450692,
+            "gamma": 2.9364161849710984,
+            "accept_rate_pct": 64.54720616570327,
+            "verify_cycles": 346,
+            "accepted_draft_tokens": 670,
+            "nominal_proposal_slots": 1038,
+            "decoded_tokens_excluding_prefill": 1016,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/ouro-lcs/lcs/L2048-B8/lcs",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 16,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 16,
+            "output_tokens": 2048,
+            "peak_gpu_memory_gib": 72.224609375,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 1888,
+            "decode_start": 2577915.603328092,
+            "decode_end": 2577918.916752773,
+            "tokens_before_decode_barrier": [
+              50,
+              27,
+              17,
+              18,
+              11,
+              11,
+              8,
+              6,
+              2,
+              2,
+              2,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 3.3134246808476746,
+            "decode_tokens_s": 569.8032041932495,
+            "e2e_seconds": 15.18283022288233,
+            "e2e_tokens_s": 134.88921169080982,
+            "tpot_ms": 30.749457431810463,
+            "ttft_ms": 10857.95146325836,
+            "gamma": 2.9195402298850577,
+            "accept_rate_pct": 63.984674329501914,
+            "verify_cycles": 696,
+            "accepted_draft_tokens": 1336,
+            "nominal_proposal_slots": 2088,
+            "decoded_tokens_excluding_prefill": 2032,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e34/ouro-lcs/lcs/L2048-B16/lcs",
+        "failure_phase": null,
+        "unique_prompts": 16,
+        "target_only": true
+      }
+    ],
+    "ouro-quality/parity.json": {
+      "passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-3",
+          "passed": false,
+          "first_difference": 115,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason",
+      "mixed_depth_execution_verified": true
+    },
+    "ouro-quality/lcs/cdb-evidence.json": {
+      "mixed_phase_dispatches": 172,
+      "examples": [
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 122,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 35
+            }
+          ],
+          "gpu_stream_ms": 9.279711723327637,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 137,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.9099202156066895,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 148,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.7954559326171875,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 162,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 8.931008338928223,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 178,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 40
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 0,
+              "position": 31
+            }
+          ],
+          "gpu_stream_ms": 9.351743698120117,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 195,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 1,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 10.321344375610352,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 206,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 2,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 7.911359786987305,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2895016.jsonl",
+          "id": 217,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 3,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 9.288479804992676,
+          "shared_core_pass": true
+        }
+      ],
+      "trace_files": [
+        "/homes/ruoxi07/lcs-lcsh-20261202/e34/ouro-quality/lcs/profile/cdb-recurrent-2895016.jsonl"
+      ],
+      "execution": "native scheduler dispatch with request-owned phase state",
+      "shared_gemm_across_phases": true
+    }
+  },
+  "e35-ar": {
+    "huginn-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 71.95703125,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 960,
+            "decode_start": 2578463.79646091,
+            "decode_end": 2578477.45642379,
+            "tokens_before_decode_barrier": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 13.659962880425155,
+            "decode_tokens_s": 70.27837545413014,
+            "e2e_seconds": 24.83353119296953,
+            "e2e_tokens_s": 41.2345707923285,
+            "tpot_ms": 141.9452944065547,
+            "ttft_ms": 6045.20362301264,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35-ar/huginn-ar/ar/L2048-B8/ar",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      }
+    ],
+    "ouro-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 16,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 16,
+            "output_tokens": 2048,
+            "peak_gpu_memory_gib": 71.8515625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 1912,
+            "decode_start": 2578458.342451946,
+            "decode_end": 2578465.765552353,
+            "tokens_before_decode_barrier": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 7.423100407235324,
+            "decode_tokens_s": 257.5743146538024,
+            "e2e_seconds": 19.72501722816378,
+            "e2e_tokens_s": 103.82753922647146,
+            "tpot_ms": 102.97697943252123,
+            "ttft_ms": 6220.108614768833,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35-ar/ouro-ar/ar/L2048-B16/ar",
+        "failure_phase": null,
+        "unique_prompts": 16,
+        "target_only": true
+      }
+    ],
+    "raven-ar/results.json": [
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 32,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 32,
+            "output_tokens": 4096,
+            "peak_gpu_memory_gib": 72.1953125,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 3816,
+            "decode_start": 2578474.818987702,
+            "decode_end": 2578480.76908187,
+            "tokens_before_decode_barrier": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 5.950094168074429,
+            "decode_tokens_s": 641.3343876933858,
+            "e2e_seconds": 23.712654022034258,
+            "e2e_tokens_s": 172.73477680709706,
+            "tpot_ms": 111.63885284966412,
+            "ttft_ms": 9078.081726227538,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35-ar/raven-ar/ar/L2048-B32/ar",
+        "failure_phase": null,
+        "unique_prompts": 32,
+        "target_only": true
+      },
+      {
+        "method": "ar",
+        "length": 2048,
+        "batch": 64,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 64,
+            "output_tokens": 8192,
+            "peak_gpu_memory_gib": 72.28515625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 7624,
+            "decode_start": 2578614.642689742,
+            "decode_end": 2578623.634392371,
+            "tokens_before_decode_barrier": [
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              9,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 8.991702628787607,
+            "decode_tokens_s": 847.8928090427719,
+            "e2e_seconds": 43.27492059208453,
+            "e2e_tokens_s": 189.30132945173813,
+            "tpot_ms": 201.35562209460352,
+            "ttft_ms": 17227.4156287167,
+            "gamma": 1.0,
+            "accept_rate_pct": null
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35-ar/raven-ar/ar/L2048-B64/ar",
+        "failure_phase": null,
+        "unique_prompts": 32,
+        "target_only": true
+      }
+    ]
+  },
+  "e35": {
+    "raven-lcs/results.json": [
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 72.0859375,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2578790.682192309,
+            "decode_end": 2578791.636594962,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 0.9544026530347764,
+            "decode_tokens_s": 133.06752616012727,
+            "e2e_seconds": 1.5947876987047493,
+            "e2e_tokens_s": 80.26146684223782,
+            "tpot_ms": 7.514981519958869,
+            "ttft_ms": 640.3850456699729,
+            "gamma": 5.7727272727272725,
+            "accept_rate_pct": 68.18181818181819,
+            "verify_cycles": 22,
+            "accepted_draft_tokens": 105,
+            "nominal_proposal_slots": 154,
+            "decoded_tokens_excluding_prefill": 127,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/raven-lcs/lcs/L2048-B1/lcs",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 72.5546875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 1016,
+            "decode_start": 2578880.582107148,
+            "decode_end": 2578882.80916456,
+            "tokens_before_decode_barrier": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 2.22705741180107,
+            "decode_tokens_s": 456.2073679000213,
+            "e2e_seconds": 7.250268048141152,
+            "e2e_tokens_s": 141.23615750489896,
+            "tpot_ms": 14.058371529159114,
+            "ttft_ms": 4970.171631139237,
+            "gamma": 5.157360406091371,
+            "accept_rate_pct": 59.390862944162436,
+            "verify_cycles": 197,
+            "accepted_draft_tokens": 819,
+            "nominal_proposal_slots": 1379,
+            "decoded_tokens_excluding_prefill": 1016,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/raven-lcs/lcs/L2048-B8/lcs",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 32,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 32,
+            "output_tokens": 4096,
+            "peak_gpu_memory_gib": 73.26171875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 4000,
+            "decode_start": 2579001.333763437,
+            "decode_end": 2579006.330822076,
+            "tokens_before_decode_barrier": [
+              28,
+              12,
+              3,
+              10,
+              10,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 4.99705863930285,
+            "decode_tokens_s": 800.4708947257918,
+            "e2e_seconds": 25.000236582010984,
+            "e2e_tokens_s": 163.83844955080514,
+            "tpot_ms": 33.75547466051167,
+            "ttft_ms": 19708.431789884344,
+            "gamma": 5.011097410604193,
+            "accept_rate_pct": 57.30139158005989,
+            "verify_cycles": 811,
+            "accepted_draft_tokens": 3253,
+            "nominal_proposal_slots": 5677,
+            "decoded_tokens_excluding_prefill": 4064,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/raven-lcs/lcs/L2048-B32/lcs",
+        "failure_phase": null,
+        "unique_prompts": 32,
+        "target_only": true
+      }
+    ],
+    "huginn-lcs/results.json": [
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 72.119140625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2578795.140968363,
+            "decode_end": 2578799.287896099,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 4.14692773623392,
+            "decode_tokens_s": 30.625081524892092,
+            "e2e_seconds": 5.363303590100259,
+            "e2e_tokens_s": 23.865887479550125,
+            "tpot_ms": 32.652974301054485,
+            "ttft_ms": 1216.3758538663387,
+            "gamma": 3.097560975609756,
+            "accept_rate_pct": 29.965156794425088,
+            "verify_cycles": 41,
+            "accepted_draft_tokens": 86,
+            "nominal_proposal_slots": 287,
+            "decoded_tokens_excluding_prefill": 127,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/huginn-lcs/lcs/L2048-B1/lcs",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 4,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 4,
+            "output_tokens": 512,
+            "peak_gpu_memory_gib": 72.921875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 508,
+            "decode_start": 2578893.023250405,
+            "decode_end": 2578899.267702352,
+            "tokens_before_decode_barrier": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 6.24445194657892,
+            "decode_tokens_s": 81.35221542994057,
+            "e2e_seconds": 11.122738232836127,
+            "e2e_tokens_s": 46.03183040741649,
+            "tpot_ms": 44.1588519780904,
+            "ttft_ms": 4833.425279008225,
+            "gamma": 3.0787878787878786,
+            "accept_rate_pct": 29.696969696969695,
+            "verify_cycles": 165,
+            "accepted_draft_tokens": 343,
+            "nominal_proposal_slots": 1155,
+            "decoded_tokens_excluding_prefill": 508,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/huginn-lcs/lcs/L2048-B4/lcs",
+        "failure_phase": null,
+        "unique_prompts": 4,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 73.0234375,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 1016,
+            "decode_start": 2579002.334098945,
+            "decode_end": 2579010.924222058,
+            "tokens_before_decode_barrier": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 8.590123113244772,
+            "decode_tokens_s": 118.27537121481643,
+            "e2e_seconds": 18.4087672829628,
+            "e2e_tokens_s": 55.62566924009658,
+            "tpot_ms": 62.15532013539621,
+            "ttft_ms": 9705.983809370082,
+            "gamma": 2.84593837535014,
+            "accept_rate_pct": 26.370548219287716,
+            "verify_cycles": 357,
+            "accepted_draft_tokens": 659,
+            "nominal_proposal_slots": 2499,
+            "decoded_tokens_excluding_prefill": 1016,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/huginn-lcs/lcs/L2048-B8/lcs",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      }
+    ],
+    "ouro-lcs/results.json": [
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 1,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 1,
+            "output_tokens": 128,
+            "peak_gpu_memory_gib": 71.794921875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 127,
+            "decode_start": 2578728.690252181,
+            "decode_end": 2578729.787997402,
+            "tokens_before_decode_barrier": [
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 1.0977452206425369,
+            "decode_tokens_s": 115.69169021356689,
+            "e2e_seconds": 1.808727285824716,
+            "e2e_tokens_s": 70.76799305409743,
+            "tpot_ms": 8.643663154665644,
+            "ttft_ms": 710.9820651821792,
+            "gamma": 3.097560975609756,
+            "accept_rate_pct": 69.91869918699187,
+            "verify_cycles": 41,
+            "accepted_draft_tokens": 86,
+            "nominal_proposal_slots": 123,
+            "decoded_tokens_excluding_prefill": 127,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/ouro-lcs/lcs/L2048-B1/lcs",
+        "failure_phase": null,
+        "unique_prompts": 1,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 72.15625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 988,
+            "decode_start": 2578815.640572837,
+            "decode_end": 2578817.874764276,
+            "tokens_before_decode_barrier": [
+              17,
+              7,
+              6,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 2.234191439114511,
+            "decode_tokens_s": 442.2181477839604,
+            "e2e_seconds": 8.080252564977854,
+            "e2e_tokens_s": 126.7287119759488,
+            "tpot_ms": 19.562658769496547,
+            "ttft_ms": 5408.847882586997,
+            "gamma": 2.9364161849710984,
+            "accept_rate_pct": 64.54720616570327,
+            "verify_cycles": 346,
+            "accepted_draft_tokens": 670,
+            "nominal_proposal_slots": 1038,
+            "decoded_tokens_excluding_prefill": 1016,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/ouro-lcs/lcs/L2048-B8/lcs",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 16,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 16,
+            "output_tokens": 2048,
+            "peak_gpu_memory_gib": 72.357421875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 1888,
+            "decode_start": 2578909.657466632,
+            "decode_end": 2578913.006458891,
+            "tokens_before_decode_barrier": [
+              50,
+              27,
+              17,
+              18,
+              11,
+              11,
+              8,
+              6,
+              2,
+              2,
+              2,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 3.3489922592416406,
+            "decode_tokens_s": 563.751676281129,
+            "e2e_seconds": 15.265464518219233,
+            "e2e_tokens_s": 134.15903574737115,
+            "tpot_ms": 31.05063990879562,
+            "ttft_ms": 10898.647160152905,
+            "gamma": 2.9195402298850577,
+            "accept_rate_pct": 63.984674329501914,
+            "verify_cycles": 696,
+            "accepted_draft_tokens": 1336,
+            "nominal_proposal_slots": 2088,
+            "decoded_tokens_excluding_prefill": 2032,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e35/ouro-lcs/lcs/L2048-B16/lcs",
+        "failure_phase": null,
+        "unique_prompts": 16,
+        "target_only": true
+      }
+    ],
+    "ouro-quality/parity.json": {
+      "passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-3",
+          "passed": false,
+          "first_difference": 115,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason",
+      "mixed_depth_execution_verified": true
+    },
+    "ouro-quality/bf16-boundary.json": {
+      "passed": true,
+      "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
+      "strict_passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 1711,
+          "candidate_token": 25319,
+          "target_top_ids": [
+            25319,
+            1711,
+            17109,
+            17385
+          ],
+          "target_top_values": [
+            27.64689064025879,
+            27.578508377075195,
+            16.180898666381836,
+            15.406415939331055
+          ],
+          "logit_gap": 0.06838226318359375,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 2391,
+          "candidate_token": 3764,
+          "target_top_ids": [
+            3764,
+            2391,
+            4285,
+            14272
+          ],
+          "target_top_values": [
+            20.47324562072754,
+            20.396324157714844,
+            20.093204498291016,
+            18.03252410888672
+          ],
+          "logit_gap": 0.07692146301269531,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 216,
+          "candidate_token": 44221,
+          "target_top_ids": [
+            44221,
+            216,
+            27040,
+            614
+          ],
+          "target_top_values": [
+            22.51558494567871,
+            22.498605728149414,
+            18.050491333007812,
+            17.556594848632812
+          ],
+          "logit_gap": 0.016979217529296875,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-3",
+          "passed": false,
+          "first_difference": 115,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 3726,
+          "candidate_token": 533,
+          "target_top_ids": [
+            533,
+            3726,
+            22297,
+            1249
+          ],
+          "target_top_values": [
+            26.587535858154297,
+            26.514759063720703,
+            23.024139404296875,
+            20.54051399230957
+          ],
+          "logit_gap": 0.07277679443359375,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 5878,
+          "candidate_token": 1644,
+          "target_top_ids": [
+            1644,
+            5878,
+            4311,
+            4651
+          ],
+          "target_top_values": [
+            22.212024688720703,
+            22.185195922851562,
+            21.55944061279297,
+            20.646507263183594
+          ],
+          "logit_gap": 0.026828765869140625,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 2391,
+          "candidate_token": 3764,
+          "target_top_ids": [
+            3764,
+            2391,
+            4285,
+            14272
+          ],
+          "target_top_values": [
+            20.449970245361328,
+            20.42617416381836,
+            20.08863067626953,
+            18.077409744262695
+          ],
+          "logit_gap": 0.02379608154296875,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        }
+      ],
+      "first_divergences": 6,
+      "reference_output_tokens": 1768,
+      "first_divergences_per_reference_token": 0.003393665158371041,
+      "limitation": "Later tokens after a first divergence have different conditioning prefixes; not independently adjudicated."
+    },
+    "ouro-quality/lcs/cdb-evidence.json": {
+      "mixed_phase_dispatches": 172,
+      "examples": [
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 122,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 35
+            }
+          ],
+          "gpu_stream_ms": 9.343328475952148,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 137,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.7717437744140625,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 150,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.611072063446045,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 162,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 8.80185604095459,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 178,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 40
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 0,
+              "position": 31
+            }
+          ],
+          "gpu_stream_ms": 9.427359580993652,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 195,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 1,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 7.811935901641846,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 206,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 2,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 7.727424144744873,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2920949.jsonl",
+          "id": 217,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 3,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 8.993023872375488,
+          "shared_core_pass": true
+        }
+      ],
+      "trace_files": [
+        "/homes/ruoxi07/lcs-lcsh-20261202/e35/ouro-quality/lcs/profile/cdb-recurrent-2920949.jsonl"
+      ],
+      "execution": "native scheduler dispatch with request-owned phase state",
+      "shared_gemm_across_phases": true
+    },
+    "mq.json": [
+      {
+        "large_address": false,
+        "max_element_offset": 280064,
+        "width": 8,
+        "planes": 1,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 280064,
+        "width": 8,
+        "planes": 1,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 2888160,
+        "width": 8,
+        "planes": 1,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 2888160,
+        "width": 8,
+        "planes": 1,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 13437952,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 13437952,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 138578880,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 138578880,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 2381080064,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 2381080064,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 3276488160,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 3276488160,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      }
+    ],
+    "r32-pipeline.json": [
+      {
+        "capture": false,
+        "passed": true,
+        "mixed_dispatches": 14,
+        "full_target_core_depths_verified": 32,
+        "copied_tail_kv_bytes": 0,
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "request_reordering": true
+      },
+      {
+        "capture": true,
+        "passed": true,
+        "mixed_dispatches": 14,
+        "full_target_core_depths_verified": 32,
+        "copied_tail_kv_bytes": 0,
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "request_reordering": true
+      }
+    ]
+  },
+  "e36": {
+    "ouro-2k/results.json": [
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 72.15625,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 988,
+            "decode_start": 2579224.30979629,
+            "decode_end": 2579226.509425111,
+            "tokens_before_decode_barrier": [
+              17,
+              7,
+              6,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 2.1996288211084902,
+            "decode_tokens_s": 449.1666914521074,
+            "e2e_seconds": 8.075667466036975,
+            "e2e_tokens_s": 126.80066437932642,
+            "tpot_ms": 19.334320569278923,
+            "ttft_ms": 5440.161757287569,
+            "gamma": 2.953488372093023,
+            "accept_rate_pct": 65.11627906976744,
+            "verify_cycles": 344,
+            "accepted_draft_tokens": 672,
+            "nominal_proposal_slots": 1032,
+            "decoded_tokens_excluding_prefill": 1016,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e36/ouro-2k/lcs/L2048-B8/lcs",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      },
+      {
+        "method": "lcs",
+        "length": 2048,
+        "batch": 16,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 16,
+            "output_tokens": 2048,
+            "peak_gpu_memory_gib": 72.357421875,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 1887,
+            "decode_start": 2579320.334648637,
+            "decode_end": 2579323.588834711,
+            "tokens_before_decode_barrier": [
+              50,
+              28,
+              17,
+              18,
+              11,
+              11,
+              8,
+              6,
+              2,
+              2,
+              2,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 3.254186073783785,
+            "decode_tokens_s": 579.8685008217437,
+            "e2e_seconds": 15.228791831061244,
+            "e2e_tokens_s": 134.48210617882492,
+            "tpot_ms": 29.918952399083803,
+            "ttft_ms": 10964.919836667832,
+            "gamma": 2.944927536231884,
+            "accept_rate_pct": 64.83091787439614,
+            "verify_cycles": 690,
+            "accepted_draft_tokens": 1342,
+            "nominal_proposal_slots": 2070,
+            "decoded_tokens_excluding_prefill": 2032,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e36/ouro-2k/lcs/L2048-B16/lcs",
+        "failure_phase": null,
+        "unique_prompts": 16,
+        "target_only": true
+      }
+    ],
+    "ouro-4k/results.json": [
+      {
+        "method": "lcs",
+        "length": 4096,
+        "batch": 8,
+        "status": "ok",
+        "measurements": [
+          {
+            "label": "repeat-0",
+            "bs": 8,
+            "output_tokens": 1024,
+            "peak_gpu_memory_gib": 72.205078125,
+            "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+            "pure_decode_tokens": 985,
+            "decode_start": 2579423.843608855,
+            "decode_end": 2579426.696618951,
+            "tokens_before_decode_barrier": [
+              20,
+              7,
+              6,
+              2,
+              1,
+              1,
+              1,
+              1
+            ],
+            "decode_valid": true,
+            "decode_seconds": 2.8530100961215794,
+            "decode_tokens_s": 345.2493916299218,
+            "e2e_seconds": 17.776676506735384,
+            "e2e_tokens_s": 57.603568339223465,
+            "tpot_ms": 24.765707427309458,
+            "ttft_ms": 14271.162307704799,
+            "gamma": 3.051051051051051,
+            "accept_rate_pct": 68.36836836836837,
+            "verify_cycles": 333,
+            "accepted_draft_tokens": 683,
+            "nominal_proposal_slots": 999,
+            "decoded_tokens_excluding_prefill": 1016,
+            "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+          }
+        ],
+        "error": null,
+        "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e36/ouro-4k/lcs/L4096-B8/lcs",
+        "failure_phase": null,
+        "unique_prompts": 8,
+        "target_only": true
+      }
+    ],
+    "huginn-quality/parity.json": {
+      "passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 65,
+          "candidate_length": 65,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 17,
+          "ar_length": 89,
+          "candidate_length": 65,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 90,
+          "candidate_length": 90,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 105,
+          "candidate_length": 105,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 70,
+          "candidate_length": 70,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 91,
+          "candidate_length": 91,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 73,
+          "candidate_length": 73,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 17,
+          "ar_length": 65,
+          "candidate_length": 89,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 90,
+          "candidate_length": 90,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 91,
+          "candidate_length": 91,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason",
+      "mixed_depth_execution_verified": true
+    },
+    "ouro-cdb-ar-quality/parity.json": {
+      "passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason",
+      "mixed_depth_execution_verified": true
+    },
+    "ouro-quality/parity.json": {
+      "passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason",
+      "mixed_depth_execution_verified": true
+    },
+    "raven-quality/parity.json": {
+      "passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 126,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "static-7",
+          "passed": false,
+          "first_difference": 17,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 126,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": false,
+          "first_difference": 11,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": false,
+          "first_difference": 108,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": false,
+          "first_difference": 11,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason",
+      "mixed_depth_execution_verified": true
+    },
+    "huginn-quality/bf16-boundary.json": {
+      "passed": true,
+      "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
+      "strict_passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 65,
+          "candidate_length": 65,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 17,
+          "ar_length": 89,
+          "candidate_length": 65,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 567,
+          "candidate_token": 58,
+          "target_top_ids": [
+            58,
+            567,
+            431,
+            302
+          ],
+          "target_top_values": [
+            19.296592712402344,
+            19.279966354370117,
+            17.32134437561035,
+            17.124984741210938
+          ],
+          "logit_gap": 0.016626358032226562,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 90,
+          "candidate_length": 90,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 105,
+          "candidate_length": 105,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 70,
+          "candidate_length": 70,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 91,
+          "candidate_length": 91,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 73,
+          "candidate_length": 73,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 17,
+          "ar_length": 65,
+          "candidate_length": 89,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 58,
+          "candidate_token": 567,
+          "target_top_ids": [
+            567,
+            58,
+            431,
+            302
+          ],
+          "target_top_values": [
+            19.293642044067383,
+            19.275373458862305,
+            17.332475662231445,
+            17.141847610473633
+          ],
+          "logit_gap": 0.018268585205078125,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 90,
+          "candidate_length": 90,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 91,
+          "candidate_length": 91,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        }
+      ],
+      "first_divergences": 2,
+      "reference_output_tokens": 1349,
+      "first_divergences_per_reference_token": 0.0014825796886582653,
+      "limitation": "Later tokens after a first divergence have different conditioning prefixes; not independently adjudicated."
+    },
+    "ouro-cdb-ar-quality/bf16-boundary.json": {
+      "passed": true,
+      "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
+      "strict_passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 1711,
+          "candidate_token": 25319,
+          "target_top_ids": [
+            25319,
+            1711,
+            17109,
+            17385
+          ],
+          "target_top_values": [
+            27.592527389526367,
+            27.524024963378906,
+            16.184589385986328,
+            15.386034965515137
+          ],
+          "logit_gap": 0.06850242614746094,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 2391,
+          "candidate_token": 3764,
+          "target_top_ids": [
+            3764,
+            2391,
+            4285,
+            14272
+          ],
+          "target_top_values": [
+            20.4459228515625,
+            20.41868019104004,
+            20.067079544067383,
+            18.0224609375
+          ],
+          "logit_gap": 0.027242660522460938,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 44221,
+          "candidate_token": 216,
+          "target_top_ids": [
+            216,
+            44221,
+            27040,
+            614
+          ],
+          "target_top_values": [
+            22.452314376831055,
+            22.441057205200195,
+            17.989896774291992,
+            17.61423110961914
+          ],
+          "logit_gap": 0.011257171630859375,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 5878,
+          "candidate_token": 1644,
+          "target_top_ids": [
+            1644,
+            5878,
+            4311,
+            4651
+          ],
+          "target_top_values": [
+            22.18695831298828,
+            22.09754753112793,
+            21.487777709960938,
+            20.603248596191406
+          ],
+          "logit_gap": 0.08941078186035156,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 2391,
+          "candidate_token": 3764,
+          "target_top_ids": [
+            3764,
+            2391,
+            4285,
+            14272
+          ],
+          "target_top_values": [
+            20.404972076416016,
+            20.383880615234375,
+            20.114953994750977,
+            18.076974868774414
+          ],
+          "logit_gap": 0.021091461181640625,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        }
+      ],
+      "first_divergences": 5,
+      "reference_output_tokens": 1768,
+      "first_divergences_per_reference_token": 0.002828054298642534,
+      "limitation": "Later tokens after a first divergence have different conditioning prefixes; not independently adjudicated."
+    },
+    "ouro-quality/bf16-boundary.json": {
+      "passed": true,
+      "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
+      "strict_passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": false,
+          "first_difference": 10,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 1711,
+          "candidate_token": 25319,
+          "target_top_ids": [
+            25319,
+            1711,
+            17109,
+            17385
+          ],
+          "target_top_values": [
+            27.5944766998291,
+            27.55412483215332,
+            16.168222427368164,
+            15.411545753479004
+          ],
+          "logit_gap": 0.04035186767578125,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 2391,
+          "candidate_token": 3764,
+          "target_top_ids": [
+            3764,
+            2391,
+            4285,
+            14272
+          ],
+          "target_top_values": [
+            20.4459228515625,
+            20.41868019104004,
+            20.067079544067383,
+            18.0224609375
+          ],
+          "logit_gap": 0.027242660522460938,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-1",
+          "passed": false,
+          "first_difference": 61,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 44221,
+          "candidate_token": 216,
+          "target_top_ids": [
+            216,
+            44221,
+            27040,
+            614
+          ],
+          "target_top_values": [
+            22.452314376831055,
+            22.441057205200195,
+            17.989896774291992,
+            17.61423110961914
+          ],
+          "logit_gap": 0.011257171630859375,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-5",
+          "passed": false,
+          "first_difference": 47,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 5878,
+          "candidate_token": 1644,
+          "target_top_ids": [
+            1644,
+            5878,
+            4311,
+            4651
+          ],
+          "target_top_values": [
+            22.18695831298828,
+            22.09754753112793,
+            21.487777709960938,
+            20.603248596191406
+          ],
+          "logit_gap": 0.08941078186035156,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 42,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 2391,
+          "candidate_token": 3764,
+          "target_top_ids": [
+            3764,
+            2391,
+            4285,
+            14272
+          ],
+          "target_top_values": [
+            20.41318702697754,
+            20.397560119628906,
+            20.0584774017334,
+            18.04242706298828
+          ],
+          "logit_gap": 0.015626907348632812,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        }
+      ],
+      "first_divergences": 5,
+      "reference_output_tokens": 1768,
+      "first_divergences_per_reference_token": 0.002828054298642534,
+      "limitation": "Later tokens after a first divergence have different conditioning prefixes; not independently adjudicated."
+    },
+    "raven-quality/bf16-boundary.json": {
+      "passed": true,
+      "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
+      "strict_passed": false,
+      "requests": [
+        {
+          "rid": "single-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-0",
+          "passed": false,
+          "first_difference": 126,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 17,
+          "candidate_token": 87,
+          "target_top_ids": [
+            87,
+            17,
+            18,
+            20
+          ],
+          "target_top_values": [
+            17.137069702148438,
+            17.108749389648438,
+            17.032758712768555,
+            16.495630264282227
+          ],
+          "logit_gap": 0.0283203125,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "static-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "static-7",
+          "passed": false,
+          "first_difference": 17,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 1789,
+          "candidate_token": 362,
+          "target_top_ids": [
+            362,
+            1789,
+            1102,
+            1442
+          ],
+          "target_top_values": [
+            20.51993179321289,
+            20.502370834350586,
+            19.230369567871094,
+            19.190216064453125
+          ],
+          "logit_gap": 0.017560958862304688,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-0",
+          "passed": false,
+          "first_difference": 126,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 17,
+          "candidate_token": 87,
+          "target_top_ids": [
+            87,
+            17,
+            18,
+            20
+          ],
+          "target_top_values": [
+            17.118682861328125,
+            17.09771728515625,
+            17.0264949798584,
+            16.493974685668945
+          ],
+          "logit_gap": 0.020965576171875,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-2",
+          "passed": false,
+          "first_difference": 11,
+          "ar_length": 96,
+          "candidate_length": 96,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 279,
+          "candidate_token": 3967,
+          "target_top_ids": [
+            3967,
+            279,
+            10461,
+            315
+          ],
+          "target_top_values": [
+            19.71343231201172,
+            19.698678970336914,
+            18.67034339904785,
+            18.16848373413086
+          ],
+          "logit_gap": 0.014753341674804688,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "dynamic-6",
+          "passed": false,
+          "first_difference": 108,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 12960,
+          "candidate_token": 22217,
+          "target_top_ids": [
+            22217,
+            12960,
+            1314,
+            5912
+          ],
+          "target_top_values": [
+            16.43092918395996,
+            16.417783737182617,
+            15.923088073730469,
+            15.659344673156738
+          ],
+          "logit_gap": 0.01314544677734375,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "dynamic-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 24,
+          "candidate_length": 24,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 32,
+          "candidate_length": 32,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 8,
+          "candidate_length": 8,
+          "stop_equal": true,
+          "boundary_accepted": true
+        },
+        {
+          "rid": "reuse-2",
+          "passed": false,
+          "first_difference": 11,
+          "ar_length": 64,
+          "candidate_length": 64,
+          "stop_equal": true,
+          "boundary_accepted": true,
+          "ar_token": 3967,
+          "candidate_token": 279,
+          "target_top_ids": [
+            279,
+            3967,
+            10461,
+            315
+          ],
+          "target_top_values": [
+            19.71145248413086,
+            19.63265609741211,
+            18.622974395751953,
+            18.167251586914062
+          ],
+          "logit_gap": 0.07879638671875,
+          "bf16_ulp": 0.125
+        },
+        {
+          "rid": "reuse-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 16,
+          "candidate_length": 16,
+          "stop_equal": true,
+          "boundary_accepted": true
+        }
+      ],
+      "first_divergences": 6,
+      "reference_output_tokens": 1768,
+      "first_divergences_per_reference_token": 0.003393665158371041,
+      "limitation": "Later tokens after a first divergence have different conditioning prefixes; not independently adjudicated."
+    },
+    "huginn-quality/lcs/cdb-evidence.json": {
+      "mixed_phase_dispatches": 277,
+      "examples": [
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 363,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 24
+            }
+          ],
+          "gpu_stream_ms": 14.541184425354004,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 387,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 24
+            }
+          ],
+          "gpu_stream_ms": 14.31942367553711,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 408,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 4,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 24
+            }
+          ],
+          "gpu_stream_ms": 13.592927932739258,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 429,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 5,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 24
+            }
+          ],
+          "gpu_stream_ms": 13.596287727355957,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 450,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 6,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 4,
+              "position": 24
+            }
+          ],
+          "gpu_stream_ms": 13.586751937866211,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 471,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 7,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 5,
+              "position": 24
+            }
+          ],
+          "gpu_stream_ms": 14.741503715515137,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 496,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 6,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 27
+            }
+          ],
+          "gpu_stream_ms": 14.412896156311035,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938695.jsonl",
+          "id": 519,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 7,
+              "position": 24
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 27
+            }
+          ],
+          "gpu_stream_ms": 14.721023559570312,
+          "shared_core_pass": true
+        }
+      ],
+      "trace_files": [
+        "/homes/ruoxi07/lcs-lcsh-20261202/e36/huginn-quality/lcs/profile/cdb-recurrent-2938695.jsonl"
+      ],
+      "execution": "native scheduler dispatch with request-owned phase state",
+      "shared_gemm_across_phases": true
+    },
+    "ouro-cdb-ar-quality/lcs/cdb-evidence.json": {
+      "mixed_phase_dispatches": 174,
+      "examples": [
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 109,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 35
+            }
+          ],
+          "gpu_stream_ms": 7.94543981552124,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 122,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 35
+            }
+          ],
+          "gpu_stream_ms": 8.98691177368164,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 137,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.797344207763672,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 150,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 8.979392051696777,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 165,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 40
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 36
+            }
+          ],
+          "gpu_stream_ms": 7.691808223724365,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 178,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 40
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 0,
+              "position": 31
+            }
+          ],
+          "gpu_stream_ms": 9.321696281433105,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 194,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 1,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 7.884031772613525,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938915.jsonl",
+          "id": 206,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 2,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 8.927807807922363,
+          "shared_core_pass": true
+        }
+      ],
+      "trace_files": [
+        "/homes/ruoxi07/lcs-lcsh-20261202/e36/ouro-cdb-ar-quality/lcs/profile/cdb-recurrent-2938915.jsonl"
+      ],
+      "execution": "native scheduler dispatch with request-owned phase state",
+      "shared_gemm_across_phases": true
+    },
+    "ouro-quality/lcs/cdb-evidence.json": {
+      "mixed_phase_dispatches": 173,
+      "examples": [
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 122,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 35
+            }
+          ],
+          "gpu_stream_ms": 9.224736213684082,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 137,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.832223892211914,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 148,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 7.7651519775390625,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 162,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 35
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 40
+            }
+          ],
+          "gpu_stream_ms": 9.029600143432617,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 178,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 40
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 0,
+              "position": 31
+            }
+          ],
+          "gpu_stream_ms": 9.376992225646973,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 195,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 1,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 7.839072227478027,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 206,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 2,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 7.868224143981934,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2937991.jsonl",
+          "id": 217,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 36
+            },
+            {
+              "rid": "dynamic-2",
+              "phase": 3,
+              "position": 31
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 44
+            }
+          ],
+          "gpu_stream_ms": 8.971967697143555,
+          "shared_core_pass": true
+        }
+      ],
+      "trace_files": [
+        "/homes/ruoxi07/lcs-lcsh-20261202/e36/ouro-quality/lcs/profile/cdb-recurrent-2937991.jsonl"
+      ],
+      "execution": "native scheduler dispatch with request-owned phase state",
+      "shared_gemm_across_phases": true
+    },
+    "raven-quality/lcs/cdb-evidence.json": {
+      "mixed_phase_dispatches": 198,
+      "examples": [
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 503,
+          "requests": [
+            {
+              "rid": "dynamic-0",
+              "phase": 7,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-1",
+              "phase": 0,
+              "position": 17
+            }
+          ],
+          "gpu_stream_ms": 8.225664138793945,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 529,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 1,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 0,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 7.018752098083496,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 550,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 2,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 1,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 6.737664222717285,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 571,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 3,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 2,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 6.750144004821777,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 592,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 4,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 3,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 6.720736026763916,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 613,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 5,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 4,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 6.707808017730713,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 635,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 6,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 5,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 6.767360210418701,
+          "shared_core_pass": true
+        },
+        {
+          "file": "cdb-recurrent-2938141.jsonl",
+          "id": 658,
+          "requests": [
+            {
+              "rid": "dynamic-1",
+              "phase": 7,
+              "position": 17
+            },
+            {
+              "rid": "dynamic-0",
+              "phase": 6,
+              "position": 25
+            }
+          ],
+          "gpu_stream_ms": 8.114208221435547,
+          "shared_core_pass": true
+        }
+      ],
+      "trace_files": [
+        "/homes/ruoxi07/lcs-lcsh-20261202/e36/raven-quality/lcs/profile/cdb-recurrent-2938141.jsonl"
+      ],
+      "execution": "native scheduler dispatch with request-owned phase state",
+      "shared_gemm_across_phases": true
+    }
+  }
+}

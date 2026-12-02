@@ -155,7 +155,7 @@ def bf16_boundary_evidence(reference, candidate, strict, log_path):
                     continue
                 ids, values = record["top_ids"][local], record["top_values"][local]
                 old, new = ar[row["rid"]]["output_ids"][index], lcs[row["rid"]]["output_ids"][index]
-                if old in ids and new == ids[0] and values[0] != 0:
+                if old in ids and new in ids and values[ids.index(new)] == values[0] and values[0] != 0:
                     gap = values[0] - values[ids.index(old)]
                     ulp = 2. ** (math.floor(math.log2(abs(values[0]))) - 7)
                     evidence.update(ar_token=old, candidate_token=new, target_top_ids=ids,

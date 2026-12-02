@@ -487,3 +487,15 @@
 4. Success: paired BF16 quality remains within accepted boundary criterion; native2K/4K key-point throughput, with both definitions visible. This is the last head-format calibration, not a zero-ULP pursuit.
 5. Risks: BF16 output quantization can change argmax at ties; record raw strict differences and first-divergence margins. Do not silently promote fixed-B throughput to whole-cohort throughput.
 6. Validation: syntax/diff; Git sync; separate clean engines at key Ouro points and all-model quality; no invariant environment. Preserve prior FP32-output records as explicitly labeled configurations.
+
+### E37 result / E38 paired-reference correction
+
+- Native BF16-output calibration: Ouro2K B1 whole/live=115.824;B8=452.009/495.753;B16=612.165/679.654.4K B8=351.934/393.256tok/s. Preserve both windows. The short shared-MQ performance scan found only small tile/split differences; do not start another operator tuning branch.
+- BF16 boundary evidence exposed a script bug: topk order among tied maxima is not argmax's lowest-ID order. Ouro static-3 has AR549/LCS506 both22.375;static-7 AR8927/LCS8443 both16.75;Raven dynamic-7 AR1789/LCS362 both20.5. Raw strict mismatches are real, but these three adjudication failures are tied maxima, not missing evidence.
+- Reference-input mismatch identified: original Ouro uses four saved CoT trajectories (concatenated pairs, then truncated); R32 uses p10 build_prompts_len (two LongBench prompts plus two retokenized Ouro trajectories). Earlier SGLang calibration uses independently constructed AIME prompts. It is invalid to infer a kernel regression from acceptance/throughput differences between those workloads.
+1. Purpose: use exact reference token IDs for the requested original-table comparison and fix tied-max evidence handling.
+2. Steps: accept a candidate present in topk at the maximum value, regardless of topk order; regenerate original benchmark fixture data using the read-only original builder and original tokenizer environment. No target/operator changes.
+3. Scope: validation driver and task data/record only. Existing benchmark directories remain read-only; generated fixtures/results live under the task artifact directory.
+4. Success: original-reference token inputs recorded with source/data hashes; native clean AR/LCS key-point comparison meets quality and performance criteria on paired inputs. Keep the new AIME service workload as separate quality/CDB coverage.
+5. Risks: do not apply a second chat template to already-tokenized trajectory prefixes; record provenance and preserve their exact IDs. Distinguish fixed-B live windows from per-request128-token completion.
+6. Validation: syntax/diff, Git sync after own jobs finish; replay adjudication from unchanged E37 raw logs; isolated reference-matrix key points. No new numerical diagnostics or invariant modes.
