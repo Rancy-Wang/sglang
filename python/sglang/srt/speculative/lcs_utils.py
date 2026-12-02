@@ -432,6 +432,7 @@ class HybridDraft:
             if self.query_heads != self.heads or self.hidden_size != self.target_hidden_size:
                 raise ValueError("Ouro LCSH requires a matching-width MHA draft")
             target.set_dflash_layers_to_capture(self.layer_ids)
+            target.model.capture_current_loop = True
         aux = worker.model_runner.spec_aux_config
         aux.dflash_draft_num_layers = len(self.model.layers)
         aux.dflash_draft_cell_size_per_token = len(self.model.layers) * self.heads * self.dim * 4

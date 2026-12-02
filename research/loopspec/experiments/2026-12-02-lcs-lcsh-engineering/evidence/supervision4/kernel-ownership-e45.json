@@ -1,0 +1,1539 @@
+{
+  "sha": "4462035fb",
+  "host": "A12",
+  "results": {
+    "ownership": [
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": false,
+        "greedy": true,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": false,
+        "greedy": false,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 1152
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": true,
+        "greedy": true,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": true,
+        "greedy": false,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 1152
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": false,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": false,
+        "greedy": false,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 1152
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": true,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 4,
+        "stages": 4,
+        "capture": true,
+        "greedy": false,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 1152
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": false,
+        "greedy": true,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": false,
+        "greedy": false,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": true,
+        "greedy": true,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": true,
+        "greedy": false,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": false,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": false,
+        "greedy": false,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": true,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": true,
+        "greedy": false,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": false,
+        "greedy": true,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": false,
+        "greedy": false,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": true,
+        "greedy": true,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": true,
+        "greedy": false,
+        "shared_core": false,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": false,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": false,
+        "greedy": false,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": true,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 8,
+        "capture": true,
+        "greedy": false,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 14,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 4,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": false,
+        "greedy_probability_bytes": 2688
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": false,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": true,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "block_width": 8,
+        "stages": 4,
+        "capture": true,
+        "greedy": true,
+        "shared_core": true,
+        "passed": true,
+        "mixed_phase_dispatches": 10,
+        "phase_examples": [
+          {
+            "1": 2,
+            "2": 0
+          },
+          {
+            "1": 3,
+            "2": 1
+          },
+          {
+            "1": 0,
+            "2": 2
+          }
+        ],
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "row_reordering": true,
+        "per_depth_kv_verified": true,
+        "hybrid_early_pivot": true,
+        "greedy_probability_bytes": 0
+      },
+      {
+        "head_reuse": true,
+        "archive_current_verify_priority": true,
+        "reordered_owner_feature_alignment": true,
+        "missing_features_masked": true,
+        "passed": true
+      }
+    ],
+    "private-mq": [
+      {
+        "large_address": false,
+        "max_element_offset": 280064,
+        "width": 8,
+        "planes": 1,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 280064,
+        "width": 8,
+        "planes": 1,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 2888160,
+        "width": 8,
+        "planes": 1,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 2888160,
+        "width": 8,
+        "planes": 1,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 13437952,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 13437952,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 138578880,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": false,
+        "max_element_offset": 138578880,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 2381080064,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 2381080064,
+        "width": 8,
+        "planes": 32,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.00390625,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 3276488160,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": false,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      },
+      {
+        "large_address": true,
+        "max_element_offset": 3276488160,
+        "width": 8,
+        "planes": 32,
+        "heads": 55,
+        "kv_heads": 55,
+        "dim": 96,
+        "capture": true,
+        "replays": 2,
+        "passed": true,
+        "shared_prefix_mq": true,
+        "native_output_bitwise_equal": false,
+        "max_abs_error": 0.0078125,
+        "target_prefix_unchanged": true,
+        "accepted_only_mapping_publication": true
+      }
+    ],
+    "hybrid-mq": [
+      {
+        "hybrid_mq": true,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": false,
+        "max_abs_error": 0.006805896759033203,
+        "passed": true
+      },
+      {
+        "hybrid_mq": true,
+        "heads": 32,
+        "kv_heads": 8,
+        "dim": 64,
+        "capture": true,
+        "max_abs_error": 0.006805896759033203,
+        "passed": true
+      },
+      {
+        "hybrid_mq": true,
+        "heads": 16,
+        "kv_heads": 16,
+        "dim": 128,
+        "capture": false,
+        "max_abs_error": 0.006951570510864258,
+        "passed": true
+      },
+      {
+        "hybrid_mq": true,
+        "heads": 16,
+        "kv_heads": 16,
+        "dim": 128,
+        "capture": true,
+        "max_abs_error": 0.006951570510864258,
+        "passed": true
+      }
+    ],
+    "r32-ownership": [
+      {
+        "capture": false,
+        "passed": true,
+        "mixed_dispatches": 14,
+        "full_target_core_depths_verified": 32,
+        "copied_tail_kv_bytes": 0,
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "request_reordering": true
+      },
+      {
+        "capture": true,
+        "passed": true,
+        "mixed_dispatches": 14,
+        "full_target_core_depths_verified": 32,
+        "copied_tail_kv_bytes": 0,
+        "output_ids": {
+          "1": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "2": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        "request_reordering": true
+      }
+    ]
+  }
+}

@@ -798,6 +798,7 @@ class MixedCycleGraph(CycleGraph):
             model = self.model.model
             hybrid = getattr(self.worker, "hybrid", None) is not None
             model.dflash_feature_profile = self.profile if self.timing is not None else None
+            prefill_capture = getattr(model, "capture_current_loop", False)
             model.capture_current_loop = hybrid and self.fixed_phase != 0
             draft_features_only = hybrid and self.fixed_phase in (1, 2)
             model.dflash_capture_rows = ((self.batch, self.block_width + 1, self.block_width,
@@ -806,7 +807,7 @@ class MixedCycleGraph(CycleGraph):
                 hidden = model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
             finally:
                 model.dflash_feature_profile = None
-                model.capture_current_loop = False
+                model.capture_current_loop = prefill_capture
                 model.dflash_capture_rows = None
             rows = self.block_width + 1
             readout = hidden

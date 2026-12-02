@@ -51,6 +51,7 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
                 token_to_kv_pool=pool, attn_backend=NS()),
                 graph_pool=torch.cuda.graph_pool_handle() if capture else None)
     if hybrid:
+        model.model.capture_current_loop = True
         worker.hybrid = NS(r32=False, layer_ids=[0], hidden_size=dim,
                            project=lambda features: features[0], append_context=lambda *args: None)
         bank.hybrid_hidden_size = dim
@@ -96,6 +97,8 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
                 graph.slots.copy_(torch.arange(next_slot, next_slot + batch * block_width, device=device).view(batch, block_width))
                 next_slot += batch * block_width
             graph.replay()
+            if hybrid:
+                assert model.model.capture_current_loop, "decode capture disabled subsequent CDB prefill taps"
             if hybrid and dispatch in (0, 2):
                 new_owner = 1 if dispatch == 0 else 2
                 assert int(bank.pipeline["base"][new_owner]) == 1, "phase-zero early pivot missing"
