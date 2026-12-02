@@ -1,7 +1,30 @@
 """LCS argument validation, proposal sampling and captured linear dispatch."""
 
 import torch
+from dataclasses import dataclass
 
+
+
+@dataclass(frozen=True)
+class ModelPolicy:
+    block_width: int
+    stages: int
+    loops_per_stage: int
+    private_kv: bool
+
+
+def model_policy(config):
+    policies = {
+        "ouro": ModelPolicy(4, 4, 1, False),
+        "huginn_raven": ModelPolicy(8, 8, 4, True),
+    }
+    try:
+        policy = policies[config.model_type]
+    except KeyError:
+        raise ValueError(f"LCS has no policy for {config.model_type}") from None
+    if config.total_ut_steps != policy.stages * policy.loops_per_stage:
+        raise ValueError("LCS policy must cover the complete target recurrence")
+    return policy
 
 
 def _active():
@@ -125,21 +148,23 @@ def handle_server_args(server_args):
     from sglang.srt.arg_groups.overrides import declare_resolution, model_config_of, resolving_view
     from sglang.srt.speculative.loopspec.config import handle_server_args as base_validate
     # Same native recurrent scheduler, model, backend and ownership constraints.
-    base_validate(server_args)
+    base_validate(server_args, allowed_models=("OuroForCausalLM", "RavenForCausalLM"))
     cfg = resolving_view(server_args)
     model = model_config_of(server_args).hf_config
-    if model.total_ut_steps != 4 or model.num_hidden_layers != 48:
-        raise ValueError('LCS-v2 currently requires Ouro R4 with 48 core layers')
-    if not 0 <= cfg.lcs_decoupled_layers <= 48:
-        raise ValueError('lcs_decoupled_layers must be between 0 and 48')
+    policy = model_policy(model)
+    layers = model.n_layers_in_recurrent_block if policy.private_kv else model.num_hidden_layers
+    if policy.private_kv and (cfg.tp_size != 1 or model.post_kv_repeats != 1):
+        raise ValueError('R32 LCS requires TP1 and compact target coda KV')
+    if not 0 <= cfg.lcs_decoupled_layers <= layers:
+        raise ValueError('lcs_decoupled_layers exceeds physical core layers')
     if cfg.dtype not in ('bfloat16', 'bf16') or cfg.kv_cache_dtype not in ('auto','bf16','bfloat16'):
         raise ValueError('LCS-v2 requires explicit BF16 model dtype and BF16 KV')
     if cfg.loopvq_codebook_dir or getattr(cfg,'specvq_codebook_dir',None):
         raise ValueError('LCS-v2 BF16 does not support KV quantization')
     if not cfg.disable_overlap_schedule:
         raise ValueError('LCS-v2 currently requires --disable-overlap-schedule')
-    declare_resolution(server_args, 'lcs_v2', speculative_num_draft_tokens=4,
-                       speculative_num_steps=3, speculative_eagle_topk=1)
+    declare_resolution(server_args, 'lcs_v2', speculative_num_draft_tokens=policy.block_width,
+                       speculative_num_steps=policy.block_width - 1, speculative_eagle_topk=1)
 
 
 def validate_request(params, obj):

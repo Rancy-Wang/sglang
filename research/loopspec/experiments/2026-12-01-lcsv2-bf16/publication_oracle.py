@@ -17,6 +17,7 @@ from sglang.srt.speculative.lcs_worker import Context, LCSWorker
 def check(publish):
     worker = LCSWorker.__new__(LCSWorker)
     worker.block_width, worker.stages = 4, 4
+    worker.policy = NS(private_kv=False)
     worker.host_timing = False
     worker.use_graphs = True
     worker.output_host = torch.empty(24, dtype=torch.int64, pin_memory=True)

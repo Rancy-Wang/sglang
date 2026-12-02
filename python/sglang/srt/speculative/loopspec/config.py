@@ -16,7 +16,7 @@ def validate_depths(depths, total):
     return tuple(depths)
 
 
-def handle_server_args(server_args):
+def handle_server_args(server_args, allowed_models=("OuroForCausalLM",)):
     from sglang.srt.arg_groups.overrides import (
         declare_resolution,
         model_config_of,
@@ -25,7 +25,7 @@ def handle_server_args(server_args):
 
     cfg = resolving_view(server_args)
     model = model_config_of(server_args).hf_config
-    if model.architectures != ["OuroForCausalLM"]:
+    if len(model.architectures) != 1 or model.architectures[0] not in allowed_models:
         raise ValueError("LoopSpec CDB currently requires native Ouro; Raven CDB is unvalidated")
     depths = validate_depths(cfg.speculative_draft_depth or [1], model.total_ut_steps)
     if cfg.tp_size not in (1, 2) or (cfg.pp_size, cfg.dp_size, cfg.attn_cp_size) != (1, 1, 1):

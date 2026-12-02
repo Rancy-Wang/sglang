@@ -144,6 +144,7 @@ class HuginnDecoderLayer(RavenDecoderLayer):
 
 class RavenForCausalLM(nn.Module):
     has_injection = True
+    supports_recurrent_execution = True
 
     def __init__(self, config, quant_config=None, prefix=""):
         super().__init__()
@@ -242,10 +243,12 @@ class RavenForCausalLM(nn.Module):
                     if backend is not None
                     else nullcontext()
                 ):
+                    attention = attn.attn[depth if len(attn.attn) > 1 else 0]
+                    private = getattr(batch, "lcs_private_attention", None)
                     parts.append(
-                        attn.attn[depth if len(attn.attn) > 1 else 0](
-                            q[start:end], k[start:end], v[start:end], batch
-                        )
+                        private(q[start:end], k[start:end], v[start:end], attention)
+                        if private is not None else
+                        attention(q[start:end], k[start:end], v[start:end], batch)
                     )
             output = attn.o_proj(torch.cat(parts))[0]
             if not self.post_norm:

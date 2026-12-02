@@ -16,15 +16,15 @@ from sglang.srt.runtime_context import get_exec, get_parallel, get_spec
 from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.info import LoopSpecInput
 from sglang.srt.speculative.loopspec.utils import split_batch
-from sglang.srt.speculative.lcs_info import Context, RequestBank, MixedCycleGraph
-from sglang.srt.speculative.lcs_utils import install as install_decode_linear
+from sglang.srt.speculative.lcs_info import Context, RequestBank, MixedCycleGraph, R32CycleGraph
+from sglang.srt.speculative.lcs_utils import install as install_decode_linear, model_policy
 from sglang.srt.utils.recurrent_trace import span
 
 logger = logging.getLogger(__name__)
 
 
 def _phase_metadata(worker, batches, on_publish=None):
-    return {"shared_core_pass": True, "requests": [{"rid": req.rid, "phase": worker.contexts[req.rid].phase,
+    return {"shared_core_pass": True, "core_passes": worker.policy.loops_per_stage, "requests": [{"rid": req.rid, "phase": worker.contexts[req.rid].phase,
                            "position": worker.contexts[req.rid].length}
                           for batch in batches for req in batch.reqs]}
 
@@ -40,8 +40,11 @@ class LCSWorker(BaseSpecWorker):
         self._target_worker = target_worker
         self.model_runner = target_worker.model_runner
         self.server_args = server_args
-        self.speculative_num_draft_tokens = 4
-        self.block_width, self.stages = 4, 4
+        self.policy = model_policy(self.model_runner.model.config)
+        self.block_width, self.stages = self.policy.block_width, self.policy.stages
+        self.speculative_num_draft_tokens = self.block_width
+        self.recurrent_decode_steps = self.policy.loops_per_stage
+        self.graph_type = R32CycleGraph if self.policy.private_kv else MixedCycleGraph
         self.adaptive_controller = None
         self.decoupled_layers = get_spec().lcs_decoupled_layers
         self.contexts, self.graphs = {}, {}
@@ -59,7 +62,7 @@ class LCSWorker(BaseSpecWorker):
 
     def alloc_memory_pool(self,**kwargs):
         self.req_to_token_pool,self.allocator = self.target_worker.get_memory_pool()
-        self.bank = RequestBank(self.req_to_token_pool.size,self.model_runner.model.config.vocab_size,self.model_runner.device,self.block_width,self.stages)
+        self.bank = RequestBank(self.req_to_token_pool.size,self.model_runner.model.config.vocab_size,self.model_runner.device,self.block_width,self.stages,self.policy.private_kv)
 
     @torch.no_grad()
     def init_attention_backends(self):
@@ -75,7 +78,8 @@ class LCSWorker(BaseSpecWorker):
             end = min(start+2048,len(self.embedding_table))
             ids = torch.arange(start,end,device=embedding.weight.device)
             self.embedding_table[start:end].copy_(embedding(ids))
-        install_decode_linear(model)
+        if not self.policy.private_kv:
+            install_decode_linear(model)
         self.output_host = torch.empty((self.block_width+2)*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)
         model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'
 
@@ -89,7 +93,7 @@ class LCSWorker(BaseSpecWorker):
         started,allocated = time.perf_counter(),torch.cuda.memory_allocated()
         if self.use_graphs:
             for size in self.sizes:
-                self.graphs[size,True] = MixedCycleGraph(self,size,True)
+                self.graphs[size,True] = self.graph_type(self,size,True)
                 logger.info('LCS captured mixed-depth graph BS=%d decoupled_layers=%d',size,self.decoupled_layers)
         self._additional_graph_memory_usage['draft_decode'] = (torch.cuda.memory_allocated()-allocated)/2**30
         self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
@@ -130,7 +134,7 @@ class LCSWorker(BaseSpecWorker):
                 self.bank.eos[row,:len(stop_ids)] = torch.tensor(sorted(stop_ids),device=self.model_runner.device)
         result.accept_lens = torch.ones_like(batch.seq_lens,dtype=torch.int32)
         result.new_seq_lens = batch.seq_lens
-        result.speculative_num_draft_tokens = 4
+        result.speculative_num_draft_tokens = self.block_width
         result.speculative_output_stride = 1
         result.next_draft_input = LoopSpecInput(result.next_token_ids,batch.seq_lens)
         return result
@@ -154,7 +158,7 @@ class LCSWorker(BaseSpecWorker):
         greedy = all(context.greedy for _,context in planned)
         key = size,greedy
         if key not in self.graphs:
-            self.graphs[key] = MixedCycleGraph(self,size,greedy,capture=self.use_graphs)
+            self.graphs[key] = self.graph_type(self,size,greedy,capture=self.use_graphs)
         graph = self.graphs[key]
         prepare_started = time.perf_counter_ns() if started else 0
         self._prepare_cycle(planned,graph,greedy)
@@ -221,7 +225,18 @@ class LCSWorker(BaseSpecWorker):
             graph.owner_copy_pending = True
             graph.owner_rows = rows
         final_count = sum(context.phase == self.stages - 1 for _, context in planned)
-        if final_count:
+        if self.policy.private_kv:
+            starts = [context for _, context in planned if context.phase == 0]
+            if starts:
+                reserved = self.allocator.alloc(len(starts) * 2 * self.block_width)
+                if reserved is None:
+                    raise RuntimeError('LCS private KV allocation exhausted')
+                for context, slots in zip(starts, reserved.view(len(starts), -1), strict=True):
+                    if context.private_slots is not None:
+                        raise AssertionError('LCS private reservation leaked across cycles')
+                    context.private_slots = slots
+                    self.bank.private_slots[context.row].copy_(slots)
+        elif final_count:
             self.reservations = self.allocator.alloc(final_count*self.block_width)
             if self.reservations is None:
                 raise RuntimeError('LCS KV allocation exhausted')
@@ -250,11 +265,17 @@ class LCSWorker(BaseSpecWorker):
     def _publish_cycle(self,planned,graph,accepted,host_output,on_publish):
         count = len(planned)
         num_accept = sum(accepted)
-        if num_accept < self.reservations.numel():
-            # alloc() returns an immutable index view. Only accepted KV values
-            # are written; no operation mutates these reservation IDs.
-            self.allocator.free_unmodified(self.reservations[num_accept:])
-        self.reservations = None
+        if self.policy.private_kv:
+            for (_, context), accepted_count in zip(planned, accepted, strict=True):
+                if context.phase == self.stages - 1:
+                    self.allocator.free(context.private_slots[accepted_count:])
+                    context.private_slots = None
+        else:
+            if num_accept < self.reservations.numel():
+                # alloc() returns an immutable index view. Only accepted KV
+                # values are written; reservation IDs themselves never change.
+                self.allocator.free_unmodified(self.reservations[num_accept:])
+            self.reservations = None
         # CPU outputs and GPU relay views each have owned backing storage.
         # Only the two relay columns need a device-side lifetime copy.
         relay = graph.relay.clone()
@@ -299,20 +320,31 @@ class LCSWorker(BaseSpecWorker):
         return outputs
 
     def extra_owned_slots(self):
-        return [] if self.reservations is None else self.reservations.tolist()
+        slots = [] if self.reservations is None else self.reservations.tolist()
+        for context in self.contexts.values():
+            if context.private_slots is not None:
+                slots.extend(context.private_slots.tolist())
+        return slots
 
     def clear_cache_pool(self):
         if self.reservations is not None:
             self.allocator.free(self.reservations)
             self.reservations = None
+        for context in self.contexts.values():
+            if context.private_slots is not None:
+                self.allocator.free(context.private_slots)
         self.contexts.clear()
 
     def note_request_retracted(self,*,rid):
-        self.contexts.pop(rid,None)
+        context = self.contexts.pop(rid,None)
+        if context is not None and context.private_slots is not None:
+            self.allocator.free(context.private_slots)
 
     def note_request_finished(self,*,rid,natural_stop):
         context = self.contexts.pop(rid,None)
         if context:
+            if context.private_slots is not None:
+                self.allocator.free(context.private_slots)
             logger.info('LCS-v2 rid=%s cycles=%d emitted=%d gamma=%.6f',rid,context.cycles,
                         context.generated,context.generated/max(1,context.cycles))
 

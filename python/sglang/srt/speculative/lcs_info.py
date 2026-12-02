@@ -34,13 +34,15 @@ class Context:
     cycles: int = 0
     generated: int = 0
     phase: int = 0
+    private_slots: object = None
 
 
 class RequestBank:
-    def __init__(self, size, vocab, device, block_width=4, stages=4):
+    def __init__(self, size, vocab, device, block_width=4, stages=4, private_kv=False):
         if block_width not in (4, 8) or stages not in (4, 8) or stages > block_width:
             raise ValueError("LCS requires 4/8-wide blocks and 4/8 stages, stages <= width")
         self.block_width, self.stages = block_width, stages
+        self.private_kv = private_kv
         # ReqToTokenPool allocates real rows 1..size; zero is its padding.
         self.dummy = size + 1
         n = size + 2
@@ -55,6 +57,8 @@ class RequestBank:
         self.top_p = torch.ones((n, 1, 1), device=device)
         self.eos = torch.full((n, 8), -1, device=device, dtype=torch.int64)
         self.pipeline = {}
+        if private_kv:
+            self.private_slots = torch.zeros((n, 2 * block_width), device=device, dtype=torch.int64)
 
     def ensure_sampling(self):
         if self.proposals is None:
@@ -74,6 +78,9 @@ class RequestBank:
                 "spec_k": (layers, n, self.block_width, heads, dim),
                 "spec_v": (layers, n, self.block_width, heads, dim),
             }
+            if self.private_kv:
+                shapes = {"hidden": (n, self.block_width, hidden),
+                          "injected": (n, self.block_width, hidden)}
             self.pipeline.update({name: torch.zeros(shape, device=device, dtype=torch.bfloat16)
                                   for name, shape in shapes.items()})
             for name, shape in {
@@ -102,7 +109,8 @@ class CycleGraph:
         self.depth_map = self.pool.timeline.maps["core"]
         self.batch, self.greedy = batch, greedy
         self.device = self.runner.device
-        self.layers = self.model.config.num_hidden_layers
+        self.layers = (self.model.config.n_layers_in_recurrent_block if self.bank.private_kv
+                       else self.model.config.num_hidden_layers)
         self.heads = self.pool.head_num
         self.dim = self.pool.head_dim
         self.vocab = self.model.config.vocab_size
@@ -134,30 +142,31 @@ class CycleGraph:
         self.hidden = torch.zeros(
             (batch, self.block_width, self.hidden_dim), device=self.device, dtype=torch.bfloat16
         )
-        shape = (self.stages, self.layers, batch, self.block_width, self.heads, self.dim)
-        self.ver_k, self.ver_v = [
-            torch.zeros(shape, device=self.device, dtype=torch.bfloat16)
-            for _ in range(2)
-        ]
-        self.spec_k, self.spec_v = [
-            torch.zeros(shape[1:], device=self.device, dtype=torch.bfloat16)
-            for _ in range(2)
-        ]
-        self.q_out = {
-            r: torch.empty(
-                (batch, r, self.heads, self.dim),
-                device=self.device,
-                dtype=torch.bfloat16,
-            )
-            for r in (self.block_width, self.block_width + 1)
-        }
-        self.attention = {
-            r: PagedMQAttention(
-                batch, r, self.heads, self.dim, self.table.shape[1], self.device,
-                verify_splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
-            )
-            for r in (1, self.block_width, self.block_width + 1)
-        }
+        if not self.bank.private_kv:
+            shape = (self.stages, self.layers, batch, self.block_width, self.heads, self.dim)
+            self.ver_k, self.ver_v = [
+                torch.zeros(shape, device=self.device, dtype=torch.bfloat16)
+                for _ in range(2)
+            ]
+            self.spec_k, self.spec_v = [
+                torch.zeros(shape[1:], device=self.device, dtype=torch.bfloat16)
+                for _ in range(2)
+            ]
+            self.q_out = {
+                r: torch.empty(
+                    (batch, r, self.heads, self.dim),
+                    device=self.device,
+                    dtype=torch.bfloat16,
+                )
+                for r in (self.block_width, self.block_width + 1)
+            }
+            self.attention = {
+                r: PagedMQAttention(
+                    batch, r, self.heads, self.dim, self.table.shape[1], self.device,
+                    verify_splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
+                )
+                for r in (1, self.block_width, self.block_width + 1)
+            }
         self.columns = torch.arange(self.block_width, device=self.device)
         self.edges = torch.arange(self.block_width - 1, device=self.device)
         self.batch_indices = torch.arange(batch, device=self.device)
@@ -169,16 +178,17 @@ class CycleGraph:
                 (batch, self.stages - 2, 8), device=self.device, dtype=torch.int64
             )
         # SGLang's timeline folds recurrence into token addresses, not layers.
-        self.k_ptrs = torch.tensor(
-            [self.pool.get_key_buffer(l).data_ptr() for l in range(self.layers)],
-            device=self.device,
-            dtype=torch.uint64,
-        )
-        self.v_ptrs = torch.tensor(
-            [self.pool.get_value_buffer(l).data_ptr() for l in range(self.layers)],
-            device=self.device,
-            dtype=torch.uint64,
-        )
+        if not self.bank.private_kv:
+            self.k_ptrs = torch.tensor(
+                [self.pool.get_key_buffer(l).data_ptr() for l in range(self.layers)],
+                device=self.device,
+                dtype=torch.uint64,
+            )
+            self.v_ptrs = torch.tensor(
+                [self.pool.get_value_buffer(l).data_ptr() for l in range(self.layers)],
+                device=self.device,
+                dtype=torch.uint64,
+            )
         self.forward_batches = {}
         for r in (self.block_width, self.block_width + 1):
             self.forward_batches[r] = ForwardBatch(
@@ -549,18 +559,7 @@ class CycleGraph:
             next_tokens[:, 0] = correction
             next_width = torch.where(reuse, self.spec_len, 1)
             next_q = self.chain_probs[:, 1:]
-        commit_verified_tail(
-            self.k_ptrs,
-            self.v_ptrs,
-            self.ver_k,
-            self.ver_v,
-            self.slots,
-            count,
-            self.depth_map,
-            self.table,
-            self.req_rows,
-            self.lengths,
-        )
+        self.commit(count)
         self.new_lengths = self.lengths + count
         if self.step == "mixed":
             next_tokens = torch.where(active[:, None], next_tokens, self.tokens)
@@ -580,6 +579,20 @@ class CycleGraph:
         # Relay the last actually emitted token, including an EOS/length clip.
         bonus = self.last(output, (count - 1).clamp_min(0))
         self.relay = torch.stack((bonus, self.new_lengths))
+
+    def commit(self, count):
+        commit_verified_tail(
+            self.k_ptrs,
+            self.v_ptrs,
+            self.ver_k,
+            self.ver_v,
+            self.slots,
+            count,
+            self.depth_map,
+            self.table,
+            self.req_rows,
+            self.lengths,
+        )
 
     def replay(self):
         if self.capture:
@@ -671,6 +684,12 @@ class MixedCycleGraph(CycleGraph):
             invoke(self.block_width + 1, q, out, self.phases, self.tail_mask)
         return out.view(self.batch * (self.block_width + 1), -1)
 
+    def advance_model(self, hidden, fb, first):
+        with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
+            hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
+            logits = self.model.logits_processor(fb.input_ids, hidden, self.model.lm_head, fb).next_token_logits
+        return hidden, logits
+
     def _transition(self, phase, function):
         # These are captured allocations, not allocations during replay.
         names = ["base", "start", "pivot", "spec_len", "chain",
@@ -730,9 +749,7 @@ class MixedCycleGraph(CycleGraph):
         # Ouro's shared core has identical weights/norms at every phase. Its
         # attention hook resolves per-request depth, so this scalar is only an
         # entry-point selector, never a target-depth approximation.
-        with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
-            hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
-            logits = self.model.logits_processor(fb.input_ids, hidden, self.model.lm_head, fb).next_token_logits
+        hidden, logits = self.advance_model(hidden, fb, first)
         self.hidden.copy_(hidden.view(self.batch, self.block_width + 1, -1)[:, :self.block_width])
         law = self.distribution(logits.view(self.batch, self.block_width + 1, self.vocab))
         root = self.last(law, self.width - 1)
@@ -751,3 +768,68 @@ class MixedCycleGraph(CycleGraph):
             axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
             stored.index_copy_(axis, self.bank_ids, getattr(self, name))
         self.bank.phase.index_copy_(0, self.bank_ids, (self.phases + 1) % self.stages)
+
+
+class R32CycleGraph(MixedCycleGraph):
+    """Eight mixed phases, each advancing four exact target core recurrences."""
+
+    def __init__(self, worker, batch, greedy, capture=True):
+        from .lcs_utils import NativePagedTailAttention
+        super().__init__(worker, batch, greedy, capture=False)
+        self.capture = capture
+        self.native_attention = NativePagedTailAttention(
+            batch, self.block_width + 1, self.model.config.num_attention_heads,
+            self.pool.head_num, self.dim, self.table.shape[1], self.device,
+            splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
+        )
+        for fb in self.forward_batches.values():
+            fb.lcs_private_attention = self.private_attention
+        if capture:
+            self._capture()
+
+    def private_attention(self, query, key, value, layer):
+        return self.native_attention(query, key, value, self.pool, layer)
+
+    def prepare_role(self, role, depths):
+        self.native_attention.prepare(
+            self.table, self.req_rows, self.pool.timeline.maps[role], depths,
+            self.lengths, self.pending_slots, self.tail_mask, self.write_slots,
+        )
+
+    def advance_model(self, hidden, fb, first):
+        width, loops = self.block_width, self.worker.policy.loops_per_stage
+        self.pending_slots = self.bank.private_slots[self.bank_ids]
+        draft_slot = width + (self.phases - 1).clamp_min(0)
+        self.write_slots = torch.cat((self.pending_slots[:, :width],
+            self.pending_slots.gather(1, draft_slot[:, None])), 1)
+        zeros = torch.zeros((self.batch, width + 1), device=self.device, dtype=torch.int64)
+        groups = [(0, 0, self.batch * (width + 1), fb, None)]
+        self.prepare_role("pre", zeros)
+        # Prelude is deterministic in token/prefix. Only first-phase target
+        # injection and latent state are retained; later phases carry them.
+        embedded = torch.cat((torch.nn.functional.embedding(self.tokens, self.worker.embedding_table),
+                              hidden[:, width:]), 1).flatten(0, 1)
+        with forward_context(ForwardContext(self.runner.attn_backend)):
+            initial, injected = self.model.prepare_recurrent(
+                fb.input_ids, fb.positions, fb, input_embeds=embedded)
+            initial = initial.view(self.batch, width + 1, -1)
+            injected = injected.view(self.batch, width + 1, -1)
+            target_injected = torch.where(first[:, None, None], injected[:, :width], self.injected)
+            self.injected = target_injected
+            injected = torch.cat((target_injected, injected[:, width:]), 1).flatten(0, 1)
+            target_hidden = torch.where(first[:, None, None], initial[:, :width], hidden[:, :width])
+            carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
+            for step in range(loops):
+                depths = torch.cat(((self.phases * loops + step)[:, None].expand(-1, width),
+                                    torch.full_like(self.phases[:, None], step)), 1)
+                self.prepare_role("core", depths)
+                carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
+            self.prepare_role("post", zeros)
+            post = self.model.post_hidden(carried, fb.positions, groups)
+            logits = self.model.logits_processor(fb.input_ids, post, self.model.lm_head, fb).next_token_logits
+        return carried, logits
+
+    def commit(self, count):
+        from sglang.kernels.ops.kvcache.recurrent_tail import publish_private_tail
+        publish_private_tail(self.table, self.req_rows, self.lengths,
+                             self.pending_slots[:, :self.block_width].contiguous(), count)

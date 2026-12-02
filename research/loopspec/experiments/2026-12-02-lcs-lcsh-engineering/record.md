@@ -308,3 +308,13 @@
 
 - Commit83901dd91: attention56/56 nativeAR target FP32 bitwise gates, CDB24/24 owner/depth/graph lifecycle cases, real Ouro service21/21 exact tokens/stops with mixed-depth dispatch all pass (exit0). All three4×4/8×4/8×8 nontrivial Markov joint-law runs pass3-token,5-token andtop-p gates (131072 samples each), exit0. Raw artifacts remote e20/.
 - E9/E17 audited ledgers retain raw classification, source/output SHA256 and actual zero retraction counts; all completed paired sweep outputs strictly match. Full2K cohort capacity is19 at.85 and21 at.95; larger managed admission limits and graph-initialization OOM remain separate statuses.
+
+### E21 result / E22 R32 integration plan
+
+- Commitd4629dda9 private-tail32/32 native operator/index/owner/depth/replay gates passed; both native publication/future-map ownership cases pass, exit0. No R32 service claim follows from this synthetic addressing test.
+1. Purpose: integrate the full32-loop Raven/Huginn target into the native CDB scheduler and LCS verify pipe using E21 private slots, with no extra model weights.
+2. Steps: central model policy selects Ouro4×1 or R32 8×4; enable native recurrent interface onR32; reuse common LCS proposal transitions while carrying input injection/latent hidden across stages; target pre/core/post use private causal mappings, shallow drafts use their own private slots. Reserve/release all uncommitted slots per request, publish only accepted slots.
+3. Scope: existing lcs three-file core, models/raven.py attention callback/capability, common loopspec argument validator's explicit allowed model parameter; no extra production file. Generalize constructor hooks to avoid allocating unused copied KV forR32.
+4. Success: real full-depth AR versus LCS exact tokens/stops for both models in single/static/dynamic/reused-slot services, mixed-depth trace and allocator checks; unchanged Ouro parity. Native HF mathematical gate is already established but does not replace this service test.
+5. Risks: random latent initialization across batch shapes, checkpoint norm/linear rounding, per-role depth addressing, extra reservations on cancellation/retraction and scheduler fairness. Preserve nonzero latent distribution and32 loops, diagnose failures without loosening parity. R32 TP remains1.
+6. Validation: local compile/diff, focused lifecycle/publication and E21 backend gates as warranted, then separate clean native AR/LCS services on fresh idle GPUs1/2. Use context4096 for Huginn short tests;4K extension remains a separate requirement. All source synchronized byGit after existing jobs complete.
