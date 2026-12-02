@@ -1,0 +1,67 @@
+{
+  "utc": "2026-12-02T17:39:18.872325+00:00",
+  "host": "a12.mit.edu",
+  "repo": "/homes/ruoxi07/repo/sglang-lcsv2-bf16",
+  "runtime_test_head": "8874324d4fbf1fe4d5691b767b4c9f12c3defb08",
+  "branch": "loopspec-test",
+  "gpus": [
+    {
+      "index": 0,
+      "uuid": "GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 1,
+      "uuid": "GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 2,
+      "uuid": "GPU-70859fd0-1839-71a2-2ad4-76f495f0d055",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 3,
+      "uuid": "GPU-39c78864-d732-8bfa-43f0-8180d77e086c",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 4,
+      "uuid": "GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 5,
+      "uuid": "GPU-77884f42-7b1e-cd9f-5040-d63776da5190",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 6,
+      "uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    },
+    {
+      "index": 7,
+      "uuid": "GPU-dd758a5b-7f25-6e0d-84cf-1f58b217f9cf",
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": 0,
+      "utilization_pct": 0
+    }
+  ],
+  "allowed_gpu_release_passed": true,
+  "prohibited_gpu_policy": "GPUs4,5,7 were never assigned to this task"
+}

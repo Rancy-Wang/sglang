@@ -1,0 +1,142 @@
+{
+  "audited_utc": "2026-12-02T17:38:56.512415+00:00",
+  "complete": true,
+  "method_point_statuses": {
+    "ok": 137,
+    "configured_kv_capacity_limit": 27,
+    "cuda_oom": 21
+  },
+  "original_matrix_sglang_points": 92,
+  "original_matrix_all_ok": true,
+  "quality_cases": 12,
+  "quality_requests": 228,
+  "strictly_identical_requests": 166,
+  "first_divergences": 62,
+  "reference_output_tokens": 17553,
+  "boundary_or_branch_stop_cases_passed": 12,
+  "kernel_cases": {
+    "e39/lcs-ownership": 24,
+    "e39/r32-ownership": 2,
+    "e41/hybrid-mq": 4
+  },
+  "launch_audit": [
+    "only allowed GPUs",
+    "no invariant flags",
+    "no Floodgate",
+    "AR/LCS target-only",
+    "two128-token repeats",
+    "valid decode windows",
+    "acceptance ledgers match"
+  ],
+  "capacity_bounds_090": [
+    {
+      "model": "huginn",
+      "method": "ar",
+      "length": 2048,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "huginn",
+      "method": "lcs",
+      "length": 2048,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "huginn",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "huginn",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "max_successful_batch": 11,
+      "first_failed_batch": 12,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "ouro",
+      "method": "ar",
+      "length": 2048,
+      "max_successful_batch": 20,
+      "first_failed_batch": 21,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "ouro",
+      "method": "lcs",
+      "length": 2048,
+      "max_successful_batch": 20,
+      "first_failed_batch": 21,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "ouro",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "max_successful_batch": 19,
+      "first_failed_batch": 20,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "ouro",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "max_successful_batch": 19,
+      "first_failed_batch": 20,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "raven",
+      "method": "ar",
+      "length": 2048,
+      "max_successful_batch": 82,
+      "first_failed_batch": 83,
+      "failure_status": "configured_kv_capacity_limit",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "raven",
+      "method": "lcs",
+      "length": 2048,
+      "max_successful_batch": 32,
+      "first_failed_batch": 33,
+      "failure_status": "cuda_oom",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "raven",
+      "method": "lcsh-dflash",
+      "length": 2048,
+      "max_successful_batch": 32,
+      "first_failed_batch": 33,
+      "failure_status": "cuda_oom",
+      "memory_fraction": 0.9
+    },
+    {
+      "model": "raven",
+      "method": "lcsh-dspark",
+      "length": 2048,
+      "max_successful_batch": 32,
+      "first_failed_batch": 33,
+      "failure_status": "cuda_oom",
+      "memory_fraction": 0.9
+    }
+  ],
+  "headroom_080_limit": "largest tested successful B and first tested failure only; intermediate integers were not all measured"
+}
