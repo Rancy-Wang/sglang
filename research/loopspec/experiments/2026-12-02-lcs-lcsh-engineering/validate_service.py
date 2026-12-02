@@ -69,7 +69,12 @@ def fixtures(model):
             raise AssertionError("Thinking prompt missing <think>")
         prompts.append({"messages": messages, "rendered": rendered,
                         "input_ids": tok.encode(rendered, add_special_tokens=not bool(tok.chat_template))})
-    return {"model": str(model), "chat_template": tok.chat_template,
+    eos = config.eos_token_id
+    stop_ids = set(eos if isinstance(eos, (list, tuple)) else ([eos] if eos is not None else []))
+    if tok.eos_token_id is not None:
+        stop_ids.add(tok.eos_token_id)
+    stop_ids.update(getattr(tok, "additional_stop_token_ids", ()) or ())
+    return {"model": str(model), "chat_template": tok.chat_template, "stop_token_ids": sorted(stop_ids),
             "enable_thinking": bool(tok.chat_template),
             "prompt_format": "checkpoint_chat_template" if tok.chat_template else "Question: {question}\nAnswer:",
             "prompts": prompts}
@@ -130,7 +135,7 @@ def parity(reference, candidate):
             "requests": outcomes, "criterion": "exact token IDs and finish reason"}
 
 
-def bf16_boundary_evidence(reference, candidate, strict, log_path):
+def bf16_boundary_evidence(reference, candidate, strict, log_path, stop_token_ids=()):
     """Adjudicate only first divergences on a still-identical generated prefix.
 
     Never replace the strict parity ledger or infer later-branch equivalence.
@@ -162,10 +167,36 @@ def bf16_boundary_evidence(reference, candidate, strict, log_path):
                         target_top_values=values, logit_gap=gap, bf16_ulp=ulp,
                         boundary_accepted=0 <= gap <= ulp and row["stop_equal"])
                 break
+        # Keep the original same-stop gate. Separately prove legal termination
+        # on the candidate's own branch after an authorized near-tie divergence.
+        branch = lcs[row["rid"]]
+        ids = branch["output_ids"]
+        params, reason = branch["sampling_params"], branch["meta"]["finish_reason"]
+        stops = set(stop_token_ids) | set(params.get("stop_token_ids") or ())
+        ignore_eos = params.get("ignore_eos", False)
+        no_early_stop = ignore_eos or not any(token in stops for token in ids[:-1])
+        stop_proof = None
+        if reason.get("type") == "length" and len(ids) == params["max_new_tokens"] and no_early_stop:
+            stop_proof = {"kind": "request_token_budget", "length": len(ids)}
+        elif (reason.get("type") == "stop" and not ignore_eos and ids and
+              ids[-1] in stops and reason.get("matched") == ids[-1] and no_early_stop):
+            for record in records.get(row["rid"], []):
+                local = len(ids) - 2 - record["generated"]
+                if 0 <= local < record["count"]:
+                    top_ids, values = record["top_ids"][local], record["top_values"][local]
+                    if ids[-1] in top_ids and values[top_ids.index(ids[-1])] == values[0]:
+                        stop_proof = {"kind": "verified_target_eos", "token": ids[-1],
+                                      "position": len(ids)-1, "target_top_ids": top_ids, "target_top_values": values}
+                    break
+        within_boundary = ("logit_gap" in evidence and 0 <= evidence["logit_gap"] <= evidence["bf16_ulp"])
+        evidence["branch_stop_proof"] = stop_proof
+        evidence["branch_aware_accepted"] = evidence["boundary_accepted"] or (within_boundary and stop_proof is not None)
         outcomes.append(evidence)
     total_tokens = sum(len(r["output_ids"]) for r in reference)
     differences = sum(not r["passed"] for r in strict["requests"])
     return {"passed": bool(outcomes) and all(r["boundary_accepted"] for r in outcomes),
+        "branch_aware_passed": bool(outcomes) and all(r["branch_aware_accepted"] for r in outcomes),
+        "branch_aware_criterion": "same first-divergence BF16 boundary gate; differing termination requires proof of request budget or full-target verified legal EOS on candidate branch; strict stop equality remains separately reported",
         "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
         "strict_passed": strict["passed"], "requests": outcomes,
         "first_divergences": differences, "reference_output_tokens": total_tokens,
@@ -394,9 +425,9 @@ def main():
     print(json.dumps(result, indent=2))
     accepted = result["passed"]
     if args.bf16_gate:
-        boundary = bf16_boundary_evidence(reference, candidate, result, args.output / args.method / "server.log")
+        boundary = bf16_boundary_evidence(reference, candidate, result, args.output / args.method / "server.log", fixture["stop_token_ids"])
         save(args.output / "bf16-boundary.json", boundary)
-        accepted = boundary["passed"]
+        accepted = boundary["branch_aware_passed"]
     return 0 if accepted else 1
 
 

@@ -40,7 +40,7 @@ class Spec(msgspec.Struct):
         ),
     ] = None
     lcs_draft_checkpoint: A[
-        Optional[str], "LCSH single checkpoint override; draft architecture comes from --speculative-draft-model-path."
+        Optional[str], "LCSH single checkpoint; Ouro uses --speculative-draft-model-path for architecture, R32 checkpoints include their own config."
     ] = None
     lcs_draft_variant: A[
         Literal["dflash", "dspark"], "LCSH tail head: ordinary DFlash or checkpoint GatedMarkov DSpark."

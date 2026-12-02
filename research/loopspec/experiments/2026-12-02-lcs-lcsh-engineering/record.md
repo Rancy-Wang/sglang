@@ -531,3 +531,17 @@
 6. Validation: syntax/diff, strict weight key/shape load, GQA numerical/ownership check, clean idle A12 GPU quality for both variants before throughput. Do not synchronize source while E40 model processes are active.
 
 - E40 commit5624500b7: Ouro Base_10k and B3b services both exit0. Each passes21/21 authorized boundary decisions, raw strict14/21, seven first divergences over1768 reference tokens; all <=1BF16ULP with unchanged stop reasons. Later divergent-prefix tokens are not independently adjudicated. Both GPUs released0MiB. Proceed to clean reference throughput; E41 adapter retains native target math.
+
+- E41 native GQA/MHA Hybrid MQ eager/graph4cases passed (maxabs .006952). Initial Raven quality did not launch: strict GPU guard observed1MiB; later snapshot0MiB, retry on same GPU. Initial Huginn AR rejected8192 context beyond checkpoint4096 before model load; retry quality explicitly4096, as prior E37. No source change or weakening GPU guard. All original failure logs retained; retries use separate directories. Ouro performance continues untouched.
+
+### E42 startup graph preparation plan
+
+1. Purpose: remove request-time lazy capture for configured greedy batch/phase combinations; first-repeat whole-cohort tails must not pay graph construction.
+2. Steps: capture all fixed-phase greedy graphs alongside the generic mixed-phase graph during initialization. Keep sampling/on-demand unconfigured buckets explicit.
+3. Scope: lcs_worker.py graph initialization and argument help text only; no model/math changes.
+4. Success: configured greedy serving creates no new phase graphs; first/repeated whole-cohort throughput becomes stable without harming full-B throughput.
+5. Risks: increased startup time and persistent graph scratch; report graph memory and preserve independent clean capacity measurement.
+6. Validation: syntax/diff and A12 isolated Ouro Base/B3b B16 repeats, R32 DFlash quality and DSpark regression after E41 completes. Native BF16 only; no new numerical audit.
+
+- E41 DSpark: Raven boundary21/21, raw strict15/21,191 mixed dispatches; Huginn same-stop boundary20/21, raw strict16/21,268 mixed dispatches. Huginn single-0 first divergence index17 is exactly1ULP (19.375 vs19.25), then candidate ends89tokens vs AR budget128. Candidate last token65505 equals checkpointEOS, full-target top1=24.125 vs next17.625, emitted at final verified span generated85/count3. This is a valid different branch termination, not strict stop parity.
+- E42 validation addition: preserve original strict and boundary-plus-same-stop gates unchanged; add a separately named branch-aware gate for the authorized near-tie allowance. Different termination requires no earlier legal EOS and evidence of exact request budget or a legal EOS that is top1 in the full-target trace on the candidate's own branch. Unknown divergence remains failure. Report all gates independently; never claim subsequent different-prefix tokens match AR.

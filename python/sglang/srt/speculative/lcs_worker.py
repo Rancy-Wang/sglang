@@ -110,6 +110,11 @@ class LCSWorker(BaseSpecWorker):
         if self.use_graphs:
             for size in self.sizes:
                 self.graphs[size,True] = self.graph_type(self,size,True)
+                # Requests may finish or arrive at any phase. Capture all
+                # configured greedy cohorts before admitting real work so a
+                # shrinking batch never pays compilation/capture latency.
+                for phase in range(self.stages):
+                    self.graphs[size, True, phase] = self.graph_type(self, size, True, phase=phase)
                 if self.hybrid:
                     self.tail_graphs[size, True] = HybridTailGraph(self, size, True)
                 logger.info('LCS captured mixed-depth graph BS=%d decoupled_layers=%d',size,self.decoupled_layers)
