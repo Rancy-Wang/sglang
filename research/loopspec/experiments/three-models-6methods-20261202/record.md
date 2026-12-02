@@ -1,0 +1,33 @@
+# 三模型六方法收尾记录
+
+## 身份与预算
+- 用户指定 A12；复用 X5 session 55991 → A12 session 4900。
+- 本地基线 ad5e92f8154692182617dbbc392a8348cc88603a，分支 loopspec-test。
+- 前序累计轮次未包含于交接；不将未知历史清零。用户于本次聊天明确授权「忽略预算的限制」，取消本次收尾的十轮上限。以下以 continuation-c1 起记录接手后的候选。
+- 禁止干预存活训练/评测；GPU 4/5/7 禁用。GPU 6 已出现其他用户任务，同样不使用。
+- 原始目录 /homes/ruoxi07/experiments/three-models-6methods-20261202；四个受保护依赖目录只读。
+- Huginn v3 自然结束，FINAL VAL std_tau=1.785 / pfx_tail=0.531，checkpoint 已保存。
+- 原 Raven PID 2472095 自行报错退出，原始日志 logs/bench_raven.log；Phase A 缓存完整保存。
+- Huginn 原评测 PID 2483628 / GPU 0 正在运行，等待自然结束，不修改其文件。
+
+## 修改前六项计划
+1. 目的：修复 LCS_v2 Q_VER=8 与默认 d_head=3 所需 G=10 不相容的调用错误。
+2. 步骤：记录原始脚本快照和 hash，仅将两个 LCS_v2 调用显式设 d_head=4，使 G=8；通过 Git 同步独立源码目录，复用既有 Phase A 缓存。
+3. 范围：scripts/bench_r32_6methods.py 的 gate 与 full matrix 两个调用；不改任何原始脚本、依赖、模型、checkpoint、gate 断言或其他方法。
+4. 成功标准：现有 gate 完成，Raven 9 行与 Huginn 7 行各含六方法；OOM 如实记录；逐点 parity 未测试的不能称通过。无性能提升阈值。
+5. 风险：d_head 决定草拟分组，影响 LCS 性能，必须标注；其他潜在 gate/内存错误保留原始失败证据。
+6. 验证：本地 compile 与原始脚本差异审核；loopspec-test commit/push，在 A12 独立 worktree pull；每次 launch 前检查 GPU 0 MiB、内存/进程/端口；先复跑已退出 Raven，Huginn 自行退出后若同错再复用该候选。解码吞吐不冒称含 prefill 的 E2E。
+
+## continuation-c1（开始）
+- 原始脚本 SHA256: 8d81c7d27bc1a1d52dd298977740be5f82e798c3737e988261e2adc945b40956
+- 错误: p12_hybrid_v2_r32.py:871 AssertionError (8, 10)。
+- d_head=4 对应 group_loops=[4]*8，保持 target 32 次循环与 Q_VER=8。
+- d_tail、share_mode 和所有其他参数沿用原调用默认值；fixed_tail=0。
+- GPU 验证待执行。
+
+## 初步数据审计
+- Ouro Floodgate gate p0=63/64、p1=64/64，原脚本显式放行 (index=26, AR=4, FG=3)；不称全量正确性通过。
+- 所有 full matrix 没有逐行 token parity 记录；Raven/Huginn gate 在 2k/B1/64 token，仅 Hybrid 4k 测速度未测 parity。
+- LoopSpec R32 gamma 是 recurrence 归一化吞吐，不是统一每 verifier 接受长度。
+- Floodgate/Hybrid accept_rate 分母为检查至首个拒绝的候选次数，不是全部产生的 draft 数。
+- 本任务使用历史 prompt token 序列，未新应用 Thinking chat template；gen_len=128 为脚本阈值，部分循环以 batch 累计 token 判停并可能超额。
