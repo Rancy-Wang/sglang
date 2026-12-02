@@ -10,7 +10,7 @@ import torch
 from sglang.srt.speculative import lcs_info as runtime
 
 
-def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=False):
+def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=False, hybrid=False):
     device, batch, size, layers, heads, dim, vocab = "cuda", 2, 4, 2, 1, 64, 16
     bank = runtime.RequestBank(size, vocab, device, block_width, stages)
     capacity = 2048
@@ -34,6 +34,8 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
         for layer in range(layers):
             key = hidden + phase * 100 + layer * 10
             fb.lcs_v2_attention(torch.ones_like(key), key, key + 1000, layer)
+        if hybrid and getattr(model.model, "capture_current_loop", False):
+            model.model.dflash_features = {0: hidden.clone()}
         return hidden
 
     def logits(ids, hidden, head, fb):
@@ -48,6 +50,12 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
                 decoupled_layers=1, model_runner=NS(device=device, model=model,
                 token_to_kv_pool=pool, attn_backend=NS()),
                 graph_pool=torch.cuda.graph_pool_handle() if capture else None)
+    if hybrid:
+        worker.hybrid = NS(r32=False, layer_ids=[0], hidden_size=dim,
+                           project=lambda features: features[0], append_context=lambda *args: None)
+        bank.hybrid_hidden_size = dim
+        bank.head_context = torch.zeros((*bank.tokens.shape, dim), device=device, dtype=torch.bfloat16)
+        bank.head_context_valid = torch.zeros_like(bank.tokens, dtype=torch.bool)
     original_parallel = runtime.get_parallel
     runtime.get_parallel = lambda: NS(tp_size=1)
     try:
@@ -66,7 +74,7 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
             owner = 1 if dispatch == 0 else 2
             bank.tokens[owner].zero_()
             bank.tokens[owner, 0] = 1 if owner == 1 else 4
-            bank.width[owner] = 1
+            bank.width[owner] = block_width if hybrid else 1
             bank.lengths[owner] = 3 if owner == 1 else 1
             bank.remaining[owner] = 6 if owner == 1 else 8
             phases[owner] = 0
@@ -88,6 +96,10 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
                 graph.slots.copy_(torch.arange(next_slot, next_slot + batch * block_width, device=device).view(batch, block_width))
                 next_slot += batch * block_width
             graph.replay()
+            if hybrid and dispatch in (0, 2):
+                new_owner = 1 if dispatch == 0 else 2
+                assert int(bank.pipeline["base"][new_owner]) == 1, "phase-zero early pivot missing"
+                assert int(bank.pipeline["pivot"][new_owner]) == 0
             for row, owner in enumerate(packed):
                 if owner == bank.dummy:
                     if phase == stages - 1:
@@ -122,8 +134,49 @@ def check(capture, greedy, mixed_core=False, block_width=4, stages=4, direct=Fal
     return {"block_width": block_width, "stages": stages, "capture": capture, "greedy": greedy, "shared_core": mixed_core, "passed": True,
             "mixed_phase_dispatches": len(mixed), "phase_examples": mixed[:3],
             "output_ids": emitted, "row_reordering": True, "per_depth_kv_verified": True,
+            "hybrid_early_pivot": hybrid,
             "greedy_probability_bytes": 0 if bank.proposals is None else bank.proposals.numel() * 4}
 
+
+
+def check_head_reuse():
+    # Reordered owners: verify fallback, matching archived root overriding a
+    # newer wrong-root chain, then matching current root taking final priority.
+    device = "cuda"
+    g = object.__new__(runtime.CycleGraph)
+    g.block_width, g.stages = 8, 4
+    g.columns = torch.arange(8, device=device)
+    g.bank_ids = torch.tensor([3, 1], device=device)
+    g.worker = NS(hybrid=NS(r32=False, hidden_size=1))
+    contexts = torch.arange(32, device=device).reshape(4, 8, 1).bfloat16()
+    g.bank = NS(head_context=contexts, head_context_valid=torch.ones((4,8),device=device,dtype=torch.bool))
+    g.tokens = torch.tensor([[10,11,12,13,14,15,16,17],[20,21,22,23,24,25,26,27]],device=device)
+    g.width = torch.tensor([8,8],device=device)
+    g.archive_tokens = torch.zeros((2,2,8),device=device,dtype=torch.long)
+    g.archive_tokens[:,0,:3] = torch.tensor([[90,91,92],[80,81,82]],device=device)
+    g.archive_base = torch.tensor([[2,0],[2,0]],device=device)
+    g.archive_length = torch.tensor([[3,0],[3,0]],device=device)
+    g.archive_context = torch.arange(32,device=device).reshape(2,2,8,1).bfloat16()+100
+    g.archive_context_valid = torch.ones((2,2,8),device=device,dtype=torch.bool)
+    g.chain = torch.tensor([[70,71,72,0,0,0,0,0],[80,83,84,0,0,0,0,0]],device=device)
+    g.base = torch.tensor([2,2],device=device)
+    g.spec_len = torch.tensor([3,3],device=device)
+    g.chain_context = torch.arange(16,device=device).reshape(2,8,1).bfloat16()+200
+    g.chain_context_valid = torch.ones((2,8),device=device,dtype=torch.bool)
+    count, correction = torch.tensor([2,2],device=device), torch.tensor([90,80],device=device)
+    tokens,width,features,valid = g.reuse_head(count,correction)
+    assert tokens[:,:6].tolist() == [[90,91,92,15,16,17],[80,83,84,25,26,27]]
+    assert width.tolist() == [6,6]
+    assert features[:,:4,0].tolist() == [[100,101,102,29],[208,209,210,13]]
+    assert valid[:,:6].all() and not valid[:,6:].any()
+    correction.fill_(99)
+    _,_,_,valid = g.reuse_head(count,correction)
+    assert not valid[:,0].any(), "mismatched correction retained stale root context"
+    g.bank.head_context_valid.zero_()
+    _,_,_,valid = g.reuse_head(count,correction)
+    assert not valid[:,3:].any(), "verify fallback fabricated shallow features"
+    return {"head_reuse": True, "archive_current_verify_priority": True,
+            "reordered_owner_feature_alignment": True, "missing_features_masked": True, "passed": True}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -133,5 +186,7 @@ if __name__ == "__main__":
     results = [check(capture, greedy, mixed, width, stages, direct=args.direct_bank and mixed)
                for width, stages in ((4, 4), (8, 4), (8, 8)) for mixed in (False, True)
                for capture in (False, True) for greedy in (True, False)]
+    results += [check(capture, True, True, 8, 4, direct=True, hybrid=True) for capture in (False, True)]
+    results.append(check_head_reuse())
     args.output.write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results, indent=2))

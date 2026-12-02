@@ -103,9 +103,13 @@ class RequestBank:
             if self.private_kv and "hybrid_features" not in self.pipeline:
                 self.pipeline["hybrid_features"] = torch.zeros(
                     (n, self.block_width, 5, hidden), device=device, dtype=torch.bfloat16)
-            elif not self.private_kv and "shallow_context" not in self.pipeline:
-                self.pipeline["shallow_context"] = torch.zeros(
-                    (n, self.stages - 1, self.hybrid_hidden_size), device=device, dtype=torch.bfloat16)
+            elif not self.private_kv and "chain_context" not in self.pipeline:
+                for prefix, shape in (("chain", (n, self.block_width)),
+                                      ("archive", (n, self.stages - 2, self.block_width))):
+                    self.pipeline[f"{prefix}_context"] = torch.zeros(
+                        (*shape, self.hybrid_hidden_size), device=device, dtype=torch.bfloat16)
+                    self.pipeline[f"{prefix}_context_valid"] = torch.zeros(
+                        shape, device=device, dtype=torch.bool)
 
 
 
@@ -474,6 +478,10 @@ class CycleGraph:
         self.archive_tokens[:, tick - 1].copy_(self.chain)
         self.archive_base[:, tick - 1].copy_(self.base)
         self.archive_length[:, tick - 1].copy_(self.spec_len)
+        if hasattr(self, "chain_context"):
+            self.archive_context[:, tick - 1].copy_(self.chain_context)
+            self.archive_context_valid[:, tick - 1].copy_(self.chain_context_valid)
+            self.chain_context_valid &= ~reset[:, None]
         self.chain[:, 0] = torch.where(reset, root, self.chain[:, 0])
         if not self.greedy:
             self.chain_probs[:, 0] = chosen
@@ -525,7 +533,8 @@ class CycleGraph:
         if self.step == "mixed":
             active &= self.phases == self.stages - 1
         count = torch.where(active, count, 0)
-        if self.greedy:
+        hybrid = getattr(self.worker, "hybrid", None)
+        if self.greedy and hybrid is None:
             # Unaccepted suffix tokens remain guesses. They are re-evaluated
             # from embeddings under the corrected prefix, never with old KV.
             desired = count[:, None] + self.edges[None, :] + 1
@@ -566,7 +575,7 @@ class CycleGraph:
             contiguous = (available | in_chain).long().cumprod(-1)
             next_width = 1 + contiguous.sum(-1)
             next_tokens = torch.cat((correction[:, None], candidates), 1)
-        else:
+        elif not self.greedy:
             # Reuse only the current chain whose root survived exact verify.
             # A failed handoff/pivot starts with the exact correction alone;
             # never retain historical draws conditioned on branch selection.
@@ -574,20 +583,19 @@ class CycleGraph:
             next_tokens[:, 0] = correction
             next_width = torch.where(reuse, self.spec_len, 1)
             next_q = self.chain_probs[:, 1:]
-        hybrid = getattr(self.worker, "hybrid", None)
         if hybrid is not None:
-            reusable = ((self.base == count) & (self.chain[:, 0] == correction)) if self.greedy else reuse
-            next_tokens = self.chain.clone()
-            next_tokens[:, 0] = correction
-            next_width = torch.where(reusable, self.spec_len.clamp_max(self.stages), 1)
-            if not self.greedy:
-                next_q = self.chain_probs[:, 1:]
+            if self.greedy:
+                next_tokens, next_width, head_context, context_valid = self.reuse_head(count, correction)
+            elif not hybrid.r32:
+                head_context = self.chain_context
+                context_valid = self.chain_context_valid & reuse[:, None]
+            next_width = next_width.clamp_max(self.stages)
             if not hybrid.r32:
-                feature_index = (self.start[:, None] + self.columns[None]).clamp(0, self.stages - 2)
-                head_context = self.shallow_context.gather(1, feature_index[:, :, None].expand(-1, -1, hybrid.hidden_size))
-                old_context = self.bank.head_context[self.bank_ids]
-                self.bank.head_context.index_copy_(0, self.bank_ids,
-                    torch.where(active[:, None, None], head_context, old_context))
+                context_valid &= self.columns[None] < next_width[:, None] - 1
+                self.bank.head_context.index_copy_(0, self.bank_ids, torch.where(
+                    active[:, None, None], head_context, self.bank.head_context[self.bank_ids]))
+                self.bank.head_context_valid.index_copy_(0, self.bank_ids, torch.where(
+                    active[:, None], context_valid, self.bank.head_context_valid[self.bank_ids]))
         self.commit(count)
         if hybrid is not None:
             features = ([self.hybrid_features[:, :, i].reshape(-1, self.hidden_dim) for i in range(5)]
@@ -620,6 +628,53 @@ class CycleGraph:
         # Relay the last actually emitted token, including an EOS/length clip.
         bonus = self.last(output, (count - 1).clamp_min(0))
         self.relay = torch.stack((bonus, self.new_lengths))
+
+    def reuse_head(self, count, correction):
+        """Keep guesses and shallow features from exactly the same source slots.
+
+        Missing features stay masked; a verified target feature is not a shallow
+        draft feature. All reused tokens still undergo full-depth verification.
+        """
+        desired = count[:, None] + self.columns[None]
+        index = desired.clamp(0, self.block_width - 1)
+        tokens = self.tokens.gather(1, index)
+        available = desired < self.width[:, None]
+        with_context = not self.worker.hybrid.r32
+        context = valid_context = None
+        if with_context:
+            context = self.bank.head_context[self.bank_ids].gather(
+                1, index[:, :, None].expand(-1, -1, self.worker.hybrid.hidden_size))
+            valid_context = self.bank.head_context_valid[self.bank_ids].gather(1, index) & available
+
+        def select(source, base, length, features=None, feature_valid=None, root_only=False):
+            nonlocal tokens, available, context, valid_context
+            relative = desired - base[:, None]
+            valid = (relative >= 0) & (relative < length[:, None])
+            if root_only:
+                valid &= ((base == count) & (source[:, 0] == correction))[:, None]
+            relative = relative.clamp(0, self.block_width - 1)
+            tokens = torch.where(valid, source.gather(1, relative), tokens)
+            available = available | valid
+            if with_context:
+                selected = features.gather(1, relative[:, :, None].expand(-1, -1, features.shape[-1]))
+                context = torch.where(valid[:, :, None], selected, context)
+                valid_context = torch.where(valid, feature_valid.gather(1, relative), valid_context)
+
+        for root_only in (False, True):
+            for archive in range(self.stages - 2):
+                select(self.archive_tokens[:, archive], self.archive_base[:, archive],
+                       self.archive_length[:, archive],
+                       self.archive_context[:, archive] if with_context else None,
+                       self.archive_context_valid[:, archive] if with_context else None, root_only)
+            select(self.chain, self.base, self.spec_len,
+                   self.chain_context if with_context else None,
+                   self.chain_context_valid if with_context else None, root_only)
+        if with_context:
+            # The correction may replace a guess for which a feature was cached.
+            valid_context[:, 0] &= tokens[:, 0] == correction
+        tokens[:, 0] = correction
+        width = 1 + available[:, 1:].long().cumprod(-1).sum(-1)
+        return tokens, width, context, valid_context
 
     def commit(self, count):
         commit_verified_tail(
@@ -740,12 +795,29 @@ class MixedCycleGraph(CycleGraph):
 
     def advance_model(self, hidden, fb, first):
         with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
-            self.model.model.dflash_feature_profile = self.profile if self.timing is not None else None
+            model = self.model.model
+            hybrid = getattr(self.worker, "hybrid", None) is not None
+            model.dflash_feature_profile = self.profile if self.timing is not None else None
+            model.capture_current_loop = hybrid and self.fixed_phase != 0
+            draft_features_only = hybrid and self.fixed_phase in (1, 2)
+            model.dflash_capture_rows = ((self.batch, self.block_width + 1, self.block_width,
+                                         self.block_width + 1) if draft_features_only else None)
             try:
-                hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
+                hidden = model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
             finally:
-                self.model.model.dflash_feature_profile = None
-            logits = self.model.logits_processor(fb.input_ids, hidden, self.model.lm_head, fb).next_token_logits
+                model.dflash_feature_profile = None
+                model.capture_current_loop = False
+                model.dflash_capture_rows = None
+            rows = self.block_width + 1
+            readout = hidden
+            if hybrid and self.greedy and self.fixed_phase == 2:
+                rows = 1
+                readout = hidden.view(self.batch, self.block_width + 1, -1)[:, -1].contiguous()
+            elif hybrid and self.fixed_phase == 0:
+                rows = self.block_width
+                readout = hidden.view(self.batch, self.block_width + 1, -1)[:, :rows].reshape(-1, self.hidden_dim)
+            logits_fb = self.forward_batches[rows]
+            logits = self.model.logits_processor(logits_fb.input_ids, readout, self.model.lm_head, logits_fb).next_token_logits
         return hidden, logits
 
     def _transition(self, phase, function):
@@ -756,6 +828,8 @@ class MixedCycleGraph(CycleGraph):
         # These are captured allocations, not allocations during replay.
         names = ["base", "start", "pivot", "spec_len", "chain",
                  "archive_tokens", "archive_base", "archive_length"]
+        if hasattr(self, "chain_context"):
+            names.extend(("chain_context", "chain_context_valid", "archive_context", "archive_context_valid"))
         if not self.greedy:
             names.append("chain_probs")
         if self.trace_logits:
@@ -795,6 +869,8 @@ class MixedCycleGraph(CycleGraph):
         self.pivot = torch.where(first, -1, self.pivot)
         self.spec_len = torch.where(first | (self.bank_ids == self.bank.dummy), 1, self.spec_len).clamp(1, self.stages - 1)
         self.chain = torch.where(first[:, None], 0, self.chain)
+        if hasattr(self, "chain_context_valid"):
+            self.chain_context_valid &= ~first[:, None]
         if not self.greedy:
             self.chain_probs = torch.where(first[:, None, None], 0., self.chain_probs)
         embedded = torch.nn.functional.embedding(self.tokens, self.worker.embedding_table)
@@ -814,17 +890,30 @@ class MixedCycleGraph(CycleGraph):
         # attention hook resolves per-request depth, so this scalar is only an
         # entry-point selector, never a target-depth approximation.
         hidden, logits = self.advance_model(hidden, fb, first)
-        if getattr(self.worker, "hybrid", None) is not None and not self.bank.private_kv:
-            hybrid = self.worker.hybrid
-            draft_features = [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, -1]
+        hybrid = getattr(self.worker, "hybrid", None)
+        if hybrid is not None and not self.bank.private_kv and self.fixed_phase != 0:
+            feature_rows = 1 if self.fixed_phase in (1, 2) else self.block_width + 1
+            draft_features = [self.model.model.dflash_features[i].view(self.batch, feature_rows, -1)[:, -1]
                               for i in hybrid.layer_ids]
             with self.profile("project_shallow"):
                 shallow = hybrid.project(draft_features)
-            self.shallow_context[self.batch_indices, (self.phases - 1).clamp_min(0)] = shallow
+            slot = self.spec_len - 1
+            selected = ~first & (self.bank_ids != self.bank.dummy)
+            self.chain_context[self.batch_indices, slot] = torch.where(
+                selected[:, None], shallow, self.chain_context[self.batch_indices, slot])
+            self.chain_context_valid[self.batch_indices, slot] |= selected
         self.hidden.copy_(hidden.view(self.batch, self.block_width + 1, -1)[:, :self.block_width])
-        law = self.distribution(logits.view(self.batch, self.block_width + 1, self.vocab))
+        law = self.distribution(logits.view(self.batch, -1, self.vocab))
         if self.fixed_phase in (None, 0):
             root = self.last(law, self.width - 1)
+            if hybrid is not None and not self.bank.private_kv and self.greedy:
+                mismatch = (law[:, :self.block_width - 1] != self.tokens[:, 1:]) & (
+                    self.edges[None] < self.width[:, None] - 1)
+                j = torch.where(mismatch, self.edges[None], self.block_width).amin(-1)
+                pivot = j < self.block_width - 1
+                root = torch.where(pivot, self.last(law, j.clamp_max(self.block_width - 2)), root)
+                self.base = torch.where(first & pivot, j + 1, self.base)
+                self.pivot = torch.where(first & pivot, j, self.pivot)
             self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
             if not self.greedy:
                 self.chain_probs[:, 0] = torch.where(first[:, None], root, self.chain_probs[:, 0])
@@ -832,11 +921,11 @@ class MixedCycleGraph(CycleGraph):
         for phase in range(1, self.stages - 1):
             # R32 fast-coda refines the head once (depth8); later phases only
             # grow its speculative tail. Final target verification is unchanged.
-            if self.bank.private_kv and phase >= 2:
-                self._transition(phase, lambda phase=phase: self.append(law[:, self.block_width], phase))
+            if phase >= 2 and (self.bank.private_kv or (hybrid is not None and self.greedy)):
+                self._transition(phase, lambda phase=phase: self.append(law[:, -1], phase))
             else:
                 self._transition(phase, lambda phase=phase: self.refine(law, phase))
-        self._transition(self.stages - 1, lambda: self.append(law[:, self.block_width], self.stages - 1))
+        self._transition(self.stages - 1, lambda: self.append(law[:, -1], self.stages - 1))
         if self.fixed_phase in (None, self.stages - 1):
             if self.trace_logits:
                 self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
@@ -941,11 +1030,6 @@ class R32CycleGraph(MixedCycleGraph):
             readout = carried.view(self.batch, width + 1, -1)[:, -1].contiguous() if draft_only_post else carried
             post = self.model.post_hidden(readout, post_fb.positions, post_groups)
             logits = self.model.logits_processor(post_fb.input_ids, post, self.model.lm_head, post_fb).next_token_logits
-            if draft_only_post:
-                # Target laws are unused in fast-coda middle phases. The zero
-                # padding preserves the common transition interface only.
-                logits = torch.cat((torch.zeros((self.batch, width, self.vocab), device=logits.device,
-                                                dtype=logits.dtype), logits[:, None]), 1).flatten(0, 1)
         return carried, logits
 
     def commit(self, count):
@@ -979,8 +1063,12 @@ class HybridTailGraph:
         heads, dim = self.hybrid.heads, self.hybrid.dim
         self.attention = PagedMQAttention(batch, self.width, self.hybrid.query_heads, dim, self.table.shape[1], self.device)
         shape = (batch, self.width, heads, dim)
-        self.noise_k, self.noise_v, self.head_k, self.head_v = [
-            torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(4)]
+        self.noise_k, self.noise_v = [
+            torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(2)]
+        self.context_width = self.width if self.hybrid.r32 else self.bank.stages - 1
+        self.head_k, self.head_v = [torch.empty(
+            (batch, self.context_width, heads, dim), device=self.device, dtype=torch.bfloat16)
+            for _ in range(2)]
         self.output = torch.empty((batch, self.width, self.hybrid.query_heads, dim), device=self.device, dtype=torch.bfloat16)
         if not greedy:
             self.bank.ensure_sampling()
@@ -1003,8 +1091,12 @@ class HybridTailGraph:
             hidden = torch.where((self.columns[None] < head_width[:, None])[:, :, None], hidden, hybrid.mask_embedding)
             hidden = hidden + hybrid.slot_embedding
         hidden = hidden.flatten(0, 1)
-        known_context = self.bank.head_context[self.bank_ids].flatten(0, 1)
-        known_mask = (self.columns[None] < (head_width - 1)[:, None]) if not hybrid.r32 else torch.zeros((batch, width), device=self.device, dtype=torch.bool)
+        known_context = self.bank.head_context[self.bank_ids, :self.context_width].flatten(0, 1)
+        known_positions = positions.view(batch, width)[:, :self.context_width].reshape(-1)
+        known_mask = ((self.columns[None] < (head_width - 1)[:, None])
+                      & (self.columns[None] < self.context_width)
+                      & self.bank.head_context_valid[self.bank_ids]) if not hybrid.r32 else torch.zeros(
+                          (batch, width), device=self.device, dtype=torch.bool)
         tail_mask = torch.cat((torch.ones((batch, width), device=self.device, dtype=torch.bool), known_mask), -1)
         tail_mask = tail_mask[:, None].expand(-1, width, -1)
         residual = None
@@ -1026,7 +1118,7 @@ class HybridTailGraph:
             self.noise_v.copy_(v.view_as(self.noise_v))
             if not hybrid.r32:
                 with self.profile(f"known_context_kv.{index}"):
-                    k, v = hybrid.context_kv(known_context, positions, layer)
+                    k, v = hybrid.context_kv(known_context, known_positions, layer)
                 self.head_k.copy_(k.view_as(self.head_k))
                 self.head_v.copy_(v.view_as(self.head_v))
             self.attention(q.view(batch, width, hybrid.query_heads, hybrid.dim),

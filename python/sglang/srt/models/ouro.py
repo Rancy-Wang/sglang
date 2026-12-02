@@ -214,11 +214,16 @@ class OuroModel(nn.Module):
                 # Training's Transformers hook overwrites each physical layer
                 # on every recurrence: its final value is BEFORE loop-end norm.
                 profile = getattr(self, "dflash_feature_profile", None)
+                selected = hidden
+                rows = getattr(self, "dflash_capture_rows", None)
+                if rows is not None:
+                    batch, width, start, end = rows
+                    selected = hidden.view(batch, width, -1)[:, start:end].reshape(-1, hidden.shape[-1])
                 if profile is None:
-                    self.dflash_features[index] = hidden.clone()
+                    self.dflash_features[index] = selected.clone()
                 else:
                     with profile(f"dflash_features.{index}"):
-                        self.dflash_features[index] = hidden.clone()
+                        self.dflash_features[index] = selected.clone()
         return self.norm(hidden)
 
     def forward(self, input_ids, positions, forward_batch, input_embeds=None):

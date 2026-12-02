@@ -442,31 +442,42 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
                 (r[:, None] < R) & (d[None, :] < D), 0)
     chunk = tl.cdiv(tl.cdiv(length, S), BN) * BN
     start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
-    rounded_end = tl.cdiv(end, BN) * BN
-    # Split zero also reads a single block of <=16 uncommitted slots. No CSR
-    # expansion and no repeated committed prefix for each query row.
-    stop = rounded_end + tl.where(split == 0, BN, 0)
     maximum = tl.full((16,), -float("inf"), tl.float32)
     denominator = tl.zeros((16,), tl.float32)
     acc = tl.zeros((16, BD), tl.float32)
-    for offset in range(start, stop, BN):
-        is_tail = offset >= rounded_end
+    for offset in range(start, end, BN):
         pos = offset + n
-        prefix_valid = (~is_tail) & (pos < end) & (owner != 0)
-        logical = tl.load(Table + owner * WIDTH + pos, prefix_valid, 0).to(tl.int64)
-        tail_valid = is_tail & (n < T) & (owner != 0)
-        private = tl.load(Tail + b * TAIL_B + n, tail_valid, 0).to(tl.int64)
-        logical = tl.where(is_tail, private, logical)
-        valid = prefix_valid | tail_valid
+        valid = (pos < end) & (owner != 0)
+        logical = tl.load(Table + owner * WIDTH + pos, valid, 0).to(tl.int64)
         physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
-        k = tl.load(K + physical[None, :] * KN + (h // (H // KH)) * KS + d[:, None],
-                    valid[None, :] & (d[:, None] < D), 0)
+        k = tl.load(K + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+                    valid[:, None] & (d[None, :] < D), 0)
+        v = tl.load(V + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+                    valid[:, None] & (d[None, :] < D), 0)
+        allowed = valid[None, :] & (r[:, None] < R)
+        score = tl.dot(q, tl.trans(k)).to(tl.float32) * SCALE
+        score = tl.where(allowed, score, -float("inf"))
+        new_maximum = tl.maximum(maximum, tl.max(score, 1))
+        safe_maximum = tl.where(new_maximum == -float("inf"), 0., new_maximum)
+        rescale = tl.exp(maximum - safe_maximum)
+        p = tl.exp(score - safe_maximum[:, None])
+        acc = acc * rescale[:, None] + tl.dot(p.to(v.dtype), v)
+        denominator = denominator * rescale + tl.sum(p, 1)
+        maximum = new_maximum
+    # Private slots and their causal mask are invariant across prefix blocks.
+    # Only split zero contributes this one block, including empty prefixes.
+    if split == 0:
+        valid = (n < T) & (owner != 0)
+        logical = tl.load(Tail + b * TAIL_B + n, valid, 0).to(tl.int64)
+        physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
+        k = tl.load(K + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+                    valid[:, None] & (d[None, :] < D), 0)
         v = tl.load(V + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
         causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + n[None, :],
-                         (r[:, None] < R) & (n[None, :] < T) & is_tail, 0)
-        allowed = valid[None, :] & ((~is_tail) | causal) & (r[:, None] < R)
-        score = tl.dot(q, k).to(tl.float32) * SCALE
+                         (r[:, None] < R) & (n[None, :] < T), 0)
+        allowed = valid[None, :] & causal & (r[:, None] < R)
+        score = tl.dot(q, tl.trans(k)).to(tl.float32) * SCALE
         score = tl.where(allowed, score, -float("inf"))
         new_maximum = tl.maximum(maximum, tl.max(score, 1))
         safe_maximum = tl.where(new_maximum == -float("inf"), 0., new_maximum)

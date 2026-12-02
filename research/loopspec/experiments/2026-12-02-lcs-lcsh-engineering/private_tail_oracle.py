@@ -139,6 +139,9 @@ def check_hybrid_mq(heads, kv_heads, dim, capture):
     lengths = torch.tensor([257, 63, 0], device="cuda")
     mapping = torch.arange(len(k), device="cuda")[None]
     vk, vv, sk, sv = [torch.randn((b, width, kv_heads, dim), device="cuda", dtype=torch.bfloat16) for _ in range(4)]
+    # Production stores only the three valid shallow head slots; test physical
+    # short buffers too, so masked loads cannot read an adjacent owner's data.
+    sk, sv = sk[:, :3].contiguous(), sv[:, :3].contiguous()
     mask = torch.ones((b, width, 2 * width), device="cuda", dtype=torch.bool)
     mask[:, :, width + 3:] = False
     out = torch.empty_like(q)

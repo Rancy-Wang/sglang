@@ -77,6 +77,7 @@ class LCSWorker(BaseSpecWorker):
             self.bank.hybrid_hidden_size = self.hybrid.hidden_size
             self.bank.head_context = torch.zeros((len(self.bank.tokens), self.block_width, self.hybrid.hidden_size),
                                                 device=self.model_runner.device, dtype=torch.bfloat16)
+            self.bank.head_context_valid = torch.zeros_like(self.bank.tokens, dtype=torch.bool)
 
     @torch.no_grad()
     def init_attention_backends(self):
@@ -158,6 +159,7 @@ class LCSWorker(BaseSpecWorker):
             self.contexts[req.rid] = Context(req,row,length,req.sampling_params.top_k == 1)
             if self.hybrid:
                 self.bank.head_context[row].zero_()
+                self.bank.head_context_valid[row].zero_()
             self.bank.phase[row] = 0
             self.bank.tokens[row].zero_()
             self.bank.tokens[row,0] = result.next_token_ids[i]
@@ -224,7 +226,7 @@ class LCSWorker(BaseSpecWorker):
         if self.profile_pending:
             for timed in dict.fromkeys(self.profile_pending):
                 logger.info("LCS_GPU_PROFILE %s", json.dumps(dict(
-                    graph=type(timed).__name__, batch=timed.batch,
+                    graph=type(timed).__name__, batch=timed.batch, active_rows=len(timed.owner_rows),
                     phase=getattr(timed, "fixed_phase", None), ms=timed.timing.results())))
             self.profile_pending.clear()
         readback_finished = time.perf_counter_ns() if started else 0
