@@ -22,7 +22,7 @@ from sglang.srt.model_executor.forward_context import ForwardContext, forward_co
 from sglang.srt.runtime_context import get_parallel
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
-from .lcs_utils import draw, probabilities, reject_sample, verify_block
+from .lcs_utils import GraphTiming, draw, probabilities, reject_sample, verify_block
 
 
 @dataclass
@@ -112,6 +112,7 @@ class RequestBank:
 class CycleGraph:
     def __init__(self, worker, batch, greedy, capture=True, step=None):
         self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
+        self.timing = GraphTiming() if os.environ.get("SGLANG_LCS_CYCLE_PROFILE") == "1" else None
         self.model = self.runner.model
         self.block_width, self.stages = self.bank.block_width, self.bank.stages
         self.pool = self.runner.token_to_kv_pool
@@ -593,11 +594,13 @@ class CycleGraph:
                         if hybrid.r32 else
                         [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, :self.block_width].reshape(-1, self.hidden_dim)
                          for i in hybrid.layer_ids])
-            projected = hybrid.project(features)
+            with self.profile("project_committed"):
+                projected = hybrid.project(features)
             positions = self.lengths[:, None] + self.columns[None]
             locations = self.table[self.req_rows[:, None], positions].long().flatten()
             valid = ((self.columns[None] < count[:, None]) & active[:, None]).flatten()
-            hybrid.append_context(projected, positions.flatten(), locations, valid)
+            with self.profile("append_context"):
+                hybrid.append_context(projected, positions.flatten(), locations, valid)
         self.new_lengths = self.lengths + count
         if self.step == "mixed":
             next_tokens = torch.where(active[:, None], next_tokens, self.tokens)
@@ -633,12 +636,16 @@ class CycleGraph:
             bank_ids=self.bank_ids if getattr(self.worker, "direct_bank_kv", False) else None,
         )
 
+    def profile(self, name):
+        return self.timing.scope(name) if self.timing is not None else nullcontext()
+
     def replay(self):
-        if self.capture:
-            for graph in self.graphs:
-                graph.replay()
-        else:
-            self.run()
+        with self.profile("replay"):
+            if self.capture:
+                for graph in self.graphs:
+                    graph.replay()
+            else:
+                self.run()
 
     def run(self):
         if self.step is None:
@@ -733,7 +740,11 @@ class MixedCycleGraph(CycleGraph):
 
     def advance_model(self, hidden, fb, first):
         with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
-            hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
+            self.model.model.dflash_feature_profile = self.profile if self.timing is not None else None
+            try:
+                hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
+            finally:
+                self.model.model.dflash_feature_profile = None
             logits = self.model.logits_processor(fb.input_ids, hidden, self.model.lm_head, fb).next_token_logits
         return hidden, logits
 
@@ -807,7 +818,8 @@ class MixedCycleGraph(CycleGraph):
             hybrid = self.worker.hybrid
             draft_features = [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, -1]
                               for i in hybrid.layer_ids]
-            shallow = hybrid.project(draft_features)
+            with self.profile("project_shallow"):
+                shallow = hybrid.project(draft_features)
             self.shallow_context[self.batch_indices, (self.phases - 1).clamp_min(0)] = shallow
         self.hidden.copy_(hidden.view(self.batch, self.block_width + 1, -1)[:, :self.block_width])
         law = self.distribution(logits.view(self.batch, self.block_width + 1, self.vocab))
@@ -947,9 +959,11 @@ class HybridTailGraph:
 
     _capture = CycleGraph._capture
     replay = CycleGraph.replay
+    profile = CycleGraph.profile
 
     def __init__(self, worker, batch, greedy, capture=True):
         self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
+        self.timing = GraphTiming() if os.environ.get("SGLANG_LCS_CYCLE_PROFILE") == "1" else None
         self.hybrid, self.batch, self.greedy = worker.hybrid, batch, greedy
         self.device, self.capture, self.graphs = self.runner.device, capture, []
         self.width, self.hidden_size = worker.block_width, self.hybrid.hidden_size
@@ -1011,7 +1025,8 @@ class HybridTailGraph:
             self.noise_k.copy_(k.view_as(self.noise_k))
             self.noise_v.copy_(v.view_as(self.noise_v))
             if not hybrid.r32:
-                k, v = hybrid.context_kv(known_context, positions, layer)
+                with self.profile(f"known_context_kv.{index}"):
+                    k, v = hybrid.context_kv(known_context, positions, layer)
                 self.head_k.copy_(k.view_as(self.head_k))
                 self.head_v.copy_(v.view_as(self.head_v))
             self.attention(q.view(batch, width, hybrid.query_heads, hybrid.dim),

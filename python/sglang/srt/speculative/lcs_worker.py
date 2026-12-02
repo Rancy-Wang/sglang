@@ -55,6 +55,7 @@ class LCSWorker(BaseSpecWorker):
         self.reservations = None
         self.host_timing = os.environ.get("SGLANG_LCS_HOST_TIMING") == "1"
         self._wait_ns = 0
+        self.profile_pending = []
 
     @property
     def recurrent_policy(self):
@@ -212,12 +213,20 @@ class LCSWorker(BaseSpecWorker):
             self._run_hybrid_tail(planned)
         prepare_finished = time.perf_counter_ns() if started else 0
         graph.replay()
+        if graph.timing is not None:
+            self.profile_pending.append(graph)
         replay_finished = time.perf_counter_ns() if started else 0
         if not any(context.phase == self.stages - 1 for _,context in planned):
             for _, context in planned:
                 context.phase += 1
             return []
         accepted,host_output = self._wait_counts(graph,count)
+        if self.profile_pending:
+            for timed in dict.fromkeys(self.profile_pending):
+                logger.info("LCS_GPU_PROFILE %s", json.dumps(dict(
+                    graph=type(timed).__name__, batch=timed.batch,
+                    phase=getattr(timed, "fixed_phase", None), ms=timed.timing.results())))
+            self.profile_pending.clear()
         readback_finished = time.perf_counter_ns() if started else 0
         if graph.trace_logits and get_parallel().tp_rank == 0:
             # Diagnostic-only synchronization/logging; never enabled for timing.
@@ -288,6 +297,8 @@ class LCSWorker(BaseSpecWorker):
         if not greedy:
             graph.uniforms.uniform_()
         graph.replay()
+        if graph.timing is not None:
+            self.profile_pending.append(graph)
         for context in starts:
             context.tail_calls += 1
 

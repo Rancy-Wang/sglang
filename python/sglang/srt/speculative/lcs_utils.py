@@ -3,6 +3,26 @@
 import torch
 import os
 from dataclasses import dataclass
+from contextlib import contextmanager
+
+
+class GraphTiming:
+    """Opt-in event nodes; read only after the worker's existing synchronization."""
+
+    def __init__(self):
+        self.events = {}
+
+    @contextmanager
+    def scope(self, name):
+        if name not in self.events:
+            self.events[name] = tuple(torch.cuda.Event(enable_timing=True, external=True) for _ in range(2))
+        start, end = self.events[name]
+        start.record()
+        yield
+        end.record()
+
+    def results(self):
+        return {name: start.elapsed_time(end) for name, (start, end) in self.events.items()}
 
 
 

@@ -213,7 +213,12 @@ class OuroModel(nn.Module):
             if (depth == self.config.total_ut_steps - 1 or getattr(self, "capture_current_loop", False)) and index in self.dflash_layer_ids:
                 # Training's Transformers hook overwrites each physical layer
                 # on every recurrence: its final value is BEFORE loop-end norm.
-                self.dflash_features[index] = hidden.clone()
+                profile = getattr(self, "dflash_feature_profile", None)
+                if profile is None:
+                    self.dflash_features[index] = hidden.clone()
+                else:
+                    with profile(f"dflash_features.{index}"):
+                        self.dflash_features[index] = hidden.clone()
         return self.norm(hidden)
 
     def forward(self, input_ids, positions, forward_batch, input_embeds=None):

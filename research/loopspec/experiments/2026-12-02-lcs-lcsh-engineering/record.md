@@ -584,3 +584,13 @@
 - Ouro2KB16nativeARwhole269.58/live274.97;LCSwhole604.55/live671.00. Do not claim whole-cohort650target passed. OuroLCS2KB20whole675.58/live737.62;HuginnLCS2KB11whole166.43/live188.42. Hybrid not universally faster thanLCS.
 - Final GPU release check2026-12-02T17:39:18.872325Z:allowed0,1,2,3,6all0MiB;4,5,7neverassigned. No active model/evaluation was interrupted. ExistingSSH masters retained. Runtime tested at8874324d4 (production unchanged from4d4005e15);final evidence-only commit does not alter runtime.
 - Deliverables:RESULTS.md full original+SGLang tables,sglang-results.csv,evidence/native-hybrid matrix/quality/kernel/audit/completion files,changed-files.txt. Strict/parity limits, sampling/multiTP restrictions, Huginncontext extrapolation, R32stream-vs-position initialization, different acceptance/timing denominators are explicit. No production-branch promotion or newdiffusion training.
+
+### E44 supervision-4: one-shot cycle profile before targeted fixes
+
+Budget: user explicitly waived the iteration cap; preserve E44 numbering. User requests no invariant or operator-shape audits. Existing source7b96988fc and native E43 results are retained.
+1. Purpose: attribute Ouro Hybrid B16 cycle cost, then repair the three identified throughput defects without restructuring the runtime.
+2. Steps: E44 opt-in CUDA Event scopes for tail/phase replay, feature snapshots/projection and append_context; one2K B16 profile. Next candidate implements phase0 pivot and position-aligned greedy head/context reuse, fixed-phase feature/logit narrowing, short known-context KV, R32 coalesced K and out-of-loop tail masks, no padded vocab laws.
+3. Scope: existing lcs_info/worker/utils, Ouro feature capture interface and existing attention kernel. Existing validation drivers/oracles may receive focused regressions; no new production family.
+4. Success: correct token/context ownership under early pivots and request reordering; three-model quality/CDB under existing BF16 boundary policy; both Ouro Hybrids consistently above paired LCS at2K B1/8/16 and4K B8. Only then full matrix/capacity sweep.
+5. Risks: archive features must match token position and branch; exact target KV remains isolated; generic mixed-phase and fixed-phase graphs must agree; instrumentation must be disabled for throughput.
+6. Validation: local AST/diff; authorized Git push/pull to A12 via existing live X5/A12 masters; fresh0MiB allowed GPU only; one Event profile, kernel/ownership regressions, service quality/CDB, key-point paired repeats, then complete clean-process sweeps. Sampling reuse remains conservative unless separately proven. A12 remains the user-designated paired hardware.
