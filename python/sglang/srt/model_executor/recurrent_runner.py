@@ -101,6 +101,7 @@ class RecurrentRunner:
         self.prefill_graphs = {}
         self.finish_graphs = {}
         self.prepare_graphs = {}
+        self.full_graphs = {}
         self.graph_pool = None
 
     def init_graphs(self, *, decode_sizes=None, prefill=True):
@@ -123,6 +124,10 @@ class RecurrentRunner:
             for rows in self.graphs:
                 self.finish_graphs[rows] = RecurrentCoreGraph(self, rows, role="finish")
                 self.prepare_graphs[rows] = RecurrentCoreGraph(self, rows, role="prepare")
+            from sglang.srt.runtime_context import get_spec
+            if get_spec().speculative_algorithm is None:
+                for rows in self.graphs:
+                    self.full_graphs[rows] = RecurrentCoreGraph(self, rows, role="full")
 
     @span("recurrent.execute_core")
     def execute_core(self, batch, state, depths, *, token_rows=None):
@@ -137,6 +142,20 @@ class RecurrentRunner:
         if batch.forward_mode.is_decode() and os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1":
             raise RuntimeError(f"Required decode CUDA Graph missing for core batch {batch.batch_size}")
         return self.advance(batch, state, depths, token_rows=token_rows), False
+
+    def full_decode(self, batch):
+        if batch.capture_hidden_mode != CaptureHiddenMode.NULL:
+            return None
+        graph = next((graph for rows, graph in sorted(self.full_graphs.items())
+                      if rows >= batch.batch_size), None)
+        return graph.replay(batch, None, batch.req_pool_indices) if graph else None
+
+    def _full_decode(self, batch):
+        state = self._prepare(batch)
+        for depth in range(self.model.config.total_ut_steps):
+            depths = torch.full_like(batch.req_pool_indices, depth)
+            state = self.advance(batch, state, depths)
+        return self._finish(batch, state, depths)
 
     @span("recurrent.prepare")
     def prepare(self, batch, *, token_rows=None):
@@ -279,6 +298,9 @@ class RecurrentCoreGraph:
             token_rows = torch.bucketize(
                 self.token_positions, self.batch.extend_seq_lens.cumsum(0), right=True
             ).clamp_max(self.rows - 1)
+        if self.role == "full":
+            self.output = self.recurrent._full_decode(self.batch)
+            return
         if self.role == "prepare":
             self.output = self.recurrent._prepare(self.batch, token_rows=token_rows)
             return
@@ -289,7 +311,7 @@ class RecurrentCoreGraph:
 
     def replay(self, batch, state, depths):
         count = batch.batch_size
-        tokens = len(batch.input_ids) if self.role == "prepare" else len(state.hidden)
+        tokens = len(batch.input_ids) if self.role in ("prepare", "full") else len(state.hidden)
         if (batch.forward_mode.is_extend() != self.is_extend
                 or not 0 < count <= self.rows or tokens > self.tokens):
             raise ValueError("Incompatible recurrent core graph batch")
@@ -311,7 +333,7 @@ class RecurrentCoreGraph:
                 target[count:].zero_()
             self.depths[:count].copy_(depths)
             self.depths[count:].zero_()
-        if self.role != "prepare":
+        if self.role not in ("prepare", "full"):
             if self.state.injected is not None and state.injected is None:
                 raise ValueError("Recurrent model requires carried input injection")
             _stage_state[(triton.cdiv(self.state.hidden.numel(), 1024),)](
@@ -322,7 +344,7 @@ class RecurrentCoreGraph:
             # Injection survives every core replay in the shared capture pool.
             return RecurrentState(self.output.hidden[:tokens].clone(),
                 self.output.injected[:tokens].clone() if self.output.injected is not None else None)
-        if self.role == "finish":
+        if self.role in ("finish", "full"):
             output = copy.copy(self.output)
             # Sampling can outlive the next core replay in the shared pool.
             output.next_token_logits = self.output.next_token_logits[:tokens].clone()

@@ -465,3 +465,14 @@
 4. Success: valid full-B AR intervals; LCS throughput targets and mixed-depth ownership intact; strict and adjudicated quality recorded separately.
 5. Risks: private KV addressing, phase-specific graph state and sampling proposal lifetime. Mixed phases retain generic safe path; no verifier depth approximation. Unexplained or non-low-margin mismatches remain failures.
 6. Validation: local syntax/diff; Git sync; idle A12 GPUs only. Focused actual GPU shared-prefix numerical check and service quality, then native isolated throughput. Profile only if the remaining measured overhead requires it. LCSH is next after these gates.
+
+### E35 observed results / E36 bounded optimization plan
+
+- Native AR admission with B+1 service slots and B actual clients fixes complete-batch measurement: Ouro2K B16=257.5743, RavenB32=641.3344/B64=847.8928, HuginnB8=70.2784tok/s. No retractions; decode intervals valid. Earlier B-slot intervals remain invalid, not overwritten.
+- Commit38a4b1f46: MQ9 12/12 GQA64/MHA96 eager/graph cases, including >2**31 addressing, passed against independent causal CSR; max absolute BF16 error .0078125. R32 pipeline eager/graph ownership checks passed. Ouro B1=115.6917, B8=442.2181; higher-B and R32 sweeps still running. Ouro corrected BF16 quality gate exit0, raw strict parity retained.
+1. Purpose: close remaining large-batch throughput gap without new numerical audits.
+2. Steps: use64-wide KV tiles for shared MQ; coalesce full-depth CDB AR when all work starts at depth0 with no queued/chunked prefill; add explicit position-initializer option only to paired R32 quality tests (production/performance default stays stream).
+3. Scope: existing attention kernel wrapper, recurrent runner/scheduler, existing validation driver.
+4. Success: key Ouro throughput thresholds, dynamic CDB continues when interleaving is required; quality records keep raw and boundary outcomes separate.
+5. Risks: full-cycle graph changes injection/output lifetimes and scheduler depth advancement; preserve existing staged path for mixed depths/prefill. Tile reduction can change BF16 near-ties, handled by the authorized evidence gate.
+6. Validation: syntax/diff, Git sync only after current sweeps finish; isolated native Ouro2K B8/B16 and4KB8, R32 quality with explicit initializer override, CDB AR smoke. No invariant hooks or operator-shape audits.

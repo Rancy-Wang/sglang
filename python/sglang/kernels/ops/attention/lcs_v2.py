@@ -380,6 +380,7 @@ def paged_mq_bf16(
         splits,
         d**-0.5,
         depth_map.stride(0) if depths is not None else 0,
+        BN=64,
         num_warps=4,
         num_stages=3,
     )

@@ -148,7 +148,7 @@ class RecurrentScheduler:
             work.forward = ForwardBatch.init_new(work.batch, self.runner, return_hidden_states_before_norm=False)
 
     @span("recurrent.start")
-    def _start(self, work):
+    def _start(self, work, prepare=True):
         from sglang.srt.managers.overlap_utils import resolve_forward_inputs
 
         s, batch = self.scheduler, work.batch
@@ -179,7 +179,8 @@ class RecurrentScheduler:
             for req, row, length in zip(batch.reqs, rows, lengths, strict=True):
                 committed = self.runner.req_to_token_pool.req_to_token[row, :length-1].tolist()
                 pool.prepare_history(req, committed, length-1, length-1)
-        work.state = self.executor.prepare(work.forward, token_rows=work.token_rows)
+        if prepare:
+            work.state = self.executor.prepare(work.forward, token_rows=work.token_rows)
 
     @span("recurrent.core", before=lambda self, works: {
         "owners": [[req.rid for req in w.batch.reqs] for w in works],
@@ -235,14 +236,32 @@ class RecurrentScheduler:
                     self._publish_recurrent if self.use_future_map else None,
                 )
             else:
-                used_graph = self._advance(works)
+                # Coalesce only an aligned, uninterrupted ordinary-AR cohort.
+                # Pending chunked prefill or mixed depth retains one-loop CDB.
+                coalesce = (self.policy is None and len(works) == 1
+                    and works[0].depth == 0 and carrier.forward_mode.is_decode()
+                    and not s.waiting_queue and not self.chunks
+                    and not any(w.batch.forward_mode.is_extend() for w in self.pending)
+                    and bool(self.executor.full_graphs))
+                complete_logits = None
+                if coalesce:
+                    work = works[0]
+                    if work.forward is None:
+                        self._start(work, prepare=False)
+                    complete_logits = self.executor.full_decode(work.forward)
+                    if complete_logits is not None:
+                        work.depth = self.total
+                    elif work.state is None:
+                        work.state = self.executor.prepare(work.forward)
+                used_graph = True if complete_logits is not None else self._advance(works)
                 finished = []
                 for work in works:
                     if work.depth != self.total:
                         continue
                     batch = work.batch
                     depths = torch.full_like(work.forward.req_pool_indices, self.total - 1)
-                    logits = self.executor.finish(work.forward, work.state, depths, token_rows=work.token_rows)
+                    logits = (complete_logits if complete_logits is not None else
+                              self.executor.finish(work.forward, work.state, depths, token_rows=work.token_rows))
                     result = GenerationBatchResult(
                         logits_output=logits, can_run_cuda_graph=used_graph,
                         extend_input_len_per_req=batch.extend_lens if (batch.return_logprob or batch.return_hidden_states) else None,
