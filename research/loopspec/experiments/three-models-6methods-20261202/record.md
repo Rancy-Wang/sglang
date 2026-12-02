@@ -53,6 +53,7 @@
 - 完整结果、gate 限制、指标口径和失败候选说明见 report.md；源结果 hash 与 GPU 快照见 evidence/completion-audit.json。
 
 ## 最终状态
+- 下述完成状态为 c3 快照；用户随后明确指定完整 LCS_v2_M8_Fair 参数，继续 c4 复测，以新结果替代对应报告。
 - 运行与全量汇总完成；OOM 及未覆盖的逐点正确性检查如实保留。
 - Ouro Floodgate p0 63/64，不能称全矩阵无损通过；Raven/Huginn 现有 2k/B1 gates 64/64。
 - 保留 X5/A12 持久会话；没有停止其他任务。
@@ -63,3 +64,13 @@
 - LoopSpec R32 gamma 是 recurrence 归一化吞吐，不是统一每 verifier 接受长度。
 - Floodgate/Hybrid accept_rate 分母为检查至首个拒绝的候选次数，不是全部产生的 draft 数。
 - 本任务使用历史 prompt token 序列，未新应用 Thinking chat template；gen_len=128 为脚本阈值，部分循环以 batch 累计 token 判停并可能超额。
+
+## continuation-c4：完整 Fair 参数（开始）
+1. 目的：响应用户监控同步中的明确参数要求，将 LCS_v2 对齐 p12 LCS_v2_M8_Fair。c3 只显式 d_head=4，仍用默认 d_tail=2/share_all 和大批量 QUEST，不能等同 Fair。
+2. 步骤：归档 c3 结果；两处调用显式 Q_VER=8,d_head=4,d_tail=4,use_quest=False,top_p=12,share_mode="none",full_check_groups=1,fast_coda=True,adaptive_tail=False,fixed_tail=0；同步并复用 Phase A 缓存重跑。
+3. 范围：版本化 scripts/bench_r32_6methods.py 的两个 LCS 调用和 row use_quest 配置标记。Ouro、其他方法实现、原始脚本和受保护目录源码不变。
+4. 标准：原 gate 不放宽，Raven 9/Huginn 7 配置完整，每配置六方法或明确 OOM；更新报告与原始 JSON。
+5. 风险：Fair 参数改变速度、内存及大批量行为，因此不能沿用 c3 排名，也不混合新旧 Phase B 数值。
+6. 验证：本地 compile/diff；loopspec-test commit/push/pull；A12 GPU 1/0 启动前确认 0 MiB，复查内存/进程/端口；全矩阵完成后核验日志退出码、缓存 hash、GPU 释放。
+- 原 Huginn PID 2483628 已自然退出，当前无本任务 GPU 进程；不重启或中断任何存活任务。
+- 保留用户取消轮次预算上限的授权，继续编号 c4，不重置任务历史。

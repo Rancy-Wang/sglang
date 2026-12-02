@@ -1202,7 +1202,7 @@ def main():
     assert r_fg_g["gamma"] > 1.3 and r_fg_g["accept_rate"] > 0.10, f"[{args.model}] Floodgate low acc: {r_fg_g}"
     gate["Floodgate"] = {"agree": "64/64", "tok_s": r_fg_g["tok_s"], "gamma": r_fg_g["gamma"], "accept_rate": r_fg_g["accept_rate"]}
 
-    r_l_g = p12_mod.run_r32_hybrid_v2(e, kv2k[:1], nt2k[:1], st_pool[:1], [2048], 64, 2048 + 64 + 48, Q_VER=8, d_head=4, use_quest=False, adaptive_tail=False, fixed_tail=0, record_toks=True)
+    r_l_g = p12_mod.run_r32_hybrid_v2(e, kv2k[:1], nt2k[:1], st_pool[:1], [2048], 64, 2048 + 64 + 48, Q_VER=8, d_head=4, d_tail=4, use_quest=False, top_p=12, share_mode="none", full_check_groups=1, fast_coda=True, adaptive_tail=False, fixed_tail=0, record_toks=True)
     assert sum(a == b for a, b in zip(ar_t, r_l_g["toks"][0][:64])) == 64
     gate["LCS_v2"] = {"agree": "64/64", "tok_s": round(r_l_g["tok_s"], 2), "gamma": round(r_l_g["gamma"], 3), "accept_rate": round(r_l_g["accept_rate"], 4)}
 
@@ -1230,13 +1230,13 @@ def main():
             init_lens = [Lp] * B
             idx_st = torch.tensor([b % 4 for b in range(B)], device=device, dtype=torch.long)
             st_b = st_pool[idx_st]
-            uq = (B * Lp >= 16384)
+            uq = False  # Match the reference LCS_v2_M8_Fair configuration.
             row = {"L": Lp, "B": B, "use_quest": uq}
 
             for m_key, fn in (
                 ("AR", lambda: p10_mod.run_r32_ar(e, kv_l, nt_l, st_b, init_lens, 128, max_ctx)),
                 ("Floodgate", lambda: run_r32_floodgate_k8_e2e(fg_w, e, p10_mod, p12_mod, kv_l, nt_l, st_b, init_lens, 128, max_ctx)),
-                ("LCS_v2", lambda: p12_mod.run_r32_hybrid_v2(e, kv_l, nt_l, st_b, init_lens, 128, max_ctx, Q_VER=8, d_head=4, use_quest=uq, adaptive_tail=False, fixed_tail=0)),
+                ("LCS_v2", lambda: p12_mod.run_r32_hybrid_v2(e, kv_l, nt_l, st_b, init_lens, 128, max_ctx, Q_VER=8, d_head=4, d_tail=4, use_quest=uq, top_p=12, share_mode="none", full_check_groups=1, fast_coda=True, adaptive_tail=False, fixed_tail=0)),
                 ("Hybrid_LCS_DFlash_K8", lambda: run_r32_lcs_dflash_hybrid_e2e(df_model, e, p10_mod, p12_mod, kv_l, nt_l, df_l, st_b, init_lens, 128, max_ctx, Q_VER=8, d_depth=chosen_d)),
             ):
                 try:
