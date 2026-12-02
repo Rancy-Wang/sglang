@@ -10,6 +10,9 @@ import json
 from pathlib import Path
 
 import torch
+import triton.testing
+
+from sglang.kernels.ops.attention.lcs_v2 import ar_equivalent_verify
 
 from sglang.kernels.ops.attention.decode_attention import decode_attention_fwd_normal
 from sglang.srt.layers.attention.lcs_v2 import PagedMQAttention
@@ -26,6 +29,8 @@ def compare(batch, length, query_scale, strict=False):
     owners = torch.arange(batch, device=device)
     depth = torch.arange(capacity, device=device)
     lengths = torch.full((batch,), length, device=device, dtype=torch.int32)
+    if strict:
+        lengths -= torch.arange(batch, device=device, dtype=torch.int32) % 4
     query = (torch.randn((batch, rows, heads, dim), device=device) * query_scale).bfloat16()
     tails = [torch.randn((batch, 4, heads, dim), device=device, dtype=torch.bfloat16)
              for _ in range(4)]
@@ -53,7 +58,7 @@ def compare(batch, length, query_scale, strict=False):
     indices, indptr = [], [0]
     for owner in range(batch):
         for row in range(rows):
-            visible = torch.cat((table[owner, :length],
+            visible = torch.cat((table[owner, :int(lengths[owner])],
                 capacity + owner * 4 + torch.where(mask[owner, row, :4])[0],
                 capacity + batch * 4 + owner * 4 + torch.where(mask[owner, row, 4:])[0]))
             indices.append(visible)
@@ -88,7 +93,19 @@ def compare(batch, length, query_scale, strict=False):
             assert torch.equal(actual[:, :4], reference[:, :4]), "graph target mismatch"
             result["target_fp32_bitwise_equal"] = True
             result["graph_target_fp32_bitwise_equal"] = True
-    return dict(batch=batch, length=length, query_scale=query_scale, diagnostics=diagnostics)
+    timing = {}
+    if strict and query_scale == 1.0:
+        paired_output = actual[:, :4].clone()
+        for paired in (False, True):
+            def invoke():
+                ar_equivalent_verify(query, *kv, table, owners, depth, lengths,
+                    *tails[:2], mask, actual, operation.verify_partial,
+                    operation.verify_lse, 8, paired=paired)
+            invoke()
+            assert torch.equal(actual[:, :4], paired_output), "paired/reference target mismatch"
+            timing["paired_us" if paired else "reference_us"] = 1000 * triton.testing.do_bench_cudagraph(invoke, rep=100)
+    return dict(batch=batch, length=length, query_scale=query_scale,
+                diagnostics=diagnostics, target_replay_latency=timing)
 
 
 def main():
@@ -98,7 +115,7 @@ def main():
                         help="Require native AR bitwise target equality, including graph replay")
     args = parser.parse_args()
     result = [compare(batch, length, scale, args.strict) for batch in (1, 8)
-              for length in (2047, 2048, 4095, 4096) for scale in (1.0, 3.0)]
+              for length in (63, 255, 256, 2047, 2048, 4095, 4096) for scale in (1.0, 3.0)]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

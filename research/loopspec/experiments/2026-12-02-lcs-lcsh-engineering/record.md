@@ -121,3 +121,17 @@
 - Added cdb_oracle.py: two staggered live requests, phase-group snapshots, row reordering through dummy positions, exact outputs and committed lengths in eager/graph and greedy/sampling. Extended existing cycle oracle --step-mode to exercise nontrivial3/5-token/top-p joint laws through production step graphs; publication oracle updated for per-graph owner packets.
 - Strict service driver --profile-cdb records actual lcs.cdb_step spans and phase sets, marking mixed-depth verified only when a multi-phase dispatch has a GPU stream interval. Same-phase groups share GEMMs; different phases currently run separate groups, explicitly reported. Profile timing is diagnostic, not throughput acceptance data.
 - Local syntax/diff checks passed. GPU validation pending. No R32 or LCSH support is advertised by this candidate.
+
+### E4 verification
+
+- SHA9aefc6d82: cdb/publication/cycle-step oracles all exit0; real independent AR/LCS services exit0,21/21 strict token+stop parity. Trace records338 mixed-phase dispatches across two TP ranks; same-phase groups share work, different-phase GEMMs remain separate. GPUs0/1 released0MiB.
+- Short-prompt static8 diagnostic decode LCS358.77tok/s vs AR163.02; not a2K benchmark. Profile-enabled dynamic timing is excluded from performance comparisons. Full logs /homes/ruoxi07/lcs-lcsh-20261202/e4.
+- E3 original2K repeat finished18/18 strict parity, e3/long-parity.json. Decode LCS~223–229tok/s atB8, down from numerically non-equivalent E1~493. Keep failed E1 numbers out of accepted performance tables.
+
+## E5 candidate plan: paired-query exact target KV reads
+
+- Purpose: reduce repeated target KV reads without changing frozen AR arithmetic. Two adjacent verify queries share paged loads when native split boundaries agree; uncommon split-boundary differences use the existing exact row routine.
+- Scope: kernels/ops/attention/lcs_v2.py plus direct actual-native-AR oracle/graph microtiming. No target model, proposal law or service baseline changes.
+- Success: bitwise FP32 equality to native AR, including per-request lengths, causal widths and split boundaries; graph replay equal. Compare both target implementations on identical tensors with CUDA event timing and then strict service parity before selecting.
+- Risks: Triton layout/codegen/FMA changes, masked NaN suffixes, increased registers and reduced occupancy. A slower candidate is not reported as an optimization; preserve explicit reference timing.
+- Validation: local syntax/diff, A12 clean GPU arithmetic+latency oracle, then independent target-only AR/LCS services under identical2K fixture. Budget remains waived by user; iteration history retained.

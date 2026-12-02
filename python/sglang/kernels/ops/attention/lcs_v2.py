@@ -6,16 +6,14 @@ import triton.language as tl
 
 
 @triton.jit
-def _ar_verify_stage1(
+def _ar_verify_row(
     Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    b, r, h, split,
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
 ):
-    b = tl.program_id(0).to(tl.int64)
-    rh, split = tl.program_id(1), tl.program_id(2)
-    r, h = rh // H, rh % H
     d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
     row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
     valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
@@ -57,6 +55,98 @@ def _ar_verify_stage1(
 
 
 @triton.jit
+def _ar_verify_stage1(
+    Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
+    KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
+    MB: tl.constexpr, MQ: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+):
+    b = tl.program_id(0).to(tl.int64)
+    rh, split = tl.program_id(1), tl.program_id(2)
+    _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+                   b, rh // H, rh % H, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
+                   H, D, S, SCALE)
+
+
+@triton.jit
+def _ar_verify_pair_stage1(
+    Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
+    KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
+    MB: tl.constexpr, MQ: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+):
+    b = tl.program_id(0).to(tl.int64)
+    rh, split = tl.program_id(1), tl.program_id(2)
+    r, h = 2 * (rh // H), rh % H
+    d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
+    row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
+    length0 = prefix + tl.sum((tl.load(Mask + b * MB + r * MQ + t) != 0).to(tl.int32), 0)
+    length1 = prefix + tl.sum((tl.load(Mask + b * MB + (r + 1) * MQ + t) != 0).to(tl.int32), 0)
+    chunk0 = tl.cdiv(tl.cdiv(length0, S), 32) * 32
+    chunk1 = tl.cdiv(tl.cdiv(length1, S), 32) * 32
+    if chunk0 != chunk1:
+        # Preserve native per-query partitions at a 32*S boundary.
+        for i in tl.static_range(2):
+            _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+                           b, r + i, h, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
+                           H, D, S, SCALE)
+    else:
+        start = split * chunk0
+        end0 = tl.minimum((split + 1) * chunk0, length0)
+        end1 = tl.minimum((split + 1) * chunk0, length1)
+        end = tl.maximum(end0, end1)
+        maximum0, denominator0 = -float("inf"), 0.0
+        maximum1, denominator1 = -float("inf"), 0.0
+        acc0, acc1 = tl.zeros((D,), tl.float32), tl.zeros((D,), tl.float32)
+        if end > start:
+            q0 = tl.load(Q + b * QB + r * QQ + h * QH + d)
+            q1 = tl.load(Q + b * QB + (r + 1) * QQ + h * QH + d)
+            for offset in range(start, end, 64):
+                pos = offset + n
+                committed = (pos < prefix) & (pos < end)
+                logical = tl.load(Table + row * WIDTH + pos, committed, 0).to(tl.int64)
+                slot = tl.load(DepthMap + logical, committed, 0).to(tl.int64)
+                tail = pos - prefix
+                uncommitted = (tail >= 0) & (pos < end)
+                pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
+                pv = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
+                tail_offset = ((b * 4 + tail[:, None]) * H + h) * D + d[None, :]
+                tk = tl.load(VK + tail_offset, uncommitted[:, None], 0)
+                tv = tl.load(VV + tail_offset, uncommitted[:, None], 0)
+                k = tl.where(committed[:, None], pk, tk)
+                v = tl.where(committed[:, None], pv, tv)
+                scores0 = tl.sum((q0[None, :] * k).to(tl.float32), 1)
+                scores0 *= SCALE
+                scores0 = tl.where(pos < end0, scores0, -float("inf"))
+                next0 = tl.maximum(tl.max(scores0, 0), maximum0)
+                rescale0 = tl.exp(maximum0 - next0)
+                p0 = tl.exp(scores0 - next0)
+                acc0 *= rescale0
+                acc0 += tl.sum(p0[:, None] * v, 0)
+                denominator0 = denominator0 * rescale0 + tl.sum(p0, 0)
+                maximum0 = next0
+                scores1 = tl.sum((q1[None, :] * k).to(tl.float32), 1)
+                scores1 *= SCALE
+                scores1 = tl.where(pos < end1, scores1, -float("inf"))
+                next1 = tl.maximum(tl.max(scores1, 0), maximum1)
+                rescale1 = tl.exp(maximum1 - next1)
+                p1 = tl.exp(scores1 - next1)
+                acc1 *= rescale1
+                acc1 += tl.sum(p1[:, None] * v, 0)
+                denominator1 = denominator1 * rescale1 + tl.sum(p1, 0)
+                maximum1 = next1
+            base = ((b * 4 + r) * H + h) * S + split
+            if end0 > start:
+                tl.store(Partial + base * D + d, acc0 / denominator0)
+                tl.store(LSE + base, maximum0 + tl.log(denominator0))
+            if end1 > start:
+                tl.store(Partial + (base + H * S) * D + d, acc1 / denominator1)
+                tl.store(LSE + base + H * S, maximum1 + tl.log(denominator1))
+
+
+@triton.jit
 def _ar_verify_stage2(
     Partial, LSE, Out, Lengths, Mask,
     OB: tl.constexpr, OQ: tl.constexpr, OH: tl.constexpr,
@@ -91,10 +181,11 @@ def _ar_verify_stage2(
 
 
 def ar_equivalent_verify(q, k, v, table, rows, depth_map, lengths, vk, vv,
-                         mask, out, partial, lse, splits):
+                         mask, out, partial, lse, splits, paired=True):
     """Read causal target tails without committing them into the target pool."""
     b, _, h, d = q.shape
-    _ar_verify_stage1[(b, 4 * h, splits)](
+    stage1 = _ar_verify_pair_stage1 if paired else _ar_verify_stage1
+    stage1[(b, (2 if paired else 4) * h, splits)](
         q, k, v, table, rows, depth_map, lengths, vk, vv, mask, partial, lse,
         *q.stride()[:3], *k.stride()[:2], table.stride(0), *mask.stride()[:2],
         h, d, splits, d**-0.5, num_warps=4, num_stages=2,
