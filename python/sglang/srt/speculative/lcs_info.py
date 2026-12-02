@@ -47,6 +47,7 @@ class RequestBank:
         self.width = torch.ones(n, device=device, dtype=torch.int64)
         self.lengths = torch.zeros(n, device=device, dtype=torch.int64)
         self.remaining = torch.zeros_like(self.lengths)
+        self.phase = torch.zeros_like(self.lengths)
         self.temperature = torch.zeros((n, 1, 1), device=device)
         self.top_p = torch.ones((n, 1, 1), device=device)
         self.eos = torch.full((n, 8), -1, device=device, dtype=torch.int64)
@@ -492,6 +493,8 @@ class CycleGraph:
         stop_count = torch.where(stop, self.arange4[None, :] + 1, 4).amin(-1)
         count = torch.minimum(torch.minimum(count, stop_count), self.remaining)
         active = self.bank_ids != self.bank.dummy
+        if self.step == "mixed":
+            active &= self.phases == 3
         count = torch.where(active, count, 0)
         if self.greedy:
             # Unaccepted suffix tokens remain guesses. They are re-evaluated
@@ -555,6 +558,11 @@ class CycleGraph:
             self.lengths,
         )
         self.new_lengths = self.lengths + count
+        if self.step == "mixed":
+            next_tokens = torch.where(active[:, None], next_tokens, self.tokens)
+            next_width = torch.where(active, next_width, self.bank.width[self.bank_ids])
+            if not self.greedy:
+                next_q = torch.where(active[:, None, None], next_q, self.proposals)
         self.bank.tokens.index_copy_(0, self.bank_ids, next_tokens)
         self.bank.width.index_copy_(0, self.bank_ids, next_width)
         self.bank.lengths.index_copy_(0, self.bank_ids, self.new_lengths)
@@ -618,3 +626,124 @@ class CycleGraph:
                     continue
                 axis = 1 if name in ("spec_k", "spec_v") else 0
                 stored.index_copy_(axis, self.bank_ids, getattr(self, name))
+
+
+class MixedCycleGraph(CycleGraph):
+    """One physical core pass for requests at different recurrent phases.
+
+    All state crossing graph boundaries is request-owned. Phase-specific
+    proposal transitions reuse CycleGraph's exact numerical routines.
+    """
+
+    def __init__(self, worker, batch, greedy, capture=True):
+        super().__init__(worker, batch, greedy, capture=False, step=0)
+        self.step, self.capture = "mixed", capture
+        self.zero_depths = torch.zeros(batch, device=self.device, dtype=torch.int64)
+        if capture:
+            self._capture()
+
+    def attend(self, q, k, v, layer_id):
+        layer = layer_id % self.layers
+        q, k, v = [x.view(self.batch, 5, self.heads, self.dim) for x in (q, k, v)]
+        self.ver_k[self.phases, layer, self.batch_indices] = k[:, :4]
+        self.ver_v[self.phases, layer, self.batch_indices] = v[:, :4]
+        draft_slot = (self.phases - 1).clamp_min(0)
+        self.spec_k[layer, self.batch_indices, draft_slot] = k[:, 4]
+        self.spec_v[layer, self.batch_indices, draft_slot] = v[:, 4]
+        out = self.q_out[5]
+
+        def invoke(rows, query, output, depths, mask):
+            self.attention[rows](query, self.pool.get_key_buffer(layer),
+                self.pool.get_value_buffer(layer), self.table, self.req_rows,
+                self.depth_map, self.lengths,
+                self.ver_k[depths, layer, self.batch_indices],
+                self.ver_v[depths, layer, self.batch_indices],
+                self.spec_k[layer], self.spec_v[layer], mask, output, depths=depths)
+
+        if layer < self.worker.decoupled_layers:
+            invoke(4, q[:, :4], out[:, :4], self.phases, self.tail_mask[:, :4])
+            invoke(1, q[:, 4:], out[:, 4:], self.zero_depths, self.tail_mask[:, 4:])
+        else:
+            invoke(5, q, out, self.phases, self.tail_mask)
+        return out.view(self.batch * 5, -1)
+
+    def _transition(self, phase, function):
+        # These are captured allocations, not allocations during replay.
+        names = ["base", "start", "pivot", "spec_len", "chain",
+                 "archive_tokens", "archive_base", "archive_length"]
+        if not self.greedy:
+            names.append("chain_probs")
+        if self.trace_logits:
+            names.append("refine_trace")
+        before = {name: getattr(self, name).clone() for name in names}
+        function()
+        selected = self.phases == phase
+        for name, old in before.items():
+            current = getattr(self, name)
+            setattr(self, name, torch.where(selected.view(-1, *([1] * (old.ndim - 1))), current, old))
+
+    def run(self):
+        self.req_rows.copy_(torch.where(self.bank_ids == self.bank.dummy, 0, self.bank_ids))
+        self.phases = self.bank.phase[self.bank_ids]
+        first = self.phases == 0
+        self.tokens = self.bank.tokens[self.bank_ids]
+        self.remaining = self.bank.remaining[self.bank_ids]
+        self.width = torch.minimum(self.bank.width[self.bank_ids], self.remaining).clamp_min(1)
+        self.lengths = self.bank.lengths[self.bank_ids]
+        self.temperature = self.bank.temperature[self.bank_ids]
+        self.top_p = self.bank.top_p[self.bank_ids]
+        if not self.greedy:
+            self.proposals = self.bank.proposals[self.bank_ids]
+        for name, stored in self.bank.pipeline.items():
+            if name == "chain_probs" and self.greedy:
+                continue
+            axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
+            value = stored.index_select(axis, self.bank_ids)
+            if name in ("hidden", "ver_k", "ver_v", "spec_k", "spec_v"):
+                getattr(self, name).copy_(value)
+            else:
+                setattr(self, name, value)
+        self.base = torch.where(first, self.width, self.base)
+        self.start = torch.where(first, 0, self.start)
+        self.pivot = torch.where(first, -1, self.pivot)
+        self.spec_len = torch.where(first | (self.bank_ids == self.bank.dummy), 1, self.spec_len).clamp(1, 3)
+        self.chain = torch.where(first[:, None], 0, self.chain)
+        if not self.greedy:
+            self.chain_probs = torch.where(first[:, None, None], 0., self.chain_probs)
+        embedded = torch.nn.functional.embedding(self.tokens, self.worker.embedding_table)
+        target_hidden = torch.where(first[:, None, None], embedded, self.hidden)
+        draft_token = self.last(self.chain, self.spec_len - 1)
+        hidden = torch.cat((target_hidden, torch.nn.functional.embedding(draft_token, self.worker.embedding_table)[:, None]), 1)
+        spec_position = self.lengths + self.base + self.phases - 1 - self.start
+        self.positions = torch.cat((self.lengths[:, None] + self.arange4[None, :], spec_position.clamp_min(0)[:, None]), 1)
+        vr, vt = self.arange4[None, :, None], self.arange4[None, None, :]
+        verify_mask = (vt <= vr) & (vt < self.width[:, None, None])
+        vm = self.arange4[None, :] < self.base[:, None]
+        sm = (self.arange4[None, :] >= self.start[:, None]) & (self.arange4[None, :] < self.phases[:, None])
+        self.tail_mask = torch.cat((torch.cat((verify_mask, torch.zeros_like(verify_mask)), -1), torch.cat((vm, sm), -1)[:, None]), 1)
+        fb = self.forward_batches[5]
+        fb.positions.copy_(self.positions.flatten())
+        # Ouro's shared core has identical weights/norms at every phase. Its
+        # attention hook resolves per-request depth, so this scalar is only an
+        # entry-point selector, never a target-depth approximation.
+        with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
+            hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
+            logits = self.model.logits_processor(fb.input_ids, hidden, self.model.lm_head, fb).next_token_logits
+        self.hidden.copy_(hidden.view(self.batch, 5, -1)[:, :4])
+        law = self.distribution(logits.view(self.batch, 5, self.vocab))
+        root = self.last(law, self.width - 1)
+        self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
+        if not self.greedy:
+            self.chain_probs[:, 0] = torch.where(first[:, None], root, self.chain_probs[:, 0])
+        self._transition(1, lambda: self.refine(law, 1))
+        self._transition(2, lambda: self.refine(law, 2))
+        self._transition(3, lambda: self.append(law[:, 4], 3))
+        if self.trace_logits:
+            self.target_top = logits.view(self.batch, 5, self.vocab)[:, :4].topk(4, -1)
+        self.finish(law[:, :4])
+        for name, stored in self.bank.pipeline.items():
+            if name == "chain_probs" and self.greedy:
+                continue
+            axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
+            stored.index_copy_(axis, self.bank_ids, getattr(self, name))
+        self.bank.phase.index_copy_(0, self.bank_ids, (self.phases + 1) % 4)

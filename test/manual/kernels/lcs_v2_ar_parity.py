@@ -28,6 +28,10 @@ def compare(batch, length, query_scale, strict=False):
     table = torch.randperm(capacity, device=device).view(batch, length + 8)
     owners = torch.arange(batch, device=device)
     depth = torch.arange(capacity, device=device)
+    row_depths = None
+    if strict:
+        depth = torch.stack([torch.roll(depth, 97 * phase) for phase in range(4)])
+        row_depths = torch.arange(batch, device=device) % 4
     lengths = torch.full((batch,), length, device=device, dtype=torch.int32)
     if strict:
         lengths -= torch.arange(batch, device=device, dtype=torch.int32) % 4
@@ -50,7 +54,7 @@ def compare(batch, length, query_scale, strict=False):
     operation = PagedMQAttention(batch, rows, heads, dim, length + 8, device,
                                  verify_splits=8 if strict else None)
     actual = torch.empty_like(query, dtype=torch.float32)
-    operation(query, *kv, table, owners, depth, lengths, *tails, mask, actual)
+    operation(query, *kv, table, owners, depth, lengths, *tails, mask, actual, depths=row_depths)
 
     # Build the AR page list independently, explicitly appending visible tails.
     key = torch.cat((kv[0], tails[0].flatten(0, 1), tails[2].flatten(0, 1)))
@@ -58,7 +62,10 @@ def compare(batch, length, query_scale, strict=False):
     indices, indptr = [], [0]
     for owner in range(batch):
         for row in range(rows):
-            visible = torch.cat((table[owner, :int(lengths[owner])],
+            prefix_slots = table[owner, :int(lengths[owner])]
+            if row_depths is not None:
+                prefix_slots = depth[row_depths[owner], prefix_slots]
+            visible = torch.cat((prefix_slots,
                 capacity + owner * 4 + torch.where(mask[owner, row, :4])[0],
                 capacity + batch * 4 + owner * 4 + torch.where(mask[owner, row, 4:])[0]))
             indices.append(visible)
@@ -88,7 +95,7 @@ def compare(batch, length, query_scale, strict=False):
             assert torch.equal(actual[:, :4], reference[:, :4]), result
             graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(graph):
-                operation(query, *kv, table, owners, depth, lengths, *tails, mask, actual)
+                operation(query, *kv, table, owners, depth, lengths, *tails, mask, actual, depths=row_depths)
             graph.replay()
             assert torch.equal(actual[:, :4], reference[:, :4]), "graph target mismatch"
             result["target_fp32_bitwise_equal"] = True
@@ -100,7 +107,7 @@ def compare(batch, length, query_scale, strict=False):
             def invoke():
                 ar_equivalent_verify(query, *kv, table, owners, depth, lengths,
                     *tails[:2], mask, actual, operation.verify_partial,
-                    operation.verify_lse, 8, paired=paired)
+                    operation.verify_lse, 8, paired=paired, depths=row_depths)
             invoke()
             assert torch.equal(actual[:, :4], paired_output), "paired/reference target mismatch"
             timing["paired_us" if paired else "reference_us"] = 1000 * triton.testing.do_bench_cudagraph(invoke, rep=100)

@@ -7,15 +7,17 @@ import triton.language as tl
 
 @triton.jit
 def _ar_verify_row(
-    Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
     b, r, h, split,
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+    MAP_S: tl.constexpr,
 ):
     d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
     row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
+    map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
     length = prefix + tl.sum(valid_tail.to(tl.int32), 0)
     # Match decode_attention._fwd_kernel_stage1, including MIN_BLOCK_KV=32.
@@ -29,7 +31,7 @@ def _ar_verify_row(
             pos = offset + n
             committed = (pos < prefix) & (pos < end)
             logical = tl.load(Table + row * WIDTH + pos, committed, 0).to(tl.int64)
-            slot = tl.load(DepthMap + logical, committed, 0).to(tl.int64)
+            slot = tl.load(DepthMap + map_offset + logical, committed, 0).to(tl.int64)
             tail = pos - prefix
             uncommitted = (tail >= 0) & (pos < end)
             pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
@@ -56,32 +58,35 @@ def _ar_verify_row(
 
 @triton.jit
 def _ar_verify_stage1(
-    Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+    MAP_S: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh, split = tl.program_id(1), tl.program_id(2)
-    _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
                    b, rh // H, rh % H, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
-                   H, D, S, SCALE)
+                   H, D, S, SCALE, MAP_S)
 
 
 @triton.jit
 def _ar_verify_pair_stage1(
-    Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+    Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+    MAP_S: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh, split = tl.program_id(1), tl.program_id(2)
     r, h = 2 * (rh // H), rh % H
     d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
     row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
+    map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     length0 = prefix + tl.sum((tl.load(Mask + b * MB + r * MQ + t) != 0).to(tl.int32), 0)
     length1 = prefix + tl.sum((tl.load(Mask + b * MB + (r + 1) * MQ + t) != 0).to(tl.int32), 0)
     chunk0 = tl.cdiv(tl.cdiv(length0, S), 32) * 32
@@ -89,9 +94,9 @@ def _ar_verify_pair_stage1(
     if chunk0 != chunk1:
         # Preserve native per-query partitions at a 32*S boundary.
         for i in tl.static_range(2):
-            _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Lengths, VK, VV, Mask, Partial, LSE,
+            _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
                            b, r + i, h, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
-                           H, D, S, SCALE)
+                           H, D, S, SCALE, MAP_S)
     else:
         start = split * chunk0
         end0 = tl.minimum((split + 1) * chunk0, length0)
@@ -107,7 +112,7 @@ def _ar_verify_pair_stage1(
                 pos = offset + n
                 committed = (pos < prefix) & (pos < end)
                 logical = tl.load(Table + row * WIDTH + pos, committed, 0).to(tl.int64)
-                slot = tl.load(DepthMap + logical, committed, 0).to(tl.int64)
+                slot = tl.load(DepthMap + map_offset + logical, committed, 0).to(tl.int64)
                 tail = pos - prefix
                 uncommitted = (tail >= 0) & (pos < end)
                 pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
@@ -181,14 +186,15 @@ def _ar_verify_stage2(
 
 
 def ar_equivalent_verify(q, k, v, table, rows, depth_map, lengths, vk, vv,
-                         mask, out, partial, lse, splits, paired=True):
+                         mask, out, partial, lse, splits, paired=True, depths=None):
     """Read causal target tails without committing them into the target pool."""
     b, _, h, d = q.shape
     stage1 = _ar_verify_pair_stage1 if paired else _ar_verify_stage1
     stage1[(b, (2 if paired else 4) * h, splits)](
-        q, k, v, table, rows, depth_map, lengths, vk, vv, mask, partial, lse,
+        q, k, v, table, rows, depth_map, depths, lengths, vk, vv, mask, partial, lse,
         *q.stride()[:3], *k.stride()[:2], table.stride(0), *mask.stride()[:2],
-        h, d, splits, d**-0.5, num_warps=4, num_stages=2,
+        h, d, splits, d**-0.5, depth_map.stride(0) if depths is not None else 0,
+        num_warps=4, num_stages=2,
     )
     _ar_verify_stage2[(b, 4 * h)](
         partial, lse, out, lengths, mask, *out.stride()[:3], *mask.stride()[:2],
@@ -205,6 +211,7 @@ def _bf16_paged_mq_stage1(
     Table,
     Rows,
     DepthMap,
+    Depths,
     L_ptr,
     PO,
     PL,
@@ -219,11 +226,13 @@ def _bf16_paged_mq_stage1(
     D: tl.constexpr,
     S: tl.constexpr,
     SCALE: tl.constexpr,
+    MAP_S: tl.constexpr,
     BM: tl.constexpr = 16,
     BN: tl.constexpr = 32,
 ):
     b, h, s = tl.program_id(0), tl.program_id(1), tl.program_id(2)
     row = tl.load(Rows + b).to(tl.int64)
+    map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     length = tl.load(L_ptr + b)
     chunk = tl.cdiv(tl.cdiv(length, BN), S) * BN
     start, end = s * chunk, tl.minimum((s + 1) * chunk, length)
@@ -237,7 +246,7 @@ def _bf16_paged_mq_stage1(
     for offset in range(start, end, BN):
         pos = offset + n
         logical = tl.load(Table + row * WIDTH + pos, pos < end, 0).to(tl.int64)
-        slot = tl.load(DepthMap + logical, pos < end, 0).to(tl.int64)
+        slot = tl.load(DepthMap + map_offset + logical, pos < end, 0).to(tl.int64)
         k = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         v = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         scores = tl.dot(q, tl.trans(k))
@@ -350,6 +359,7 @@ def paged_mq_bf16(
     partial,
     lse,
     splits,
+    depths=None,
 ):
     b, qr, h, d = q.shape
     if any(x.dtype != torch.bfloat16 for x in (q, k, v, vk, vv, sk, sv)):
@@ -361,6 +371,7 @@ def paged_mq_bf16(
         table,
         rows,
         depth_map,
+        depths,
         lengths,
         partial,
         lse,
@@ -372,6 +383,7 @@ def paged_mq_bf16(
         d,
         splits,
         d**-0.5,
+        depth_map.stride(0) if depths is not None else 0,
         num_warps=4,
         num_stages=3,
     )

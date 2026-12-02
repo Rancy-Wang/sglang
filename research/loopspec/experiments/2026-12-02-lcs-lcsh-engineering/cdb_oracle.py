@@ -10,7 +10,7 @@ import torch
 from sglang.srt.speculative import lcs_info as runtime
 
 
-def check(capture, greedy):
+def check(capture, greedy, mixed_core=False):
     device, batch, size, layers, heads, dim, vocab = "cuda", 2, 4, 2, 1, 64, 16
     bank = runtime.RequestBank(size, vocab, device)
     capacity = 128
@@ -29,6 +29,8 @@ def check(capture, greedy):
         # state changes its final successor token.
         # Materialize distinguishable KV at every phase and layer. Checking
         # tokens alone would not detect lost/stale per-depth publication state.
+        if mixed_core:
+            phase = fb.lcs_v2_attention.__self__.phases.repeat_interleave(5)[:, None]
         for layer in range(layers):
             key = hidden + phase * 100 + layer * 10
             fb.lcs_v2_attention(torch.ones_like(key), key, key + 1000, layer)
@@ -49,7 +51,11 @@ def check(capture, greedy):
     original_parallel = runtime.get_parallel
     runtime.get_parallel = lambda: NS(tp_size=1)
     try:
-        graphs = [runtime.CycleGraph(worker, batch, greedy, capture=capture, step=phase) for phase in range(4)]
+        if mixed_core:
+            graph = runtime.MixedCycleGraph(worker, batch, greedy, capture=capture)
+            graphs = [graph] * 4
+        else:
+            graphs = [runtime.CycleGraph(worker, batch, greedy, capture=capture, step=phase) for phase in range(4)]
     finally:
         runtime.get_parallel = original_parallel
     assert (bank.proposals is None) == greedy
@@ -64,11 +70,12 @@ def check(capture, greedy):
             bank.lengths[owner] = 3 if owner == 1 else 1
             bank.remaining[owner] = 6 if owner == 1 else 8
             phases[owner] = 0
+            bank.phase[owner] = 0
         if len(set(phases.values())) > 1:
             mixed.append(dict(phases))
         groups = {}
         for owner, phase in phases.items():
-            groups.setdefault(phase, []).append(owner)
+            groups.setdefault(0 if mixed_core else phase, []).append(owner)
         for phase, owners in sorted(groups.items()):
             graph = graphs[phase]
             # Alternate packed rows, including placement after a dummy row.
@@ -77,7 +84,7 @@ def check(capture, greedy):
                 packed.reverse()
             graph.bank_ids.copy_(torch.tensor(packed, device=device))
             graph.uniforms.uniform_()
-            if phase == 3:
+            if phase == 3 or mixed_core:
                 graph.slots.copy_(torch.arange(next_slot, next_slot + batch * 4, device=device).view(batch, 4))
                 next_slot += batch * 4
             graph.replay()
@@ -86,8 +93,11 @@ def check(capture, greedy):
                     if phase == 3:
                         assert int(graph.counts[row]) == 0
                     continue
-                if phase < 3:
-                    phases[owner] = phase + 1
+                owner_phase = phases[owner]
+                if owner_phase < 3:
+                    if mixed_core:
+                        assert int(graph.counts[row]) == 0
+                    phases[owner] = owner_phase + 1
                 else:
                     count = int(graph.counts[row])
                     emitted[owner].extend(graph.output[row, :count].tolist())
@@ -109,7 +119,7 @@ def check(capture, greedy):
                 expected = torch.arange(anchor, anchor + count, device=device).bfloat16() + phase * 100 + layer * 10
                 assert torch.equal(keys[layer][physical, 0, 0], expected.bfloat16()), (owner, phase, layer, keys[layer][physical, 0, 0].tolist(), expected.tolist())
                 assert torch.equal(values[layer][physical, 0, 0], (expected.bfloat16() + 1000)), (owner, phase, layer)
-    return {"capture": capture, "greedy": greedy, "passed": True,
+    return {"capture": capture, "greedy": greedy, "shared_core": mixed_core, "passed": True,
             "mixed_phase_dispatches": len(mixed), "phase_examples": mixed[:3],
             "output_ids": emitted, "row_reordering": True, "per_depth_kv_verified": True,
             "greedy_probability_bytes": 0 if bank.proposals is None else bank.proposals.numel() * 4}
@@ -119,6 +129,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    results = [check(capture, greedy) for capture in (False, True) for greedy in (True, False)]
+    results = [check(capture, greedy, mixed) for mixed in (False, True)
+               for capture in (False, True) for greedy in (True, False)]
     args.output.write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results, indent=2))

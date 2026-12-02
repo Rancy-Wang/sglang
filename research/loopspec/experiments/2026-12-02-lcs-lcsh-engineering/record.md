@@ -155,3 +155,12 @@
 - E6 cdb oracle exit1 at(owner1,phase3,layer1) before any service launch. Expected synthetic key was computed in integer arithmetic then cast, but production fixture computes two BF16 additions separately. Near300, tie rounding differs (e.g.301 rounds300 before+10, versus311 rounding312). This must be corrected in the independent expected-value construction, not by accepting approximate KV values.
 - E7 scope: fixture expected expression only, match defined BF16 operations and include actual/expected tensor values on failure. Re-run unchanged E6 runtime CDB and distribution tests, then independent services. Success remains exact KV equality and exact token/stop parity. No tolerance or gate reduction.
 - E5 full services both exit0;2K B1 LCS98.3–98.5tok/s, B8~151–153tok/s. Mixed-phase grouping overhead prevents realizing the kernel improvement. Need single shared core pass across phases; numerical gate still needs aggregation from recorded IDs.
+
+## E8 candidate plan: one shared core pass across mixed phases
+
+- Purpose: eliminate per-phase core/GEMM launches when native CDB dispatch contains multiple depths. Ouro shares physical weights; phase controls KV addresses and pipeline transitions, not target hidden-state ownership.
+- Scope: lcs_info mixed-phase graph using existing refinement/publication methods, lcs_worker shared dispatch, attention kernel per-request depth-map offsets, CDB oracle and profiler evidence. No new production files.
+- Implementation: device phase per request;5 rows per request (4 verify plus one masked draft), one core pass, row-specific depth KV and shallow draft policy. Store all cross-dispatch state by request slot. Commit/count/readback only final-phase requests; preserve partial requests in scheduler.
+- Success: exact phase-specific KV through interleaved/reordered owners, graph/eager greedy/sampling; joint sampling laws; native services exact tokens/stops. Profile must show a single core forward for a mixed-phase worker dispatch; paired2K performance must demonstrate whether fusion helps.
+- Risks: accidental target/draft depth mixing, phase0 padding affecting arithmetic, publication of incomplete rows, wrong RNG conditioning and masked state transitions. Existing single-phase/full-cycle paths remain test references; no quality tolerance changes.
+- Validation: compile/diff, direct attention depth selection and actual AR equality, synthetic mixed-phase KV/probability tests, native strict service/profile and independent2K AR/LCS. E7 remote checkout frozen until its sequence exits.

@@ -193,11 +193,12 @@ def cdb_evidence(directory):
             phases = {r["phase"] for r in requests}
             if len(phases) > 1 and record.get("gpu_stream_ms", 0) > 0:
                 rows.append({"file": path.name, "id": record["id"],
-                             "requests": requests, "gpu_stream_ms": record["gpu_stream_ms"]})
+                             "requests": requests, "gpu_stream_ms": record["gpu_stream_ms"],
+                             "shared_core_pass": record.get("input", {}).get("shared_core_pass", False)})
     return {"mixed_phase_dispatches": len(rows), "examples": rows[:8],
             "trace_files": [str(path) for path in files],
-            "execution": "same-phase groups within mixed-phase native scheduler dispatch",
-            "shared_gemm_across_phases": False}
+            "execution": "native scheduler dispatch with request-owned phase state",
+            "shared_gemm_across_phases": bool(rows) and all(row["shared_core_pass"] for row in rows)}
 
 
 def command(args, method):

@@ -98,7 +98,7 @@ def check(capture,greedy):
         assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[6,7]
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
-def stochastic_chain(steps=3,top_p=1.0,step_mode=False):
+def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
     """Joint three-token law through production refinement/pivot/reuse code.
 
     KV publication is independently covered above. The synthetic Markov target
@@ -122,7 +122,7 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False):
         [[.35,.4,.25],[.2,.3,.5],[.5,.2,.3]]],device=device)
     depth=[0]
     def advance(h,p,fb,t):
-        depth[0]=t
+        depth[0]=fb.lcs_v2_attention.__self__.phases.repeat_interleave(5) if mixed_core else t
         return h
     def logits(ids,h,head,fb):
         return NS(next_token_logits=laws[depth[0],h[:,0].long()].log())
@@ -134,11 +134,13 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False):
     original_commit=runtime.commit_verified_tail
     runtime.commit_verified_tail=lambda *args:None
     try:
-        if step_mode:
+        if step_mode or mixed_core:
             class StepCycle:
                 def __init__(self):
-                    self.parts=[runtime.CycleGraph(worker,batch,False,capture=True,step=phase)
-                                for phase in range(4)]
+                    self.parts=([runtime.MixedCycleGraph(worker,batch,False,capture=True)] * 4
+                                if mixed_core else
+                                [runtime.CycleGraph(worker,batch,False,capture=True,step=phase)
+                                 for phase in range(4)])
 
                 def __getattr__(self,name):
                     return getattr(self.parts[-1],name)
@@ -185,13 +187,14 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False):
     measured=histogram.double()/(batch*32)
     error=(measured-expected).abs().max().item()
     assert error<.0045,(error,measured.tolist(),expected.tolist())
-    return dict(samples=batch*32,joint_tokens=steps,top_p=top_p,step_mode=step_mode,max_error=error,
+    return dict(samples=batch*32,joint_tokens=steps,top_p=top_p,step_mode=step_mode,mixed_core=mixed_core,max_error=error,
                 expected=expected.tolist(),measured=measured.tolist(),passed=True)
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--step-mode',action='store_true');a=p.parse_args()
-    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(step_mode=a.step_mode),stochastic_chain_five=stochastic_chain(5,step_mode=a.step_mode),stochastic_top_p=stochastic_chain(5,.7,step_mode=a.step_mode))
+    p.add_argument('--step-mode',action='store_true')
+    p.add_argument('--mixed-core',action='store_true');a=p.parse_args()
+    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(step_mode=a.step_mode,mixed_core=a.mixed_core),stochastic_chain_five=stochastic_chain(5,step_mode=a.step_mode,mixed_core=a.mixed_core),stochastic_top_p=stochastic_chain(5,.7,step_mode=a.step_mode,mixed_core=a.mixed_core))
     a.output.write_text(json.dumps(results,indent=2)+'\n')
     print(json.dumps(results,indent=2))

@@ -16,7 +16,7 @@ from sglang.srt.runtime_context import get_exec, get_parallel, get_spec
 from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.info import LoopSpecInput
 from sglang.srt.speculative.loopspec.utils import split_batch
-from sglang.srt.speculative.lcs_info import Context, RequestBank, CycleGraph
+from sglang.srt.speculative.lcs_info import Context, RequestBank, MixedCycleGraph
 from sglang.srt.speculative.lcs_utils import install as install_decode_linear
 from sglang.srt.utils.recurrent_trace import span
 
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def _phase_metadata(worker, batches, on_publish=None):
-    return {"requests": [{"rid": req.rid, "phase": worker.contexts[req.rid].phase,
+    return {"shared_core_pass": True, "requests": [{"rid": req.rid, "phase": worker.contexts[req.rid].phase,
                            "position": worker.contexts[req.rid].length}
                           for batch in batches for req in batch.reqs]}
 
@@ -88,9 +88,8 @@ class LCSWorker(BaseSpecWorker):
         started,allocated = time.perf_counter(),torch.cuda.memory_allocated()
         if self.use_graphs:
             for size in self.sizes:
-                for phase in range(4):
-                    self.graphs[size,True,phase] = CycleGraph(self,size,True,step=phase)
-                logger.info('LCS captured loop-boundary graphs BS=%d decoupled_layers=%d',size,self.decoupled_layers)
+                self.graphs[size,True] = MixedCycleGraph(self,size,True)
+                logger.info('LCS captured mixed-depth graph BS=%d decoupled_layers=%d',size,self.decoupled_layers)
         self._additional_graph_memory_usage['draft_decode'] = (torch.cuda.memory_allocated()-allocated)/2**30
         self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
 
@@ -109,6 +108,7 @@ class LCSWorker(BaseSpecWorker):
             if req.rid in self.contexts:
                 raise RuntimeError('LCS-v2 request identity reused before completion')
             self.contexts[req.rid] = Context(req,row,length,req.sampling_params.top_k == 1)
+            self.bank.phase[row] = 0
             self.bank.tokens[row].zero_()
             self.bank.tokens[row,0] = result.next_token_ids[i]
             self.bank.width[row] = 1
@@ -137,21 +137,13 @@ class LCSWorker(BaseSpecWorker):
     @torch.no_grad()
     @span('lcs.cdb_step', before=_phase_metadata)
     def forward_recurrent(self,batches,on_publish=None):
-        # Snapshot groups before advancing: a phase0 request must not also run
-        # phase1 in the same dispatch. Native scheduler retains partial work.
-        groups = {}
-        for batch in batches:
-            for view in split_batch(batch):
-                phase = self.contexts[view.reqs[0].rid].phase
-                groups.setdefault(phase, []).append(view)
-        outputs = []
-        for phase, group in sorted(groups.items()):
-            outputs.extend(self._forward_group(group,on_publish,phase))
-        return outputs
+        # One physical shared-weight core pass across all request phases.
+        views = [view for batch in batches for view in split_batch(batch)]
+        return self._forward_group(views,on_publish)
 
     @torch.no_grad()
     @span('lcs.phase')
-    def _forward_group(self,batches,on_publish,phase):
+    def _forward_group(self,batches,on_publish):
         started = time.perf_counter_ns() if self.host_timing else 0
         planned = [(batch,self.contexts[req.rid]) for batch in batches for req in batch.reqs]
         if not planned:
@@ -159,18 +151,18 @@ class LCSWorker(BaseSpecWorker):
         count = len(planned)
         size = next((x for x in self.sizes if x >= count),count)
         greedy = all(context.greedy for _,context in planned)
-        key = size,greedy,phase
+        key = size,greedy
         if key not in self.graphs:
-            self.graphs[key] = CycleGraph(self,size,greedy,capture=self.use_graphs,step=phase)
+            self.graphs[key] = MixedCycleGraph(self,size,greedy,capture=self.use_graphs)
         graph = self.graphs[key]
         prepare_started = time.perf_counter_ns() if started else 0
         self._prepare_cycle(planned,graph,greedy)
         prepare_finished = time.perf_counter_ns() if started else 0
         graph.replay()
         replay_finished = time.perf_counter_ns() if started else 0
-        if phase < 3:
+        if not any(context.phase == 3 for _,context in planned):
             for _, context in planned:
-                context.phase = phase + 1
+                context.phase += 1
             return []
         accepted,host_output = self._wait_counts(graph,count)
         readback_finished = time.perf_counter_ns() if started else 0
@@ -201,7 +193,7 @@ class LCSWorker(BaseSpecWorker):
                     chain=chains[i],chain_base=chain_bases[i],chain_length=chain_lengths[i])))
         result = self._publish_cycle(planned,graph,accepted,host_output,on_publish)
         for _, context in planned:
-            context.phase = 0
+            context.phase = (context.phase + 1) % 4
         if started:
             elapsed = time.perf_counter_ns()-started
             logger.info('LCS_HOST %s',json.dumps(dict(bs=count,graph_bs=graph.batch,
@@ -227,11 +219,13 @@ class LCSWorker(BaseSpecWorker):
             graph.owner_copy_done.record()
             graph.owner_copy_pending = True
             graph.owner_rows = rows
-        if graph.step == 3:
-            self.reservations = self.allocator.alloc(count*4)
+        final_count = sum(context.phase == 3 for _, context in planned)
+        if final_count:
+            self.reservations = self.allocator.alloc(final_count*4)
             if self.reservations is None:
                 raise RuntimeError('LCS KV allocation exhausted')
-            graph.slots[:count].copy_(self.reservations.view(count,4))
+            # Commit compacts final rows; partial rows contribute count zero.
+            graph.slots.view(-1)[:final_count*4].copy_(self.reservations)
         if not greedy:
             graph.uniforms.uniform_()
             if get_parallel().tp_size > 1:
@@ -267,10 +261,16 @@ class LCSWorker(BaseSpecWorker):
         all_ids = host_output[:4*width]
         all_bonus,all_lengths = relay.unbind(0)
         all_counts = host_output[5*width:]
+        final_rows = [i for i,(_,context) in enumerate(planned) if context.phase == 3]
         if on_publish is not None:
-            on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[:count]),
-                       all_lengths[:count],all_bonus[:count])
+            selected = torch.tensor(final_rows,device=graph.req_rows.device,dtype=torch.int64)
+            on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[selected]),
+                       all_lengths[selected],all_bonus[selected])
         for (_,context),n in zip(planned,accepted,strict=True):
+            if context.phase != 3:
+                if n != 0:
+                    raise AssertionError("Partial recurrent work published tokens")
+                continue
             context.length += n
             context.cycles += 1
             context.generated += n
@@ -280,6 +280,9 @@ class LCSWorker(BaseSpecWorker):
         while offset < count:
             batch = planned[offset][0]
             end = offset + len(batch.reqs)
+            if planned[offset][1].phase != 3:
+                offset = end
+                continue
             ids = all_ids[4*offset:4*end]
             lengths = all_lengths[offset:end]
             result = GenerationBatchResult(

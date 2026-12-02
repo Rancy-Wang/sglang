@@ -42,18 +42,18 @@ class PagedMQAttention:
         )
 
     def __call__(
-        self, q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out
+        self, q, k, v, table, rows, depth_map, lengths, vk, vv, sk, sv, mask, out, depths=None
     ):
         if self.verify_splits is not None:
             ar_equivalent_verify(
                 q, k, v, table, rows, depth_map, lengths, vk, vv, mask, out,
-                self.verify_partial, self.verify_lse, self.verify_splits,
+                self.verify_partial, self.verify_lse, self.verify_splits, depths=depths,
             )
             if q.shape[1] == 4:
                 return out
             paged_mq_bf16(
                 q[:, 4:], k, v, table, rows, depth_map, lengths, vk, vv, sk, sv,
-                mask[:, 4:], out[:, 4:], self.partial, self.lse, self.splits,
+                mask[:, 4:], out[:, 4:], self.partial, self.lse, self.splits, depths=depths,
             )
             return out
         return paged_mq_bf16(
@@ -73,4 +73,5 @@ class PagedMQAttention:
             self.partial,
             self.lse,
             self.splits,
+            depths=depths,
         )
