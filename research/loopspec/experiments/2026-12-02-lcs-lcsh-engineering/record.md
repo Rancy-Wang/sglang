@@ -241,3 +241,10 @@
 - Success: same unchanged strict logits/token gate; recorded Torch and Transformers versions; distinguish mathematical port evidence from service/paged-CDB validation.
 - Risks: Python ABI or optional dependency incompatibility; stop at import failure rather than silently patching checkpoint or replacing target law. Each reference/native process runs alone on its freshly idle assigned GPU.
 - Verification: local syntax, CPU overlay imports, HF reference regeneration using saved states, then native oracle; stage errors retained. Any remaining error requires localization, not a larger tolerance.
+
+## E16 candidate plan: isolate optional HF Hub kernels in reference process
+
+- E15 CPU package imports passed, but PreTrainedModel lazy import reached the current environment's optional kernels package, which requires newer hub dataclasses. The old reference environment has no kernels package; checkpoint models use their own torch operators. Both attempts exited before loading model weights.
+- Purpose/steps/scope: in the task reference process only, mark optional kernels unavailable before Transformers import; no model forward, SDPA, weight or math modification. This reproduces the absence of optional Hub replacement in the original environment.
+- Success/risk: actual checkpoint class loads with common Torch2.14 plus compatible HF4; assert same numerical gates. Optional integration removal must not replace any checkpoint operator; source uses ordinary torch attention/linear exclusively.
+- Verify compile/diff, rerun CPU PreTrainedModel lazy import and complete same-runtime HF/native gates. Retain E15 failures and use E16 artifact directory.

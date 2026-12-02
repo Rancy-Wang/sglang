@@ -15,6 +15,9 @@ from torch.nn import functional as F
 
 
 def reference(args):
+    # The checkpoint reference uses its own PyTorch operators. Match the old
+    # environment, which has no optional Hugging Face Hub kernel replacement.
+    sys.modules["kernels"] = None
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
     model = AutoModelForCausalLM.from_pretrained(args.model, trust_remote_code=True,
