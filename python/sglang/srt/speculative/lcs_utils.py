@@ -152,3 +152,58 @@ def validate_request(params, obj):
         raise ValueError('LCS-v2 supports temperature/top-p and greedy; penalties/min-p/top-k are unsupported')
     if getattr(obj,'return_logprob',False):
         raise ValueError('LCS-v2 logprob output is not implemented')
+
+
+class NativePagedTailAttention:
+    """Native target arithmetic over private speculative logical slots.
+
+    Reservations and their lifetimes belong to the worker. Preparing this view
+    never changes the committed request table. A role's depth map determines
+    physical addresses, including compact single-plane prelude/coda storage.
+    """
+
+    def __init__(self, batch, rows, heads, kv_heads, dim, max_length, device,
+                 splits=8):
+        from sglang.kernels.ops.attention.decode_attention import (
+            decode_attention_fwd_grouped, decode_attention_fwd_normal,
+        )
+        if heads % kv_heads or rows not in (4, 5, 8, 9):
+            raise ValueError("Invalid native LCS head layout or query width")
+        self.batch, self.rows, self.dim = batch, rows, dim
+        self.heads, self.kv_heads, self.splits = heads, kv_heads, splits
+        count = batch * rows
+        self.indptr = torch.zeros(count + 1, device=device, dtype=torch.int32)
+        self.indices = torch.zeros(count * (max_length + 16), device=device, dtype=torch.int32)
+        self.partial = torch.empty((count, heads, splits, dim), device=device)
+        self.lse = torch.empty((count, heads, splits), device=device)
+        self.split_counts = torch.full((count,), splits, device=device, dtype=torch.int32)
+        self.output = torch.empty((count, heads, dim), device=device, dtype=torch.bfloat16)
+        self.locations = torch.zeros(count, device=device, dtype=torch.int64)
+        self.operation = decode_attention_fwd_normal if heads == kv_heads else decode_attention_fwd_grouped
+
+    def prepare(self, table, owners, depth_map, depths, lengths, tail_slots,
+                tail_mask, write_slots):
+        from sglang.kernels.ops.kvcache.recurrent_tail import private_tail_indices
+
+        if depth_map.shape[0] == 1:
+            depths = torch.zeros_like(depths)
+        active = owners != 0
+        sizes = lengths[:, None] + tail_mask.sum(-1)
+        sizes = torch.where(active[:, None], sizes, 0).clamp_min(1)
+        self.indptr[1:].copy_(sizes.flatten().cumsum(0))
+        private_tail_indices(table, owners, depth_map, depths, lengths,
+                             tail_slots, tail_mask, self.indptr, self.indices)
+        locations = depth_map[depths, write_slots]
+        self.locations.copy_(torch.where(active[:, None], locations, 0).flatten())
+
+    def __call__(self, query, key, value, pool, layer):
+        # The ordinary SGLang store dispatch preserves layout/dtype semantics.
+        pool.set_kv_buffer(layer, self.locations,
+                           key.view(-1, self.kv_heads, self.dim),
+                           value.view(-1, self.kv_heads, self.dim))
+        self.operation(query.view(-1, self.heads, self.dim),
+                       pool.get_key_buffer(layer.layer_id),
+                       pool.get_value_buffer(layer.layer_id), self.output,
+                       self.indptr, self.indices, self.partial, self.lse,
+                       self.split_counts, self.splits, self.dim ** -0.5, 1.0)
+        return self.output.flatten(1)

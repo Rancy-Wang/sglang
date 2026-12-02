@@ -78,3 +78,68 @@ def commit_verified_tail(
         table.stride(0),
         256,
     )
+
+
+@triton.jit
+def _private_tail_indices(Table, Owners, DepthMap, Depths, Lengths, TailSlots,
+                          TailMask, Indptr, Indices, B: tl.constexpr,
+                          ROWS: tl.constexpr, TAIL: tl.constexpr,
+                          TABLE_S: tl.constexpr, MAP_S: tl.constexpr,
+                          BLOCK: tl.constexpr):
+    query, tile = tl.program_id(0), tl.program_id(1)
+    owner_index, row = query // ROWS, query % ROWS
+    owner = tl.load(Owners + owner_index).to(tl.int64)
+    depth = tl.load(Depths + query).to(tl.int64)
+    prefix = tl.where(owner != 0, tl.load(Lengths + owner_index), 0)
+    start = tl.load(Indptr + query).to(tl.int64)
+    offsets = tile * BLOCK + tl.arange(0, BLOCK)
+    logical = tl.load(Table + owner * TABLE_S + offsets,
+                      (offsets < prefix) & (offsets < TABLE_S), 0).to(tl.int64)
+    physical = tl.load(DepthMap + depth * MAP_S + logical)
+    tl.store(Indices + start + offsets, physical, offsets < prefix)
+    if tile == 0:
+        tail = tl.arange(0, TAIL)
+        visible = (tl.load(TailMask + query * TAIL + tail) != 0) & (owner != 0)
+        compact = tl.cumsum(visible.to(tl.int32)) - 1
+        slots = tl.load(TailSlots + owner_index * TAIL + tail).to(tl.int64)
+        mapped = tl.load(DepthMap + depth * MAP_S + slots)
+        tl.store(Indices + start + prefix + compact, mapped, visible)
+        if prefix + tl.sum(visible.to(tl.int32), 0) == 0:
+            tl.store(Indices + start, 0)
+
+
+def private_tail_indices(table, owners, depth_map, depths, lengths, tail_slots,
+                         tail_mask, indptr, indices):
+    """Build causal views; all tails must be allocator-owned private slots."""
+    batch, rows, tail = tail_mask.shape
+    assert tail in (8, 16) and depths.shape == (batch, rows)
+    _private_tail_indices[(batch * rows, triton.cdiv(table.shape[1], 256))](
+        table, owners, depth_map, depths, lengths, tail_slots, tail_mask,
+        indptr, indices, batch, rows, tail, table.stride(0),
+        depth_map.stride(0), 256,
+    )
+
+
+@triton.jit
+def _publish_private_tail(Table, Owners, Lengths, Slots, Counts,
+                           WIDTH: tl.constexpr, TABLE_S: tl.constexpr):
+    batch = tl.program_id(0)
+    column = tl.arange(0, WIDTH)
+    owner = tl.load(Owners + batch).to(tl.int64)
+    length = tl.load(Lengths + batch)
+    count = tl.load(Counts + batch)
+    logical = tl.load(Slots + batch * WIDTH + column)
+    tl.store(Table + owner * TABLE_S + length + column, logical,
+             (owner != 0) & (column < count))
+
+
+def publish_private_tail(table, owners, lengths, slots, counts):
+    """Publish already-materialized target KV; rejected slots remain private.
+
+    The caller retains ownership until publication and releases rejected slots
+    afterward. No KV copy, host synchronization or allocator mutation occurs.
+    """
+    assert slots.shape[1] in (4, 8)
+    _publish_private_tail[(len(owners),)](
+        table, owners, lengths, slots, counts, slots.shape[1], table.stride(0)
+    )

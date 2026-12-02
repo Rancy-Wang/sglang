@@ -1,0 +1,122 @@
+"""Independent CSR oracle for native GQA/MHA private-slot verification.
+
+This tests addressing/operator equivalence, not full model or scheduler parity.
+"""
+import argparse
+import gc
+import json
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import torch
+
+from sglang.kernels.ops.kvcache.recurrent_tail import publish_private_tail
+from sglang.srt.speculative.lcs_utils import NativePagedTailAttention
+
+
+def check(width, planes, heads, kv_heads, dim, capture):
+    torch.manual_seed(8917)
+    device, batch, maximum = 'cuda', 3, 260
+    rows = width + 1
+    logical_capacity = 3 * (maximum + 2 * width) + 1
+    mapping = torch.arange(logical_capacity, device=device)[None] + logical_capacity * torch.arange(planes, device=device)[:, None]
+    mapping[:, 0] = 0
+    table = torch.zeros((4, maximum), device=device, dtype=torch.int32)
+    for owner in range(1, 4):
+        table[owner] = torch.arange(1 + (owner - 1) * (maximum + 2 * width),
+                                   1 + (owner - 1) * (maximum + 2 * width) + maximum,
+                                   device=device)
+    tails = torch.stack([torch.arange(1 + b * (maximum + 2 * width) + maximum,
+                                     1 + (b + 1) * (maximum + 2 * width), device=device)
+                         for b in range(batch)])
+    owners = torch.tensor([2, 1, 0], device=device)
+    lengths = torch.tensor([63, 257, 0], device=device)
+    depths = torch.tensor([[0] * width + [planes - 1], [planes - 1] * width + [0], [0] * rows], device=device)
+    masks = torch.zeros((batch, rows, 2 * width), device=device, dtype=torch.bool)
+    for row in range(width):
+        masks[:, row, :row + 1] = True
+    masks[:, -1, :2] = True
+    masks[:, -1, width + 1:width + 3] = True
+    writes = torch.cat((tails[:, :width], tails[:, width + 2:width + 3]), 1)
+    shape = (planes * logical_capacity, kv_heads, dim)
+    key, value = [torch.randn(shape, device=device, dtype=torch.bfloat16) for _ in range(2)]
+    key[0].zero_(); value[0].zero_()
+    original_table = table.clone()
+    prefix_logical = table[1:].flatten().long()
+    protected = mapping[:, prefix_logical].flatten()
+    prefix_k, prefix_v = key[protected].clone(), value[protected].clone()
+    q = torch.randn((batch * rows, heads, dim), device=device, dtype=torch.bfloat16)
+    k, v = [torch.randn((batch * rows, kv_heads, dim), device=device, dtype=torch.bfloat16) for _ in range(2)]
+
+    def store(layer, locations, new_k, new_v):
+        key.index_copy_(0, locations, new_k)
+        value.index_copy_(0, locations, new_v)
+    pool = NS(set_kv_buffer=store, get_key_buffer=lambda layer: key,
+              get_value_buffer=lambda layer: value)
+    op = NativePagedTailAttention(batch, rows, heads, kv_heads, dim, maximum, device)
+
+    def run():
+        op.prepare(table, owners, mapping, depths, lengths, tails, masks, writes)
+        return op(q, k, v, pool, NS(layer_id=0))
+
+    run()
+    if capture:
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            run()
+    for replay in range(2):
+        if replay:
+            owners[:2] = owners[:2].flip(0)
+            depths.copy_((depths + 1) % planes)
+            lengths[:2] = lengths[:2].flip(0)
+        if capture:
+            graph.replay()
+        else:
+            run()
+        indices, pointers = [], [0]
+        # Reference builds each causal list independently on CPU, including
+        # non-contiguous draft masks and a dummy packed row.
+        for b in range(batch):
+            owner, length = int(owners[b]), int(lengths[b])
+            for row in range(rows):
+                depth = int(depths[b, row]) if planes > 1 else 0
+                logical = table[owner, :length].tolist() if owner else []
+                if owner:
+                    logical += [int(tails[b, t]) for t in range(2 * width) if bool(masks[b, row, t])]
+                physical = [int(mapping[depth, slot]) for slot in logical] or [0]
+                indices.extend(physical); pointers.append(len(indices))
+        assert op.indptr.tolist() == pointers
+        assert op.indices[:len(indices)].tolist() == indices
+        reference = torch.empty_like(op.output)
+        op.operation(q, key, value, reference,
+                     torch.tensor(pointers, device=device, dtype=torch.int32),
+                     torch.tensor(indices, device=device, dtype=torch.int32),
+                     torch.empty_like(op.partial), torch.empty_like(op.lse),
+                     op.split_counts, op.splits, dim ** -.5, 1.)
+        assert torch.equal(reference, op.output), (width, planes, heads, dim, replay)
+        assert torch.equal(table, original_table), 'uncommitted branch published'
+        assert torch.equal(key[protected], prefix_k) and torch.equal(value[protected], prefix_v), 'target prefix polluted'
+    counts = torch.tensor([2, 1, 0], device=device)
+    publish_private_tail(table, owners, lengths, tails[:, :width].contiguous(), counts)
+    expected = original_table.clone()
+    for b in range(batch):
+        if int(owners[b]):
+            expected[int(owners[b]), int(lengths[b]):int(lengths[b] + counts[b])] = tails[b, :int(counts[b])].int()
+    assert torch.equal(table, expected), 'rejected/dummy mapping was published'
+    return dict(width=width, planes=planes, heads=heads, kv_heads=kv_heads, dim=dim,
+                capture=capture, replays=2, passed=True,
+                native_output_bitwise_equal=True, target_prefix_unchanged=True,
+                accepted_only_mapping_publication=True)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(); p.add_argument('--output', type=Path, required=True)
+    args = p.parse_args(); results = []
+    for width in (4, 8):
+        for planes in (1, 32):
+            for heads, kv_heads, dim in ((32, 8, 64), (55, 55, 96)):
+                for capture in (False, True):
+                    results.append(check(width, planes, heads, kv_heads, dim, capture))
+                    gc.collect(); torch.cuda.empty_cache()
+    args.output.write_text(json.dumps(results, indent=2) + '\n')
+    print(json.dumps(results, indent=2))

@@ -1,0 +1,1560 @@
+[
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 1,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 1,
+        "output_tokens": 128,
+        "peak_gpu_memory_gib": 9.025390625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 127,
+        "decode_start": 2568132.73442767,
+        "decode_end": 2568142.915180491,
+        "tokens_before_decode_barrier": [
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.18075282080099,
+        "decode_tokens_s": 12.474519540491903,
+        "e2e_seconds": 12.348815648816526,
+        "e2e_tokens_s": 10.365366496686436,
+        "tpot_ms": 80.16340803780307,
+        "ttft_ms": 2168.062828015536,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 1,
+        "output_tokens": 128,
+        "peak_gpu_memory_gib": 9.025390625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 127,
+        "decode_start": 2568143.746764579,
+        "decode_end": 2568153.924399294,
+        "tokens_before_decode_barrier": [
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.177634715102613,
+        "decode_tokens_s": 12.4783413391271,
+        "e2e_seconds": 10.996384312864393,
+        "e2e_tokens_s": 11.6401897531224,
+        "tpot_ms": 80.13885602443003,
+        "ttft_ms": 818.74959776178,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B1/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 1,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "ed292a2bfb629ccfdfb10ab938b5b916752b2e07e06af53d38ed812275880c7f",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 2,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 2,
+        "output_tokens": 256,
+        "peak_gpu_memory_gib": 12.22265625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 248,
+        "decode_start": 2568217.827178599,
+        "decode_end": 2568228.426302762,
+        "tokens_before_decode_barrier": [
+          7,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.599124162923545,
+        "decode_tokens_s": 23.398159714698014,
+        "e2e_seconds": 13.194549600593746,
+        "e2e_tokens_s": 19.401950634865184,
+        "tpot_ms": 86.69141945649145,
+        "ttft_ms": 1912.2659072745591,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 2,
+        "output_tokens": 256,
+        "peak_gpu_memory_gib": 12.22265625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 254,
+        "decode_start": 2568230.11280657,
+        "decode_end": 2568240.728135039,
+        "tokens_before_decode_barrier": [
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.615328469313681,
+        "decode_tokens_s": 23.927662788226655,
+        "e2e_seconds": 12.28304020408541,
+        "e2e_tokens_s": 20.841745670982412,
+        "tpot_ms": 84.020355142521,
+        "ttft_ms": 1592.086345423013,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B2/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 2,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "664bca7200e670647fd9607999e90f2269a9cdc177d2e30de9b4498328a050d2",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 4,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 4,
+        "output_tokens": 512,
+        "peak_gpu_memory_gib": 18.81640625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 502,
+        "decode_start": 2568312.254119324,
+        "decode_end": 2568323.255575944,
+        "tokens_before_decode_barrier": [
+          4,
+          3,
+          2,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 11.001456620171666,
+        "decode_tokens_s": 45.63032126850915,
+        "e2e_seconds": 14.950633687432855,
+        "e2e_tokens_s": 34.246040047812485,
+        "tpot_ms": 89.59677360317575,
+        "ttft_ms": 3429.766542976722,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 4,
+        "output_tokens": 512,
+        "peak_gpu_memory_gib": 18.81640625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 506,
+        "decode_start": 2568326.695712329,
+        "decode_end": 2568337.70562793,
+        "tokens_before_decode_barrier": [
+          3,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 11.009915600996464,
+        "decode_tokens_s": 45.95857210333237,
+        "e2e_seconds": 14.431631370913237,
+        "e2e_tokens_s": 35.477624590102074,
+        "tpot_ms": 88.00190020037272,
+        "ttft_ms": 3192.266752710566,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B4/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 4,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "f1a75c38defe67714c49424468937c3b98b31e773a987cc65ccb97ac1eedd853",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 8,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 8,
+        "output_tokens": 1024,
+        "peak_gpu_memory_gib": 31.80078125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1008,
+        "decode_start": 2568418.116739853,
+        "decode_end": 2568430.340387077,
+        "tokens_before_decode_barrier": [
+          5,
+          3,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.22364722425118,
+        "decode_tokens_s": 82.46311280974896,
+        "e2e_seconds": 19.3737647482194,
+        "e2e_tokens_s": 52.854982668978344,
+        "tpot_ms": 98.67363836475113,
+        "ttft_ms": 6718.456215749029,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 8,
+        "output_tokens": 1024,
+        "peak_gpu_memory_gib": 31.80078125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1004,
+        "decode_start": 2568437.358471555,
+        "decode_end": 2568449.566147541,
+        "tokens_before_decode_barrier": [
+          7,
+          4,
+          3,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.207675985991955,
+        "decode_tokens_s": 82.24333617242695,
+        "e2e_seconds": 19.20406690426171,
+        "e2e_tokens_s": 53.32203876944196,
+        "tpot_ms": 99.17839885254823,
+        "ttft_ms": 6450.239258236252,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B8/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 8,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "9c941ddc51e16a5fbe1286dc962709e55bf97dd04234229326bc0a9dde962e19",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 16,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 16,
+        "output_tokens": 2048,
+        "peak_gpu_memory_gib": 57.744140625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1976,
+        "decode_start": 2568543.601751371,
+        "decode_end": 2568557.232786866,
+        "tokens_before_decode_barrier": [
+          17,
+          11,
+          8,
+          7,
+          5,
+          5,
+          4,
+          3,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 13.631035495083779,
+        "decode_tokens_s": 144.96330823235488,
+        "e2e_seconds": 28.19846886396408,
+        "e2e_tokens_s": 72.62805685939986,
+        "tpot_ms": 114.12234299410113,
+        "ttft_ms": 13330.47006939887,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 16,
+        "output_tokens": 2048,
+        "peak_gpu_memory_gib": 57.744140625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1976,
+        "decode_start": 2568571.781251872,
+        "decode_end": 2568585.425690307,
+        "tokens_before_decode_barrier": [
+          17,
+          11,
+          8,
+          7,
+          5,
+          5,
+          4,
+          3,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 13.644438434857875,
+        "decode_tokens_s": 144.8209106907508,
+        "e2e_seconds": 28.160579377785325,
+        "e2e_tokens_s": 72.72577643113335,
+        "tpot_ms": 114.22373926886688,
+        "ttft_ms": 13278.842580883065,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B16/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 16,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "6d85719e1055034b56096141e3783b84e5c26f1f230dfd139b8167047a67e8d0",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 24,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 52320; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B24/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 24,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 32,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 69760; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B32/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 48,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 104640; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B48/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 64,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 139520; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B64/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 96,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 209280; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B96/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 192,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 418560; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B192/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 384,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 837120; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B384/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 768,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 1674240; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B768/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 1536,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 3348480; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B1536/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 3072,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 6696960; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B3072/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 6144,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 13393920; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B6144/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 12288,
+    "status": "cuda_oom",
+    "measurements": [],
+    "error": "RuntimeError('Server exited -9; see /homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B12288/ar/server.log')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/ar/L2048-B12288/ar",
+    "failure_phase": "initialization",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 1,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 1,
+        "output_tokens": 128,
+        "peak_gpu_memory_gib": 9.267578125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 127,
+        "decode_start": 2569399.344166214,
+        "decode_end": 2569401.496744679,
+        "tokens_before_decode_barrier": [
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 2.1525784647092223,
+        "decode_tokens_s": 58.99901075947798,
+        "e2e_seconds": 3.9652964039705694,
+        "e2e_tokens_s": 32.28005852773825,
+        "tpot_ms": 16.949436729993877,
+        "ttft_ms": 1812.717939261347,
+        "gamma": 3.2564102564102564,
+        "accept_rate_pct": 75.21367521367522,
+        "verify_cycles": 39,
+        "accepted_draft_tokens": 88,
+        "nominal_proposal_slots": 117,
+        "decoded_tokens_excluding_prefill": 127,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 1,
+        "output_tokens": 128,
+        "peak_gpu_memory_gib": 9.267578125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 127,
+        "decode_start": 2569402.3399695,
+        "decode_end": 2569404.491817475,
+        "tokens_before_decode_barrier": [
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 2.1518479748629034,
+        "decode_tokens_s": 59.01903920888803,
+        "e2e_seconds": 2.9838299369439483,
+        "e2e_tokens_s": 42.89788718022521,
+        "tpot_ms": 16.943684841440184,
+        "ttft_ms": 831.9819620810449,
+        "gamma": 3.2564102564102564,
+        "accept_rate_pct": 75.21367521367522,
+        "verify_cycles": 39,
+        "accepted_draft_tokens": 88,
+        "nominal_proposal_slots": 117,
+        "decoded_tokens_excluding_prefill": 127,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B1/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 1,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B1-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B1-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "8a1a76c666416d3175e21d57f723a18db3c7588f66a77c9bbc3bf324790681b1",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 2,
+      "total": 2
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 2,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 2,
+        "output_tokens": 256,
+        "peak_gpu_memory_gib": 12.521484375,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 249,
+        "decode_start": 2569473.51079541,
+        "decode_end": 2569476.190320587,
+        "tokens_before_decode_barrier": [
+          6,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 2.6795251769945025,
+        "decode_tokens_s": 92.92691187895147,
+        "e2e_seconds": 4.732697510626167,
+        "e2e_tokens_s": 54.09177312203279,
+        "tpot_ms": 22.257055771925785,
+        "ttft_ms": 1761.1425316426903,
+        "gamma": 3.1358024691358026,
+        "accept_rate_pct": 71.19341563786008,
+        "verify_cycles": 81,
+        "accepted_draft_tokens": 173,
+        "nominal_proposal_slots": 243,
+        "decoded_tokens_excluding_prefill": 254,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 2,
+        "output_tokens": 256,
+        "peak_gpu_memory_gib": 12.521484375,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 254,
+        "decode_start": 2569477.885731959,
+        "decode_end": 2569480.584434379,
+        "tokens_before_decode_barrier": [
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 2.6987024201080203,
+        "decode_tokens_s": 94.11930641461136,
+        "e2e_seconds": 4.3810082408599555,
+        "e2e_tokens_s": 58.43403753784068,
+        "tpot_ms": 21.03666636330171,
+        "ttft_ms": 1612.7986568026245,
+        "gamma": 3.1358024691358026,
+        "accept_rate_pct": 71.19341563786008,
+        "verify_cycles": 81,
+        "accepted_draft_tokens": 173,
+        "nominal_proposal_slots": 243,
+        "decoded_tokens_excluding_prefill": 254,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B2/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 2,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B2-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B2-r0-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B2-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B2-r1-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "cd9944618545df1e364b84846cf839fd369826643ab5b7eebe7127f96936bf3a",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 4,
+      "total": 4
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 4,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 4,
+        "output_tokens": 512,
+        "peak_gpu_memory_gib": 19.1953125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 502,
+        "decode_start": 2569558.944111455,
+        "decode_end": 2569562.720144027,
+        "tokens_before_decode_barrier": [
+          6,
+          2,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 3.776032571680844,
+        "decode_tokens_s": 132.94376848464054,
+        "e2e_seconds": 7.493030741810799,
+        "e2e_tokens_s": 68.33016140492543,
+        "tpot_ms": 30.9949870492647,
+        "ttft_ms": 3420.8791714627296,
+        "gamma": 3.1552795031055902,
+        "accept_rate_pct": 71.84265010351967,
+        "verify_cycles": 161,
+        "accepted_draft_tokens": 347,
+        "nominal_proposal_slots": 483,
+        "decoded_tokens_excluding_prefill": 508,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 4,
+        "output_tokens": 512,
+        "peak_gpu_memory_gib": 19.1953125,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 503,
+        "decode_start": 2569566.175271878,
+        "decode_end": 2569569.977989948,
+        "tokens_before_decode_barrier": [
+          6,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 3.802718069870025,
+        "decode_tokens_s": 132.27380803888843,
+        "e2e_seconds": 7.243346316739917,
+        "e2e_tokens_s": 70.68556128770615,
+        "tpot_ms": 30.488220139729282,
+        "ttft_ms": 3222.5930403219536,
+        "gamma": 3.1552795031055902,
+        "accept_rate_pct": 71.84265010351967,
+        "verify_cycles": 161,
+        "accepted_draft_tokens": 347,
+        "nominal_proposal_slots": 483,
+        "decoded_tokens_excluding_prefill": 508,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B4/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 4,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B4-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r0-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r0-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r0-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r1-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r1-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B4-r1-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "e171b81afb4b72285d3377a2e3640c5b32b612111d8a0ca0506c72fac90474fa",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 8,
+      "total": 8
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 8,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 8,
+        "output_tokens": 1024,
+        "peak_gpu_memory_gib": 32.326171875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 986,
+        "decode_start": 2569655.313230538,
+        "decode_end": 2569661.252272586,
+        "tokens_before_decode_barrier": [
+          19,
+          7,
+          6,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 5.939042048063129,
+        "decode_tokens_s": 166.02004027258224,
+        "e2e_seconds": 13.06672130106017,
+        "e2e_tokens_s": 78.36701927031363,
+        "tpot_ms": 46.936140387451026,
+        "ttft_ms": 6576.402677339502,
+        "gamma": 3.097560975609756,
+        "accept_rate_pct": 69.91869918699187,
+        "verify_cycles": 328,
+        "accepted_draft_tokens": 688,
+        "nominal_proposal_slots": 984,
+        "decoded_tokens_excluding_prefill": 1016,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 8,
+        "output_tokens": 1024,
+        "peak_gpu_memory_gib": 32.326171875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 986,
+        "decode_start": 2569668.386448209,
+        "decode_end": 2569674.339862611,
+        "tokens_before_decode_barrier": [
+          19,
+          7,
+          6,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 5.953414401970804,
+        "decode_tokens_s": 165.6192452642969,
+        "e2e_seconds": 13.072596864309162,
+        "e2e_tokens_s": 78.33179670641627,
+        "tpot_ms": 47.04158993641384,
+        "ttft_ms": 6567.4606642569415,
+        "gamma": 3.097560975609756,
+        "accept_rate_pct": 69.91869918699187,
+        "verify_cycles": 328,
+        "accepted_draft_tokens": 688,
+        "nominal_proposal_slots": 984,
+        "decoded_tokens_excluding_prefill": 1016,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B8/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 8,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B8-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r0-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B8-r1-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "58f057f6539d2055309b72c44f735e6bcea2f31ab9c4d34c6a12d4e1eab9824d",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 16,
+      "total": 16
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 16,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 16,
+        "output_tokens": 2048,
+        "peak_gpu_memory_gib": 58.5390625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1883,
+        "decode_start": 2569775.563750261,
+        "decode_end": 2569785.625047326,
+        "tokens_before_decode_barrier": [
+          52,
+          26,
+          21,
+          18,
+          11,
+          11,
+          8,
+          6,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.06129706511274,
+        "decode_tokens_s": 187.1528082128942,
+        "e2e_seconds": 24.754615660291165,
+        "e2e_tokens_s": 82.73204593861634,
+        "tpot_ms": 81.48279242464122,
+        "ttft_ms": 13283.963656751439,
+        "gamma": 3.0283159463487332,
+        "accept_rate_pct": 67.61053154495778,
+        "verify_cycles": 671,
+        "accepted_draft_tokens": 1361,
+        "nominal_proposal_slots": 2013,
+        "decoded_tokens_excluding_prefill": 2032,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 16,
+        "output_tokens": 2048,
+        "peak_gpu_memory_gib": 58.5390625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 1883,
+        "decode_start": 2569800.352345076,
+        "decode_end": 2569810.432555515,
+        "tokens_before_decode_barrier": [
+          52,
+          26,
+          21,
+          18,
+          11,
+          11,
+          8,
+          6,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 10.080210438929498,
+        "decode_tokens_s": 186.80165572019263,
+        "e2e_seconds": 24.785731707699597,
+        "e2e_tokens_s": 82.62818399522159,
+        "tpot_ms": 81.62838078491706,
+        "ttft_ms": 13295.624125225004,
+        "gamma": 3.0283159463487332,
+        "accept_rate_pct": 67.61053154495778,
+        "verify_cycles": 671,
+        "accepted_draft_tokens": 1361,
+        "nominal_proposal_slots": 2013,
+        "decoded_tokens_excluding_prefill": 2032,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B16/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 16,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B16-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-8",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-9",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-10",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-11",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-12",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-13",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-14",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r0-15",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-8",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-9",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-10",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-11",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-12",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-13",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-14",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B16-r1-15",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "607aef744a6012d73ac9383d71316966bd312074242c824ea0c084e1feb25f95",
+    "outputs_sha256": "d7f59052bc2bbc289d949e744e2d64472b1ac128d34a08bb22a536e464b4879f",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 32,
+      "total": 32
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 24,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 52320; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B24/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 24,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 32,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 69760; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B32/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 48,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 104640; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B48/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 64,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 139520; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B64/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 96,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 209280; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B96/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 192,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 42220 < 418560; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B192/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 32,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 384,
+    "status": "cuda_oom",
+    "measurements": [],
+    "error": "RuntimeError('Server exited -9; see /homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B384/lcs/server.log')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e9/2k-tp1/lcs/L2048-B384/lcs",
+    "failure_phase": "initialization",
+    "unique_prompts": 32,
+    "target_only": true
+  }
+]

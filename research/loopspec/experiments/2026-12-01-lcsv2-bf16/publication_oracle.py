@@ -30,7 +30,7 @@ def check(publish):
             for i, length in enumerate((20, 30, 40))]
     batches = [NS(reqs=reqs[:2]), NS(reqs=reqs[2:])]
     assert worker.split_recurrent_batch(batches[1]) == [batches[1]]
-    contexts = [Context(req, row, length, True)
+    contexts = [Context(req, row, length, True, phase=3)
                 for req, row, length in zip(reqs, (7, 3, 5), (20, 30, 40))]
     planned = [(batches[0], contexts[0]), (batches[0], contexts[1]),
                (batches[1], contexts[2])]

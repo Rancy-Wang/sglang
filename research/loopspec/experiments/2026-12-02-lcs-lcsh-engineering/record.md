@@ -294,3 +294,17 @@
 - E19 Huginn and Raven real AR service each completed21 requests with exact token/stop equality to their pre-compaction service output (wrapper exit0). Both E19 mathematical gates also exit0.
 - E9 full4K sweep and E17 .85/.95 capacity sweeps completed exit0; all allowed GPUs0/1/2/3/6 observed0MiB afterward. Raw E9 classifier still requires derived per-request retraction audit before final reporting.
 - E20 local compile and diff checks exit0; candidate now enters planned GPU attention/lifecycle/joint-law/publication gates.
+
+## E21 candidate plan: private-slot native attention for R32
+
+1. Purpose: enable exact Raven GQA/head64 and Huginn MHA/head96 verification without replicating full-depth tail KV in both request banks and graph scratch. E20 attention56/56, CDB24/24 and Ouro21/21 service parity pass; stochastic gates still running. R32 registration remains closed.
+2. Steps: build graph-resident causal CSR views from committed prefix plus owner-private tail slots; write current QKV into reserved private locations; invoke existing native decode normal/grouped operators unchanged; publish only accepted logical mappings after full verification. Actual allocator integration/model execution follows a separate gate.
+3. Scope: existing lcs_utils.py and recurrent_tail.py, focused task private-tail oracle; fix legacy publication fixture to explicitly mark final-phase contexts. No new production files or changes to running remote source until jobs finish.
+4. Success: bitwise equality to independently constructed native AR indices for both checkpoint head layouts, eager/captured replay with depth/owner changes; committed prefix unchanged; accepted-only mapping publication. Existing Ouro production paths unchanged.
+5. Risks: CSR compaction, mixed-depth addressing, stale/dummy rows, private write aliasing and head96 padding. Native operators retain split/math policy; no new tolerance or shared-depth target approximation.
+6. Validation: compile/diff, fresh idleGPU synthetic native-index oracle across widths4/8 and roles1/32, publication ownership oracle, then exact model integration in a later candidate. API requires caller-owned, disjoint, reserved private slots; it never allocates or frees scheduler state internally.
+
+### E20 result
+
+- Commit83901dd91: attention56/56 nativeAR target FP32 bitwise gates, CDB24/24 owner/depth/graph lifecycle cases, real Ouro service21/21 exact tokens/stops with mixed-depth dispatch all pass (exit0). All three4×4/8×4/8×8 nontrivial Markov joint-law runs pass3-token,5-token andtop-p gates (131072 samples each), exit0. Raw artifacts remote e20/.
+- E9/E17 audited ledgers retain raw classification, source/output SHA256 and actual zero retraction counts; all completed paired sweep outputs strictly match. Full2K cohort capacity is19 at.85 and21 at.95; larger managed admission limits and graph-initialization OOM remain separate statuses.

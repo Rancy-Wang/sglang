@@ -1,0 +1,1178 @@
+[
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 20,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 20,
+        "output_tokens": 2560,
+        "peak_gpu_memory_gib": 70.728515625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2449,
+        "decode_start": 2570420.429407372,
+        "decode_end": 2570435.064328612,
+        "tokens_before_decode_barrier": [
+          23,
+          15,
+          12,
+          10,
+          8,
+          7,
+          6,
+          5,
+          4,
+          3,
+          3,
+          3,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 14.634921239688993,
+        "decode_tokens_s": 167.3394724775467,
+        "e2e_seconds": 33.41627944493666,
+        "e2e_tokens_s": 76.60936652802319,
+        "tpot_ms": 123.71719235858667,
+        "ttft_ms": 17204.13711061701,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 20,
+        "output_tokens": 2560,
+        "peak_gpu_memory_gib": 70.728515625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2449,
+        "decode_start": 2570454.307443254,
+        "decode_end": 2570468.971827825,
+        "tokens_before_decode_barrier": [
+          23,
+          15,
+          12,
+          10,
+          8,
+          7,
+          6,
+          5,
+          4,
+          3,
+          3,
+          3,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 14.664384570904076,
+        "decode_tokens_s": 167.00325800641605,
+        "e2e_seconds": 33.87849749205634,
+        "e2e_tokens_s": 75.56415394750773,
+        "tpot_ms": 124.11340543758271,
+        "ttft_ms": 17616.583060426638,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/ar/L2048-B20/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 20,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "14c710b3fb8d6d8af9fdedcde26d5d82db91a8e000ffe9941e51ecadacf09d21",
+    "outputs_sha256": "3a578c3e82d1d0a9dc1d87195b822d54a4a70c3b725a3113b5d7642512c5c66b",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 21,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 21,
+        "output_tokens": 2688,
+        "peak_gpu_memory_gib": 73.91796875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2567,
+        "decode_start": 2570575.748539591,
+        "decode_end": 2570590.372896766,
+        "tokens_before_decode_barrier": [
+          24,
+          16,
+          13,
+          10,
+          9,
+          7,
+          6,
+          6,
+          5,
+          4,
+          3,
+          3,
+          3,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 14.624357174616307,
+        "decode_tokens_s": 175.5290827042693,
+        "e2e_seconds": 35.41205433104187,
+        "e2e_tokens_s": 75.90635592252903,
+        "tpot_ms": 124.11457056687382,
+        "ttft_ms": 19124.4029015347,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      },
+      {
+        "label": "repeat-1",
+        "bs": 21,
+        "output_tokens": 2688,
+        "peak_gpu_memory_gib": 73.91796875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2567,
+        "decode_start": 2570610.137724698,
+        "decode_end": 2570624.803700651,
+        "tokens_before_decode_barrier": [
+          24,
+          16,
+          13,
+          10,
+          9,
+          7,
+          6,
+          6,
+          5,
+          4,
+          3,
+          3,
+          3,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 14.665975952986628,
+        "decode_tokens_s": 175.0309702012874,
+        "e2e_seconds": 34.401255753822625,
+        "e2e_tokens_s": 78.13668254541298,
+        "tpot_ms": 124.41607595312772,
+        "ttft_ms": 18072.960103152407,
+        "gamma": 1.0,
+        "accept_rate_pct": null
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/ar/L2048-B21/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 21,
+    "target_only": true,
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "14c710b3fb8d6d8af9fdedcde26d5d82db91a8e000ffe9941e51ecadacf09d21",
+    "outputs_sha256": "713580b601f785e4de7f93be0fb33795135deb294b37a23d3d56d3668cd987ab",
+    "actual_retractions": 0
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 22,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 47597 < 47960; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/ar/L2048-B22/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 22,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 23,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 47597 < 50140; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/ar/L2048-B23/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 23,
+    "target_only": true
+  },
+  {
+    "method": "ar",
+    "length": 2048,
+    "batch": 24,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 47597 < 52320; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/ar/L2048-B24/ar",
+    "failure_phase": "workload",
+    "unique_prompts": 24,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 20,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 20,
+        "output_tokens": 2560,
+        "peak_gpu_memory_gib": 71.85546875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2282,
+        "decode_start": 2570927.336617431,
+        "decode_end": 2570939.529903125,
+        "tokens_before_decode_barrier": [
+          70,
+          41,
+          35,
+          26,
+          23,
+          19,
+          15,
+          11,
+          8,
+          6,
+          6,
+          6,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.19328569388017,
+        "decode_tokens_s": 187.1521800842688,
+        "e2e_seconds": 31.182876863051206,
+        "e2e_tokens_s": 82.09633803971951,
+        "tpot_ms": 100.06459672883975,
+        "ttft_ms": 17088.09309536591,
+        "gamma": 3.0419161676646707,
+        "accept_rate_pct": 68.06387225548902,
+        "verify_cycles": 835,
+        "accepted_draft_tokens": 1705,
+        "nominal_proposal_slots": 2505,
+        "decoded_tokens_excluding_prefill": 2540,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 20,
+        "output_tokens": 2560,
+        "peak_gpu_memory_gib": 71.85546875,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2282,
+        "decode_start": 2570959.096801799,
+        "decode_end": 2570971.320093223,
+        "tokens_before_decode_barrier": [
+          70,
+          41,
+          35,
+          26,
+          23,
+          19,
+          15,
+          11,
+          8,
+          6,
+          6,
+          6,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.223291424103081,
+        "decode_tokens_s": 186.6927589978039,
+        "e2e_seconds": 31.773410330992192,
+        "e2e_tokens_s": 80.57051394017164,
+        "tpot_ms": 100.34882678452321,
+        "ttft_ms": 17639.12226993125,
+        "gamma": 3.0419161676646707,
+        "accept_rate_pct": 68.06387225548902,
+        "verify_cycles": 835,
+        "accepted_draft_tokens": 1705,
+        "nominal_proposal_slots": 2505,
+        "decoded_tokens_excluding_prefill": 2540,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/lcs/L2048-B20/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 20,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B20-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-8",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-9",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-10",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-11",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-12",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-13",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-14",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-15",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-16",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-17",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-18",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r0-19",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-8",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-9",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-10",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-11",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-12",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-13",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-14",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-15",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-16",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-17",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-18",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B20-r1-19",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "14c710b3fb8d6d8af9fdedcde26d5d82db91a8e000ffe9941e51ecadacf09d21",
+    "outputs_sha256": "072bb5c140a5997f1f76b3988dad13eb010a75a764ac75de5123f8206932d890",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 40,
+      "total": 40
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 21,
+    "status": "ok",
+    "measurements": [
+      {
+        "label": "repeat-0",
+        "bs": 21,
+        "output_tokens": 2688,
+        "peak_gpu_memory_gib": 75.06640625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2385,
+        "decode_start": 2571093.119717792,
+        "decode_end": 2571105.868722886,
+        "tokens_before_decode_barrier": [
+          74,
+          43,
+          38,
+          26,
+          25,
+          19,
+          15,
+          13,
+          12,
+          8,
+          6,
+          6,
+          6,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.749005093704909,
+        "decode_tokens_s": 187.07342121760107,
+        "e2e_seconds": 33.530277967918664,
+        "e2e_tokens_s": 80.16635002465067,
+        "tpot_ms": 104.44703012656659,
+        "ttft_ms": 18744.29013850611,
+        "gamma": 3.0272417707150967,
+        "accept_rate_pct": 67.57472569050321,
+        "verify_cycles": 881,
+        "accepted_draft_tokens": 1786,
+        "nominal_proposal_slots": 2643,
+        "decoded_tokens_excluding_prefill": 2667,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      },
+      {
+        "label": "repeat-1",
+        "bs": 21,
+        "output_tokens": 2688,
+        "peak_gpu_memory_gib": 75.06640625,
+        "peak_gpu_memory_definition": "max per device nvidia-smi used, sampled every 250ms; includes reserved KV and graphs",
+        "pure_decode_tokens": 2385,
+        "decode_start": 2571126.463276473,
+        "decode_end": 2571139.258504865,
+        "tokens_before_decode_barrier": [
+          74,
+          43,
+          38,
+          26,
+          25,
+          19,
+          15,
+          13,
+          12,
+          8,
+          6,
+          6,
+          6,
+          2,
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "decode_valid": true,
+        "decode_seconds": 12.795228392351419,
+        "decode_tokens_s": 186.39761064567455,
+        "e2e_seconds": 33.366034533362836,
+        "e2e_tokens_s": 80.56096679131161,
+        "tpot_ms": 104.83455254316029,
+        "ttft_ms": 18527.189707050897,
+        "gamma": 3.0272417707150967,
+        "accept_rate_pct": 67.57472569050321,
+        "verify_cycles": 881,
+        "accepted_draft_tokens": 1786,
+        "nominal_proposal_slots": 2643,
+        "decoded_tokens_excluding_prefill": 2667,
+        "definition": "gamma=(output tokens minus one prefill token per request)/verify cycles; rate=accepted drafts/nominal draft slots, as exposed by SGLang; actual non-padding proposal rate is not exposed"
+      }
+    ],
+    "error": null,
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/lcs/L2048-B21/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 21,
+    "target_only": true,
+    "parity": {
+      "passed": true,
+      "requests": [
+        {
+          "rid": "L2048-B21-r0-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-8",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-9",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-10",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-11",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-12",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-13",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-14",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-15",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-16",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-17",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-18",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-19",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r0-20",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-0",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-1",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-2",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-3",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-4",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-5",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-6",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-7",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-8",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-9",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-10",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-11",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-12",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-13",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-14",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-15",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-16",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-17",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-18",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-19",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        },
+        {
+          "rid": "L2048-B21-r1-20",
+          "passed": true,
+          "first_difference": null,
+          "ar_length": 128,
+          "candidate_length": 128,
+          "stop_equal": true
+        }
+      ],
+      "criterion": "exact token IDs and finish reason"
+    },
+    "original_status": "retraction_concurrency_invalid",
+    "audit_basis": "saved per-request num_retractions; exact token/input/stop parity; decode intervals; source SHA256",
+    "source_sha256": "14c710b3fb8d6d8af9fdedcde26d5d82db91a8e000ffe9941e51ecadacf09d21",
+    "outputs_sha256": "b953ce882af0f01abfd418fd987d852d2921541b8ae2ea73debea9199cf71a5d",
+    "actual_retractions": 0,
+    "strict_parity": {
+      "passed": true,
+      "matched": 42,
+      "total": 42
+    },
+    "acceptance_definition": "gamma=(output_tokens-prefill_tokens)/verify_cycles; rate=accepted_drafts/nominal_proposal_slots, 3 slots per cycle"
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 22,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 47597 < 47960; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/lcs/L2048-B22/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 22,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 23,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 47597 < 50140; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/lcs/L2048-B23/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 23,
+    "target_only": true
+  },
+  {
+    "method": "lcs",
+    "length": 2048,
+    "batch": 24,
+    "status": "configured_kv_capacity_limit",
+    "measurements": [],
+    "error": "AdmissionLimit('Configured full-depth KV capacity 47597 < 52320; no full-B throughput claimed')",
+    "directory": "/homes/ruoxi07/lcs-lcsh-20261202/e17/capacity-095/lcs/L2048-B24/lcs",
+    "failure_phase": "workload",
+    "unique_prompts": 24,
+    "target_only": true
+  }
+]
