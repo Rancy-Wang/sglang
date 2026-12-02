@@ -49,7 +49,7 @@ def initialize_recurrent_state(injected, std, scale):
     return hidden
 
 
-class HuginnRMSNorm(nn.Module):
+class CheckpointRMSNorm(nn.Module):
     """Released checkpoint rounds the normalized value before weight multiply."""
 
     def __init__(self, dim, eps):
@@ -91,13 +91,36 @@ class HuginnRotary(nn.Module):
         return rotate(query), rotate(key)
 
 
-class HuginnDecoderLayer(LlamaDecoderLayer):
+class RavenDecoderLayer(LlamaDecoderLayer):
     def __init__(self, config, **kwargs):
         super().__init__(config, **kwargs)
-        self.input_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
-        self.post_attention_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
-        self.pre_feedforward_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
-        self.post_feedforward_layernorm = HuginnRMSNorm(config.hidden_size, config.norm_eps)
+        self.input_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+        self.post_attention_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+
+    def prepare_attention(self, positions, hidden):
+        attn = self.self_attn
+        packed, _ = attn.qkv_proj(self.input_layernorm(hidden))
+        query, key, value = packed.split([attn.q_size, attn.kv_size, attn.kv_size], -1)
+        query, key = attn.rotary_emb.forward_native(positions, query, key)
+        return query, key, value
+
+    def checkpoint_mlp(self, hidden):
+        packed, _ = self.mlp.gate_up_proj(hidden)
+        gate, up = packed.chunk(2, -1)
+        return self.mlp.down_proj(F.silu(gate) * up)[0]
+
+    def finish_attention(self, hidden, output):
+        hidden = output + hidden
+        return self.checkpoint_mlp(self.post_attention_layernorm(hidden)) + hidden
+
+
+class HuginnDecoderLayer(RavenDecoderLayer):
+    def __init__(self, config, **kwargs):
+        super().__init__(config, **kwargs)
+        self.input_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+        self.post_attention_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+        self.pre_feedforward_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
+        self.post_feedforward_layernorm = CheckpointRMSNorm(config.hidden_size, config.norm_eps)
         attn = self.self_attn
         if attn.num_heads != attn.num_kv_heads:
             raise ValueError("Huginn Q/K bias layout requires equal Q and KV head counts")
@@ -115,10 +138,7 @@ class HuginnDecoderLayer(LlamaDecoderLayer):
 
     def finish_attention(self, hidden, output):
         hidden = self.post_attention_layernorm(output + hidden)
-        packed, _ = self.mlp.gate_up_proj(self.pre_feedforward_layernorm(hidden))
-        gate, up = packed.chunk(2, -1)
-        # HF materializes BF16 SiLU before the multiplication.
-        output = self.mlp.down_proj(F.silu(gate) * up)[0]
+        output = self.checkpoint_mlp(self.pre_feedforward_layernorm(hidden))
         return self.post_feedforward_layernorm(output + hidden)
 
 
@@ -153,7 +173,7 @@ class RavenForCausalLM(nn.Module):
             gather_output=True,
             prefix=add_prefix("adapter", prefix),
         )
-        block_class = {"llama": LlamaDecoderLayer, "olmo2": Olmo2DecoderLayer,
+        block_class = {"llama": RavenDecoderLayer, "olmo2": Olmo2DecoderLayer,
                        "huginn": HuginnDecoderLayer}[self.layout]
 
         def build(count, name, offset, stride, repeats):
@@ -185,7 +205,7 @@ class RavenForCausalLM(nn.Module):
         self.pre = build(p, "pre", 0, p, 1)
         self.core = build(c, "core", p, c, r)
         self.post = build(o, "post", p + c * r, o, r)
-        norm_class = HuginnRMSNorm if self.layout == "huginn" else RMSNorm
+        norm_class = RMSNorm if self.post_norm else CheckpointRMSNorm
         self.norm = norm_class(config.hidden_size, eps=config.norm_eps)
         self.lm_head = ParallelLMHead(
             config.vocab_size, config.hidden_size, prefix=add_prefix("lm_head", prefix)
@@ -205,9 +225,9 @@ class RavenForCausalLM(nn.Module):
     def _blocks(self, blocks, hidden, positions, groups):
         for block in blocks:
             attn = block.self_attn
-            if self.layout == "huginn":
+            if not self.post_norm:
                 q, k, v = block.prepare_attention(positions, hidden)
-            elif self.post_norm:
+            else:
                 source = hidden
                 packed, _ = attn.qkv_proj(source)
                 q, k, v = packed.split(
@@ -215,9 +235,6 @@ class RavenForCausalLM(nn.Module):
                 )
                 q, k = attn._apply_qk_norm(q, k)
                 q, k = attn.rotary_emb(positions, q, k)
-            else:
-                source = block.input_layernorm(hidden)
-                q, k, v = attn.forward_prepare_native(positions, source)
             parts = []
             for depth, start, end, batch, backend in groups:
                 with (
@@ -231,7 +248,7 @@ class RavenForCausalLM(nn.Module):
                         )
                     )
             output = attn.o_proj(torch.cat(parts))[0]
-            if self.layout == "huginn":
+            if not self.post_norm:
                 hidden = block.finish_attention(hidden, output)
                 continue
             hidden = hidden + (
@@ -361,7 +378,19 @@ class RavenForCausalLM(nn.Module):
         params = dict(self.named_parameters(remove_duplicate=False))
         required = {id(param) for param in params.values()}
         loaded, seen = set(), set()
+        frequency_loaded = False
         for name, value in weights:
+            if name == "freqs_cis" and self.layout == "huginn":
+                expected = (1, value.shape[1], 1, self.config.head_dim // 2, 2)
+                if frequency_loaded or tuple(value.shape) != expected or value.dtype != torch.float32:
+                    raise ValueError("Invalid or duplicate Huginn frequency buffer")
+                for block in self.layers:
+                    destination = block.self_attn.rotary_emb.frequencies
+                    count = min(len(destination), value.shape[1])
+                    destination[:count].copy_(value[0, :count, 0].to(destination.device))
+                frequency_loaded = True
+                seen.add(name)
+                continue
             if name.endswith("rotary_emb.inv_freq"):
                 continue
             target = self.map_weight(name)
@@ -371,6 +400,8 @@ class RavenForCausalLM(nn.Module):
             getattr(param, "weight_loader", default_weight_loader)(param, value)
             loaded.add(id(param))
             seen.add(target)
+        if self.layout == "huginn" and not frequency_loaded:
+            raise ValueError("Missing Huginn checkpoint frequency buffer")
         if missing := required - loaded:
             raise ValueError(
                 f"Missing Raven weights: {[n for n, p in params.items() if id(p) in missing]}"

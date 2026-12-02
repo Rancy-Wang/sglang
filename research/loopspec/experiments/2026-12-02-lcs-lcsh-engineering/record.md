@@ -223,3 +223,12 @@
 - Purpose/steps/scope: replace the oracle's legacy context shim with runtime_context.publish(role=test, ranks=SpawnRanks(world_rank=0,gpu_id=0)); model source unchanged.
 - Success/risks: real TP1 process groups and model construction agree on rank; do not mock projections, weights or target arithmetic. No changes to logits/token thresholds.
 - Validation: compile/diff, same saved actual HF latent inputs and outputs, full native numerical oracle for each model, then service only after math gate. Preserve E12 failed log, write new E13 artifacts.
+
+## E14 candidate plan: checkpoint buffers and Raven BF16 arithmetic
+
+- E13 Huginn stopped at strict loader: released persistent freqs_cis is a real FP32[1,4096,1,48,2] checkpoint buffer, previously unhandled. Load and validate it into the rotary modules; do not silently discard it.
+- E13 Raven completed24 predictions but failed logit gate (observed max errors around0.1–0.2). Per-depth diagnostics show divergence already in prelude. Released RMSNorm casts before weight multiplication, SwiGLU materializes BF16 SiLU, and HF RoPE casts frequencies before BF16 products; generic fused layers use different rounding.
+- Purpose/steps/scope: share checkpoint RMSNorm and unfused checkpoint-ordered MLP arithmetic between Raven/Huginn in models/raven.py; reuse SGLang native RoPE expression for Raven; preserve layout-specific residual order and every original weight. Handle Huginn frequency buffer with shape/dtype checks and strict missing/duplicate accounting.
+- Success: unchanged <1e-3 max-logit and exact-token HF/native math gate on same saved nonzero states, then actual paged AR services. No performance claim from an SDPA oracle.
+- Risks: cross-Torch attention implementation can remain a source of difference; diagnose separately without relaxing quality requirements. Reference operation order is correctness-first; later fusion must preserve these roundings and pass the same gate.
+- Validation: local compile/diff, full24-step native gates with E12 reference artifacts, saved per-core errors and exit status. E9 frozen performance checkout remains untouched.
