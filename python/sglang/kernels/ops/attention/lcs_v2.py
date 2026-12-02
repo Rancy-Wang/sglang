@@ -411,3 +411,97 @@ def paged_mq_bf16(
         num_warps=4,
     )
     return out
+
+
+@triton.jit
+def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
+                      Partial, LSE,
+                      R: tl.constexpr, H: tl.constexpr, KH: tl.constexpr,
+                      D: tl.constexpr, BD: tl.constexpr, S: tl.constexpr,
+                      WIDTH: tl.constexpr, MAP_S: tl.constexpr,
+                      QB: tl.constexpr, QR: tl.constexpr, QH: tl.constexpr,
+                      DEPTH_B: tl.constexpr, DEPTH_R: tl.constexpr,
+                      TAIL_B: tl.constexpr, MASK_B: tl.constexpr, MASK_R: tl.constexpr,
+                      T: tl.constexpr, KN: tl.constexpr, KS: tl.constexpr,
+                      SCALE: tl.constexpr, BN: tl.constexpr = 64):
+    """One prefix scan shared by up to nine queries; private tails stay causal."""
+    b, h, split = tl.program_id(0).to(tl.int64), tl.program_id(1), tl.program_id(2)
+    r, d, n = tl.arange(0, 16), tl.arange(0, BD), tl.arange(0, BN)
+    owner = tl.load(Owners + b).to(tl.int64)
+    length = tl.where(owner != 0, tl.load(Lengths + b), 0)
+    depth = tl.load(Depths + b * DEPTH_B).to(tl.int64) if MAP_S else 0
+    q = tl.load(Q + b * QB + r[:, None] * QR + h * QH + d[None, :],
+                (r[:, None] < R) & (d[None, :] < D), 0)
+    chunk = tl.cdiv(tl.cdiv(length, S), BN) * BN
+    start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
+    rounded_end = tl.cdiv(end, BN) * BN
+    # Split zero also reads a single block of <=16 uncommitted slots. No CSR
+    # expansion and no repeated committed prefix for each query row.
+    stop = rounded_end + tl.where(split == 0, BN, 0)
+    maximum = tl.full((16,), -float("inf"), tl.float32)
+    denominator = tl.zeros((16,), tl.float32)
+    acc = tl.zeros((16, BD), tl.float32)
+    for offset in range(start, stop, BN):
+        is_tail = offset >= rounded_end
+        pos = offset + n
+        prefix_valid = (~is_tail) & (pos < end) & (owner != 0)
+        logical = tl.load(Table + owner * WIDTH + pos, prefix_valid, 0).to(tl.int64)
+        tail_valid = is_tail & (n < T) & (owner != 0)
+        private = tl.load(Tail + b * TAIL_B + n, tail_valid, 0).to(tl.int64)
+        logical = tl.where(is_tail, private, logical)
+        valid = prefix_valid | tail_valid
+        physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
+        k = tl.load(K + physical[None, :] * KN + (h // (H // KH)) * KS + d[:, None],
+                    valid[None, :] & (d[:, None] < D), 0)
+        v = tl.load(V + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+                    valid[:, None] & (d[None, :] < D), 0)
+        causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + n[None, :],
+                         (r[:, None] < R) & (n[None, :] < T) & is_tail, 0)
+        allowed = valid[None, :] & ((~is_tail) | causal) & (r[:, None] < R)
+        score = tl.dot(q, k).to(tl.float32) * SCALE
+        score = tl.where(allowed, score, -float("inf"))
+        new_maximum = tl.maximum(maximum, tl.max(score, 1))
+        safe_maximum = tl.where(new_maximum == -float("inf"), 0., new_maximum)
+        rescale = tl.exp(maximum - safe_maximum)
+        p = tl.exp(score - safe_maximum[:, None])
+        acc = acc * rescale[:, None] + tl.dot(p.to(v.dtype), v)
+        denominator = denominator * rescale + tl.sum(p, 1)
+        maximum = new_maximum
+    base = ((b * H + h) * S + split) * R + r
+    tl.store(Partial + base[:, None] * D + d[None, :],
+             acc / tl.maximum(denominator[:, None], 1.e-20),
+             (r[:, None] < R) & (d[None, :] < D))
+    tl.store(LSE + base, tl.where(denominator > 0, maximum + tl.log(denominator), -float("inf")), r < R)
+
+
+@triton.jit
+def _private_mq_merge(Partial, LSE, Output, R: tl.constexpr, H: tl.constexpr,
+                      D: tl.constexpr, BD: tl.constexpr, S: tl.constexpr,
+                      BS: tl.constexpr):
+    b, h, r = tl.program_id(0).to(tl.int64), tl.program_id(1), tl.program_id(2)
+    s, d = tl.arange(0, BS), tl.arange(0, BD)
+    base = ((b * H + h) * S + s) * R + r
+    lse = tl.load(LSE + base, s < S, -float("inf"))
+    maximum = tl.max(lse, 0)
+    maximum = tl.where(maximum == -float("inf"), 0., maximum)
+    p = tl.exp(lse - maximum)
+    values = tl.load(Partial + base[:, None] * D + d[None, :],
+                     (s[:, None] < S) & (d[None, :] < D), 0)
+    result = tl.sum(values * p[:, None], 0) / tl.maximum(tl.sum(p, 0), 1.e-20)
+    tl.store(Output + ((b * R + r) * H + h) * D + d, result, d < D)
+
+
+def private_mq_attention(q, k, v, table, owners, depth_map, depths, lengths,
+                         tail_slots, tail_mask, partial, lse, output):
+    batch, rows, heads, dim = q.shape
+    splits = partial.shape[2]
+    _private_mq_split[(batch, heads, splits)](
+        q, k, v, table, owners, depth_map, depths, lengths, tail_slots, tail_mask,
+        partial, lse, rows, heads, k.shape[1], dim, triton.next_power_of_2(dim), splits,
+        table.shape[1], depth_map.stride(0) if depth_map.shape[0] > 1 else 0,
+        q.stride(0), q.stride(1), q.stride(2), depths.stride(0), depths.stride(1), tail_slots.stride(0),
+        tail_mask.stride(0), tail_mask.stride(1), tail_slots.shape[1],
+        k.stride(0), k.stride(1), dim ** -.5, num_warps=4)
+    _private_mq_merge[(batch, heads, rows)](
+        partial, lse, output, rows, heads, dim, triton.next_power_of_2(dim),
+        splits, triton.next_power_of_2(splits), num_warps=4)

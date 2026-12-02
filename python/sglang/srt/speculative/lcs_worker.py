@@ -160,9 +160,11 @@ class LCSWorker(BaseSpecWorker):
         count = len(planned)
         size = next((x for x in self.sizes if x >= count),count)
         greedy = all(context.greedy for _,context in planned)
-        key = size,greedy
+        phases = {context.phase for _, context in planned}
+        phase = next(iter(phases)) if len(phases) == 1 else None
+        key = (size, greedy) if phase is None else (size, greedy, phase)
         if key not in self.graphs:
-            self.graphs[key] = self.graph_type(self,size,greedy,capture=self.use_graphs)
+            self.graphs[key] = self.graph_type(self,size,greedy,capture=self.use_graphs,phase=phase)
         graph = self.graphs[key]
         prepare_started = time.perf_counter_ns() if started else 0
         self._prepare_cycle(planned,graph,greedy)

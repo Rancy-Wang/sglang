@@ -195,7 +195,7 @@ class NativePagedTailAttention:
         from sglang.kernels.ops.attention.decode_attention import (
             decode_attention_fwd_grouped, decode_attention_fwd_normal,
         )
-        if heads % kv_heads or rows not in (4, 5, 8, 9):
+        if heads % kv_heads or rows not in (1, 4, 5, 8, 9):
             raise ValueError("Invalid native LCS head layout or query width")
         self.validate_indices = os.environ.get("SGLANG_LCS_VALIDATE_PRIVATE_KV") == "1"
         self.batch, self.rows, self.dim = batch, rows, dim
@@ -251,3 +251,32 @@ class NativePagedTailAttention:
                        self.indptr, self.indices, self.partial, self.lse,
                        self.split_counts, self.splits, self.dim ** -0.5, 1.0)
         return self.output.flatten(1)
+
+
+class SharedPagedTailAttention:
+    """Tensor Core MQ attention for dec0 current-depth R32 private slots."""
+
+    def __init__(self, batch, rows, heads, kv_heads, dim, max_length, device, splits=8):
+        if heads % kv_heads or rows not in (1, 9) or dim not in (64, 96):
+            raise ValueError("Unsupported shared-prefix R32 layout")
+        self.batch, self.rows, self.heads = batch, rows, heads
+        self.kv_heads, self.dim = kv_heads, dim
+        self.partial = torch.empty((batch, heads, splits, rows, dim), device=device, dtype=torch.float32)
+        self.lse = torch.empty((batch, heads, splits, rows), device=device, dtype=torch.float32)
+        self.output = torch.empty((batch, rows, heads, dim), device=device, dtype=torch.bfloat16)
+        self.locations = torch.zeros(batch * rows, device=device, dtype=torch.int64)
+
+    def prepare(self, table, owners, depth_map, depths, lengths, tail_slots, tail_mask, write_slots):
+        self.inputs = table, owners, depth_map, depths, lengths, tail_slots, tail_mask
+        mapped_depths = depths if depth_map.shape[0] > 1 else torch.zeros_like(depths)
+        locations = depth_map[mapped_depths, write_slots]
+        self.locations.copy_(torch.where(owners[:, None] != 0, locations, 0).flatten())
+
+    def __call__(self, query, key, value, pool, layer):
+        from sglang.kernels.ops.attention.lcs_v2 import private_mq_attention
+        pool.set_kv_buffer(layer, self.locations, key.view(-1, self.kv_heads, self.dim),
+                           value.view(-1, self.kv_heads, self.dim))
+        private_mq_attention(query.view(self.batch, self.rows, self.heads, self.dim),
+            pool.get_key_buffer(layer.layer_id), pool.get_value_buffer(layer.layer_id),
+            *self.inputs, self.partial, self.lse, self.output)
+        return self.output.flatten(0, 1).flatten(1)

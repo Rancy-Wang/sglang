@@ -194,7 +194,7 @@ class CycleGraph:
                 dtype=torch.uint64,
             )
         self.forward_batches = {}
-        for r in (self.block_width, self.block_width + 1):
+        for r in (1, self.block_width, self.block_width + 1):
             self.forward_batches[r] = ForwardBatch(
                 forward_mode=ForwardMode.DECODE,
                 batch_size=batch * r,
@@ -657,7 +657,8 @@ class MixedCycleGraph(CycleGraph):
     proposal transitions reuse CycleGraph's exact numerical routines.
     """
 
-    def __init__(self, worker, batch, greedy, capture=True):
+    def __init__(self, worker, batch, greedy, capture=True, phase=None):
+        self.fixed_phase = phase
         super().__init__(worker, batch, greedy, capture=False, step=0)
         self.step, self.capture = "mixed", capture
         self.zero_depths = torch.zeros(batch, device=self.device, dtype=torch.int64)
@@ -703,6 +704,10 @@ class MixedCycleGraph(CycleGraph):
         return hidden, logits
 
     def _transition(self, phase, function):
+        if self.fixed_phase is not None:
+            if self.fixed_phase == phase:
+                function()
+            return
         # These are captured allocations, not allocations during replay.
         names = ["base", "start", "pivot", "spec_len", "chain",
                  "archive_tokens", "archive_base", "archive_length"]
@@ -766,16 +771,24 @@ class MixedCycleGraph(CycleGraph):
         hidden, logits = self.advance_model(hidden, fb, first)
         self.hidden.copy_(hidden.view(self.batch, self.block_width + 1, -1)[:, :self.block_width])
         law = self.distribution(logits.view(self.batch, self.block_width + 1, self.vocab))
-        root = self.last(law, self.width - 1)
-        self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
-        if not self.greedy:
-            self.chain_probs[:, 0] = torch.where(first[:, None], root, self.chain_probs[:, 0])
+        if self.fixed_phase in (None, 0):
+            root = self.last(law, self.width - 1)
+            self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
+            if not self.greedy:
+                self.chain_probs[:, 0] = torch.where(first[:, None], root, self.chain_probs[:, 0])
+            self.archive_length = torch.where(first[:, None], 0, self.archive_length)
         for phase in range(1, self.stages - 1):
-            self._transition(phase, lambda phase=phase: self.refine(law, phase))
+            # R32 fast-coda refines the head once (depth8); later phases only
+            # grow its speculative tail. Final target verification is unchanged.
+            if self.bank.private_kv and phase >= 2:
+                self._transition(phase, lambda phase=phase: self.append(law[:, self.block_width], phase))
+            else:
+                self._transition(phase, lambda phase=phase: self.refine(law, phase))
         self._transition(self.stages - 1, lambda: self.append(law[:, self.block_width], self.stages - 1))
-        if self.trace_logits:
-            self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
-        self.finish(law[:, :self.block_width])
+        if self.fixed_phase in (None, self.stages - 1):
+            if self.trace_logits:
+                self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
+            self.finish(law[:, :self.block_width])
         for name, stored in self.bank.pipeline.items():
             if getattr(self.worker, "direct_bank_kv", False) and name in ("ver_k", "ver_v", "spec_k", "spec_v"):
                 continue
@@ -789,15 +802,20 @@ class MixedCycleGraph(CycleGraph):
 class R32CycleGraph(MixedCycleGraph):
     """Eight mixed phases, each advancing four exact target core recurrences."""
 
-    def __init__(self, worker, batch, greedy, capture=True):
-        from .lcs_utils import NativePagedTailAttention
-        super().__init__(worker, batch, greedy, capture=False)
+    def __init__(self, worker, batch, greedy, capture=True, phase=None):
+        from .lcs_utils import NativePagedTailAttention, SharedPagedTailAttention
+        super().__init__(worker, batch, greedy, capture=False, phase=phase)
         self.capture = capture
-        self.native_attention = NativePagedTailAttention(
-            batch, self.block_width + 1, self.model.config.num_attention_heads,
+        shared = os.environ.get("SGLANG_LCS_R32_Q1_DEBUG") != "1"
+        if worker.decoupled_layers:
+            raise ValueError("R32 LCS current-depth policy requires decoupled_layers=0")
+        attention_type = SharedPagedTailAttention if shared else NativePagedTailAttention
+        self.role_attention = {rows: attention_type(
+            batch, rows, self.model.config.num_attention_heads,
             self.pool.head_num, self.dim, self.table.shape[1], self.device,
             splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
-        )
+        ) for rows in (1, self.block_width + 1)}
+        self.native_attention = self.role_attention[self.block_width + 1]
         for fb in self.forward_batches.values():
             fb.lcs_private_attention = self.private_attention
         if capture:
@@ -806,10 +824,14 @@ class R32CycleGraph(MixedCycleGraph):
     def private_attention(self, query, key, value, layer):
         return self.native_attention(query, key, value, self.pool, layer)
 
-    def prepare_role(self, role, depths):
+    def prepare_role(self, role, depths, draft_only=False):
+        rows = 1 if draft_only else self.block_width + 1
+        self.native_attention = self.role_attention[rows]
         self.native_attention.prepare(
             self.table, self.req_rows, self.pool.timeline.maps[role], depths,
-            self.lengths, self.pending_slots, self.tail_mask, self.write_slots,
+            self.lengths, self.pending_slots,
+            self.tail_mask[:, -1:] if draft_only else self.tail_mask,
+            self.write_slots[:, -1:] if draft_only else self.write_slots,
         )
 
     def advance_model(self, hidden, fb, first):
@@ -820,31 +842,49 @@ class R32CycleGraph(MixedCycleGraph):
             self.pending_slots.gather(1, draft_slot[:, None])), 1)
         zeros = torch.zeros((self.batch, width + 1), device=self.device, dtype=torch.int64)
         groups = [(0, 0, self.batch * (width + 1), fb, None)]
-        self.prepare_role("pre", zeros)
-        # Prelude is deterministic in token/prefix. Only first-phase target
-        # injection and latent state are retained; later phases carry them.
+        draft_only_pre = self.fixed_phase is not None and self.fixed_phase > 0
+        draft_only_post = self.fixed_phase is not None and 2 <= self.fixed_phase < self.stages - 1
+        small_fb = self.forward_batches[1]
+        small_fb.positions.copy_(fb.positions.view(self.batch, width + 1)[:, -1])
+        small_groups = [(0, 0, self.batch, small_fb, None)]
         draft_token = self.last(self.chain, self.spec_len - 1)
         fb.input_ids.copy_(torch.cat((self.tokens, draft_token[:, None]), 1).flatten())
-        embedded = torch.cat((torch.nn.functional.embedding(self.tokens, self.worker.embedding_table),
-                              hidden[:, width:]), 1).flatten(0, 1)
+        small_fb.input_ids.copy_(draft_token)
+        self.prepare_role("pre", zeros[:, -1:] if draft_only_pre else zeros, draft_only_pre)
+        pre_fb = small_fb if draft_only_pre else fb
+        if draft_only_pre:
+            embedded = hidden[:, width:].reshape(self.batch, -1)
+        else:
+            embedded = torch.cat((torch.nn.functional.embedding(self.tokens, self.worker.embedding_table),
+                                  hidden[:, width:]), 1).flatten(0, 1)
         with forward_context(ForwardContext(self.runner.attn_backend)):
             initial, injected = self.model.prepare_recurrent(
-                fb.input_ids, fb.positions, fb, input_embeds=embedded)
-            initial = initial.view(self.batch, width + 1, -1)
-            injected = injected.view(self.batch, width + 1, -1)
-            target_injected = torch.where(first[:, None, None], injected[:, :width], self.injected)
-            self.injected = target_injected
-            injected = torch.cat((target_injected, injected[:, width:]), 1).flatten(0, 1)
-            target_hidden = torch.where(first[:, None, None], initial[:, :width], hidden[:, :width])
-            carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
+                pre_fb.input_ids, pre_fb.positions, pre_fb, input_embeds=embedded)
+            if draft_only_pre:
+                injected = torch.cat((self.injected, injected[:, None]), 1).flatten(0, 1)
+                carried = torch.cat((hidden[:, :width], initial[:, None]), 1).flatten(0, 1)
+            else:
+                initial = initial.view(self.batch, width + 1, -1)
+                injected = injected.view(self.batch, width + 1, -1)
+                target_injected = torch.where(first[:, None, None], injected[:, :width], self.injected)
+                self.injected = target_injected
+                injected = torch.cat((target_injected, injected[:, width:]), 1).flatten(0, 1)
+                target_hidden = torch.where(first[:, None, None], initial[:, :width], hidden[:, :width])
+                carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
             for step in range(loops):
-                depths = torch.cat(((self.phases * loops + step)[:, None].expand(-1, width),
-                                    (self.phases * loops + step)[:, None]), 1)
+                depths = (self.phases * loops + step)[:, None].expand(-1, width + 1)
                 self.prepare_role("core", depths)
                 carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
-            self.prepare_role("post", zeros)
-            post = self.model.post_hidden(carried, fb.positions, groups)
-            logits = self.model.logits_processor(fb.input_ids, post, self.model.lm_head, fb).next_token_logits
+            self.prepare_role("post", zeros[:, -1:] if draft_only_post else zeros, draft_only_post)
+            post_fb, post_groups = (small_fb, small_groups) if draft_only_post else (fb, groups)
+            readout = carried.view(self.batch, width + 1, -1)[:, -1].contiguous() if draft_only_post else carried
+            post = self.model.post_hidden(readout, post_fb.positions, post_groups)
+            logits = self.model.logits_processor(post_fb.input_ids, post, self.model.lm_head, post_fb).next_token_logits
+            if draft_only_post:
+                # Target laws are unused in fast-coda middle phases. The zero
+                # padding preserves the common transition interface only.
+                logits = torch.cat((torch.zeros((self.batch, width, self.vocab), device=logits.device,
+                                                dtype=logits.dtype), logits[:, None]), 1).flatten(0, 1)
         return carried, logits
 
     def commit(self, count):

@@ -51,7 +51,7 @@ def check(capture):
                prepare_recurrent=prepare, advance_recurrent=advance, post_hidden=post,
                lm_head=None, logits_processor=logits)
     worker = NS(bank=bank, req_to_token_pool=NS(req_to_token=table), embedding_table=embedding,
-                policy=NS(loops_per_stage=4), decoupled_layers=1,
+                policy=NS(loops_per_stage=4), decoupled_layers=0,
                 model_runner=NS(device=device, model=model, token_to_kv_pool=pool,
                                 attn_backend=NS(max_kv_splits=8)),
                 graph_pool=torch.cuda.graph_pool_handle() if capture else None)

@@ -11,10 +11,10 @@ from types import SimpleNamespace as NS
 import torch
 
 from sglang.kernels.ops.kvcache.recurrent_tail import publish_private_tail
-from sglang.srt.speculative.lcs_utils import NativePagedTailAttention
+from sglang.srt.speculative.lcs_utils import NativePagedTailAttention, SharedPagedTailAttention
 
 
-def check(width, planes, heads, kv_heads, dim, capture, large=False):
+def check(width, planes, heads, kv_heads, dim, capture, large=False, shared=False):
     torch.manual_seed(8917)
     device, batch, maximum = 'cuda', 3, 260
     rows = width + 1
@@ -34,6 +34,8 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
     owners = torch.tensor([2, 1, 0], device=device)
     lengths = torch.tensor([63, 257, 0], device=device)
     depths = torch.tensor([[0] * width + [planes - 1], [planes - 1] * width + [0], [0] * rows], device=device)
+    if shared:
+        depths[:, -1] = depths[:, 0]
     masks = torch.zeros((batch, rows, 2 * width), device=device, dtype=torch.bool)
     for row in range(width):
         masks[:, row, :row + 1] = True
@@ -55,7 +57,9 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
         value.index_copy_(0, locations, new_v)
     pool = NS(set_kv_buffer=store, get_key_buffer=lambda layer: key,
               get_value_buffer=lambda layer: value)
-    op = NativePagedTailAttention(batch, rows, heads, kv_heads, dim, maximum, device)
+    op = (SharedPagedTailAttention if shared else NativePagedTailAttention)(batch, rows, heads, kv_heads, dim, maximum, device)
+    reference_op = NativePagedTailAttention(batch, rows, heads, kv_heads, dim, maximum, device)
+    max_abs_error = 0.
 
     def run():
         op.prepare(table, owners, mapping, depths, lengths, tails, masks, writes)
@@ -89,15 +93,24 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
                 physical = [int(mapping[depth, slot]) for slot in logical] or [0]
                 indices.extend(physical); pointers.append(len(indices))
         max_element_offset = max(max_element_offset, max(indices) * key.stride(0))
-        assert op.indptr.tolist() == pointers
-        assert op.indices[:len(indices)].tolist() == indices
-        reference = torch.empty_like(op.output)
-        op.operation(q, key, value, reference,
+        if not shared:
+            assert op.indptr.tolist() == pointers
+            assert op.indices[:len(indices)].tolist() == indices
+        reference = reference_op.output
+        reference_op.operation(q, key, value, reference,
                      torch.tensor(pointers, device=device, dtype=torch.int32),
                      torch.tensor(indices, device=device, dtype=torch.int64),
-                     torch.empty_like(op.partial), torch.empty_like(op.lse),
-                     op.split_counts, op.splits, dim ** -.5, 1.)
-        assert torch.equal(reference, op.output), (width, planes, heads, dim, replay)
+                     reference_op.partial, reference_op.lse,
+                     reference_op.split_counts, reference_op.splits, dim ** -.5, 1.)
+        actual = op.output.reshape_as(reference)
+        # A dummy owner is explicitly masked by MQ; native CSR uses its slot0.
+        # Neither output is published, so compare only the two active owners.
+        actual, reference = actual[:2 * rows], reference[:2 * rows]
+        max_abs_error = max(max_abs_error, (actual.float() - reference.float()).abs().max().item())
+        if shared:
+            torch.testing.assert_close(actual, reference, rtol=.02, atol=.015)
+        else:
+            assert torch.equal(reference, actual), (width, planes, heads, dim, replay)
         assert torch.equal(table, original_table), 'uncommitted branch published'
         assert torch.equal(key[protected], prefix_k) and torch.equal(value[protected], prefix_v), 'target prefix polluted'
     counts = torch.tensor([2, 1, 0], device=device)
@@ -111,24 +124,25 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
         assert max_element_offset > 2**31
     return dict(large_address=large, max_element_offset=max_element_offset, width=width, planes=planes, heads=heads, kv_heads=kv_heads, dim=dim,
                 capture=capture, replays=2, passed=True,
-                native_output_bitwise_equal=True, target_prefix_unchanged=True,
+                shared_prefix_mq=shared, native_output_bitwise_equal=not shared, max_abs_error=max_abs_error, target_prefix_unchanged=True,
                 accepted_only_mapping_publication=True)
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('--output', type=Path, required=True)
     p.add_argument('--large', action='store_true')
+    p.add_argument('--shared', action='store_true')
     args = p.parse_args(); results = []
-    for width in (4, 8):
+    for width in ((8,) if args.shared else (4, 8)):
         for planes in (1, 32):
             for heads, kv_heads, dim in ((32, 8, 64), (55, 55, 96)):
                 for capture in (False, True):
-                    results.append(check(width, planes, heads, kv_heads, dim, capture))
+                    results.append(check(width, planes, heads, kv_heads, dim, capture, shared=args.shared))
                     gc.collect(); torch.cuda.empty_cache()
     if args.large:
         for heads, kv_heads, dim in ((32, 8, 64), (55, 55, 96)):
             for capture in (False, True):
-                results.append(check(8, 32, heads, kv_heads, dim, capture, large=True))
+                results.append(check(8, 32, heads, kv_heads, dim, capture, large=True, shared=args.shared))
                 gc.collect(); torch.cuda.empty_cache()
     args.output.write_text(json.dumps(results, indent=2) + '\n')
     print(json.dumps(results, indent=2))
