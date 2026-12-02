@@ -453,3 +453,15 @@
 - Commits4473cdaad+812880c09, native BF16/no invariant:2K B1 AR Ouro36.8183,Raven33.4892,Huginn12.6231tok/s. Single-request restoration meets user thresholds.
 - Large-B cells invalid: all-but-last requests completed before final admission; no full-B decode figure claimed. Remove the task driver's artificial max_total_tokens cap and retain normal memory-fraction pool sizing for remeasurement. Do not change production admission to hide this.
 - Ouro LCS init failed due a leftover `rounded_score` line after removing the old SIMT correction; fixed in E34 before GPU validation. No LCS performance claimed from E33. All own jobs completed and allowed GPUs0MiB.
+
+### E34 results / E35 compact execution plan
+
+- Commit f8b23be3a: direct-bank CDB ownership oracle 24/24 passed. Native Ouro 2K LCS B1/B8/B16 = 110.9361/443.7353/569.8032 tok/s, gamma 3.0976/2.9364/2.9195. Below requested thresholds; no completion claim.
+- Ouro quality strict 15/21, mixed-depth verified. All six first divergences have the AR token within one BF16 ULP of the candidate top logit (gap .009726.. .088285, ULP .125). Raw strict results remain intact. Subsequent tokens have different conditioning prefixes and are not independently adjudicated.
+- Large-B AR remains invalid after removing artificial KV cap. No full-B throughput reported. Test one spare request slot while preserving actual client concurrency and barrier validity.
+1. Purpose: close the remaining scheduling/attention overhead, with native fused BF16 and the corrected quality gate.
+2. Steps: reserve one benchmark admission slot; persist separate first-divergence ULP evidence; specialize homogeneous phase graphs to skip irrelevant transitions/publication; R32 shared-prefix MQ9 and draft-only prelude/readout where target output is unused.
+3. Scope: existing lcs_worker/info/utils, existing attention kernel file, existing validation/sweep scripts. No new production file family or shape-audit code.
+4. Success: valid full-B AR intervals; LCS throughput targets and mixed-depth ownership intact; strict and adjudicated quality recorded separately.
+5. Risks: private KV addressing, phase-specific graph state and sampling proposal lifetime. Mixed phases retain generic safe path; no verifier depth approximation. Unexplained or non-low-margin mismatches remain failures.
+6. Validation: local syntax/diff; Git sync; idle A12 GPUs only. Focused actual GPU shared-prefix numerical check and service quality, then native isolated throughput. Profile only if the remaining measured overhead requires it. LCSH is next after these gates.

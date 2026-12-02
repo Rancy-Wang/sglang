@@ -58,7 +58,7 @@ def measure_cell(args, fixture, method, length, batch):
     if any(len(ids) != length for ids in chosen):
         raise AssertionError("Fixture length mismatch")
     graph_sizes = sorted({1, batch, *(2**n for n in range(batch.bit_length()) if 2**n <= batch)})
-    launch = SimpleNamespace(**{**vars(args), "output": cell, "batch_size": batch,
+    launch = SimpleNamespace(**{**vars(args), "output": cell, "batch_size": batch + 1,
         "graph_sizes": graph_sizes, "max_total_tokens": None,
         "profile_cdb": False, "colocated": True})
     summaries = []

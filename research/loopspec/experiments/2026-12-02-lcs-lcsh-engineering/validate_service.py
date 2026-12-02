@@ -1,4 +1,4 @@
-"""Isolated native-service greedy parity; no teacher forcing or ULP allowance.
+"""Isolated native-service greedy parity with separately recorded BF16 boundary evidence.
 
 Dynamic arrival exercises scheduler lifetimes. It does not, by itself, prove
 mixed-depth execution; that separate gate requires execution/profile evidence.
@@ -130,6 +130,49 @@ def parity(reference, candidate):
             "requests": outcomes, "criterion": "exact token IDs and finish reason"}
 
 
+def bf16_boundary_evidence(reference, candidate, strict, log_path):
+    """Adjudicate only first divergences on a still-identical generated prefix.
+
+    Never replace the strict parity ledger or infer later-branch equivalence.
+    Unknown/prefill divergences and changed stopping reasons remain failures.
+    """
+    import math
+    records = {}
+    for line in log_path.read_text(errors="replace").splitlines():
+        if "LCS_TARGET " in line:
+            record = json.loads(line.split("LCS_TARGET ", 1)[1])
+            records.setdefault(record["rid"], []).append(record)
+    ar = {r["rid"]: r for r in reference}
+    lcs = {r["rid"]: r for r in candidate}
+    outcomes = []
+    for row in strict["requests"]:
+        evidence = dict(row, boundary_accepted=row["passed"])
+        index = row["first_difference"]
+        if index is not None and index < min(row["ar_length"], row["candidate_length"]):
+            for record in records.get(row["rid"], []):
+                local = index - record["generated"] - 1
+                if not 0 <= local < record["count"]:
+                    continue
+                ids, values = record["top_ids"][local], record["top_values"][local]
+                old, new = ar[row["rid"]]["output_ids"][index], lcs[row["rid"]]["output_ids"][index]
+                if old in ids and new == ids[0] and values[0] != 0:
+                    gap = values[0] - values[ids.index(old)]
+                    ulp = 2. ** (math.floor(math.log2(abs(values[0]))) - 7)
+                    evidence.update(ar_token=old, candidate_token=new, target_top_ids=ids,
+                        target_top_values=values, logit_gap=gap, bf16_ulp=ulp,
+                        boundary_accepted=0 <= gap <= ulp and row["stop_equal"])
+                break
+        outcomes.append(evidence)
+    total_tokens = sum(len(r["output_ids"]) for r in reference)
+    differences = sum(not r["passed"] for r in strict["requests"])
+    return {"passed": bool(outcomes) and all(r["boundary_accepted"] for r in outcomes),
+        "criterion": "strict match or first divergence on identical prefix within one BF16 logit ULP; unchanged stop reason",
+        "strict_passed": strict["passed"], "requests": outcomes,
+        "first_divergences": differences, "reference_output_tokens": total_tokens,
+        "first_divergences_per_reference_token": differences / max(1, total_tokens),
+        "limitation": "Later tokens after a first divergence have different conditioning prefixes; not independently adjudicated."}
+
+
 def metrics(rows):
     firsts = [next(e["time"] for e in r["events"] if e["tokens"] > 0) for r in rows]
     start, end = max(firsts), max(r["events"][-1]["time"] for r in rows)
@@ -240,6 +283,8 @@ def run(args, method, fixture, workload_fn=workload):
         raise ValueError("Invariant GEMM is prohibited by the corrected measurement protocol")
     for name in ("SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH", "SGLANG_LCS_DEBUG_INVARIANT_LINEAR", "SGLANG_LCS_AR_EQUIVALENT_VERIFY"):
         env.pop(name, None)
+    if method == "lcs" and getattr(args, "bf16_gate", False):
+        env["SGLANG_LCS_TRACE_LOGITS"] = "1"
     if getattr(args, "colocated", False):
         env["SGLANG_ENABLE_COLOCATED_BATCH_GEN"] = "1"
     env["SGLANG_RECURRENT_AR_CDB"] = "1" if method == "ar" and getattr(args, "cdb_ar", False) else "0"
@@ -306,6 +351,7 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
     parser.add_argument("--profile-cdb", action="store_true")
+    parser.add_argument("--bf16-gate", action="store_true", help="Quality only: record first-divergence BF16 boundary evidence")
     parser.add_argument("--cdb-ar", action="store_true", help="Explicit diagnostic CDB AR comparator")
     parser.add_argument("--full-graph-ar", action="store_true", help="Use ordinary full-depth graph for AR comparator")
     parser.add_argument("--profile-ar", action="store_true", help="Diagnostic only: profile AR dynamic workload")
@@ -327,7 +373,12 @@ def main():
         args.output / "lcs/profile")["mixed_phase_dispatches"] > 0
     save(args.output / "parity.json", result)
     print(json.dumps(result, indent=2))
-    return 0 if result["passed"] else 1
+    accepted = result["passed"]
+    if args.bf16_gate:
+        boundary = bf16_boundary_evidence(reference, candidate, result, args.output / "lcs/server.log")
+        save(args.output / "bf16-boundary.json", boundary)
+        accepted = boundary["passed"]
+    return 0 if accepted else 1
 
 
 if __name__ == "__main__":
