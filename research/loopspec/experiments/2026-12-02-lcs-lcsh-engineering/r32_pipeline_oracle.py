@@ -100,7 +100,7 @@ def check(capture):
         for role, layer in [('pre', 0), ('core', 1), ('post', 33)]:
             for depth in range(maps[role].shape[0]):
                 physical = maps[role][depth, logical]
-                expected = (torch.arange(anchor, anchor + count, device=device) + depth * 100).bfloat16()
+                expected = torch.arange(anchor, anchor + count, device=device).bfloat16() + torch.tensor(depth * 100, device=device, dtype=torch.bfloat16)
                 assert torch.equal(keys[layer][physical, 0, 0], expected), (owner, role, depth, keys[layer][physical, 0, 0], expected)
                 assert torch.equal(values[layer][physical, 0, 0], expected + 1000)
     return dict(capture=capture, passed=True, mixed_dispatches=mixed,

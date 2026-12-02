@@ -200,7 +200,9 @@ class NativePagedTailAttention:
         self.heads, self.kv_heads, self.splits = heads, kv_heads, splits
         count = batch * rows
         self.indptr = torch.zeros(count + 1, device=device, dtype=torch.int32)
-        self.indices = torch.zeros(count * (max_length + 16), device=device, dtype=torch.int32)
+        # Native attention multiplies the index by KV row stride. Recurrent
+        # pools routinely exceed 2**31 elements even when slot IDs fit int32.
+        self.indices = torch.zeros(count * (max_length + 16), device=device, dtype=torch.int64)
         self.partial = torch.empty((count, heads, splits, dim), device=device, dtype=torch.float32)
         self.lse = torch.empty((count, heads, splits), device=device, dtype=torch.float32)
         self.split_counts = torch.full((count,), splits, device=device, dtype=torch.int32)

@@ -336,3 +336,13 @@
 - Steps/success: compare generated CSR indices and write locations with the actual role/layer buffer capacity immediately before native attention; report offending row/ids and source metadata, then correct the proven cause in the next candidate. Preserve native operator and all quality gates.
 - Risks: diagnostic synchronization invalidates performance measurement, so results are correctness/debug evidence only. No tolerance adjustment, reset of iteration history, external process interruption or target-depth reduction.
 - Validation: compile/diff; freshGPU2 isolated single-request LCS with CUDA_LAUNCH_BLOCKING=1 and diagnostics. Stop on first concrete invalid bound or retain exact operator traceback if bounds pass.
+
+## E25 candidate: 64-bit private KV addressing
+
+- E24 real diagnostic shows valid Huginn physical slot412160 within694113 slots, but element offset412160×55×96=2176204800 exceeds signed32-bit. Native decode kernel preserves kv_indices integer dtype during slot×stride arithmetic; ordinary Triton backend allocatesint64 indices, private path mistakenly usedint32. Small E21 pools never crossed this boundary. Both R32 layouts can exceed it at full memory allocation.
+- E24 synthetic pipe completed its tokens but KV oracle expected integer-add-then-cast, while generated tags used BF16 scalar rounding before addition (depth11 tag1100 rounds1104). Correct the independent expected BF16 operation order; no model tolerance changes.
+1. Purpose/steps: useint64 CSR physical indices, retainint32 CSR offsets; add real buffers with physical element offsets>2^31 for both GQA64 andMHA96; correct oracle tag arithmetic.
+2. Scope: lcs_utils.py index allocation, private_tail_oracle.py large-pool cases, r32_pipeline_oracle.py expected BF16 tags. No target math or model checkpoint changes.
+3. Success: large-pool native reference bitwise parity and32-depth private lifecycle eager/capture gates; then real Raven/Huginn services complete strict output/stop and mixed-depth checks.
+4. Risks: larger index scratch modestly increases graph memory; no changes to attention reduction or accepted-token decisions. Preserve E22–E24 failures and diagnostic logs.
+5. Validation: compile/diff; freshGPU3 large/private-pipeline gates; freshGPU1/2 independent paired AR/LCS services with diagnostics disabled and normal CUDA Graphs.

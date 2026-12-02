@@ -14,11 +14,13 @@ from sglang.kernels.ops.kvcache.recurrent_tail import publish_private_tail
 from sglang.srt.speculative.lcs_utils import NativePagedTailAttention
 
 
-def check(width, planes, heads, kv_heads, dim, capture):
+def check(width, planes, heads, kv_heads, dim, capture, large=False):
     torch.manual_seed(8917)
     device, batch, maximum = 'cuda', 3, 260
     rows = width + 1
     logical_capacity = 3 * (maximum + 2 * width) + 1
+    if large:
+        logical_capacity = 20000 if heads == kv_heads else 150000
     mapping = torch.arange(logical_capacity, device=device)[None] + logical_capacity * torch.arange(planes, device=device)[:, None]
     mapping[:, 0] = 0
     table = torch.zeros((4, maximum), device=device, dtype=torch.int32)
@@ -90,7 +92,7 @@ def check(width, planes, heads, kv_heads, dim, capture):
         reference = torch.empty_like(op.output)
         op.operation(q, key, value, reference,
                      torch.tensor(pointers, device=device, dtype=torch.int32),
-                     torch.tensor(indices, device=device, dtype=torch.int32),
+                     torch.tensor(indices, device=device, dtype=torch.int64),
                      torch.empty_like(op.partial), torch.empty_like(op.lse),
                      op.split_counts, op.splits, dim ** -.5, 1.)
         assert torch.equal(reference, op.output), (width, planes, heads, dim, replay)
@@ -103,7 +105,9 @@ def check(width, planes, heads, kv_heads, dim, capture):
         if int(owners[b]):
             expected[int(owners[b]), int(lengths[b]):int(lengths[b] + counts[b])] = tails[b, :int(counts[b])].int()
     assert torch.equal(table, expected), 'rejected/dummy mapping was published'
-    return dict(width=width, planes=planes, heads=heads, kv_heads=kv_heads, dim=dim,
+    if large:
+        assert max(indices) * key.stride(0) > 2**31
+    return dict(large_address=large, max_element_offset=max(indices) * key.stride(0), width=width, planes=planes, heads=heads, kv_heads=kv_heads, dim=dim,
                 capture=capture, replays=2, passed=True,
                 native_output_bitwise_equal=True, target_prefix_unchanged=True,
                 accepted_only_mapping_publication=True)
@@ -111,6 +115,7 @@ def check(width, planes, heads, kv_heads, dim, capture):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--large', action='store_true')
     args = p.parse_args(); results = []
     for width in (4, 8):
         for planes in (1, 32):
@@ -118,5 +123,10 @@ if __name__ == '__main__':
                 for capture in (False, True):
                     results.append(check(width, planes, heads, kv_heads, dim, capture))
                     gc.collect(); torch.cuda.empty_cache()
+    if args.large:
+        for heads, kv_heads, dim in ((32, 8, 64), (55, 55, 96)):
+            for capture in (False, True):
+                results.append(check(8, 32, heads, kv_heads, dim, capture, large=True))
+                gc.collect(); torch.cuda.empty_cache()
     args.output.write_text(json.dumps(results, indent=2) + '\n')
     print(json.dumps(results, indent=2))
