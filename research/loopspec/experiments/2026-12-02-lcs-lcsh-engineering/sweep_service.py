@@ -118,11 +118,50 @@ def measure_cell(args, fixture, method, length, batch):
     return result
 
 
+def matrix_fixture(args):
+    if args.fixture.exists():
+        return args.fixture.read_bytes()
+    if args.dataset is None:
+        raise ValueError("A new model fixture requires --dataset; existing fixtures remain immutable")
+    from sglang.srt.utils.hf_transformers import get_config, get_tokenizer
+    config = get_config(str(args.model), trust_remote_code=True)
+    tok = get_tokenizer(str(args.model), trust_remote_code=True, config=config)
+    raw = args.dataset.read_bytes()
+    source = [json.loads(line) for line in raw.splitlines() if line.strip()]
+    marker = "TASK_CONTEXT_MARKER"
+    template = (tok.apply_chat_template([{"role": "user", "content": marker}], tokenize=False,
+                enable_thinking=True, add_generation_prompt=True) if tok.chat_template else
+                "Question: " + marker + "\nAnswer:")
+    prefix, suffix = template.split(marker)
+    p = tok.encode(prefix, add_special_tokens=not bool(tok.chat_template))
+    tail = tok.encode(suffix, add_special_tokens=False)
+    inputs = {}
+    for length in (2048, 4096):
+        rows = []
+        for index in range(32):
+            texts = [str(source[(index+j) % len(source)].get("problem", source[(index+j) % len(source)].get("question", "")))
+                     for j in range(len(source))]
+            if not all(texts):
+                raise ValueError("Fixture dataset contains an empty question")
+            body = tok.encode(f"Document {index+1}. Read the following mathematics problems and explain a useful general solution approach.\n\n" + "\n\n".join(texts * 3), add_special_tokens=False)
+            ids = p + body[:length-len(p)-len(tail)] + tail
+            if len(ids) != length:
+                raise ValueError("Insufficient source tokens for requested fixture length")
+            rows.append(ids)
+        inputs[str(length)] = rows
+    save(args.fixture, {"model_path": str(args.model), "chat_template": tok.chat_template,
+         "rendered_template": template, "prefix_ids": p, "suffix_ids": tail,
+         "dataset": str(args.dataset), "dataset_sha256": hashlib.sha256(raw).hexdigest(),
+         "input_ids": inputs, "enable_thinking": bool(tok.chat_template)})
+    return args.fixture.read_bytes()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--dataset", type=Path, help="Source dataset only when creating a new model fixture")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--gpus", required=True)
     parser.add_argument("--port", type=int, default=31574)
@@ -144,7 +183,7 @@ def main():
         parser.error("Positive batches and repetitions required")
     if args.invariant:
         parser.error("Invariant GEMM is prohibited in performance measurements")
-    raw = args.fixture.read_bytes()
+    raw = matrix_fixture(args)
     fixture = json.loads(raw)
     if fixture["model_path"] != str(args.model):
         parser.error("Fixture model mismatch")

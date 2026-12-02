@@ -252,28 +252,12 @@ def _bf16_paged_mq_stage1(
         k = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         v = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], pos[:, None] < end, 0)
         scores = tl.dot(q, tl.trans(k))
-        if Q_ROWS > 1:
-            # The frozen SGLang AR target rounds each BF16 Q*K product
-            # before its FP32 reduction. Reproduce that reduction directly;
-            # all four target rows still share this single paged K/V load.
-            # The fifth (draft) row keeps the Tensor Core arithmetic.
-            for i in tl.static_range(W):
-                qi = tl.load(Q + b * QB + i * QQ + h * QH + d)
-                rounded_score = tl.sum((qi[None, :] * k).to(tl.float32), 1)
-                scores = tl.where(r[:, None] == i, rounded_score[None, :], scores)
+        scores = tl.where(r[:, None] == i, rounded_score[None, :], scores)
         scores = tl.where(pos[None, :] < end, scores * SCALE, -1.0e30)
         nm = tl.maximum(m, tl.max(scores, 1))
         p = tl.where(pos[None, :] < end, tl.exp(scores - nm[:, None]), 0.0)
         alpha = tl.exp(m - nm)
-        # Preserve FP32 softmax weights using three BF16 Tensor Core products.
-        # V is loaded once; the residual stays in registers (no KV quantization).
-        p_hi = p.to(tl.bfloat16)
-        residual = p - p_hi.to(tl.float32)
-        p_lo = residual.to(tl.bfloat16)
-        p_rest = (residual - p_lo.to(tl.float32)).to(tl.bfloat16)
-        acc = (
-            acc * alpha[:, None] + tl.dot(p_hi, v) + tl.dot(p_lo, v) + tl.dot(p_rest, v)
-        )
+        acc = acc * alpha[:, None] + tl.dot(p.to(v.dtype), v)
         den = den * alpha + tl.sum(p, 1)
         m = nm
     base = ((b * Q_ROWS + r) * H + h) * S + s
@@ -325,9 +309,6 @@ def _merge_splits_and_tail_kernel(
     sv = tl.load(SV + offsets, sm[:, None], 0).to(tl.float32)
     vprod = vk * q[None, :].to(tl.float32)
     sprod = sk * q[None, :].to(tl.float32)
-    if Q_ROWS > 1:
-        vprod = tl.where(r < W, vprod.to(tl.bfloat16).to(tl.float32), vprod)
-        sprod = tl.where(r < W, sprod.to(tl.bfloat16).to(tl.float32), sprod)
     vs = tl.where(vm, tl.sum(vprod, 1) * SCALE, -1.0e30)
     ss = tl.where(sm, tl.sum(sprod, 1) * SCALE, -1.0e30)
     base = ((b * Q_ROWS + r) * H + h) * S
