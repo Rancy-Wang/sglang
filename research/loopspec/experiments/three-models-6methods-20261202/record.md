@@ -24,6 +24,15 @@
 - d_head=4 对应 group_loops=[4]*8，保持 target 32 次循环与 Q_VER=8。
 - d_tail、share_mode 和所有其他参数沿用原调用默认值；fixed_tail=0。
 - GPU 验证待执行。
+- c1 本地 compile/diff 通过；提交 61f4052afa2a8edf7ea0014030a173cba1b8d4cb 已 push，A12 独立 source worktree 同 SHA。
+- Raven c1 GPU 1 / PID 2492369，复用 Phase A，退出码 1：通过 Floodgate/LCS gate 后，Hybrid 调用不存在的 p12._r32_store_ver_spec_kernel。
+
+## continuation-c2（开始）
+- 目的：修复 Hybrid verify-pipe 与只读 p12 依赖的接口不匹配。
+- 步骤与范围：仅本任务 benchmark 副本，将不存在的 KV store kernel 替换为 p12 原实现的四次分片 copy_；prelude 用同样的按 g-1 槽位 copy_，避免长度为 1 的索引张量在 B>1 时越界与 contiguous 后仍使用原 stride；Huginn freqs 按 token 维切片。
+- 成功标准与验证：仍为原 gate 断言和完整矩阵，先本地 compile/diff，再原 GPU 从缓存重跑；失败保留独立 c2 日志。
+- 风险：KV 槽位错位直接影响 target parity，因此不得放宽 gate；使用 p12 的同一内存布局作对照。
+- 不修改任何受保护依赖与运行中的原 Huginn 脚本。
 
 ## 初步数据审计
 - Ouro Floodgate gate p0=63/64、p1=64/64，原脚本显式放行 (index=26, AR=4, FG=3)；不称全量正确性通过。

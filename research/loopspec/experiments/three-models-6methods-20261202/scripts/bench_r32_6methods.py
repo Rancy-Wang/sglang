@@ -814,10 +814,10 @@ def run_r32_lcs_dflash_hybrid_e2e(
                 q, k = q.transpose(1, 2), k.transpose(1, 2)
                 q, k = e.module.apply_rotary_pos_emb(q, k, *freqs)
             v = v.transpose(1, 2)
-            p12_mod._r32_store_ver_spec_kernel[(B, H_kv)](
-                k, v, vk_buf, vv_buf, spec_k[sl_sp], spec_v[sl_sp],
-                *k.stride(), *vk_buf.stride(), *spec_k[sl_sp].stride(), Q_VER, D_h, D_PAD,
-            )
+            vk_buf[:, :, :Q_VER].copy_(k[:, :, :Q_VER])
+            vv_buf[:, :, :Q_VER].copy_(v[:, :, :Q_VER])
+            spec_k[sl_sp, :, :, g - 1].copy_(k[:, :, Q_VER])
+            spec_v[sl_sp, :, :, g - 1].copy_(v[:, :, Q_VER])
             q_in = q.transpose(1, 2).contiguous()
             pk_sl, pv_sl = pfx_k[sl_pfx], pfx_v[sl_pfx]
             p10_mod._r32_mq_gqa_stage1[(B, H_q, S)](q_in, pk_sl, pv_sl, pfx_lens_t, po_tot, pl_tot, *q_in.stride(), *pk_sl.stride(), *po_tot.stride(), *pl_tot.stride(), Q_TOTAL, GQA, 0, D_h ** -0.5, BM_V, 32, S, D_h, D_PAD, num_warps=4, num_stages=2)
@@ -844,7 +844,7 @@ def run_r32_lcs_dflash_hybrid_e2e(
                 if e.cfg.qk_bias:
                     qb, kb = a.qk_bias.split(1, dim=0)
                     q, k = (q + qb).to(q.dtype), (k + kb).to(k.dtype)
-                fr_sp = freqs[:, :, Q_VER:Q_TOTAL] if e.huginn else (freqs[0][:, Q_VER:Q_TOTAL], freqs[1][:, Q_VER:Q_TOTAL])
+                fr_sp = freqs[:, Q_VER:Q_TOTAL] if e.huginn else (freqs[0][:, Q_VER:Q_TOTAL], freqs[1][:, Q_VER:Q_TOTAL])
                 if e.huginn:
                     q, k = e.module.apply_rotary_emb_complex_like(q, k, freqs_cis=fr_sp)
                     q, k = q.transpose(1, 2), k.transpose(1, 2)
@@ -852,8 +852,8 @@ def run_r32_lcs_dflash_hybrid_e2e(
                     q, k = q.transpose(1, 2), k.transpose(1, 2)
                     q, k = e.module.apply_rotary_pos_emb(q, k, *fr_sp)
                 v = v.transpose(1, 2)
-                p10_mod._r32_store_slot_kernel[(B, H_kv)](k[:, :, 0].contiguous(), spec_k[i], p12_mod.torch.tensor([g - 1], device=device, dtype=torch.int32) if False else sp_slot_t[g - 1], *k[:, :, 0].stride(), spec_k.stride(1), spec_k.stride(2), spec_k.stride(3), spec_k.stride(4), False, D_h, D_PAD)
-                p10_mod._r32_store_slot_kernel[(B, H_kv)](v[:, :, 0].contiguous(), spec_v[i], sp_slot_t[g - 1], *v[:, :, 0].stride(), spec_v.stride(1), spec_v.stride(2), spec_v.stride(3), spec_v.stride(4), False, D_h, D_PAD)
+                spec_k[i, :, :, g - 1].copy_(k[:, :, 0])
+                spec_v[i, :, :, g - 1].copy_(v[:, :, 0])
                 q_in = q.transpose(1, 2).contiguous()
                 pk_sl, pv_sl = pfx_k[i], pfx_v[i]
                 p10_mod._r32_mq_gqa_stage1[(B, H_q, S)](q_in, pk_sl, pv_sl, pfx_lens_t, po_tot[:, Q_VER:Q_TOTAL], pl_tot[:, Q_VER:Q_TOTAL], *q_in.stride(), *pk_sl.stride(), *po_tot.stride(), *pl_tot.stride(), 1, GQA, 0, D_h ** -0.5, BM_V, 32, S, D_h, D_PAD, num_warps=4, num_stages=2)
@@ -884,7 +884,6 @@ def run_r32_lcs_dflash_hybrid_e2e(
             torch.argmax(lg, dim=-1, out=arg_tot)
         return fn
 
-    sp_slot_t = [torch.tensor([gi], device=device, dtype=torch.int32) for gi in range(G)]
     group_fns = [make_group_fn(g) for g in range(1, G)]
 
     def full_verify_pipe_fn():
