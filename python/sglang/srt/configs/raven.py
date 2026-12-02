@@ -26,6 +26,7 @@ class RavenConfig(PretrainedConfig):
         block_size=4096,
         mean_recurrence=32,
         post_kv_repeats=1,
+        recurrent_init_mode="position",
         n_layers_in_prelude=2,
         n_layers_in_recurrent_block=4,
         n_layers_in_coda=2,
@@ -52,6 +53,9 @@ class RavenConfig(PretrainedConfig):
         self.n_layers_in_coda = n_layers_in_coda
         self.mean_recurrence = mean_recurrence
         self.post_kv_repeats = post_kv_repeats
+        if recurrent_init_mode not in ("position", "stream"):
+            raise ValueError("recurrent_init_mode must be position or stream")
+        self.recurrent_init_mode = recurrent_init_mode
         self.total_ut_steps = mean_recurrence
         self.norm_eps = self.rms_norm_eps = norm_eps
         self.bias = self.attention_bias = bias

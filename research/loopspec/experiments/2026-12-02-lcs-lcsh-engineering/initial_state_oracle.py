@@ -26,6 +26,65 @@ def legacy(injected, std, scale):
     return value
 
 
+def position_cases(initialize):
+    results = []
+    for dtype, std, scale in cases():
+        shape = (512, 2048)
+        injected = torch.empty(shape, device="cuda", dtype=dtype)
+        positions = torch.arange(shape[0], device="cuda", dtype=torch.int64) + 31
+        tokens = (positions * 319 + 7) % 65536
+
+        def run(x=injected, pos=positions, ids=tokens, seed=17429):
+            return initialize(x, std, scale, positions=pos, tokens=ids, seed=seed)
+
+        expected = run()
+        order = torch.randperm(shape[0], device="cuda")
+        assert torch.equal(run(injected[order], positions[order], tokens[order]), expected[order])
+        chunks = [run(injected[i:i+37], positions[i:i+37], tokens[i:i+37])
+                  for i in range(0, shape[0], 37)]
+        assert torch.equal(torch.cat(chunks), expected)
+        padded = run(torch.empty((shape[0]+11, shape[1]), device="cuda", dtype=dtype),
+                     torch.cat((positions, positions[:11])), torch.cat((tokens, tokens[:11])))
+        assert torch.equal(padded[:shape[0]], expected)
+        stream = torch.cuda.Stream()
+        with torch.cuda.stream(stream):
+            run()
+        stream.synchronize()
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=stream):
+            output = run()
+        graph.replay()
+        assert torch.equal(output, expected)
+        positions.add_(1000)
+        graph.replay()
+        assert torch.equal(output, run())
+        if std:
+            assert not torch.equal(output, expected)
+            assert not torch.equal(run(seed=17430), output)
+            assert not torch.equal(run(ids=tokens+1), output)
+            torch.manual_seed(17429)
+            old = initialize(injected, std, scale).float() / (std * scale)
+            new = output.float() / (std * scale)
+            # Compare the actual quantized inverse-CDF law, not an ideal normal.
+            bins = torch.linspace(-3.1, 3.1, 513, device="cuda")
+            def cdf(value):
+                counts = torch.bincount(torch.bucketize(value.flatten(), bins), minlength=514)
+                return counts.cumsum(0).double() / value.numel()
+            distance = (cdf(new)-cdf(old)).abs().max().item()
+            assert distance < .003, (dtype, scale, distance)
+            assert abs(new.mean().item()-old.mean().item()) < .005
+            assert abs(new.std().item()-old.std().item()) < .005
+            assert torch.isfinite(output).all()
+        else:
+            distance = 0.
+            assert not output.count_nonzero()
+        results.append({"dtype": str(dtype), "std": std, "scale": scale,
+                        "samples": expected.numel(), "empirical_cdf_distance": distance,
+                        "reorder_chunk_padding_graph_exact": True,
+                        "seed_position_token_separation": bool(std)})
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--reference", type=Path, required=True)
@@ -73,7 +132,7 @@ def main():
         results.append({"dtype": str(dtype), "std": std, "scale": scale,
                         "legacy_bitwise_equal": True, "graph_replay_passed": True,
                         "mean": output.float().mean().item(), "sample_std": output.float().std().item()})
-    result = {"reference_torch": reference["torch"], "current_torch": torch.__version__, "cases": results}
+    result = {"reference_torch": reference["torch"], "current_torch": torch.__version__, "cases": results, "position_cases": position_cases(initialize_recurrent_state)}
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 

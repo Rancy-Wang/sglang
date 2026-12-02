@@ -807,6 +807,8 @@ class R32CycleGraph(MixedCycleGraph):
         self.prepare_role("pre", zeros)
         # Prelude is deterministic in token/prefix. Only first-phase target
         # injection and latent state are retained; later phases carry them.
+        draft_token = self.last(self.chain, self.spec_len - 1)
+        fb.input_ids.copy_(torch.cat((self.tokens, draft_token[:, None]), 1).flatten())
         embedded = torch.cat((torch.nn.functional.embedding(self.tokens, self.worker.embedding_table),
                               hidden[:, width:]), 1).flatten(0, 1)
         with forward_context(ForwardContext(self.runner.attn_backend)):

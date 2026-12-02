@@ -9,6 +9,8 @@ from copy import deepcopy
 import math
 
 import torch
+import triton
+import triton.language as tl
 from torch import nn
 from torch.nn import functional as F
 
@@ -24,22 +26,56 @@ from sglang.srt.model_executor.forward_context import ForwardContext, forward_co
 from sglang.srt.model_loader.weight_utils import default_weight_loader
 from sglang.srt.models.llama import LlamaDecoderLayer
 from sglang.srt.models.olmo2 import Olmo2DecoderLayer
-from sglang.srt.runtime_context import get_parallel, get_spec
+from sglang.srt.runtime_context import get_device, get_parallel, get_spec
 from sglang.srt.utils import add_prefix
 
 
-def initialize_recurrent_state(injected, std, scale):
+@triton.jit
+def _position_uniform(Out, Positions, Tokens, SEED: tl.constexpr,
+                      HIDDEN: tl.constexpr, STRIDE: tl.constexpr,
+                      LOW: tl.constexpr, HIGH: tl.constexpr, BLOCK: tl.constexpr):
+    row, tile = tl.program_id(0), tl.program_id(1)
+    column = tile * BLOCK + tl.arange(0, BLOCK)
+    position = tl.load(Positions + row).to(tl.uint64)
+    token = tl.load(Tokens + row).to(tl.uint32)
+    # Independent domain from token sampling; invariant to launch shape/packing.
+    key = (SEED ^ 0x51A7E9D3) ^ (token * 0x9E3779B9)
+    uniform = tl.rand(key, position * HIDDEN + column)
+    dtype = Out.dtype.element_ty
+    low = tl.full((), LOW, tl.float32).to(dtype).to(tl.float32)
+    high = tl.full((), HIGH, tl.float32).to(dtype).to(tl.float32)
+    span = (high - low).to(dtype).to(tl.float32)
+    value = (uniform * span + low).to(dtype)
+    # PyTorch's CUDA uniform kernel rounds bounds to the output dtype and
+    # redirects a rounded upper endpoint to the lower endpoint.
+    value = tl.where(value.to(tl.float32) == high, low.to(dtype), value)
+    tl.store(Out + row * STRIDE + column, value, column < HIDDEN)
+
+
+def initialize_recurrent_state(injected, std, scale, *, positions=None, tokens=None, seed=0):
     """Checkpoint's Torch2.8 inverse-CDF initializer, safe inside CUDA Graphs.
 
     Newer torch.nn.init.trunc_normal_ uses a data-dependent rejection loop.
     Preserve the released checkpoint's preliminary normal draw and BF16
     operation order rather than silently using zero or an untruncated latent.
+    With positions/tokens, a counter-based stream defines the same marginal
+    distribution independently of batching. It intentionally does not reproduce
+    the old global generator's seeded sequence or discarded preliminary draw.
     """
-    hidden = torch.randn_like(injected)
+    positional = positions is not None
+    if positional and (tokens is None or positions.shape != tokens.shape or len(tokens) != len(injected)):
+        raise ValueError("Position-keyed latent state requires one token and position per row")
+    hidden = torch.empty_like(injected) if positional else torch.randn_like(injected)
     if std > 0:
         lower = (1.0 + math.erf(-3.0 / math.sqrt(2.0))) / 2.0
         upper = (1.0 + math.erf(3.0 / math.sqrt(2.0))) / 2.0
-        hidden.uniform_(2.0 * lower - 1.0, 2.0 * upper - 1.0)
+        if positional:
+            _position_uniform[(len(hidden), triton.cdiv(hidden.shape[-1], 256))](
+                hidden, positions, tokens, int(seed), hidden.shape[-1], hidden.stride(0),
+                2.0 * lower - 1.0, 2.0 * upper - 1.0, 256,
+            )
+        else:
+            hidden.uniform_(2.0 * lower - 1.0, 2.0 * upper - 1.0)
         hidden.erfinv_().mul_(std * math.sqrt(2.0)).add_(0.0)
         hidden.clamp_(min=-3.0 * std, max=3.0 * std)
         if scale != 1:
@@ -157,6 +193,7 @@ class RavenForCausalLM(nn.Module):
                 "Native Raven currently requires TP=PP=1, unquantized weights"
             )
         self.config = config
+        self.recurrent_seed = int(get_device().random_seed or 0)
         self.start_layer, self.end_layer = 0, config.logical_attention_layers
         self.layout = "huginn" if getattr(config, "qk_bias", False) else (
             "olmo2" if config.head_dim == 128 else "llama"
@@ -273,7 +310,9 @@ class RavenForCausalLM(nn.Module):
         injected = self._blocks(
             self.pre, injected * scale, positions, [(0, 0, len(input_ids), batch, None)]
         )
-        hidden = initialize_recurrent_state(injected, float(self.config.init_values["std"]), scale)
+        state_kwargs = (dict(positions=positions, tokens=input_ids, seed=self.recurrent_seed)
+                        if self.config.recurrent_init_mode == "position" else {})
+        hidden = initialize_recurrent_state(injected, float(self.config.init_values["std"]), scale, **state_kwargs)
         return hidden, injected
 
     def advance_recurrent(self, hidden, positions, groups, injected=None):
