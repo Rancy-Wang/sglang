@@ -7,6 +7,7 @@ only in the configured shallow layers. Draft hidden state never enters target.
 
 import os
 from contextlib import nullcontext
+from dataclasses import dataclass
 
 import torch
 
@@ -21,7 +22,17 @@ from sglang.srt.model_executor.forward_context import ForwardContext, forward_co
 from sglang.srt.runtime_context import get_parallel
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
-from .sampling import draw, probabilities, reject_sample, verify_block
+from .lcs_utils import draw, probabilities, reject_sample, verify_block
+
+
+@dataclass
+class Context:
+    req: object
+    row: int
+    length: int
+    greedy: bool
+    cycles: int = 0
+    generated: int = 0
 
 
 class RequestBank:

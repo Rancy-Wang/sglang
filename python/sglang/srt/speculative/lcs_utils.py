@@ -1,0 +1,154 @@
+"""LCS argument validation, proposal sampling and captured linear dispatch."""
+
+import torch
+
+
+
+def _active():
+    from sglang.srt.model_executor.forward_context import (
+        get_forward_context, has_forward_context,
+    )
+
+    return has_forward_context() and get_forward_context().use_lcs_v2_linear
+
+
+class LinearMethod:
+    def __init__(self, original):
+        self.original = original
+
+    def __getattr__(self, name):
+        return getattr(self.original, name)
+
+    def apply(self, layer, x, bias=None):
+        from sglang.kernels.ops.gemm.lcs_v2 import matmul
+
+        if _active():
+            return matmul(x, layer.weight.T, x.dtype, bias)
+        return self.original.apply(layer, x, bias)
+
+
+class LMHeadMethod:
+    """Keep the standard logits gather/softcap and only specialize its GEMM."""
+
+    def __init__(self, original, fp32_output):
+        self.original = original
+        self.fp32_output = fp32_output
+
+    def __call__(self, hidden, head, bias=None):
+        from sglang.kernels.ops.gemm.lcs_v2 import matmul
+
+        if _active():
+            dtype = torch.float32 if self.fp32_output else hidden.dtype
+            return matmul(hidden, head.weight.T, dtype, bias)
+        return self.original(hidden, head, bias)
+
+
+def install(model):
+    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    for module in model.modules():
+        method = getattr(module, "quant_method", None)
+        if type(method) is UnquantizedLinearMethod:
+            module.quant_method = LinearMethod(method)
+    processor = model.logits_processor
+    processor._compute_lm_head = LMHeadMethod(
+        processor._compute_lm_head, processor.use_fp32_lm_head
+    )
+
+
+def probabilities(logits, temperature, top_p):
+    # Parameters have trailing singleton vocab axis and may vary by request.
+    greedy = temperature == 0
+    p = torch.softmax(logits.float() / temperature.clamp_min(1.e-20), -1)
+    ordered, indices = torch.sort(p, descending=True, dim=-1)
+    keep = (ordered.cumsum(-1) - ordered) <= top_p
+    ordered = ordered * keep
+    ordered = ordered / ordered.sum(-1, keepdim=True).clamp_min(1.e-30)
+    p = torch.zeros_like(p).scatter(-1, indices, ordered)
+    onehot = torch.zeros_like(p).scatter(-1, logits.argmax(-1, keepdim=True), 1.)
+    return torch.where(greedy, onehot, p)
+
+
+def draw(p, uniform):
+    # Random numbers are supplied by the caller, so TP ranks share decisions.
+    # Clamp the final cdf for rounding at 1 and avoid zero-mass leading bins.
+    cdf = p.double().cumsum(-1)
+    total = cdf[..., -1]
+    threshold = torch.minimum(uniform.double() * total, torch.nextafter(total, torch.zeros_like(total)))
+    return (cdf <= threshold.unsqueeze(-1)).sum(-1).clamp_max(p.shape[-1] - 1)
+
+
+def reject_sample(p, q, token, acceptance_uniform, residual_uniform):
+    p, q = p.double(), q.double()
+    p = p / p.sum(-1, keepdim=True)
+    q = q / q.sum(-1, keepdim=True).clamp_min(1.e-300)
+    pt = p.gather(-1, token.unsqueeze(-1)).squeeze(-1)
+    qt = q.gather(-1, token.unsqueeze(-1)).squeeze(-1)
+    accepted = (qt > 0) & (acceptance_uniform * qt < pt)
+    residual = (p - q).clamp_min(0)
+    mass = residual.sum(-1, keepdim=True)
+    # Zero mass implies p=q in exact arithmetic, so rejection is unreachable.
+    law = torch.where(mass > 0, residual / mass.clamp_min(1.e-30), p)
+    replacement = draw(law, residual_uniform)
+    return accepted, torch.where(accepted, token, replacement)
+
+
+def verify_block(target, proposals, tokens, width, uniforms):
+    """Verify [anchor,d1,d2,d3], emit accepted drafts plus one correction.
+
+    target/proposals: [B,4,V]/[B,3,V]; tokens: [B,4]. width includes
+    the already emitted anchor. Returns emitted tokens, materialized count and
+    first rejected edge (-1 for all accepted). Padding never affects the result.
+    """
+    batch = tokens.shape[0]
+    count = torch.ones_like(width)
+    rejected = torch.full_like(width, -1)
+    active = torch.ones_like(width, dtype=torch.bool)
+    correction = draw(target[:, 0], uniforms[:, 0, 1])
+    output = torch.zeros_like(tokens)
+    for j in range(3):
+        valid = active & (j + 1 < width)
+        ok, result = reject_sample(target[:, j], proposals[:, j], tokens[:, j + 1],
+                                   uniforms[:, j, 0], uniforms[:, j, 1])
+        output[:, j] = torch.where(valid, result, correction)
+        rejected = torch.where(valid & ~ok, j, rejected)
+        correction = torch.where(valid, result, correction)
+        count = count + (valid & ok).to(count.dtype)
+        active = valid & ok
+        correction = torch.where(active, draw(target[:, j + 1], uniforms[:, j + 1, 1]), correction)
+    output[:, 3] = correction
+    # Place the correction at the first unaccepted position; later output is masked.
+    output.scatter_(1, (count - 1).unsqueeze(1), correction.unsqueeze(1))
+    return output, count, rejected
+
+def handle_server_args(server_args):
+    from sglang.srt.arg_groups.overrides import declare_resolution, model_config_of, resolving_view
+    from sglang.srt.speculative.loopspec.config import handle_server_args as base_validate
+    # Same native recurrent scheduler, model, backend and ownership constraints.
+    base_validate(server_args)
+    cfg = resolving_view(server_args)
+    model = model_config_of(server_args).hf_config
+    if model.total_ut_steps != 4 or model.num_hidden_layers != 48:
+        raise ValueError('LCS-v2 currently requires Ouro R4 with 48 core layers')
+    if not 0 <= cfg.lcs_decoupled_layers <= 48:
+        raise ValueError('lcs_decoupled_layers must be between 0 and 48')
+    if cfg.dtype not in ('bfloat16', 'bf16') or cfg.kv_cache_dtype not in ('auto','bf16','bfloat16'):
+        raise ValueError('LCS-v2 requires explicit BF16 model dtype and BF16 KV')
+    if cfg.loopvq_codebook_dir or getattr(cfg,'specvq_codebook_dir',None):
+        raise ValueError('LCS-v2 BF16 does not support KV quantization')
+    if not cfg.disable_overlap_schedule:
+        raise ValueError('LCS-v2 currently requires --disable-overlap-schedule')
+    declare_resolution(server_args, 'lcs_v2', speculative_num_draft_tokens=4,
+                       speculative_num_steps=3, speculative_eagle_topk=1)
+
+
+def validate_request(params, obj):
+    from sglang.srt.speculative.loopspec.config import validate_request as base_validate
+    base_validate(params,obj)
+    from sglang.srt.sampling.sampling_params import TOP_K_ALL
+    if (params.frequency_penalty or params.presence_penalty or params.repetition_penalty != 1
+            or params.min_new_tokens or params.min_p or params.logit_bias
+            or params.top_k not in (-1,1,TOP_K_ALL)):
+        raise ValueError('LCS-v2 supports temperature/top-p and greedy; penalties/min-p/top-k are unsupported')
+    if getattr(obj,'return_logprob',False):
+        raise ValueError('LCS-v2 logprob output is not implemented')

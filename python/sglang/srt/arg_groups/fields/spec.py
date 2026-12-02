@@ -30,7 +30,7 @@ class Spec(msgspec.Struct):
     # -------------------------------------------------------------------------
     speculative_algorithm: A[
         Optional[str],
-        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, LCS_V2. Or any name registered via `SpeculativeAlgorithm.register`.",
+        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, LCS (legacy alias: LCS_V2). Or any name registered via `SpeculativeAlgorithm.register`.",
     ] = None
     speculative_draft_depth: A[
         Optional[list[int]],

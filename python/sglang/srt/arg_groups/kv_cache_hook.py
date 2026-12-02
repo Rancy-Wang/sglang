@@ -45,7 +45,7 @@ def handle_loopvq_compatibility(server_args: Any) -> None:
             raise ValueError("The optimized Ouro decode profile requires an Ouro model.")
         if cfg.dtype not in ("auto", "bf16", "bfloat16") or cfg.kv_cache_dtype not in ("auto", "bf16", "bfloat16"):
             raise ValueError("The optimized Ouro decode profile requires BF16 model and KV.")
-        if set(attention_backends_of(cfg)) != {"triton"} or cfg.speculative_algorithm not in (None, "LOOPSPEC", "LCS_V2"):
+        if set(attention_backends_of(cfg)) != {"triton"} or cfg.speculative_algorithm not in (None, "LOOPSPEC", "LCS", "LCS_V2"):
             raise ValueError("The optimized Ouro decode profile requires Triton with AR, LoopSpec or LCS-v2.")
         expected_splits = 48 if cfg.loopvq_codebook_dir else 8
         if cfg.triton_attention_num_kv_splits != expected_splits:

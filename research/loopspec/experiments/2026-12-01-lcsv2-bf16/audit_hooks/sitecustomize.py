@@ -16,10 +16,10 @@ try:
     reference_path = Path(os.environ['SGLANG_LCS_AUDIT_REFERENCE'])
     references = json.loads(reference_path.read_text())
     lookup = {tuple(x): y for x,y in zip(references['input_ids'],references['output_ids'],strict=True)}
-    from sglang.srt.speculative.lcs_v2_worker import LCSV2Worker
-    from sglang.srt.speculative.lcs_v2.runtime import CycleGraph
-    allocate = LCSV2Worker.alloc_memory_pool
-    prefill = LCSV2Worker.finish_recurrent_prefill
+    from sglang.srt.speculative.lcs_worker import LCSWorker
+    from sglang.srt.speculative.lcs_info import CycleGraph
+    allocate = LCSWorker.alloc_memory_pool
+    prefill = LCSWorker.finish_recurrent_prefill
     tick = CycleGraph.run_tick
     finish = CycleGraph.finish
 
@@ -67,8 +67,8 @@ try:
         finish(self,torch.where(active[:,None],forced,law))
         self.bank.audit_offset.index_copy_(0,self.bank_ids,offset+torch.where(active,self.counts,0))
 
-    LCSV2Worker.alloc_memory_pool = audit_allocate
-    LCSV2Worker.finish_recurrent_prefill = audit_prefill
+    LCSWorker.alloc_memory_pool = audit_allocate
+    LCSWorker.finish_recurrent_prefill = audit_prefill
     CycleGraph.run_tick = audit_tick
     CycleGraph.finish = audit_finish
     print('LCS TARGET AUDIT: TEACHER FORCING; NOT GENERATION OR PERFORMANCE',file=sys.stderr,flush=True)

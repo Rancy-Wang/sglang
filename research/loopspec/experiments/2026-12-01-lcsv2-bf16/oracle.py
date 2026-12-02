@@ -17,7 +17,7 @@ def module(name, path):
 
 
 def sampling():
-    m = module('lcs_sampling', 'python/sglang/srt/speculative/lcs_v2/sampling.py')
+    m = module('lcs_sampling', 'python/sglang/srt/speculative/lcs_utils.py')
     torch.manual_seed(817)
     n = 200000
     results = []
@@ -51,7 +51,7 @@ def sampling():
     weights = torch.tensor([[.1,.2,0.]],dtype=torch.float32)
     assert m.draw(weights,torch.tensor([.99999994])).item() == 1
     from sglang.srt.sampling.sampling_params import SamplingParams, TOP_K_ALL
-    from sglang.srt.speculative.lcs_v2.config import validate_request
+    from sglang.srt.speculative.lcs_utils import validate_request
     from types import SimpleNamespace
     for temperature,top_k in ((0,1),(1,-1)):
         params=SamplingParams(temperature=temperature,top_k=top_k,top_p=.7)

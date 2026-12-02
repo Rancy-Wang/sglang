@@ -11,7 +11,7 @@ import triton
 from sglang.kernels.ops.gemm.lcs_v2 import matmul
 from sglang.srt.batch_invariant_ops.batch_invariant_ops import _matmul_persistent_triton
 from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
-from sglang.srt.speculative.lcs_v2.linear import LMHeadMethod
+from sglang.srt.speculative.lcs_utils import LMHeadMethod
 
 
 def check():

@@ -34,7 +34,7 @@ def use_recurrent_execution(model, server_args):
     return (
         getattr(model, "supports_recurrent_execution", False)
         and (not server_args.loopvq_codebook_dir or server_args.page_size == 1)
-        and server_args.speculative_algorithm in (None, "LOOPSPEC", "LCS_V2")
+        and server_args.speculative_algorithm in (None, "LOOPSPEC", "LCS", "LCS_V2")
         and server_args.tp_size in (1, 2)
         and (server_args.pp_size, server_args.dp_size,
              server_args.attn_cp_size) == (1, 1, 1)

@@ -140,7 +140,10 @@ def handle_speculative_decoding(server_args: ServerArgs) -> None:
         declare_resolution(
             server_args,
             "handle_speculative_decoding",
-            speculative_algorithm=cfg.speculative_algorithm.upper(),
+            speculative_algorithm=(
+                "LCS" if cfg.speculative_algorithm.upper() == "LCS_V2"
+                else cfg.speculative_algorithm.upper()
+            ),
         )
 
     kwargs = {}

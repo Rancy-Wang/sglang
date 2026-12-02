@@ -96,8 +96,11 @@ class CustomSpecAlgo:
     def is_ngram(self) -> bool:
         return False
 
-    def is_lcs_v2(self) -> bool:
+    def is_lcs(self) -> bool:
         return False
+
+    def is_lcs_v2(self) -> bool:
+        return self.is_lcs()
 
     def is_loopspec(self) -> bool:
         return False
@@ -199,7 +202,7 @@ def _reserved_names() -> frozenset:
     """
     from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
-    return frozenset(algo.name for algo in SpeculativeAlgorithm) | _RESERVED_ALIASES
+    return frozenset(SpeculativeAlgorithm.__members__) | _RESERVED_ALIASES
 
 
 def _assert_custom_spec_algo_conforms(spec_class: Type[CustomSpecAlgo]) -> None:

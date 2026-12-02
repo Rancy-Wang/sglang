@@ -1,0 +1,23 @@
+{
+  "baseline": "f5f32f281f5322b793d1e09179433ec165f50d43",
+  "definition_count": 14,
+  "definitions": [
+    "Context",
+    "LCSWorker",
+    "RequestBank",
+    "CycleGraph",
+    "_active",
+    "LinearMethod",
+    "LMHeadMethod",
+    "install",
+    "probabilities",
+    "draw",
+    "reject_sample",
+    "verify_block",
+    "handle_server_args",
+    "validate_request"
+  ],
+  "result": "PASS",
+  "normalization": "class LCSV2Worker renamed LCSWorker; import placement ignored; all executable non-import AST unchanged",
+  "scope": "static migration/syntax only; no torch/CUDA execution"
+}

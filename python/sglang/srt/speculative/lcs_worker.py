@@ -7,7 +7,6 @@ import logging
 import json
 import os
 import time
-from dataclasses import dataclass
 from types import SimpleNamespace
 import torch
 
@@ -16,24 +15,14 @@ from sglang.srt.managers.utils import GenerationBatchResult
 from sglang.srt.runtime_context import get_exec, get_parallel, get_spec
 from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.info import LoopSpecInput
-from sglang.srt.speculative.lcs_v2.runtime import RequestBank, CycleGraph
-from sglang.srt.speculative.lcs_v2.linear import install as install_decode_linear
+from sglang.srt.speculative.lcs_info import Context, RequestBank, CycleGraph
+from sglang.srt.speculative.lcs_utils import install as install_decode_linear
 from sglang.srt.utils.recurrent_trace import span
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass
-class Context:
-    req: object
-    row: int
-    length: int
-    greedy: bool
-    cycles: int = 0
-    generated: int = 0
-
-
-class LCSV2Worker(BaseSpecWorker):
+class LCSWorker(BaseSpecWorker):
     # The validated synchronous/no-mixed-chunk path carries owned lengths and
     # tokens directly in LoopSpecInput. No forward consumes FutureMap here.
     uses_recurrent_future_map = False

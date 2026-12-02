@@ -8,7 +8,7 @@ import itertools
 from pathlib import Path
 from types import SimpleNamespace as NS
 import torch
-from sglang.srt.speculative.lcs_v2 import runtime
+from sglang.srt.speculative import lcs_info as runtime
 
 
 def check(capture,greedy):

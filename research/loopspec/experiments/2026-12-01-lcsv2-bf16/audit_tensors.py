@@ -115,10 +115,10 @@ def install(system):
 
         TpModelWorker.sample_generation = sample_and_save
     else:
-        from sglang.srt.speculative.lcs_v2_worker import LCSV2Worker
+        from sglang.srt.speculative.lcs_worker import LCSWorker
 
         processor = LogitsProcessor.forward
-        publish = LCSV2Worker._publish_cycle
+        publish = LCSWorker._publish_cycle
 
         def capture_logits(
             self, input_ids, hidden_states, lm_head, metadata, *args, **kwargs
@@ -155,4 +155,4 @@ def install(system):
             return publish(self, planned, graph, accepted, host_output, on_publish)
 
         LogitsProcessor.forward = capture_logits
-        LCSV2Worker._publish_cycle = publish_and_save
+        LCSWorker._publish_cycle = publish_and_save

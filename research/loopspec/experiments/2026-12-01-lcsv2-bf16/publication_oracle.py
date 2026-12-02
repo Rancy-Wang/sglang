@@ -11,11 +11,11 @@ from types import SimpleNamespace as NS
 import torch
 
 from sglang.srt.managers.scheduler_components.recurrent import RecurrentScheduler
-from sglang.srt.speculative.lcs_v2_worker import Context, LCSV2Worker
+from sglang.srt.speculative.lcs_worker import Context, LCSWorker
 
 
 def check(publish):
-    worker = LCSV2Worker.__new__(LCSV2Worker)
+    worker = LCSWorker.__new__(LCSWorker)
     worker.host_timing = False
     worker.use_graphs = True
     worker.output_host = torch.empty(24, dtype=torch.int64, pin_memory=True)

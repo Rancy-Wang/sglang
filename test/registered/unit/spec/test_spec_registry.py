@@ -48,6 +48,21 @@ class TestFromString(_RegistryIsolated):
             SpeculativeAlgorithm.from_string("eagle"), SpeculativeAlgorithm.EAGLE
         )
 
+    def test_lcs_canonical_name_and_legacy_alias(self):
+        for name in ("LCS", "lcs", "LcS", "LCS_V2", "lcs_v2"):
+            algo = SpeculativeAlgorithm.from_string(name)
+            self.assertIs(algo, SpeculativeAlgorithm.LCS)
+            self.assertEqual(algo.name, "LCS")
+            self.assertTrue(algo.is_lcs())
+            self.assertTrue(algo.is_lcs_v2())
+        self.assertFalse(SpeculativeAlgorithm.DFLASH.is_lcs())
+
+    def test_lcs_alias_cannot_be_shadowed_by_plugin(self):
+        for name in ("LCS", "LCS_V2"):
+            self.assertIn(name, _reserved_names())
+            with self.assertRaises(ValueError):
+                SpeculativeAlgorithm.register(name)(lambda args: MagicMock)
+
     def test_unknown_name_raises(self):
         with self.assertRaisesRegex(ValueError, "Unknown speculative algorithm"):
             SpeculativeAlgorithm.from_string("NOT_REGISTERED")
