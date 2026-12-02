@@ -1,0 +1,280 @@
+"""Isolated native-service greedy parity; no teacher forcing or ULP allowance.
+
+Dynamic arrival exercises scheduler lifetimes. It does not, by itself, prove
+mixed-depth execution; that separate gate requires execution/profile evidence.
+"""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import time
+from urllib.request import Request, urlopen
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+def http(url, route, payload=None, timeout=1800):
+    body = None if payload is None else json.dumps(payload).encode()
+    return urlopen(Request(url + route, data=body,
+                           headers={"Content-Type": "application/json"}), timeout=timeout)
+
+
+def gpu_snapshot(gpus):
+    fields = "index,uuid,name,memory.used,utilization.gpu"
+    return subprocess.check_output(
+        ["nvidia-smi", "-i", gpus, f"--query-gpu={fields}",
+         "--format=csv,noheader,nounits"], text=True)
+
+
+def require_idle(gpus):
+    snapshot = gpu_snapshot(gpus)
+    rows = [line.split(",") for line in snapshot.strip().splitlines()]
+    if len(rows) != len(gpus.split(",")) or any(int(row[3]) != 0 for row in rows):
+        raise RuntimeError(f"Selected GPUs must be 0 MiB before launch:\n{snapshot}")
+    return snapshot
+
+
+def fixtures(model):
+    from transformers import AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)
+    questions = [
+        "Compute 17 times 23 and explain your calculation.",
+        "Find the sum of the first 20 positive odd integers.",
+        "Explain why there are infinitely many prime numbers.",
+        "Solve x squared minus 5x plus 6 equals zero.",
+        "Compare the fractions 7/11 and 9/14 using integer arithmetic.",
+        "How many ways can three distinct books be ordered on a shelf?",
+        "Find the area of a right triangle with legs 9 and 12.",
+        "Explain the difference between a necessary and a sufficient condition.",
+    ]
+    prompts = []
+    for question in questions:
+        messages = [{"role": "user", "content": question}]
+        if not tok.chat_template:
+            raise ValueError("Checkpoint has no chat template; define and record one explicitly")
+        rendered = tok.apply_chat_template(messages, tokenize=False,
+                                           enable_thinking=True, add_generation_prompt=True)
+        if "Ouro-2.6B-Thinking" in str(model) and "<think>" not in rendered:
+            raise AssertionError("Thinking prompt missing <think>")
+        prompts.append({"messages": messages, "rendered": rendered,
+                        "input_ids": tok.encode(rendered, add_special_tokens=False)})
+    return {"model": str(model), "chat_template": tok.chat_template,
+            "enable_thinking": True, "prompts": prompts}
+
+
+def generate(url, case, delay=0):
+    if delay:
+        time.sleep(delay)
+    sent = time.perf_counter()
+    payload = {"rid": case["rid"], "input_ids": case["input_ids"], "stream": True,
+               "sampling_params": case["sampling_params"]}
+    output, events, final = [], [], None
+    with http(url, "/generate", payload) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            raw = line[5:].strip()
+            if raw == b"[DONE]":
+                break
+            final = json.loads(raw)
+            if "error" in final:
+                raise RuntimeError(final)
+            count = final["meta_info"]["completion_tokens"]
+            current = final.get("output_ids", [])
+            output = current if len(current) == count else output + current
+            if len(output) != count:
+                raise AssertionError((case["rid"], len(output), count))
+            events.append({"time": time.perf_counter(), "tokens": count})
+    if final is None or not events or not final["meta_info"].get("finish_reason"):
+        raise AssertionError((case["rid"], "incomplete stream", final))
+    if len(output) > case["sampling_params"]["max_new_tokens"]:
+        raise AssertionError((case["rid"], "generation budget exceeded"))
+    return {**case, "sent": sent, "output_ids": output,
+            "events": events, "meta": final["meta_info"]}
+
+
+def parity(reference, candidate):
+    by_id = {row["rid"]: row for row in reference}
+    other = {row["rid"]: row for row in candidate}
+    if len(by_id) != len(reference) or len(other) != len(candidate):
+        raise ValueError("Duplicate request identities in parity input")
+    if by_id.keys() != other.keys():
+        raise ValueError("Parity inputs do not contain the same requests")
+    outcomes = []
+    for rid, ar in by_id.items():
+        row = other[rid]
+        if ar["input_ids"] != row["input_ids"] or ar["sampling_params"] != row["sampling_params"]:
+            raise ValueError(f"Unpaired input or sampling parameters: {rid}")
+        left, right = ar["output_ids"], row["output_ids"]
+        first = next((i for i, (a, b) in enumerate(zip(left, right)) if a != b), None)
+        if first is None and len(left) != len(right):
+            first = min(len(left), len(right))
+        stop_equal = ar["meta"]["finish_reason"] == row["meta"]["finish_reason"]
+        outcomes.append({"rid": rid, "passed": first is None and stop_equal,
+                         "first_difference": first, "ar_length": len(left),
+                         "candidate_length": len(right), "stop_equal": stop_equal})
+    return {"passed": bool(outcomes) and all(row["passed"] for row in outcomes),
+            "requests": outcomes, "criterion": "exact token IDs and finish reason"}
+
+
+def metrics(rows):
+    firsts = [next(e["time"] for e in r["events"] if e["tokens"] > 0) for r in rows]
+    start, end = max(firsts), max(r["events"][-1]["time"] for r in rows)
+    consumed = [max((e["tokens"] for e in r["events"] if e["time"] <= start), default=0)
+                for r in rows]
+    counts = [len(r["output_ids"]) for r in rows]
+    valid = end > start and all(0 < n < total for n, total in zip(consumed, counts))
+    e2e = end - min(r["sent"] for r in rows)
+    return {"output_tokens": sum(counts), "e2e_seconds": e2e,
+            "e2e_tokens_s": sum(counts) / e2e,
+            "decode_interval_valid": valid,
+            "decode_tokens_s": (sum(counts) - sum(consumed)) / (end - start) if valid else None,
+            "tokens_before_decode_interval": consumed,
+            "definition": "client wall time; decode starts after every request's first token",
+            "request_acceptance": [{k: v for k, v in row["meta"].items() if k.startswith("spec_")}
+                                   for row in rows]}
+
+
+def workload(url, fixture, directory):
+    results = []
+    # A second wave tests slot reuse after the first dynamic cohort has exited.
+    for mode, limits in (("single", [128]), ("static", [128] * 8),
+                         ("dynamic", [128, 16, 96, 8, 64, 32, 128, 24]),
+                         ("reuse", [32, 8, 64, 16])):
+        cases = [{"rid": f"{mode}-{i}", "mode": mode,
+                  "input_ids": fixture["prompts"][i]["input_ids"],
+                  "sampling_params": {"temperature": 0, "top_k": 1, "top_p": 1,
+                                      "ignore_eos": False, "max_new_tokens": limit}}
+                 for i, limit in enumerate(limits)]
+        with ThreadPoolExecutor(max_workers=len(cases)) as executor:
+            futures = [executor.submit(generate, url, case,
+                                       i * .15 if mode in ("dynamic", "reuse") else 0)
+                       for i, case in enumerate(cases)]
+            rows = [future.result() for future in futures]
+        save(directory / f"{mode}.json", rows)
+        save(directory / f"{mode}-metrics.json", metrics(rows))
+        results.extend(rows)
+    return results
+
+
+def command(args, method):
+    cmd = [args.python, "-m", "sglang.launch_server", "--model-path", str(args.model),
+           "--trust-remote-code", "--host", "127.0.0.1", "--port", str(args.port),
+           "--tp-size", str(len(args.gpus.split(","))), "--dtype", "bfloat16",
+           "--context-length", "8192", "--max-running-requests", "8",
+           "--mem-fraction-static", ".80", "--disable-radix-cache", "--page-size", "1",
+           "--chunked-prefill-size", "512", "--attention-backend", "triton",
+           "--sampling-backend", "pytorch", "--disable-overlap-schedule",
+           "--return-output-ids", "--incremental-streaming-output", "--stream-interval", "1",
+           "--random-seed", "0", "--cuda-graph-backend-decode", "full",
+           "--cuda-graph-bs-decode", "1", "2", "4", "8",
+           "--cuda-graph-backend-prefill", "disabled", "--enable-fp32-lm-head"]
+    if "Ouro" in str(args.model):
+        cmd += ["--ouro-decode-profile", "optimized", "--triton-attention-num-kv-splits", "8"]
+    if method == "lcs":
+        cmd += ["--speculative-algorithm", "LCS", "--lcs-decoupled-layers", "4"]
+    elif method != "ar":
+        raise ValueError(f"No validated service adapter for {method}")
+    return cmd
+
+
+def run(args, method, fixture):
+    directory = args.output / method
+    directory.mkdir(parents=True, exist_ok=False)
+    snapshot = require_idle(args.gpus)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", args.port))
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=args.gpus, OMP_NUM_THREADS="4",
+               PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(args.repo / "python"),
+               SGLANG_CACHE_DIR=str(args.output / "cache"))
+    # Match the established BF16 profile for BOTH AR and LCS; record its source.
+    if args.invariant:
+        env.update(SPECVQ_GEMM_FULL_PRECISION="1", SPECVQ_INVARIANT_MATH="1")
+        env["PYTHONPATH"] = str(args.repo / "research/loopspec/experiments/2026-11-30-specvq/hooks") + ":" + env["PYTHONPATH"]
+    cmd = command(args, method)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.repo, text=True).strip()
+    save(directory / "launch.json", {"command": cmd, "sha": sha, "gpu": snapshot,
+         "host": socket.gethostname(), "env": {k: env.get(k) for k in
+         ("PYTHONPATH", "CUDA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME",
+          "SGLANG_CACHE_DIR", "SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH")},
+         "weights": {"target": str(args.model), "draft": None, "floodgate": None}})
+    process = None
+    url = f"http://127.0.0.1:{args.port}"
+    try:
+        with (directory / "server.log").open("w") as log:
+            process = subprocess.Popen(cmd, cwd=args.repo, env=env, stdout=log,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+        save(directory / "process.json", {"pid": process.pid})
+        deadline = time.monotonic() + 1800
+        while True:
+            if process.poll() is not None:
+                raise RuntimeError(f"Server exited {process.returncode}; see {directory / 'server.log'}")
+            try:
+                with http(url, "/get_server_info", timeout=5) as response:
+                    save(directory / "server-info.json", json.load(response))
+                break
+            except (OSError, ValueError):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Server readiness deadline exceeded")
+                time.sleep(1)
+        rows = workload(url, fixture, directory)
+        save(directory / "outputs.json", rows)
+        save(directory / "execution.json", {"completed": True, "sha": sha,
+             "mixed_depth_execution_verified": False,
+             "note": "Arrival/reuse workload only; mixed-depth evidence is a separate gate"})
+        return rows
+    except Exception as error:
+        save(directory / "execution.json", {"completed": False, "error": repr(error), "sha": sha})
+        raise
+    finally:
+        if process is not None and process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=30)
+        time.sleep(2)
+        save(directory / "gpu-after.json", {"snapshot": gpu_snapshot(args.gpus)})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--gpus", required=True)
+    parser.add_argument("--port", type=int, default=31561)
+    parser.add_argument("--python", default=sys.executable)
+    parser.add_argument("--invariant", action="store_true")
+    args = parser.parse_args()
+    if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
+        parser.error("This task only allocates physical GPUs 0,1,2,3,6")
+    args.output = args.output.resolve()
+    args.output.mkdir(parents=True, exist_ok=False)
+    fixture = fixtures(args.model)
+    save(args.output / "fixture.json", fixture)
+    save(args.output / "fixture-sha.json", {"sha256": hashlib.sha256(
+        (args.output / "fixture.json").read_bytes()).hexdigest()})
+    reference = run(args, "ar", fixture)
+    candidate = run(args, "lcs", fixture)
+    result = parity(reference, candidate)
+    result["mixed_depth_execution_verified"] = False
+    save(args.output / "parity.json", result)
+    print(json.dumps(result, indent=2))
+    return 0 if result["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -52,3 +52,28 @@
 - Explicit auditable SSH command accepted, using live X5 ControlMaster /tmp/loopspec-avail-1202-%C (master PID 7401), after opaque interactive write_stdin was rejected. Original interactive sessions retained. Added reusable A12 command-channel master /tmp/loopspec-lcs-engineering-a12, via the same X5 socket; no repeated independent X5 authentication.
 - A12 nvidia-smi: all eight GPUs 0 MiB at preflight. Restrict allocation to {0,1,2,3,6}, recheck before launch. Host RAM available 1.9 TiB, swap used 426 MiB.
 - Target checkout clean on loopspec-test at ad5e92f8154692182617dbbc392a8348cc88603a, origin user's fork. Provided Python currently imports site-packages SGLang, Torch 2.8.0+cu128 / Transformers 4.57.1; repo requires newer APIs. Verify with source mapping before choosing an isolated dependency remedy; do not overwrite shared environment or old experiment directories.
+
+### E1 remote verification in progress
+
+- Source SHA 6cb14e2c10a661a803e6690e993824ebc1ddc6d1 synchronized locally/origin/A12.
+- Correct dependency environment (read-only reuse): /homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin/python (Python 3.12, Torch 2.14.1+cu130, Transformers 5.19.0); requires existing environment/compat and cuda13 library paths. The user-specified Python 3.11 environment fails before algorithm import, recorded above. No shared dependency changes and no driver changes.
+- New logs/cache root: /homes/ruoxi07/lcs-lcsh-20261202. PYTHONDONTWRITEBYTECODE=1, XDG_CACHE_HOME and SGLANG_CACHE_DIR redirected. No old experiment writes.
+- Registry suite: 28 passed, 1 failed. New alias tests pass; existing custom-hook fixture lacks speculative_draft_depth, fails before changed normalization. Do not report the whole suite as passed.
+- GPU0 attention/commit/sampling oracle exit0; GPU0 complete cycle oracle exit0 (eager/graph, greedy/sampling, request reuse, EOS, joint distributions).
+- Sequence PID2557715 runs independent AR then LCS processes on GPUs0/1, fresh 0-MiB preflight before each, port31560, fixed source SHA; source must remain frozen until both finish. Old driver uses compatibility alias LCS_V2; canonical-name behavior separately checked by registry tests. Results in e1/service/correctness/{ar,lcs}-e1. This is preliminary parity, not mixed-depth CDB acceptance.
+- A12 command-channel master initially exited with its one-shot parent; replaced only after confirming missing socket with persistent interactive session93574, /tmp/loopspec-lcs-engineering-a12, master PID15730. Explicit commands reuse that live master; original sessions retained.
+
+## E2 candidate plan: strict service verification (no decode math changes)
+
+- Purpose: independently exercise canonical LCS in single/static/staggered requests and retain strict token/stop parity. Avoid old ULP acceptance or missing mixed-depth evidence being mistaken for success.
+- Scope: new task-local validation driver and existing registry test fixture only. Keep E1 remote source frozen during its service tests.
+- Driver must launch isolated per-method processes, verify idle physical GPUs, record command/SHA/environment/output IDs, terminate only its own process group, and retain logs/exit status. No monkey-patching model outputs or teacher forcing.
+- Metrics must distinguish client E2E from a valid all-first-token decode interval; retain raw SGLang acceptance counters/definitions. Dynamic arrival alone does not certify mixed-depth execution; report that gate as unverified without profiler evidence.
+- Verification: local syntax and pure comparison/aggregation negative cases; remote registry suite after fixing its missing default field; canonical LCS and AR service test on same physical GPU set after E1 completes.
+
+### E2 local validation
+
+- Added validate_service.py: isolated AR then canonical LCS, single/static/delayed arrivals/second-wave reuse, real checkpoint chat template with Thinking marker assertion, full IDs and stop reasons, explicit unsupported mixed-depth certificate. Bounded own-PID cleanup; GPU0-MiB checks and per-method launch provenance.
+- Local pure checks exit0: exact match; token/length/stop mismatches rejected; duplicate/missing/unpaired requests rejected; invalid decode barrier produces null throughput. Syntax and git diff --check pass.
+- Registry fixture repair: add speculative_draft_depth=None to original incomplete SimpleNamespace, preserving custom-hook behavior assertions. This is not a production fallback or test weakening.
+- This driver intentionally does not run capacity scans or advertise LCSH before quality gates. Sampling distribution oracle remains separate from greedy sequence parity.
