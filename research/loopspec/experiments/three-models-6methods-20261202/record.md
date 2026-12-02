@@ -33,6 +33,15 @@
 - 成功标准与验证：仍为原 gate 断言和完整矩阵，先本地 compile/diff，再原 GPU 从缓存重跑；失败保留独立 c2 日志。
 - 风险：KV 槽位错位直接影响 target parity，因此不得放宽 gate；使用 p12 的同一内存布局作对照。
 - 不修改任何受保护依赖与运行中的原 Huginn 脚本。
+- c2 提交 0ca7ef9b59b142ae37011197b56757f3bce830b6；Raven PID 2495933 在所有现有 gate 通过后，B=4 Hybrid 发生 CUBLAS_STATUS_EXECUTION_FAILED，退出码 1，日志 bench_raven_c2.log。
+- 原 Huginn PID 2483628 自行退出码 1，同 Q_VER/G 错误；缓存完整。随后 GPU 0 运行 c2，日志 bench_huginn_c2.log。
+
+## continuation-c3（开始）
+- 目的：修复 Hybrid 调用 p12 kernel 时的确定性越界；p12._gpu_init_ver_tm_kernel 无条件写 40 列，merge kernel 无条件读 16 个 spec KV 槽。
+- 步骤/范围：只扩大 Hybrid tm_u 末维 28→40、spec_k/spec_v 与 zero_spec_k/zero_spec_v 槽位 8→16；其他方法不变。
+- 成功标准：原 gate 不变，B>1 与完整矩阵完成；无性能门槛。
+- 风险：历史 c2 gate 所在运行含越界，不能据其数值下结论；必须完整重跑 Phase B。
+- 验证：本地 compile/diff；等待当前 Huginn c2 自然退出后再 pull，GPU 0 MiB 后从 Phase A 缓存复跑。
 
 ## 初步数据审计
 - Ouro Floodgate gate p0=63/64、p1=64/64，原脚本显式放行 (index=26, AR=4, FG=3)；不称全量正确性通过。

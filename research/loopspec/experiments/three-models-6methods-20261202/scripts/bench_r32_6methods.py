@@ -691,10 +691,11 @@ def run_r32_lcs_dflash_hybrid_e2e(
 
     ver_k = torch.zeros((num_slots, B, H_kv, 16, D_h), device=device, dtype=dtype)
     ver_v = torch.zeros((num_slots, B, H_kv, 16, D_h), device=device, dtype=dtype)
-    spec_k = torch.zeros((draft_slots, B, H_kv, 8, D_h), device=device, dtype=dtype)
-    spec_v = torch.zeros((draft_slots, B, H_kv, 8, D_h), device=device, dtype=dtype)
-    zero_spec_k = torch.zeros((B, H_kv, 8, D_h), device=device, dtype=dtype)
-    zero_spec_v = torch.zeros((B, H_kv, 8, D_h), device=device, dtype=dtype)
+    # The shared p12 merge kernel unconditionally reads 16 speculative slots.
+    spec_k = torch.zeros((draft_slots, B, H_kv, 16, D_h), device=device, dtype=dtype)
+    spec_v = torch.zeros((draft_slots, B, H_kv, 16, D_h), device=device, dtype=dtype)
+    zero_spec_k = torch.zeros((B, H_kv, 16, D_h), device=device, dtype=dtype)
+    zero_spec_v = torch.zeros((B, H_kv, 16, D_h), device=device, dtype=dtype)
 
     blocks_gpu = torch.zeros((B, Q_VER), device=device, dtype=torch.long)
     ms_gpu = torch.zeros((B,), device=device, dtype=torch.int32)
@@ -706,7 +707,8 @@ def run_r32_lcs_dflash_hybrid_e2e(
     pos_t0 = torch.zeros((B, Q_VER), device=device, dtype=torch.int32)
     toks_tot = torch.zeros((B, Q_TOTAL), device=device, dtype=torch.long)
     pos_tot = torch.zeros((B, Q_TOTAL), device=device, dtype=torch.int32)
-    tm_u = torch.zeros((B, Q_TOTAL, 28), device=device, dtype=torch.int8)
+    # Shared pipe kernels use Sink(8) + Verify(16) + Speculative(16).
+    tm_u = torch.zeros((B, Q_TOTAL, 40), device=device, dtype=torch.int8)
 
     inj_v = torch.empty((B, Q_VER, emb), device=device, dtype=dtype)
     h_v = torch.empty((B, Q_VER, emb), device=device, dtype=dtype)
