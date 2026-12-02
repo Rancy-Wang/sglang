@@ -279,3 +279,18 @@
 4. Success: identical native/HF math and exact pre/post service token+stop outputs; memory capacity accounting equals actual allocated role sizes. Explicit legacy32-coda-plane mode stays available for diagnostics. Ordinary AR first, CDB opt-in remains a separate later candidate.
 5. Risks: role-depth translation, old timeline users, zero-role Ouro config, hidden-state-independent logical IDs. Preserve default constructor behavior for existing slot-map tests and Ouro; all sharing must come from explicit role plane counts.
 6. Verify local syntax/config dimensions and CPU slot mapping tests, same-runtime native/HF oracle, then independent AR services with same fixture/seed on same GPUs. Current E9/E17 measurement clones remain frozen and untouched.
+
+## E20 candidate plan: parameterize verify width and pipeline stage count
+
+1. Purpose: remove hard-coded4-wide/4-phase assumptions before R32's8-stage verify pipe and later8-wide Hybrid. Preserve existing Ouro4×4 production behavior and reject unsupported model registrations until full integration gates pass.
+2. Steps: RequestBank/CycleGraph carry explicit block_width and stages; generic refinement/archive/verification sampling and worker publication; tail attention and commit kernels accept4/8 widths. Width and number of recurrent stages are distinct dimensions (e.g.8-wide4-stage).
+3. Scope: existing lcs_info.py/lcs_utils.py/lcs_worker.py, existing LCS attention/commit kernels and focused oracles. No production file additions, new model registration, checkpoint loading or target math changes.
+4. Success: unchanged Ouro exact native-AR attention and real-service parity;4×4,8×4 and8×8 graph/eager interleaved lifecycle tests verify every per-request per-depth committed KV; nontrivial joint-law sampling tests pass. Tail width never implies target depth truncation.
+5. Risks: width versus stage off-by-one, archive counts, RNG uniform indexing, graph padding/partial publication and commit compaction. Keep target causal masks, AR split arithmetic, EOS clipping and ownership checks exact; no tolerance changes.
+6. Validation: syntax/diff, targeted attention width4/8 actualAR parity, lifecycle and probability oracles, then isolated real Ouro service. Current E19 services retain frozen source until completion; E9/E17 measurement clones untouched.
+
+### E19 service and capacity job completion
+
+- E19 Huginn and Raven real AR service each completed21 requests with exact token/stop equality to their pre-compaction service output (wrapper exit0). Both E19 mathematical gates also exit0.
+- E9 full4K sweep and E17 .85/.95 capacity sweeps completed exit0; all allowed GPUs0/1/2/3/6 observed0MiB afterward. Raw E9 classifier still requires derived per-request retraction audit before final reporting.
+- E20 local compile and diff checks exit0; candidate now enters planned GPU attention/lifecycle/joint-law/publication gates.

@@ -100,13 +100,13 @@ def verify_block(target, proposals, tokens, width, uniforms):
     the already emitted anchor. Returns emitted tokens, materialized count and
     first rejected edge (-1 for all accepted). Padding never affects the result.
     """
-    batch = tokens.shape[0]
+    capacity = tokens.shape[1]
     count = torch.ones_like(width)
     rejected = torch.full_like(width, -1)
     active = torch.ones_like(width, dtype=torch.bool)
     correction = draw(target[:, 0], uniforms[:, 0, 1])
     output = torch.zeros_like(tokens)
-    for j in range(3):
+    for j in range(capacity - 1):
         valid = active & (j + 1 < width)
         ok, result = reject_sample(target[:, j], proposals[:, j], tokens[:, j + 1],
                                    uniforms[:, j, 0], uniforms[:, j, 1])
@@ -116,7 +116,7 @@ def verify_block(target, proposals, tokens, width, uniforms):
         count = count + (valid & ok).to(count.dtype)
         active = valid & ok
         correction = torch.where(active, draw(target[:, j + 1], uniforms[:, j + 1, 1]), correction)
-    output[:, 3] = correction
+    output[:, capacity - 1] = correction
     # Place the correction at the first unaccepted position; later output is masked.
     output.scatter_(1, (count - 1).unsqueeze(1), correction.unsqueeze(1))
     return output, count, rejected

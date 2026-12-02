@@ -41,6 +41,7 @@ class LCSWorker(BaseSpecWorker):
         self.model_runner = target_worker.model_runner
         self.server_args = server_args
         self.speculative_num_draft_tokens = 4
+        self.block_width, self.stages = 4, 4
         self.adaptive_controller = None
         self.decoupled_layers = get_spec().lcs_decoupled_layers
         self.contexts, self.graphs = {}, {}
@@ -58,7 +59,7 @@ class LCSWorker(BaseSpecWorker):
 
     def alloc_memory_pool(self,**kwargs):
         self.req_to_token_pool,self.allocator = self.target_worker.get_memory_pool()
-        self.bank = RequestBank(self.req_to_token_pool.size,self.model_runner.model.config.vocab_size,self.model_runner.device)
+        self.bank = RequestBank(self.req_to_token_pool.size,self.model_runner.model.config.vocab_size,self.model_runner.device,self.block_width,self.stages)
 
     @torch.no_grad()
     def init_attention_backends(self):
@@ -75,7 +76,7 @@ class LCSWorker(BaseSpecWorker):
             ids = torch.arange(start,end,device=embedding.weight.device)
             self.embedding_table[start:end].copy_(embedding(ids))
         install_decode_linear(model)
-        self.output_host = torch.empty(6*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)
+        self.output_host = torch.empty((self.block_width+2)*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)
         model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'
 
     @torch.no_grad()
@@ -160,7 +161,7 @@ class LCSWorker(BaseSpecWorker):
         prepare_finished = time.perf_counter_ns() if started else 0
         graph.replay()
         replay_finished = time.perf_counter_ns() if started else 0
-        if not any(context.phase == 3 for _,context in planned):
+        if not any(context.phase == self.stages - 1 for _,context in planned):
             for _, context in planned:
                 context.phase += 1
             return []
@@ -193,7 +194,7 @@ class LCSWorker(BaseSpecWorker):
                     chain=chains[i],chain_base=chain_bases[i],chain_length=chain_lengths[i])))
         result = self._publish_cycle(planned,graph,accepted,host_output,on_publish)
         for _, context in planned:
-            context.phase = (context.phase + 1) % 4
+            context.phase = (context.phase + 1) % self.stages
         if started:
             elapsed = time.perf_counter_ns()-started
             logger.info('LCS_HOST %s',json.dumps(dict(bs=count,graph_bs=graph.batch,
@@ -219,13 +220,13 @@ class LCSWorker(BaseSpecWorker):
             graph.owner_copy_done.record()
             graph.owner_copy_pending = True
             graph.owner_rows = rows
-        final_count = sum(context.phase == 3 for _, context in planned)
+        final_count = sum(context.phase == self.stages - 1 for _, context in planned)
         if final_count:
-            self.reservations = self.allocator.alloc(final_count*4)
+            self.reservations = self.allocator.alloc(final_count*self.block_width)
             if self.reservations is None:
                 raise RuntimeError('LCS KV allocation exhausted')
             # Commit compacts final rows; partial rows contribute count zero.
-            graph.slots.view(-1)[:final_count*4].copy_(self.reservations)
+            graph.slots.view(-1)[:final_count*self.block_width].copy_(self.reservations)
         if not greedy:
             graph.uniforms.uniform_()
             if get_parallel().tp_size > 1:
@@ -234,7 +235,7 @@ class LCSWorker(BaseSpecWorker):
     @span('lcs_v2.wait_counts',gpu=False)
     def _wait_counts(self,graph,count):
         width = graph.batch
-        host = self.output_host[:6*width]
+        host = self.output_host[:(self.block_width+2)*width]
         host.copy_(graph.packed,non_blocking=True)
         started = time.perf_counter_ns() if self.host_timing else 0
         torch.cuda.current_stream().synchronize()
@@ -243,7 +244,7 @@ class LCSWorker(BaseSpecWorker):
         # The pinned staging buffer is reused next cycle. Returned tensors
         # must own their CPU storage until the scheduler consumes them.
         owned = host.clone()
-        return owned[5*width:5*width+count].tolist(),owned
+        return owned[(self.block_width+1)*width:(self.block_width+1)*width+count].tolist(),owned
 
     @span('lcs_v2.publish',before=lambda self,planned,graph,accepted,host_output,on_publish: {'bs':len(planned),'graph_bs':graph.batch})
     def _publish_cycle(self,planned,graph,accepted,host_output,on_publish):
@@ -258,16 +259,16 @@ class LCSWorker(BaseSpecWorker):
         # Only the two relay columns need a device-side lifetime copy.
         relay = graph.relay.clone()
         width = graph.batch
-        all_ids = host_output[:4*width]
+        all_ids = host_output[:self.block_width*width]
         all_bonus,all_lengths = relay.unbind(0)
-        all_counts = host_output[5*width:]
-        final_rows = [i for i,(_,context) in enumerate(planned) if context.phase == 3]
+        all_counts = host_output[(self.block_width+1)*width:]
+        final_rows = [i for i,(_,context) in enumerate(planned) if context.phase == self.stages - 1]
         if on_publish is not None:
             selected = torch.tensor(final_rows,device=graph.req_rows.device,dtype=torch.int64)
             on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[selected]),
                        all_lengths[selected],all_bonus[selected])
         for (_,context),n in zip(planned,accepted,strict=True):
-            if context.phase != 3:
+            if context.phase != self.stages - 1:
                 if n != 0:
                     raise AssertionError("Partial recurrent work published tokens")
                 continue
@@ -280,10 +281,10 @@ class LCSWorker(BaseSpecWorker):
         while offset < count:
             batch = planned[offset][0]
             end = offset + len(batch.reqs)
-            if planned[offset][1].phase != 3:
+            if planned[offset][1].phase != self.stages - 1:
                 offset = end
                 continue
-            ids = all_ids[4*offset:4*end]
+            ids = all_ids[self.block_width*offset:self.block_width*end]
             lengths = all_lengths[offset:end]
             result = GenerationBatchResult(
                 logits_output=LogitsProcessorOutput(next_token_logits=None),
@@ -291,7 +292,7 @@ class LCSWorker(BaseSpecWorker):
                 accept_lens=all_counts[offset:end],new_seq_lens=lengths,
                 next_draft_input=LoopSpecInput(all_bonus[offset:end],lengths),
                 recurrent_host_ready=True,
-                speculative_num_draft_tokens=4,speculative_output_stride=4,
+                speculative_num_draft_tokens=self.block_width,speculative_output_stride=self.block_width,
                 num_non_draft_tokens_per_req=1)
             outputs.append((batch,result))
             offset = end

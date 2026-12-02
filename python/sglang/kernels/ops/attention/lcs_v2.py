@@ -12,10 +12,10 @@ def _ar_verify_row(
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
-    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
     MAP_S: tl.constexpr,
 ):
-    d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
+    d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, W)
     row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
     map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
@@ -36,7 +36,7 @@ def _ar_verify_row(
             uncommitted = (tail >= 0) & (pos < end)
             pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
             pv = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
-            tail_offset = ((b * 4 + tail[:, None]) * H + h) * D + d[None, :]
+            tail_offset = ((b * W + tail[:, None]) * H + h) * D + d[None, :]
             tk = tl.load(VK + tail_offset, uncommitted[:, None], 0)
             tv = tl.load(VV + tail_offset, uncommitted[:, None], 0)
             k = tl.where(committed[:, None], pk, tk)
@@ -51,7 +51,7 @@ def _ar_verify_row(
             acc += tl.sum(p[:, None] * v, 0)
             denominator = denominator * rescale + tl.sum(p, 0)
             maximum = next_maximum
-        base = ((b * 4 + r) * H + h) * S + split
+        base = ((b * W + r) * H + h) * S + split
         tl.store(Partial + base * D + d, acc / denominator)
         tl.store(LSE + base, maximum + tl.log(denominator))
 
@@ -62,14 +62,14 @@ def _ar_verify_stage1(
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
-    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
     MAP_S: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh, split = tl.program_id(1), tl.program_id(2)
     _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
                    b, rh // H, rh % H, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
-                   H, D, S, SCALE, MAP_S)
+                   H, D, W, S, SCALE, MAP_S)
 
 
 @triton.jit
@@ -78,13 +78,13 @@ def _ar_verify_pair_stage1(
     QB: tl.constexpr, QQ: tl.constexpr, QH: tl.constexpr,
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
-    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
     MAP_S: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh, split = tl.program_id(1), tl.program_id(2)
     r, h = 2 * (rh // H), rh % H
-    d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, 4)
+    d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, W)
     row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
     map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     length0 = prefix + tl.sum((tl.load(Mask + b * MB + r * MQ + t) != 0).to(tl.int32), 0)
@@ -96,7 +96,7 @@ def _ar_verify_pair_stage1(
         for i in tl.static_range(2):
             _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
                            b, r + i, h, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
-                           H, D, S, SCALE, MAP_S)
+                           H, D, W, S, SCALE, MAP_S)
     else:
         start = split * chunk0
         end0 = tl.minimum((split + 1) * chunk0, length0)
@@ -117,7 +117,7 @@ def _ar_verify_pair_stage1(
                 uncommitted = (tail >= 0) & (pos < end)
                 pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
                 pv = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
-                tail_offset = ((b * 4 + tail[:, None]) * H + h) * D + d[None, :]
+                tail_offset = ((b * W + tail[:, None]) * H + h) * D + d[None, :]
                 tk = tl.load(VK + tail_offset, uncommitted[:, None], 0)
                 tv = tl.load(VV + tail_offset, uncommitted[:, None], 0)
                 k = tl.where(committed[:, None], pk, tk)
@@ -142,7 +142,7 @@ def _ar_verify_pair_stage1(
                 acc1 += tl.sum(p1[:, None] * v, 0)
                 denominator1 = denominator1 * rescale1 + tl.sum(p1, 0)
                 maximum1 = next1
-            base = ((b * 4 + r) * H + h) * S + split
+            base = ((b * W + r) * H + h) * S + split
             if end0 > start:
                 tl.store(Partial + base * D + d, acc0 / denominator0)
                 tl.store(LSE + base, maximum0 + tl.log(denominator0))
@@ -156,19 +156,19 @@ def _ar_verify_stage2(
     Partial, LSE, Out, Lengths, Mask,
     OB: tl.constexpr, OQ: tl.constexpr, OH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
-    H: tl.constexpr, D: tl.constexpr, S: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh = tl.program_id(1)
     r, h = rh // H, rh % H
-    d, t = tl.arange(0, D), tl.arange(0, 4)
+    d, t = tl.arange(0, D), tl.arange(0, W)
     prefix = tl.load(Lengths + b)
     valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
     length = prefix + tl.sum(valid_tail.to(tl.int32), 0)
     chunk = tl.cdiv(tl.cdiv(length, S), 32) * 32
     maximum, denominator = -float("inf"), 0.0
     acc = tl.zeros((D,), tl.float32)
-    base = ((b * 4 + r) * H + h) * S
+    base = ((b * W + r) * H + h) * S
     # Same sequential reduction and compiler staging as native AR stage2.
     for split in tl.range(0, S, num_stages=2):
         start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
@@ -189,16 +189,17 @@ def ar_equivalent_verify(q, k, v, table, rows, depth_map, lengths, vk, vv,
                          mask, out, partial, lse, splits, paired=True, depths=None):
     """Read causal target tails without committing them into the target pool."""
     b, _, h, d = q.shape
+    width = vk.shape[1]
     stage1 = _ar_verify_pair_stage1 if paired else _ar_verify_stage1
-    stage1[(b, (2 if paired else 4) * h, splits)](
+    stage1[(b, (width // 2 if paired else width) * h, splits)](
         q, k, v, table, rows, depth_map, depths, lengths, vk, vv, mask, partial, lse,
         *q.stride()[:3], *k.stride()[:2], table.stride(0), *mask.stride()[:2],
-        h, d, splits, d**-0.5, depth_map.stride(0) if depths is not None else 0,
+        h, d, width, splits, d**-0.5, depth_map.stride(0) if depths is not None else 0,
         num_warps=4, num_stages=2,
     )
-    _ar_verify_stage2[(b, 4 * h)](
+    _ar_verify_stage2[(b, width * h)](
         partial, lse, out, lengths, mask, *out.stride()[:3], *mask.stride()[:2],
-        h, d, splits, num_warps=4, num_stages=2,
+        h, d, width, splits, num_warps=4, num_stages=2,
     )
     return out
 
@@ -224,6 +225,7 @@ def _bf16_paged_mq_stage1(
     Q_ROWS: tl.constexpr,
     H: tl.constexpr,
     D: tl.constexpr,
+    W: tl.constexpr,
     S: tl.constexpr,
     SCALE: tl.constexpr,
     MAP_S: tl.constexpr,
@@ -255,7 +257,7 @@ def _bf16_paged_mq_stage1(
             # before its FP32 reduction. Reproduce that reduction directly;
             # all four target rows still share this single paged K/V load.
             # The fifth (draft) row keeps the Tensor Core arithmetic.
-            for i in tl.static_range(4):
+            for i in tl.static_range(W):
                 qi = tl.load(Q + b * QB + i * QQ + h * QH + d)
                 rounded_score = tl.sum((qi[None, :] * k).to(tl.float32), 1)
                 scores = tl.where(r[:, None] == i, rounded_score[None, :], scores)
@@ -305,16 +307,17 @@ def _merge_splits_and_tail_kernel(
     Q_ROWS: tl.constexpr,
     H: tl.constexpr,
     D: tl.constexpr,
+    W: tl.constexpr,
     S: tl.constexpr,
     SCALE: tl.constexpr,
 ):
     b, rh = tl.program_id(0), tl.program_id(1)
     r, h = rh // H, rh % H
-    d, t, s = tl.arange(0, D), tl.arange(0, 4), tl.arange(0, S)
+    d, t, s = tl.arange(0, D), tl.arange(0, W), tl.arange(0, S)
     q = tl.load(Q + b * QB + r * QQ + h * QH + d)
     mask = Mask + b * MB + r * MQ
-    vm, sm = tl.load(mask + t) != 0, tl.load(mask + 4 + t) != 0
-    offsets = ((b * 4 + t[:, None]) * H + h) * D + d[None, :]
+    vm, sm = tl.load(mask + t) != 0, tl.load(mask + W + t) != 0
+    offsets = ((b * W + t[:, None]) * H + h) * D + d[None, :]
     # Mask loads: invalid old branches can hold NaNs, not just arbitrary values.
     vk = tl.load(VK + offsets, vm[:, None], 0).to(tl.float32)
     vv = tl.load(VV + offsets, vm[:, None], 0).to(tl.float32)
@@ -323,8 +326,8 @@ def _merge_splits_and_tail_kernel(
     vprod = vk * q[None, :].to(tl.float32)
     sprod = sk * q[None, :].to(tl.float32)
     if Q_ROWS > 1:
-        vprod = tl.where(r < 4, vprod.to(tl.bfloat16).to(tl.float32), vprod)
-        sprod = tl.where(r < 4, sprod.to(tl.bfloat16).to(tl.float32), sprod)
+        vprod = tl.where(r < W, vprod.to(tl.bfloat16).to(tl.float32), vprod)
+        sprod = tl.where(r < W, sprod.to(tl.bfloat16).to(tl.float32), sprod)
     vs = tl.where(vm, tl.sum(vprod, 1) * SCALE, -1.0e30)
     ss = tl.where(sm, tl.sum(sprod, 1) * SCALE, -1.0e30)
     base = ((b * Q_ROWS + r) * H + h) * S
@@ -362,6 +365,7 @@ def paged_mq_bf16(
     depths=None,
 ):
     b, qr, h, d = q.shape
+    width = vk.shape[1]
     if any(x.dtype != torch.bfloat16 for x in (q, k, v, vk, vv, sk, sv)):
         raise ValueError("LCS-v2 requires BF16 Q/K/V, including temporary tails")
     _bf16_paged_mq_stage1[(b, h, splits)](
@@ -381,6 +385,7 @@ def paged_mq_bf16(
         qr,
         h,
         d,
+        width,
         splits,
         d**-0.5,
         depth_map.stride(0) if depths is not None else 0,
@@ -403,6 +408,7 @@ def paged_mq_bf16(
         qr,
         h,
         d,
+        width,
         splits,
         d**-0.5,
         num_warps=4,

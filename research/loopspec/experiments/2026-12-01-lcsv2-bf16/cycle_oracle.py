@@ -98,7 +98,7 @@ def check(capture,greedy):
         assert graph.counts[0]==2 and graph.output[0,:2].tolist()==[6,7]
     return dict(graph=capture,greedy=greedy,counts=counts,passed=True)
 
-def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
+def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False, block_width=4, stages=4):
     """Joint three-token law through production refinement/pivot/reuse code.
 
     KV publication is independently covered above. The synthetic Markov target
@@ -107,10 +107,10 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
     """
     device='cuda'
     batch,vocab,hidden=4096,3,64
-    bank=runtime.RequestBank(batch,vocab,device)
+    bank=runtime.RequestBank(batch,vocab,device,block_width,stages)
     table=torch.zeros((batch+1,16),device=device,dtype=torch.int32)
     storage=torch.zeros((5,1,64),device=device,dtype=torch.bfloat16)
-    maps=torch.zeros((4,5),device=device,dtype=torch.int64)
+    maps=torch.zeros((stages,5),device=device,dtype=torch.int64)
     pool=NS(head_num=1,head_dim=64,timeline=NS(maps={'core':maps}),
             get_key_buffer=lambda l:storage,get_value_buffer=lambda l:storage)
     embedding=torch.zeros((vocab,hidden),device=device,dtype=torch.bfloat16)
@@ -120,9 +120,10 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
         [[.2,.7,.1],[.6,.2,.2],[.7,.1,.2]],
         [[.5,.1,.4],[.3,.5,.2],[.2,.6,.2]],
         [[.35,.4,.25],[.2,.3,.5],[.5,.2,.3]]],device=device)
+    laws=torch.cat((laws[:3].repeat((stages - 1 + 2)//3,1,1)[:stages - 1],laws[3:]),0)
     depth=[0]
     def advance(h,p,fb,t):
-        depth[0]=fb.lcs_v2_attention.__self__.phases.repeat_interleave(5) if mixed_core else t
+        depth[0]=fb.lcs_v2_attention.__self__.phases.repeat_interleave(block_width + 1) if mixed_core else t
         return h
     def logits(ids,h,head,fb):
         return NS(next_token_logits=laws[depth[0],h[:,0].long()].log())
@@ -137,10 +138,10 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
         if step_mode or mixed_core:
             class StepCycle:
                 def __init__(self):
-                    self.parts=([runtime.MixedCycleGraph(worker,batch,False,capture=True)] * 4
+                    self.parts=([runtime.MixedCycleGraph(worker,batch,False,capture=True)] * stages
                                 if mixed_core else
                                 [runtime.CycleGraph(worker,batch,False,capture=True,step=phase)
-                                 for phase in range(4)])
+                                 for phase in range(stages)])
 
                 def __getattr__(self,name):
                     return getattr(self.parts[-1],name)
@@ -163,12 +164,12 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
     torch.manual_seed(31918)
     for repeat in range(32):
         bank.tokens.zero_();bank.width.fill_(1);bank.remaining.fill_(steps);bank.lengths.zero_()
-        emitted=torch.zeros((batch,steps+4),device=device,dtype=torch.int64)
+        emitted=torch.zeros((batch,steps+block_width),device=device,dtype=torch.int64)
         offset=torch.zeros(batch,device=device,dtype=torch.int64)
         for cycle in range(steps):
             graph.uniforms.uniform_();graph.replay()
-            positions=offset[:,None]+torch.arange(4,device=device)[None,:]
-            valid=torch.arange(4,device=device)[None,:]<graph.counts[:,None]
+            positions=offset[:,None]+torch.arange(block_width,device=device)[None,:]
+            valid=torch.arange(block_width,device=device)[None,:]<graph.counts[:,None]
             values=torch.where(valid,graph.output,emitted.gather(1,positions))
             emitted.scatter_(1,positions,values)
             offset+=graph.counts
@@ -176,7 +177,7 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
         powers=3**torch.arange(steps-1,-1,-1,device=device)
         code=(emitted[:,:steps]*powers).sum(-1)
         histogram+=torch.bincount(code,minlength=3**steps)
-    p=runtime.probabilities(laws[3].log(),torch.ones((vocab,1),device=device),
+    p=runtime.probabilities(laws[stages - 1].log(),torch.ones((vocab,1),device=device),
                             torch.full((vocab,1),top_p,device=device)).double()
     expected=[]
     for sequence in itertools.product(range(3),repeat=steps):
@@ -187,14 +188,16 @@ def stochastic_chain(steps=3,top_p=1.0,step_mode=False,mixed_core=False):
     measured=histogram.double()/(batch*32)
     error=(measured-expected).abs().max().item()
     assert error<.0045,(error,measured.tolist(),expected.tolist())
-    return dict(samples=batch*32,joint_tokens=steps,top_p=top_p,step_mode=step_mode,mixed_core=mixed_core,max_error=error,
+    return dict(block_width=block_width,stages=stages,samples=batch*32,joint_tokens=steps,top_p=top_p,step_mode=step_mode,mixed_core=mixed_core,max_error=error,
                 expected=expected.tolist(),measured=measured.tolist(),passed=True)
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True)
     p.add_argument('--step-mode',action='store_true')
-    p.add_argument('--mixed-core',action='store_true');a=p.parse_args()
-    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(step_mode=a.step_mode,mixed_core=a.mixed_core),stochastic_chain_five=stochastic_chain(5,step_mode=a.step_mode,mixed_core=a.mixed_core),stochastic_top_p=stochastic_chain(5,.7,step_mode=a.step_mode,mixed_core=a.mixed_core))
+    p.add_argument('--mixed-core',action='store_true')
+    p.add_argument('--block-width',type=int,default=4,choices=[4,8])
+    p.add_argument('--stages',type=int,default=4,choices=[4,8]);a=p.parse_args()
+    results=dict(state=[check(g,s) for g in (False,True) for s in (True,False)],stochastic_chain=stochastic_chain(step_mode=a.step_mode,mixed_core=a.mixed_core,block_width=a.block_width,stages=a.stages),stochastic_chain_five=stochastic_chain(5,step_mode=a.step_mode,mixed_core=a.mixed_core,block_width=a.block_width,stages=a.stages),stochastic_top_p=stochastic_chain(5,.7,step_mode=a.step_mode,mixed_core=a.mixed_core,block_width=a.block_width,stages=a.stages))
     a.output.write_text(json.dumps(results,indent=2)+'\n')
     print(json.dumps(results,indent=2))

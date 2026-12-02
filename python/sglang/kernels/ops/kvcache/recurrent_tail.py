@@ -19,6 +19,7 @@ def _commit_verified_tail(
     Lengths,
     B: tl.constexpr,
     LAYERS: tl.constexpr,
+    WIDTH: tl.constexpr,
     H: tl.constexpr,
     D: tl.constexpr,
     MAP_S: tl.constexpr,
@@ -26,13 +27,13 @@ def _commit_verified_tail(
     BLOCK: tl.constexpr,
 ):
     owner, plane, tile = tl.program_id(0), tl.program_id(1), tl.program_id(2)
-    b, row = owner // 4, owner % 4
+    b, row = owner // WIDTH, owner % WIDTH
     ut, layer = plane // LAYERS, plane % LAYERS
     if row < tl.load(Counts + b):
         logical = tl.load(Slots + tl.load(Offsets + b) + row).to(tl.int64)
         physical = tl.load(DepthMap + ut * MAP_S + logical).to(tl.int64)
         x = tile * BLOCK + tl.arange(0, BLOCK)
-        source = ((plane * B + b) * 4 + row) * H * D + x
+        source = ((plane * B + b) * WIDTH + row) * H * D + x
         k, v = tl.load(VK + source, x < H * D, 0), tl.load(VV + source, x < H * D, 0)
         kp = tl.load(KPtrs + layer).to(tl.pointer_type(tl.bfloat16))
         vp = tl.load(VPtrs + layer).to(tl.pointer_type(tl.bfloat16))
@@ -47,16 +48,16 @@ def _commit_verified_tail(
 def commit_verified_tail(
     k_ptrs, v_ptrs, vk, vv, slots, counts, depth_map, table, rows, lengths
 ):
-    """Publish accepted rows after all four target loops; lengths are old values.
+    """Publish accepted rows after every target stage; lengths are old values.
 
     Use the first sum(counts) reserved slots, compacted by request. This leaves
     one contiguous reservation suffix to release, even though the slot IDs and
     their physical pages can be noncontiguous. Lengths advance after this op.
     """
     repeats, layers, b, width, h, d = vk.shape
-    assert repeats == width == 4
+    assert width in (4, 8) and repeats == depth_map.shape[0]
     offsets = counts.cumsum(0) - counts
-    _commit_verified_tail[(b * 4, repeats * layers, triton.cdiv(h * d, 256))](
+    _commit_verified_tail[(b * width, repeats * layers, triton.cdiv(h * d, 256))](
         k_ptrs,
         v_ptrs,
         vk,
@@ -70,6 +71,7 @@ def commit_verified_tail(
         lengths,
         b,
         layers,
+        width,
         h,
         d,
         depth_map.stride(0),

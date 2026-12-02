@@ -1,6 +1,6 @@
-"""Graph-resident four-tick LCS state and exact target publication.
+"""Graph-resident LCS state and exact target publication.
 
-The first four rows ALWAYS continue their own target recurrence. The fifth row
+The verify rows ALWAYS continue their own target recurrence. The draft row
 is initialized from a token embedding each tick and may read a different prefix
 only in the configured shallow layers. Draft hidden state never enters target.
 """
@@ -37,11 +37,14 @@ class Context:
 
 
 class RequestBank:
-    def __init__(self, size, vocab, device):
+    def __init__(self, size, vocab, device, block_width=4, stages=4):
+        if block_width not in (4, 8) or stages not in (4, 8) or stages > block_width:
+            raise ValueError("LCS requires 4/8-wide blocks and 4/8 stages, stages <= width")
+        self.block_width, self.stages = block_width, stages
         # ReqToTokenPool allocates real rows 1..size; zero is its padding.
         self.dummy = size + 1
         n = size + 2
-        self.tokens = torch.zeros((n, 4), device=device, dtype=torch.int64)
+        self.tokens = torch.zeros((n, self.block_width), device=device, dtype=torch.int64)
         self.vocab = vocab
         self.proposals = None
         self.width = torch.ones(n, device=device, dtype=torch.int64)
@@ -56,7 +59,7 @@ class RequestBank:
     def ensure_sampling(self):
         if self.proposals is None:
             self.proposals = torch.zeros(
-                (len(self.tokens), 3, self.vocab), device=self.tokens.device,
+                (len(self.tokens), self.block_width - 1, self.vocab), device=self.tokens.device,
                 dtype=torch.float32,
             )
 
@@ -65,34 +68,35 @@ class RequestBank:
         n, device = len(self.tokens), self.tokens.device
         if not self.pipeline:
             shapes = {
-                "hidden": (n, 4, hidden),
-                "ver_k": (4, layers, n, 4, heads, dim),
-                "ver_v": (4, layers, n, 4, heads, dim),
-                "spec_k": (layers, n, 4, heads, dim),
-                "spec_v": (layers, n, 4, heads, dim),
+                "hidden": (n, self.block_width, hidden),
+                "ver_k": (self.stages, layers, n, self.block_width, heads, dim),
+                "ver_v": (self.stages, layers, n, self.block_width, heads, dim),
+                "spec_k": (layers, n, self.block_width, heads, dim),
+                "spec_v": (layers, n, self.block_width, heads, dim),
             }
             self.pipeline.update({name: torch.zeros(shape, device=device, dtype=torch.bfloat16)
                                   for name, shape in shapes.items()})
             for name, shape in {
                 "base": (n,), "start": (n,), "pivot": (n,), "spec_len": (n,),
-                "chain": (n, 4), "archive_tokens": (n, 2, 4),
-                "archive_base": (n, 2), "archive_length": (n, 2),
+                "chain": (n, self.block_width), "archive_tokens": (n, self.stages - 2, self.block_width),
+                "archive_base": (n, self.stages - 2), "archive_length": (n, self.stages - 2),
             }.items():
                 self.pipeline[name] = torch.zeros(shape, device=device, dtype=torch.int64)
             self.pipeline["spec_len"].fill_(1)
             self.pipeline["pivot"].fill_(-1)
         if sampling and "chain_probs" not in self.pipeline:
             self.pipeline["chain_probs"] = torch.zeros(
-                (n, 4, self.vocab), device=device, dtype=torch.float32
+                (n, self.block_width, self.vocab), device=device, dtype=torch.float32
             )
         if trace and "refine_trace" not in self.pipeline:
-            self.pipeline["refine_trace"] = torch.zeros((n, 2, 8), device=device, dtype=torch.int64)
+            self.pipeline["refine_trace"] = torch.zeros((n, self.stages - 2, 8), device=device, dtype=torch.int64)
 
 
 class CycleGraph:
     def __init__(self, worker, batch, greedy, capture=True, step=None):
         self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
         self.model = self.runner.model
+        self.block_width, self.stages = self.bank.block_width, self.bank.stages
         self.pool = self.runner.token_to_kv_pool
         self.table = worker.req_to_token_pool.req_to_token
         self.depth_map = self.pool.timeline.maps["core"]
@@ -107,7 +111,7 @@ class CycleGraph:
         if not greedy:
             self.bank.ensure_sampling()
         if step is not None:
-            if step not in range(4):
+            if step not in range(self.stages):
                 raise ValueError("Invalid LCS phase")
             self.bank.bind_pipeline(self.layers, self.heads, self.dim,
                                     self.hidden_dim, sampling=not greedy,
@@ -123,14 +127,14 @@ class CycleGraph:
             self.owner_copy_done = torch.cuda.Event()
             self.owner_copy_pending = False
         self.req_rows = torch.zeros(batch, device=self.device, dtype=torch.int64)
-        self.slots = torch.zeros((batch, 4), device=self.device, dtype=torch.int64)
+        self.slots = torch.zeros((batch, self.block_width), device=self.device, dtype=torch.int64)
         self.uniforms = torch.zeros(
-            (batch, 4, 8, 2), device=self.device, dtype=torch.float32
+            (batch, self.stages, max(8, self.block_width + 2), 2), device=self.device, dtype=torch.float32
         )
         self.hidden = torch.zeros(
-            (batch, 4, self.hidden_dim), device=self.device, dtype=torch.bfloat16
+            (batch, self.block_width, self.hidden_dim), device=self.device, dtype=torch.bfloat16
         )
-        shape = (4, self.layers, batch, 4, self.heads, self.dim)
+        shape = (self.stages, self.layers, batch, self.block_width, self.heads, self.dim)
         self.ver_k, self.ver_v = [
             torch.zeros(shape, device=self.device, dtype=torch.bfloat16)
             for _ in range(2)
@@ -145,24 +149,24 @@ class CycleGraph:
                 device=self.device,
                 dtype=torch.bfloat16,
             )
-            for r in (4, 5)
+            for r in (self.block_width, self.block_width + 1)
         }
         self.attention = {
             r: PagedMQAttention(
                 batch, r, self.heads, self.dim, self.table.shape[1], self.device,
                 verify_splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
             )
-            for r in (1, 4, 5)
+            for r in (1, self.block_width, self.block_width + 1)
         }
-        self.arange4 = torch.arange(4, device=self.device)
-        self.arange3 = torch.arange(3, device=self.device)
+        self.columns = torch.arange(self.block_width, device=self.device)
+        self.edges = torch.arange(self.block_width - 1, device=self.device)
         self.batch_indices = torch.arange(batch, device=self.device)
         self.graphs = []
         self.capture = capture
         self.trace_logits = os.environ.get("SGLANG_LCS_TRACE_LOGITS") == "1"
         if self.trace_logits:
             self.refine_trace = torch.empty(
-                (batch, 2, 8), device=self.device, dtype=torch.int64
+                (batch, self.stages - 2, 8), device=self.device, dtype=torch.int64
             )
         # SGLang's timeline folds recurrence into token addresses, not layers.
         self.k_ptrs = torch.tensor(
@@ -176,7 +180,7 @@ class CycleGraph:
             dtype=torch.uint64,
         )
         self.forward_batches = {}
-        for r in (4, 5):
+        for r in (self.block_width, self.block_width + 1):
             self.forward_batches[r] = ForwardBatch(
                 forward_mode=ForwardMode.DECODE,
                 batch_size=batch * r,
@@ -236,13 +240,13 @@ class CycleGraph:
 
     def attend(self, q, k, v, layer_id):
         tick, l = self.tick, layer_id % self.layers
-        r = 4 if tick == 0 else 5
+        r = self.block_width if tick == 0 else self.block_width + 1
         q, k, v = [x.view(self.batch, r, self.heads, self.dim) for x in (q, k, v)]
-        self.ver_k[tick, l].copy_(k[:, :4])
-        self.ver_v[tick, l].copy_(v[:, :4])
+        self.ver_k[tick, l].copy_(k[:, :self.block_width])
+        self.ver_v[tick, l].copy_(v[:, :self.block_width])
         if tick:
-            self.spec_k[l, :, tick - 1].copy_(k[:, 4])
-            self.spec_v[l, :, tick - 1].copy_(v[:, 4])
+            self.spec_k[l, :, tick - 1].copy_(k[:, self.block_width])
+            self.spec_v[l, :, tick - 1].copy_(v[:, self.block_width])
         out = self.q_out[r]
 
         def invoke(rows, qs, os, depth, mask):
@@ -263,8 +267,8 @@ class CycleGraph:
             )
 
         if tick and l < self.worker.decoupled_layers:
-            invoke(4, q[:, :4], out[:, :4], tick, self.tail_mask[:, :4])
-            invoke(1, q[:, 4:], out[:, 4:], 0, self.tail_mask[:, 4:])
+            invoke(self.block_width, q[:, :self.block_width], out[:, :self.block_width], tick, self.tail_mask[:, :self.block_width])
+            invoke(1, q[:, self.block_width:], out[:, self.block_width:], 0, self.tail_mask[:, self.block_width:])
         else:
             invoke(r, q, out, tick, self.tail_mask)
         return out.view(self.batch * r, -1)
@@ -281,15 +285,15 @@ class CycleGraph:
         return tensor[self.batch_indices, index]
 
     def _mask(self, tick):
-        vr = self.arange4[None, :, None]
-        vt = self.arange4[None, None, :]
+        vr = self.columns[None, :, None]
+        vt = self.columns[None, None, :]
         verify_mask = (vt <= vr) & (vt < self.width[:, None, None])
         empty = torch.zeros_like(verify_mask)
         mask = torch.cat((verify_mask, empty), -1)
         if tick:
-            vm = self.arange4[None, :] < self.base[:, None]
-            sm = (self.arange4[None, :] >= self.start[:, None]) & (
-                self.arange4[None, :] <= tick - 1
+            vm = self.columns[None, :] < self.base[:, None]
+            sm = (self.columns[None, :] >= self.start[:, None]) & (
+                self.columns[None, :] <= tick - 1
             )
             mask = torch.cat((mask, torch.cat((vm, sm), -1)[:, None, :]), 1)
         self.tail_mask = mask
@@ -313,22 +317,22 @@ class CycleGraph:
             hidden = torch.nn.functional.embedding(
                 self.tokens, self.worker.embedding_table
             )
-            self.positions = self.lengths[:, None] + self.arange4[None, :]
+            self.positions = self.lengths[:, None] + self.columns[None, :]
             self.base = self.width.clone()
             self.start = torch.zeros_like(self.width)
             self.pivot = torch.full_like(self.width, -1)
             self.spec_len = torch.ones_like(self.width)
             self.chain = torch.zeros_like(self.tokens)
             self.archive_tokens = torch.empty(
-                (self.batch, 2, 4), device=self.device, dtype=torch.int64
+                (self.batch, self.stages - 2, self.block_width), device=self.device, dtype=torch.int64
             )
             self.archive_base = torch.empty(
-                (self.batch, 2), device=self.device, dtype=torch.int64
+                (self.batch, self.stages - 2), device=self.device, dtype=torch.int64
             )
             self.archive_length = torch.empty_like(self.archive_base)
             if not self.greedy:
                 self.chain_probs = torch.zeros(
-                    (self.batch, 4, self.vocab), device=self.device
+                    (self.batch, self.block_width, self.vocab), device=self.device
                 )
         else:
             draft_token = self.last(self.chain, self.spec_len - 1)
@@ -343,11 +347,11 @@ class CycleGraph:
             )
             spec_position = self.lengths + self.base + tick - 1 - self.start
             self.positions = torch.cat(
-                (self.lengths[:, None] + self.arange4[None, :], spec_position[:, None]),
+                (self.lengths[:, None] + self.columns[None, :], spec_position[:, None]),
                 1,
             )
         self._mask(tick)
-        r = 4 if tick == 0 else 5
+        r = self.block_width if tick == 0 else self.block_width + 1
         fb = self.forward_batches[r]
         fb.positions.copy_(self.positions.flatten())
         with forward_context(
@@ -359,25 +363,25 @@ class CycleGraph:
             logits = self.model.logits_processor(
                 fb.input_ids, hidden, self.model.lm_head, fb
             ).next_token_logits
-        self.hidden.copy_(hidden.view(self.batch, r, -1)[:, :4])
+        self.hidden.copy_(hidden.view(self.batch, r, -1)[:, :self.block_width])
         law = self.distribution(logits.view(self.batch, r, self.vocab))
         if tick == 0:
             root = self.last(law, self.width - 1)
             self.chain[:, 0] = self.sample(root, 0, 0)
             if not self.greedy:
                 self.chain_probs[:, 0] = root
-        elif tick < 3:
+        elif tick < self.stages - 1:
             self.refine(law, tick)
         else:
             if self.trace_logits:
-                self.target_top = logits.view(self.batch, r, self.vocab)[:, :4].topk(
+                self.target_top = logits.view(self.batch, r, self.vocab)[:, :self.block_width].topk(
                     4, -1
                 )
-            self.append(law[:, 4], tick)
-            self.finish(law[:, :4])
+            self.append(law[:, self.block_width], tick)
+            self.finish(law[:, :self.block_width])
 
     def append(self, law, tick):
-        token = self.sample(law, tick, 4)
+        token = self.sample(law, tick, self.block_width)
         self.chain.scatter_(1, self.spec_len[:, None], token[:, None])
         if not self.greedy:
             self.chain_probs.scatter_(
@@ -389,15 +393,15 @@ class CycleGraph:
 
     def refine(self, law, tick):
         if self.greedy:
-            mismatch = law[:, :3] != self.tokens[:, 1:]
+            mismatch = law[:, :self.block_width - 1] != self.tokens[:, 1:]
         else:
-            ref = law[:, :3].gather(-1, self.tokens[:, 1:, None]).squeeze(-1)
+            ref = law[:, :self.block_width - 1].gather(-1, self.tokens[:, 1:, None]).squeeze(-1)
             old = self.proposals.gather(-1, self.tokens[:, 1:, None]).squeeze(-1)
             mismatch = ref < 0.35 * old
-        mismatch &= self.arange3[None, :] < self.width[:, None] - 1
-        j = torch.where(mismatch, self.arange3[None, :], 4).amin(-1)
-        pivot_now = j < 3
-        safe_j = j.clamp_max(2)
+        mismatch &= self.edges[None, :] < self.width[:, None] - 1
+        j = torch.where(mismatch, self.edges[None, :], self.block_width).amin(-1)
+        pivot_now = j < self.block_width - 1
+        safe_j = j.clamp_max(self.block_width - 2)
         tail_law = self.last(law, self.width - 1)
         if self.greedy:
             chosen = torch.where(pivot_now, self.last(law, safe_j), tail_law)
@@ -441,7 +445,7 @@ class CycleGraph:
                     dim=-1,
                 )
             )
-        self.append(law[:, 4], tick)
+        self.append(law[:, self.block_width], tick)
         self.archive_tokens[:, tick - 1].copy_(self.chain)
         self.archive_base[:, tick - 1].copy_(self.base)
         self.archive_length[:, tick - 1].copy_(self.spec_len)
@@ -455,18 +459,18 @@ class CycleGraph:
 
     def finish(self, law):
         if self.greedy:
-            mismatch = (law[:, :3] != self.tokens[:, 1:]) & (
-                self.arange3[None, :] < self.width[:, None] - 1
+            mismatch = (law[:, :self.block_width - 1] != self.tokens[:, 1:]) & (
+                self.edges[None, :] < self.width[:, None] - 1
             )
-            reject = torch.where(mismatch, self.arange3[None, :], 4).amin(-1)
+            reject = torch.where(mismatch, self.edges[None, :], self.block_width).amin(-1)
             count = torch.minimum(reject + 1, self.width)
-            rejected = torch.where(reject < 3, reject, -1)
+            rejected = torch.where(reject < self.block_width - 1, reject, -1)
             correction = self.last(law, count - 1)
             output = torch.cat((self.tokens[:, 1:], correction[:, None]), 1)
             output.scatter_(1, (count - 1)[:, None], correction[:, None])
         else:
             output, count, rejected = verify_block(
-                law, self.proposals, self.tokens, self.width, self.uniforms[:, 3, :4, :]
+                law, self.proposals, self.tokens, self.width, self.uniforms[:, self.stages - 1, :self.block_width, :]
             )
             correction = self.last(output, count - 1)
             # Handoff root is itself a proposal, verified against final p.
@@ -475,8 +479,8 @@ class CycleGraph:
                 root_p,
                 self.chain_probs[:, 0],
                 self.chain[:, 0],
-                self.uniforms[:, 3, 5, 0],
-                self.uniforms[:, 3, 5, 1],
+                self.uniforms[:, self.stages - 1, self.block_width + 1, 0],
+                self.uniforms[:, self.stages - 1, self.block_width + 1, 1],
             )
             handoff = (rejected < 0) & (self.pivot < 0)
             correction = torch.where(handoff, root_token, correction)
@@ -489,36 +493,36 @@ class CycleGraph:
         # Exact stop/length clipping BEFORE publishing any KV slots.
         eos = self.bank.eos[self.bank_ids]
         stop = (output[:, :, None] == eos[:, None, :]).any(-1)
-        stop &= self.arange4[None, :] < count[:, None]
-        stop_count = torch.where(stop, self.arange4[None, :] + 1, 4).amin(-1)
+        stop &= self.columns[None, :] < count[:, None]
+        stop_count = torch.where(stop, self.columns[None, :] + 1, self.block_width).amin(-1)
         count = torch.minimum(torch.minimum(count, stop_count), self.remaining)
         active = self.bank_ids != self.bank.dummy
         if self.step == "mixed":
-            active &= self.phases == 3
+            active &= self.phases == self.stages - 1
         count = torch.where(active, count, 0)
         if self.greedy:
             # Unaccepted suffix tokens remain guesses. They are re-evaluated
             # from embeddings under the corrected prefix, never with old KV.
-            desired = count[:, None] + self.arange3[None, :] + 1
+            desired = count[:, None] + self.edges[None, :] + 1
             chain_index = desired - self.base[:, None]
             in_chain = (chain_index >= 0) & (chain_index < self.spec_len[:, None])
             in_verify = desired < self.width[:, None]
-            candidates = self.tokens.gather(1, desired.clamp(0, 3))
+            candidates = self.tokens.gather(1, desired.clamp(0, self.block_width - 1))
             available = in_verify
             # Newer guesses take priority; only their token/position survives.
-            for archive in range(2):
+            for archive in range(self.stages - 2):
                 index = desired - self.archive_base[:, archive, None]
                 valid = (index >= 0) & (index < self.archive_length[:, archive, None])
-                guesses = self.archive_tokens[:, archive].gather(1, index.clamp(0, 3))
+                guesses = self.archive_tokens[:, archive].gather(1, index.clamp(0, self.block_width - 1))
                 candidates = torch.where(valid, guesses, candidates)
                 available = available | valid
-            chain_candidates = self.chain.gather(1, chain_index.clamp(0, 3))
+            chain_candidates = self.chain.gather(1, chain_index.clamp(0, self.block_width - 1))
             candidates = torch.where(in_chain, chain_candidates, candidates)
             # A deeper handoff can temporarily move away from the eventual
             # exact correction. Prefer a saved chain rooted at that correction
             # over a newer guess conditioned on a different root. These remain
             # proposals: every token receives the next complete R4 verify.
-            for archive in range(2):
+            for archive in range(self.stages - 2):
                 index = desired - self.archive_base[:, archive, None]
                 matching_root = (self.archive_base[:, archive] == count) & (
                     self.archive_tokens[:, archive, 0] == correction
@@ -528,7 +532,7 @@ class CycleGraph:
                     & (index >= 0)
                     & (index < self.archive_length[:, archive, None])
                 )
-                guesses = self.archive_tokens[:, archive].gather(1, index.clamp(0, 3))
+                guesses = self.archive_tokens[:, archive].gather(1, index.clamp(0, self.block_width - 1))
                 candidates = torch.where(valid, guesses, candidates)
             matching_root = (self.base == count) & (self.chain[:, 0] == correction)
             candidates = torch.where(
@@ -586,7 +590,7 @@ class CycleGraph:
 
     def run(self):
         if self.step is None:
-            for tick in range(4):
+            for tick in range(self.stages):
                 self.run_tick(tick)
             return
         if self.step:
@@ -605,7 +609,7 @@ class CycleGraph:
                 if name.startswith("ver_"):
                     # Intermediate drafts read only depth0 in shallow layers.
                     # Publication additionally needs every already-computed depth.
-                    depths = self.step if self.step == 3 else 1
+                    depths = self.step if self.step == self.stages - 1 else 1
                     getattr(self, name)[:depths].copy_(stored[:depths].index_select(2, self.bank_ids))
                     continue
                 axis = 1 if name in ("spec_k", "spec_v") else 0
@@ -617,7 +621,7 @@ class CycleGraph:
             # Dummy padding may be replayed repeatedly during capture warmup.
             self.spec_len = torch.where(self.bank_ids == self.bank.dummy, 1, self.spec_len)
         self.run_tick(self.step)
-        if self.step < 3:
+        if self.step < self.stages - 1:
             for name, stored in self.bank.pipeline.items():
                 if name == "chain_probs" and self.greedy:
                     continue
@@ -644,13 +648,13 @@ class MixedCycleGraph(CycleGraph):
 
     def attend(self, q, k, v, layer_id):
         layer = layer_id % self.layers
-        q, k, v = [x.view(self.batch, 5, self.heads, self.dim) for x in (q, k, v)]
-        self.ver_k[self.phases, layer, self.batch_indices] = k[:, :4]
-        self.ver_v[self.phases, layer, self.batch_indices] = v[:, :4]
+        q, k, v = [x.view(self.batch, self.block_width + 1, self.heads, self.dim) for x in (q, k, v)]
+        self.ver_k[self.phases, layer, self.batch_indices] = k[:, :self.block_width]
+        self.ver_v[self.phases, layer, self.batch_indices] = v[:, :self.block_width]
         draft_slot = (self.phases - 1).clamp_min(0)
-        self.spec_k[layer, self.batch_indices, draft_slot] = k[:, 4]
-        self.spec_v[layer, self.batch_indices, draft_slot] = v[:, 4]
-        out = self.q_out[5]
+        self.spec_k[layer, self.batch_indices, draft_slot] = k[:, self.block_width]
+        self.spec_v[layer, self.batch_indices, draft_slot] = v[:, self.block_width]
+        out = self.q_out[self.block_width + 1]
 
         def invoke(rows, query, output, depths, mask):
             self.attention[rows](query, self.pool.get_key_buffer(layer),
@@ -661,11 +665,11 @@ class MixedCycleGraph(CycleGraph):
                 self.spec_k[layer], self.spec_v[layer], mask, output, depths=depths)
 
         if layer < self.worker.decoupled_layers:
-            invoke(4, q[:, :4], out[:, :4], self.phases, self.tail_mask[:, :4])
-            invoke(1, q[:, 4:], out[:, 4:], self.zero_depths, self.tail_mask[:, 4:])
+            invoke(self.block_width, q[:, :self.block_width], out[:, :self.block_width], self.phases, self.tail_mask[:, :self.block_width])
+            invoke(1, q[:, self.block_width:], out[:, self.block_width:], self.zero_depths, self.tail_mask[:, self.block_width:])
         else:
-            invoke(5, q, out, self.phases, self.tail_mask)
-        return out.view(self.batch * 5, -1)
+            invoke(self.block_width + 1, q, out, self.phases, self.tail_mask)
+        return out.view(self.batch * (self.block_width + 1), -1)
 
     def _transition(self, phase, function):
         # These are captured allocations, not allocations during replay.
@@ -706,7 +710,7 @@ class MixedCycleGraph(CycleGraph):
         self.base = torch.where(first, self.width, self.base)
         self.start = torch.where(first, 0, self.start)
         self.pivot = torch.where(first, -1, self.pivot)
-        self.spec_len = torch.where(first | (self.bank_ids == self.bank.dummy), 1, self.spec_len).clamp(1, 3)
+        self.spec_len = torch.where(first | (self.bank_ids == self.bank.dummy), 1, self.spec_len).clamp(1, self.stages - 1)
         self.chain = torch.where(first[:, None], 0, self.chain)
         if not self.greedy:
             self.chain_probs = torch.where(first[:, None, None], 0., self.chain_probs)
@@ -715,13 +719,13 @@ class MixedCycleGraph(CycleGraph):
         draft_token = self.last(self.chain, self.spec_len - 1)
         hidden = torch.cat((target_hidden, torch.nn.functional.embedding(draft_token, self.worker.embedding_table)[:, None]), 1)
         spec_position = self.lengths + self.base + self.phases - 1 - self.start
-        self.positions = torch.cat((self.lengths[:, None] + self.arange4[None, :], spec_position.clamp_min(0)[:, None]), 1)
-        vr, vt = self.arange4[None, :, None], self.arange4[None, None, :]
+        self.positions = torch.cat((self.lengths[:, None] + self.columns[None, :], spec_position.clamp_min(0)[:, None]), 1)
+        vr, vt = self.columns[None, :, None], self.columns[None, None, :]
         verify_mask = (vt <= vr) & (vt < self.width[:, None, None])
-        vm = self.arange4[None, :] < self.base[:, None]
-        sm = (self.arange4[None, :] >= self.start[:, None]) & (self.arange4[None, :] < self.phases[:, None])
+        vm = self.columns[None, :] < self.base[:, None]
+        sm = (self.columns[None, :] >= self.start[:, None]) & (self.columns[None, :] < self.phases[:, None])
         self.tail_mask = torch.cat((torch.cat((verify_mask, torch.zeros_like(verify_mask)), -1), torch.cat((vm, sm), -1)[:, None]), 1)
-        fb = self.forward_batches[5]
+        fb = self.forward_batches[self.block_width + 1]
         fb.positions.copy_(self.positions.flatten())
         # Ouro's shared core has identical weights/norms at every phase. Its
         # attention hook resolves per-request depth, so this scalar is only an
@@ -729,21 +733,21 @@ class MixedCycleGraph(CycleGraph):
         with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
             hidden = self.model.model.advance_loop(hidden.view(-1, self.hidden_dim), fb.positions, fb, 0)
             logits = self.model.logits_processor(fb.input_ids, hidden, self.model.lm_head, fb).next_token_logits
-        self.hidden.copy_(hidden.view(self.batch, 5, -1)[:, :4])
-        law = self.distribution(logits.view(self.batch, 5, self.vocab))
+        self.hidden.copy_(hidden.view(self.batch, self.block_width + 1, -1)[:, :self.block_width])
+        law = self.distribution(logits.view(self.batch, self.block_width + 1, self.vocab))
         root = self.last(law, self.width - 1)
         self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
         if not self.greedy:
             self.chain_probs[:, 0] = torch.where(first[:, None], root, self.chain_probs[:, 0])
-        self._transition(1, lambda: self.refine(law, 1))
-        self._transition(2, lambda: self.refine(law, 2))
-        self._transition(3, lambda: self.append(law[:, 4], 3))
+        for phase in range(1, self.stages - 1):
+            self._transition(phase, lambda phase=phase: self.refine(law, phase))
+        self._transition(self.stages - 1, lambda: self.append(law[:, self.block_width], self.stages - 1))
         if self.trace_logits:
-            self.target_top = logits.view(self.batch, 5, self.vocab)[:, :4].topk(4, -1)
-        self.finish(law[:, :4])
+            self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
+        self.finish(law[:, :self.block_width])
         for name, stored in self.bank.pipeline.items():
             if name == "chain_probs" and self.greedy:
                 continue
             axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
             stored.index_copy_(axis, self.bank_ids, getattr(self, name))
-        self.bank.phase.index_copy_(0, self.bank_ids, (self.phases + 1) % 4)
+        self.bank.phase.index_copy_(0, self.bank_ids, (self.phases + 1) % self.stages)
