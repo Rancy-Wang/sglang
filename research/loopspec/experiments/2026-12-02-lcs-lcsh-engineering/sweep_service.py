@@ -82,6 +82,13 @@ def measure_cell(args, fixture, method, length, batch):
                 row.update(rid=f"L{length}-B{batch}-r{repeat}-{i}", input_ids=chosen[i],
                            sampling_params=dict(temperature=0, top_k=1, top_p=1., ignore_eos=True, max_new_tokens=args.gen_len))
             summary.update(acceptance(rows, method))
+            full_start = max(next(e["time"] for e in row["events"] if e["tokens"] > 0) for row in rows)
+            full_end = min(row["events"][-1]["time"] for row in rows)
+            at = lambda t: sum(max((e["tokens"] for e in row["events"] if e["time"] <= t), default=0) for row in rows)
+            full_tokens = at(full_end) - at(full_start)
+            summary.update(full_batch_decode_tokens_s=full_tokens / (full_end - full_start) if full_end > full_start else None,
+                full_batch_decode_tokens=full_tokens, full_batch_decode_seconds=max(0., full_end - full_start),
+                full_batch_definition="client live-B window: all first tokens received until first request finishes; whole-cohort decode and E2E are reported separately")
             summaries.append(summary)
             output.extend(rows)
         save(directory / "measurements.json", summaries)

@@ -476,3 +476,14 @@
 4. Success: key Ouro throughput thresholds, dynamic CDB continues when interleaving is required; quality records keep raw and boundary outcomes separate.
 5. Risks: full-cycle graph changes injection/output lifetimes and scheduler depth advancement; preserve existing staged path for mixed depths/prefill. Tile reduction can change BF16 near-ties, handled by the authorized evidence gate.
 6. Validation: syntax/diff, Git sync only after current sweeps finish; isolated native Ouro2K B8/B16 and4KB8, R32 quality with explicit initializer override, CDB AR smoke. No invariant hooks or operator-shape audits.
+
+### E36 result / E37 final native-head calibration
+
+- Commit50c6e2146: all three quality services pass the explicitly authorized BF16 first-divergence gate (Ouro5/1768,Raven6/1768,Huginn2/1349 first divergences); strict ledgers remain unchanged. R32 tests explicitly use position initialization; production/performance default is stream. Ouro explicit CDB-AR smoke also passes the boundary gate.
+- Ouro whole-cohort2K B8/B16=449.1667/579.8685tok/s. Fixed-B live interval=485.5292/674.8241;4K B8 fixed-B=392.1873. These definitions are not interchangeable. Standalone reference loops until sum(committed)>=B*128, continuing fast requests; service stops each request at128 and includes declining concurrency.
+1. Purpose: finish native serving defaults and report both fixed-cohort and whole-request throughput honestly.
+2. Steps: remove benchmark-only forced FP32 LM-head output; use ordinary BF16 target output in AR/LCS, optional FP32 diagnostic flag only. Add explicit full-B live-window throughput alongside existing decode/E2E measures; retain all raw events.
+3. Scope: existing validation/sweep drivers only; no model/operator rewrites.
+4. Success: paired BF16 quality remains within accepted boundary criterion; native2K/4K key-point throughput, with both definitions visible. This is the last head-format calibration, not a zero-ULP pursuit.
+5. Risks: BF16 output quantization can change argmax at ties; record raw strict differences and first-divergence margins. Do not silently promote fixed-B throughput to whole-cohort throughput.
+6. Validation: syntax/diff; Git sync; separate clean engines at key Ouro points and all-model quality; no invariant environment. Preserve prior FP32-output records as explicitly labeled configurations.

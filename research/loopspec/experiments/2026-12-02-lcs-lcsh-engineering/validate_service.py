@@ -257,7 +257,9 @@ def command(args, method):
            "--return-output-ids", "--incremental-streaming-output", "--stream-interval", "1",
            "--random-seed", "0", "--cuda-graph-backend-decode", "disabled" if getattr(args, "eager", False) else "full",
            "--cuda-graph-bs-decode", *map(str, getattr(args, "graph_sizes", [1, 2, 4, 8])),
-           "--cuda-graph-backend-prefill", "disabled", "--enable-fp32-lm-head"]
+           "--cuda-graph-backend-prefill", "disabled"]
+    if getattr(args, "fp32_lm_head", False):
+        cmd += ["--enable-fp32-lm-head"]
     if getattr(args, "recurrent_init_mode", None):
         cmd += ["--json-model-override-args", json.dumps({"recurrent_init_mode": args.recurrent_init_mode})]
     if getattr(args, "max_total_tokens", None) is not None:
@@ -353,6 +355,7 @@ def main():
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
     parser.add_argument("--profile-cdb", action="store_true")
+    parser.add_argument("--fp32-lm-head", action="store_true", help="Optional FP32 output diagnostic; native BF16 output is default")
     parser.add_argument("--recurrent-init-mode", choices=("stream", "position"), help="Explicit paired-test latent policy; omitted preserves model default")
     parser.add_argument("--bf16-gate", action="store_true", help="Quality only: record first-divergence BF16 boundary evidence")
     parser.add_argument("--cdb-ar", action="store_true", help="Explicit diagnostic CDB AR comparator")
