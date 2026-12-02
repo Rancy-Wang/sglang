@@ -210,7 +210,7 @@ class OuroModel(nn.Module):
             raise ValueError(f"Invalid Ouro recurrence: {depth}")
         for index, layer in enumerate(self.layers):
             hidden = layer(positions, hidden, forward_batch, depth)
-            if depth == self.config.total_ut_steps - 1 and index in self.dflash_layer_ids:
+            if (depth == self.config.total_ut_steps - 1 or getattr(self, "capture_current_loop", False)) and index in self.dflash_layer_ids:
                 # Training's Transformers hook overwrites each physical layer
                 # on every recurrence: its final value is BEFORE loop-end norm.
                 self.dflash_features[index] = hidden.clone()

@@ -16,7 +16,7 @@ def validate_depths(depths, total):
     return tuple(depths)
 
 
-def handle_server_args(server_args, allowed_models=("OuroForCausalLM",)):
+def handle_server_args(server_args, allowed_models=("OuroForCausalLM",), allow_draft=False):
     from sglang.srt.arg_groups.overrides import (
         declare_resolution,
         model_config_of,
@@ -43,7 +43,7 @@ def handle_server_args(server_args, allowed_models=("OuroForCausalLM",)):
         raise ValueError("LoopSpec requires --page-size 1 --disable-radix-cache")
     if cfg.enable_priority_scheduling and not cfg.disable_priority_preemption:
         raise ValueError("LoopSpec does not yet support priority preemption")
-    if cfg.speculative_draft_model_path is not None:
+    if cfg.speculative_draft_model_path is not None and not allow_draft:
         raise ValueError("LoopSpec shares target weights; do not specify a draft model")
     if (
         cfg.enable_lora

@@ -180,3 +180,24 @@ def store_bank_tail(k, v, vk, vv, sk, sv, owners, phases, dummy):
     _store_bank_tail[(len(owners), width + 1, triton.cdiv(heads * dim, 256))](
         k, v, vk, vv, sk, sv, owners, phases, *k.stride()[:2], *v.stride()[:2],
         vk.stride(0), vk.stride(1), sk.stride(0), width, heads * dim, dummy, 256)
+
+
+@triton.jit
+def _store_hybrid_context(K, V, CK, CV, Locations, Valid,
+                           ROW: tl.constexpr, KS: tl.constexpr, VS: tl.constexpr,
+                           BLOCK: tl.constexpr):
+    row = tl.program_id(0).to(tl.int64)
+    offset = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
+    valid = tl.load(Valid + row) & (offset < ROW)
+    location = tl.load(Locations + row).to(tl.int64)
+    key = tl.load(K + row * KS + offset, valid, 0)
+    value = tl.load(V + row * VS + offset, valid, 0)
+    tl.store(CK + location * ROW + offset, key, valid)
+    tl.store(CV + location * ROW + offset, value, valid)
+
+
+def store_hybrid_context(key, value, context_key, context_value, locations, valid):
+    width = key.shape[1] * key.shape[2]
+    _store_hybrid_context[(len(locations), triton.cdiv(width, 256))](
+        key, value, context_key, context_value, locations, valid,
+        width, key.stride(0), value.stride(0), 256)

@@ -61,7 +61,7 @@ def use_recurrent_execution(model, server_args):
     return (
         getattr(model, "supports_recurrent_execution", False)
         and (not server_args.loopvq_codebook_dir or server_args.page_size == 1)
-        and server_args.speculative_algorithm in (None, "LOOPSPEC", "LCS", "LCS_V2")
+        and server_args.speculative_algorithm in (None, "LOOPSPEC", "LCS", "LCS_V2", "LCSH")
         and server_args.tp_size in (1, 2)
         and (server_args.pp_size, server_args.dp_size,
              server_args.attn_cp_size) == (1, 1, 1)
@@ -89,6 +89,7 @@ def use_recurrent_execution(model, server_args):
 class RecurrentState:
     hidden: torch.Tensor
     injected: torch.Tensor | None = None
+    features: tuple[torch.Tensor, ...] | None = None
 
 
 class RecurrentRunner:
@@ -187,7 +188,10 @@ class RecurrentRunner:
             hidden = self.model.advance_recurrent(
                 state.hidden, batch.positions, groups, state.injected
             )
-        return RecurrentState(hidden, state.injected)
+        core = getattr(self.model, "model", self.model)
+        features = (tuple(core.dflash_features[i] for i in core.dflash_layer_ids)
+                    if getattr(core, "capture_current_loop", False) else None)
+        return RecurrentState(hidden, state.injected, features)
 
     @span("recurrent.finish")
     def finish(self, batch, state, depths, *, token_rows=None):
@@ -349,4 +353,5 @@ class RecurrentCoreGraph:
             # Sampling can outlive the next core replay in the shared pool.
             output.next_token_logits = self.output.next_token_logits[:tokens].clone()
             return output
-        return RecurrentState(self.output.hidden[:tokens], state.injected)
+        return RecurrentState(self.output.hidden[:tokens], state.injected,
+            tuple(x[:tokens] for x in self.output.features) if self.output.features else None)

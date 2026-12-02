@@ -150,10 +150,18 @@ def handle_server_args(server_args):
     from sglang.srt.arg_groups.overrides import declare_resolution, model_config_of, resolving_view
     from sglang.srt.speculative.loopspec.config import handle_server_args as base_validate
     # Same native recurrent scheduler, model, backend and ownership constraints.
-    base_validate(server_args, allowed_models=("OuroForCausalLM", "RavenForCausalLM"))
     cfg = resolving_view(server_args)
+    hybrid = cfg.speculative_algorithm == "LCSH"
+    base_validate(server_args, allowed_models=("OuroForCausalLM", "RavenForCausalLM"), allow_draft=hybrid)
     model = model_config_of(server_args).hf_config
     policy = model_policy(model)
+    if hybrid:
+        if model.model_type != "ouro" or cfg.tp_size != 1:
+            raise ValueError("LCSH currently requires Ouro TP1; R32 draft checkpoint adapter is not yet validated")
+        if not cfg.speculative_draft_model_path:
+            raise ValueError("LCSH requires --speculative-draft-model-path for the draft architecture/weights")
+    elif cfg.lcs_draft_checkpoint:
+        raise ValueError("LCS target-only mode does not load draft checkpoints")
     layers = model.n_layers_in_recurrent_block if policy.private_kv else model.num_hidden_layers
     if policy.private_kv and (cfg.tp_size != 1 or model.post_kv_repeats != 1):
         raise ValueError('R32 LCS requires TP1 and compact target coda KV')
@@ -166,8 +174,8 @@ def handle_server_args(server_args):
         raise ValueError('LCS-v2 BF16 does not support KV quantization')
     if not cfg.disable_overlap_schedule:
         raise ValueError('LCS-v2 currently requires --disable-overlap-schedule')
-    declare_resolution(server_args, 'lcs_v2', lcs_decoupled_layers=decoupled, speculative_num_draft_tokens=policy.block_width,
-                       speculative_num_steps=policy.block_width - 1, speculative_eagle_topk=1)
+    declare_resolution(server_args, 'lcs_v2', lcs_decoupled_layers=decoupled, speculative_num_draft_tokens=8 if hybrid else policy.block_width,
+                       speculative_num_steps=7 if hybrid else policy.block_width - 1, speculative_eagle_topk=1)
 
 
 def validate_request(params, obj):
@@ -280,3 +288,99 @@ class SharedPagedTailAttention:
             pool.get_key_buffer(layer.layer_id), pool.get_value_buffer(layer.layer_id),
             *self.inputs, self.partial, self.lse, self.output)
         return self.output.flatten(0, 1).flatten(1)
+
+
+class HybridDraft:
+    """One draft checkpoint, shared native DFlash layers and optional DSpark head.
+
+    Construct before target KV sizing so resident draft weights are accounted
+    for. Context KV uses target logical slots; no second request allocator.
+    """
+
+    def __init__(self, worker):
+        import json
+        import time
+        from pathlib import Path
+        from safetensors.torch import load_file
+        from transformers import Qwen3Config
+        from sglang.srt.models.dflash import DFlashDraftModel
+        from sglang.srt.models.dspark import GatedMarkovHead
+        from sglang.srt.runtime_context import get_spec
+
+        started = time.perf_counter()
+        cfg = get_spec()
+        root = Path(cfg.speculative_draft_model_path)
+        config = Qwen3Config(**json.loads((root / "config.json").read_text()))
+        device = worker.model_runner.device
+        checkpoint = cfg.lcs_draft_checkpoint
+        markov = None
+        if checkpoint:
+            bundle = torch.load(checkpoint, map_location="cpu", weights_only=True)
+            if bundle.get("fusion") is not None or bundle.get("tied_markov") is not None:
+                raise ValueError("LCSH requires ordinary DFlash or GatedMarkov checkpoint, not MultiUT/tied adapters")
+            state = bundle["draft_model"]
+            markov = bundle.get("dspark_markov")
+        else:
+            state = load_file(str(root / "model.safetensors"), device="cpu")
+        with torch.device(device):
+            self.model = DFlashDraftModel(config).to(dtype=torch.bfloat16).eval()
+        expected = set(dict(self.model.named_parameters()))
+        mapped = set()
+        for key in state:
+            key = key.removeprefix("model.")
+            for old, new in (("q_proj", "qkv_proj"), ("k_proj", "qkv_proj"), ("v_proj", "qkv_proj"),
+                             ("gate_proj", "gate_up_proj"), ("up_proj", "gate_up_proj")):
+                key = key.replace("." + old + ".", "." + new + ".")
+            mapped.add(key)
+        if expected != mapped:
+            raise ValueError(f"Incomplete LCSH draft weights: missing={expected-mapped}, unexpected={mapped-expected}")
+        self.model.load_weights(state.items())
+        self.model.requires_grad_(False)
+        self.markov = None
+        if cfg.lcs_draft_variant == "dspark":
+            if markov is None:
+                raise ValueError("LCSH dspark requires a checkpoint with dspark_markov weights")
+            self.markov = GatedMarkovHead(vocab_size=config.vocab_size,
+                markov_rank=markov["markov_w1.weight"].shape[1], hidden_size=config.hidden_size)
+            self.markov.load_state_dict(markov, strict=True)
+            self.markov.to(device=device, dtype=torch.bfloat16).eval().requires_grad_(False)
+        self.layer_ids = tuple(config.dflash_config["target_layer_ids"])
+        self.mask_token = int(config.dflash_config["mask_token_id"])
+        self.hidden_size = config.hidden_size
+        self.heads, self.dim = config.num_key_value_heads, config.head_dim
+        if config.num_attention_heads != self.heads or config.hidden_size != worker.model_runner.model.config.hidden_size:
+            raise ValueError("Ouro LCSH requires a matching-width MHA draft")
+        target = worker.model_runner.model
+        target.set_dflash_layers_to_capture(self.layer_ids)
+        target.model.capture_current_loop = True
+        aux = worker.model_runner.spec_aux_config
+        aux.dflash_draft_num_layers = len(self.model.layers)
+        aux.dflash_draft_cell_size_per_token = len(self.model.layers) * self.heads * self.dim * 4
+        self.weight_load_seconds = time.perf_counter() - started
+        self.source = str(checkpoint or root)
+        self.variant = cfg.lcs_draft_variant
+
+    def allocate_context(self, worker):
+        capacity = worker.model_runner.token_to_kv_pool.logical_size
+        device = worker.model_runner.device
+        self.context_k = [torch.zeros((capacity + 1, self.heads, self.dim), device=device,
+                                     dtype=torch.bfloat16) for _ in self.model.layers]
+        self.context_v = [torch.zeros_like(k) for k in self.context_k]
+        self.identity_map = torch.arange(capacity + 1, device=device, dtype=torch.int64)[None]
+
+    def project(self, features):
+        return self.model.project_target_hidden(torch.cat(features, -1))
+
+    def context_kv(self, hidden, positions, layer):
+        attn = layer.self_attn
+        key, value = attn.kv_proj_only(self.model.prepare_context_hidden_for_kv(layer, hidden))
+        key = attn.apply_k_rope(positions, attn.apply_k_norm(key))
+        return key.view(-1, self.heads, self.dim), value.view(-1, self.heads, self.dim)
+
+    def append_context(self, hidden, positions, locations, valid=None):
+        from sglang.kernels.ops.kvcache.recurrent_tail import store_hybrid_context
+        if valid is None:
+            valid = torch.ones_like(locations, dtype=torch.bool)
+        for index, layer in enumerate(self.model.layers):
+            key, value = self.context_kv(hidden, positions, layer)
+            store_hybrid_context(key, value, self.context_k[index], self.context_v[index], locations, valid)

@@ -212,7 +212,9 @@ class RecurrentScheduler:
         offset = 0
         for work in works:
             length = len(work.state.hidden)
-            work.state = RecurrentState(advanced.hidden[offset:offset+length].clone(), work.state.injected)
+            work.state = RecurrentState(advanced.hidden[offset:offset+length].clone(), work.state.injected,
+                tuple(x[offset:offset+length].clone() for x in advanced.features)
+                if advanced.features and work.depth == self.total - 1 else None)
             work.depth += 1
             offset += length
         return used_graph
@@ -269,7 +271,10 @@ class RecurrentScheduler:
                     )
                     result = s.tp_worker.sample_generation(result, work.forward)
                     if self.policy:
-                        result = self.policy.finish_recurrent_prefill(batch, result)
+                        if getattr(self.policy, "hybrid", None) is not None:
+                            result = self.policy.finish_recurrent_prefill(batch, result, target_features=work.state.features)
+                        else:
+                            result = self.policy.finish_recurrent_prefill(batch, result)
                     if self.use_future_map:
                         s.future_map.publish(batch.req_pool_indices,
                             result.new_seq_lens if self.policy else batch.seq_lens + 1)

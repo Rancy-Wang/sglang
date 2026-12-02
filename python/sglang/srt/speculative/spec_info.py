@@ -46,6 +46,7 @@ class SpeculativeAlgorithm(Enum):
     NGRAM = auto()
     LOOPSPEC = auto()
     LCS = auto()
+    LCSH = auto()
     LCS_V2 = LCS  # Compatibility alias; public name is LCS.
     NONE = auto()
 
@@ -136,7 +137,10 @@ class SpeculativeAlgorithm(Enum):
         return self == SpeculativeAlgorithm.NGRAM
 
     def is_lcs(self) -> bool:
-        return self == SpeculativeAlgorithm.LCS
+        return self in (SpeculativeAlgorithm.LCS, SpeculativeAlgorithm.LCSH)
+
+    def is_lcsh(self) -> bool:
+        return self == SpeculativeAlgorithm.LCSH
 
     def is_lcs_v2(self) -> bool:
         return self.is_lcs()

@@ -30,7 +30,7 @@ class Spec(msgspec.Struct):
     # -------------------------------------------------------------------------
     speculative_algorithm: A[
         Optional[str],
-        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, LCS (legacy alias: LCS_V2). Or any name registered via `SpeculativeAlgorithm.register`.",
+        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, LCS (legacy alias: LCS_V2), LCSH. Or any name registered via `SpeculativeAlgorithm.register`.",
     ] = None
     speculative_draft_depth: A[
         Optional[list[int]],
@@ -39,6 +39,12 @@ class Spec(msgspec.Struct):
             nargs="+",
         ),
     ] = None
+    lcs_draft_checkpoint: A[
+        Optional[str], "LCSH single checkpoint override; draft architecture comes from --speculative-draft-model-path."
+    ] = None
+    lcs_draft_variant: A[
+        Literal["dflash", "dspark"], "LCSH tail head: ordinary DFlash or checkpoint GatedMarkov DSpark."
+    ] = "dflash"
     lcs_decoupled_layers: A[
         Optional[int], "LCS draft-only KV0 layers; default Ouro=2, Raven/Huginn=0."
     ] = None

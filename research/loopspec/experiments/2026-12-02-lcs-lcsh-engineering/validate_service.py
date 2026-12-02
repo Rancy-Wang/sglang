@@ -268,6 +268,13 @@ def command(args, method):
         cmd += ["--ouro-decode-profile", "optimized", "--triton-attention-num-kv-splits", "8"]
     if method == "lcs":
         cmd += ["--speculative-algorithm", "LCS"]
+    elif method.startswith("lcsh-"):
+        if not getattr(args, "draft_model", None):
+            raise ValueError("LCSH requires --draft-model")
+        cmd += ["--speculative-algorithm", "LCSH", "--speculative-draft-model-path", str(args.draft_model),
+                "--lcs-draft-variant", method.split("-", 1)[1]]
+        if getattr(args, "draft_checkpoint", None):
+            cmd += ["--lcs-draft-checkpoint", str(args.draft_checkpoint)]
     elif method != "ar":
         raise ValueError(f"No validated service adapter for {method}")
     return cmd
@@ -287,12 +294,12 @@ def run(args, method, fixture, workload_fn=workload):
         raise ValueError("Invariant GEMM is prohibited by the corrected measurement protocol")
     for name in ("SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH", "SGLANG_LCS_DEBUG_INVARIANT_LINEAR", "SGLANG_LCS_AR_EQUIVALENT_VERIFY"):
         env.pop(name, None)
-    if method == "lcs" and getattr(args, "bf16_gate", False):
+    if method != "ar" and getattr(args, "bf16_gate", False):
         env["SGLANG_LCS_TRACE_LOGITS"] = "1"
     if getattr(args, "colocated", False):
         env["SGLANG_ENABLE_COLOCATED_BATCH_GEN"] = "1"
     env["SGLANG_RECURRENT_AR_CDB"] = "1" if method == "ar" and getattr(args, "cdb_ar", False) else "0"
-    profiling = ((args.profile_cdb and method == "lcs") or
+    profiling = ((args.profile_cdb and method != "ar") or
                  (getattr(args, "profile_ar", False) and method == "ar"))
     if profiling:
         env.update(SGLANG_RECURRENT_TRACE="1", SGLANG_PROFILE_V2="0")
@@ -303,7 +310,9 @@ def run(args, method, fixture, workload_fn=workload):
          ("PYTHONPATH", "CUDA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME",
           "SGLANG_CACHE_DIR", "SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH",
           "SGLANG_RECURRENT_TRACE", "SGLANG_PROFILE_V2", "SGLANG_RECURRENT_AR_CDB")},
-         "weights": {"target": str(args.model), "draft": None, "floodgate": None}})
+         "weights": {"target": str(args.model), "draft":
+             str(getattr(args, "draft_checkpoint", None) or getattr(args, "draft_model", None)) if method.startswith("lcsh-") else None,
+             "draft_variant": method.split("-", 1)[1] if method.startswith("lcsh-") else None, "floodgate": None}})
     process = None
     url = f"http://127.0.0.1:{args.port}"
     try:
@@ -354,6 +363,9 @@ def main():
     parser.add_argument("--port", type=int, default=31561)
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--invariant", action="store_true")
+    parser.add_argument("--method", choices=("lcs", "lcsh-dflash", "lcsh-dspark"), default="lcs")
+    parser.add_argument("--draft-model", type=Path)
+    parser.add_argument("--draft-checkpoint", type=Path)
     parser.add_argument("--profile-cdb", action="store_true")
     parser.add_argument("--fp32-lm-head", action="store_true", help="Optional FP32 output diagnostic; native BF16 output is default")
     parser.add_argument("--recurrent-init-mode", choices=("stream", "position"), help="Explicit paired-test latent policy; omitted preserves model default")
@@ -373,15 +385,15 @@ def main():
     save(args.output / "fixture-sha.json", {"sha256": hashlib.sha256(
         (args.output / "fixture.json").read_bytes()).hexdigest()})
     reference = run(args, "ar", fixture)
-    candidate = run(args, "lcs", fixture)
+    candidate = run(args, args.method, fixture)
     result = parity(reference, candidate)
     result["mixed_depth_execution_verified"] = cdb_evidence(
-        args.output / "lcs/profile")["mixed_phase_dispatches"] > 0
+        args.output / args.method / "profile")["mixed_phase_dispatches"] > 0
     save(args.output / "parity.json", result)
     print(json.dumps(result, indent=2))
     accepted = result["passed"]
     if args.bf16_gate:
-        boundary = bf16_boundary_evidence(reference, candidate, result, args.output / "lcs/server.log")
+        boundary = bf16_boundary_evidence(reference, candidate, result, args.output / args.method / "server.log")
         save(args.output / "bf16-boundary.json", boundary)
         accepted = boundary["passed"]
     return 0 if accepted else 1

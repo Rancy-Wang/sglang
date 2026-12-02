@@ -99,6 +99,9 @@ class CustomSpecAlgo:
     def is_lcs(self) -> bool:
         return False
 
+    def is_lcsh(self) -> bool:
+        return False
+
     def is_lcs_v2(self) -> bool:
         return self.is_lcs()
 

@@ -16,8 +16,8 @@ from sglang.srt.runtime_context import get_exec, get_parallel, get_spec
 from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.info import LoopSpecInput
 from sglang.srt.speculative.loopspec.utils import split_batch
-from sglang.srt.speculative.lcs_info import Context, RequestBank, MixedCycleGraph, R32CycleGraph
-from sglang.srt.speculative.lcs_utils import install as install_decode_linear, model_policy
+from sglang.srt.speculative.lcs_info import Context, RequestBank, MixedCycleGraph, R32CycleGraph, HybridTailGraph
+from sglang.srt.speculative.lcs_utils import install as install_decode_linear, model_policy, HybridDraft
 from sglang.srt.utils.recurrent_trace import span
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,10 @@ class LCSWorker(BaseSpecWorker):
         self.model_runner = target_worker.model_runner
         self.server_args = server_args
         self.policy = model_policy(self.model_runner.model.config)
-        self.block_width, self.stages = self.policy.block_width, self.policy.stages
+        self.hybrid = HybridDraft(self) if get_spec().speculative_algorithm == "LCSH" else None
+        self.block_width, self.stages = (8 if self.hybrid else self.policy.block_width), self.policy.stages
+        self.output_columns = self.block_width + 2 + int(self.hybrid is not None)
+        self.tail_graphs = {}
         self.speculative_num_draft_tokens = self.block_width
         self.recurrent_decode_steps = self.policy.loops_per_stage
         self.graph_type = R32CycleGraph if self.policy.private_kv else MixedCycleGraph
@@ -61,9 +64,18 @@ class LCSWorker(BaseSpecWorker):
     def draft_worker(self):
         return None
 
+    @property
+    def weight_load_time(self):
+        return self.hybrid.weight_load_seconds if self.hybrid else 0.0
+
     def alloc_memory_pool(self,**kwargs):
         self.req_to_token_pool,self.allocator = self.target_worker.get_memory_pool()
         self.bank = RequestBank(self.req_to_token_pool.size,self.model_runner.model.config.vocab_size,self.model_runner.device,self.block_width,self.stages,self.policy.private_kv)
+        if self.hybrid:
+            self.hybrid.allocate_context(self)
+            self.bank.hybrid_hidden_size = self.hybrid.hidden_size
+            self.bank.head_context = torch.zeros((len(self.bank.tokens), self.block_width, self.hybrid.hidden_size),
+                                                device=self.model_runner.device, dtype=torch.bfloat16)
 
     @torch.no_grad()
     def init_attention_backends(self):
@@ -84,7 +96,7 @@ class LCSWorker(BaseSpecWorker):
                 self.embedding_table[start:end].copy_(embedding(ids))
         if os.environ.get("SGLANG_LCS_DEBUG_INVARIANT_LINEAR") == "1":
             install_decode_linear(model)
-        self.output_host = torch.empty((self.block_width+2)*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)
+        self.output_host = torch.empty(self.output_columns*(self.req_to_token_pool.size+1),dtype=torch.int64,pin_memory=True)
         model._derived_weight_cache_error = 'LCS-v2 replicated embeddings require worker restart after checkpoint changes.'
 
     @torch.no_grad()
@@ -98,6 +110,8 @@ class LCSWorker(BaseSpecWorker):
         if self.use_graphs:
             for size in self.sizes:
                 self.graphs[size,True] = self.graph_type(self,size,True)
+                if self.hybrid:
+                    self.tail_graphs[size, True] = HybridTailGraph(self, size, True)
                 logger.info('LCS captured mixed-depth graph BS=%d decoupled_layers=%d',size,self.decoupled_layers)
         self._additional_graph_memory_usage['draft_decode'] = (torch.cuda.memory_allocated()-allocated)/2**30
         self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
@@ -106,7 +120,17 @@ class LCSWorker(BaseSpecWorker):
         return split_batch(batch)
 
     @torch.no_grad()
-    def finish_recurrent_prefill(self,batch,result):
+    def finish_recurrent_prefill(self,batch,result,target_features=None):
+        if self.hybrid:
+            if target_features is None or len(target_features) != len(self.hybrid.layer_ids):
+                raise RuntimeError("LCSH prefill did not preserve final target hidden taps")
+            projected = self.hybrid.project(target_features)
+            positions = torch.tensor([position for start, length in zip(batch.prefix_lens, batch.extend_lens, strict=True)
+                                      for position in range(start, start + length)],
+                                     device=self.model_runner.device, dtype=torch.int64)
+            if len(projected) != len(batch.out_cache_loc):
+                raise RuntimeError("LCSH prefill feature/slot mismatch")
+            self.hybrid.append_context(projected, positions, batch.out_cache_loc)
         if get_parallel().tp_size > 1:
             get_parallel().tp_group.broadcast(result.next_token_ids,src=0)
         rows = batch.req_pool_indices.tolist()
@@ -117,6 +141,8 @@ class LCSWorker(BaseSpecWorker):
             if req.rid in self.contexts:
                 raise RuntimeError('LCS-v2 request identity reused before completion')
             self.contexts[req.rid] = Context(req,row,length,req.sampling_params.top_k == 1)
+            if self.hybrid:
+                self.bank.head_context[row].zero_()
             self.bank.phase[row] = 0
             self.bank.tokens[row].zero_()
             self.bank.tokens[row,0] = result.next_token_ids[i]
@@ -168,6 +194,8 @@ class LCSWorker(BaseSpecWorker):
         graph = self.graphs[key]
         prepare_started = time.perf_counter_ns() if started else 0
         self._prepare_cycle(planned,graph,greedy)
+        if self.hybrid:
+            self._run_hybrid_tail(planned)
         prepare_finished = time.perf_counter_ns() if started else 0
         graph.replay()
         replay_finished = time.perf_counter_ns() if started else 0
@@ -217,10 +245,8 @@ class LCSWorker(BaseSpecWorker):
                 publish_ms=(elapsed+started-readback_finished)/1.e6)))
         return result
 
-    @span('lcs_v2.prepare',before=lambda self,planned,graph,greedy: {'bs':len(planned),'graph_bs':graph.batch})
-    def _prepare_cycle(self,planned,graph,greedy):
-        count = len(planned)
-        rows = tuple(context.row for _,context in planned)
+    def _stage_owners(self, graph, rows):
+        count = len(rows)
         if rows != graph.owner_rows:
             if graph.owner_copy_pending:
                 graph.owner_copy_done.synchronize()
@@ -230,6 +256,32 @@ class LCSWorker(BaseSpecWorker):
             graph.owner_copy_done.record()
             graph.owner_copy_pending = True
             graph.owner_rows = rows
+
+    @span('lcsh.tail')
+    def _run_hybrid_tail(self, planned):
+        starts = [context for _, context in planned if context.phase == 0
+                  and context.head_width < min(self.block_width,
+                      context.req.sampling_params.max_new_tokens - len(context.req.output_ids))]
+        if not starts:
+            return
+        size = next((x for x in self.sizes if x >= len(starts)), len(starts))
+        greedy = all(context.greedy for context in starts)
+        key = size, greedy
+        if key not in self.tail_graphs:
+            self.tail_graphs[key] = HybridTailGraph(self, size, greedy, capture=self.use_graphs)
+        graph = self.tail_graphs[key]
+        self._stage_owners(graph, tuple(context.row for context in starts))
+        if not greedy:
+            graph.uniforms.uniform_()
+        graph.replay()
+        for context in starts:
+            context.tail_calls += 1
+
+    @span('lcs_v2.prepare',before=lambda self,planned,graph,greedy: {'bs':len(planned),'graph_bs':graph.batch})
+    def _prepare_cycle(self,planned,graph,greedy):
+        count = len(planned)
+        rows = tuple(context.row for _,context in planned)
+        self._stage_owners(graph, rows)
         final_count = sum(context.phase == self.stages - 1 for _, context in planned)
         if self.policy.private_kv:
             starts = [context for _, context in planned if context.phase == 0]
@@ -256,7 +308,7 @@ class LCSWorker(BaseSpecWorker):
     @span('lcs_v2.wait_counts',gpu=False)
     def _wait_counts(self,graph,count):
         width = graph.batch
-        host = self.output_host[:(self.block_width+2)*width]
+        host = self.output_host[:self.output_columns*width]
         host.copy_(graph.packed,non_blocking=True)
         started = time.perf_counter_ns() if self.host_timing else 0
         torch.cuda.current_stream().synchronize()
@@ -288,17 +340,19 @@ class LCSWorker(BaseSpecWorker):
         width = graph.batch
         all_ids = host_output[:self.block_width*width]
         all_bonus,all_lengths = relay.unbind(0)
-        all_counts = host_output[(self.block_width+1)*width:]
+        all_counts = host_output[(self.block_width+1)*width:(self.block_width+2)*width]
         final_rows = [i for i,(_,context) in enumerate(planned) if context.phase == self.stages - 1]
         if on_publish is not None:
             selected = torch.tensor(final_rows,device=graph.req_rows.device,dtype=torch.int64)
             on_publish(SimpleNamespace(req_pool_indices=graph.req_rows[selected]),
                        all_lengths[selected],all_bonus[selected])
-        for (_,context),n in zip(planned,accepted,strict=True):
+        for index, ((_,context),n) in enumerate(zip(planned,accepted,strict=True)):
             if context.phase != self.stages - 1:
                 if n != 0:
                     raise AssertionError("Partial recurrent work published tokens")
                 continue
+            if self.hybrid:
+                context.head_width = int(host_output[(self.block_width+2)*width + index])
             context.length += n
             context.cycles += 1
             context.generated += n
@@ -351,6 +405,9 @@ class LCSWorker(BaseSpecWorker):
         if context:
             if context.private_slots is not None:
                 self.allocator.free(context.private_slots)
+            if self.hybrid:
+                logger.info('LCSH rid=%s variant=%s tail_calls=%d completed_cycles=%d',
+                            rid, self.hybrid.variant, context.tail_calls, context.cycles)
             logger.info('LCS-v2 rid=%s cycles=%d emitted=%d gamma=%.6f',rid,context.cycles,
                         context.generated,context.generated/max(1,context.cycles))
 
