@@ -42,7 +42,8 @@ class RequestBank:
         self.dummy = size + 1
         n = size + 2
         self.tokens = torch.zeros((n, 4), device=device, dtype=torch.int64)
-        self.proposals = torch.zeros((n, 3, vocab), device=device, dtype=torch.float32)
+        self.vocab = vocab
+        self.proposals = None
         self.width = torch.ones(n, device=device, dtype=torch.int64)
         self.lengths = torch.zeros(n, device=device, dtype=torch.int64)
         self.remaining = torch.zeros_like(self.lengths)
@@ -50,6 +51,13 @@ class RequestBank:
         self.top_p = torch.ones((n, 1, 1), device=device)
         self.eos = torch.full((n, 8), -1, device=device, dtype=torch.int64)
         self.pipeline = {}
+
+    def ensure_sampling(self):
+        if self.proposals is None:
+            self.proposals = torch.zeros(
+                (len(self.tokens), 3, self.vocab), device=self.tokens.device,
+                dtype=torch.float32,
+            )
 
     def bind_pipeline(self, layers, heads, dim, hidden, sampling=False, trace=False):
         """Allocate request-owned in-flight state once, outside graph capture."""
@@ -74,7 +82,7 @@ class RequestBank:
             self.pipeline["pivot"].fill_(-1)
         if sampling and "chain_probs" not in self.pipeline:
             self.pipeline["chain_probs"] = torch.zeros(
-                (n, 4, self.proposals.shape[-1]), device=device, dtype=torch.float32
+                (n, 4, self.vocab), device=device, dtype=torch.float32
             )
         if trace and "refine_trace" not in self.pipeline:
             self.pipeline["refine_trace"] = torch.zeros((n, 2, 8), device=device, dtype=torch.int64)
@@ -95,6 +103,8 @@ class CycleGraph:
         self.vocab = self.model.config.vocab_size
         self.hidden_dim = self.model.config.hidden_size
         self.step = step
+        if not greedy:
+            self.bank.ensure_sampling()
         if step is not None:
             if step not in range(4):
                 raise ValueError("Invalid LCS phase")
@@ -213,7 +223,7 @@ class CycleGraph:
             freeze_gc(False),
             communication,
             model_capture_mode(),
-            torch.cuda.graph(graph, stream=stream),
+            torch.cuda.graph(graph, stream=stream, pool=getattr(self.worker, "graph_pool", None)),
         ):
             self.run()
         self.graphs.append(graph)
@@ -584,7 +594,13 @@ class CycleGraph:
             for name, stored in self.bank.pipeline.items():
                 if name == "chain_probs" and self.greedy:
                     continue
-                axis = 2 if name.startswith("ver_") else 1 if name.startswith("spec_") and name != "spec_len" else 0
+                if name.startswith("ver_"):
+                    # Intermediate drafts read only depth0 in shallow layers.
+                    # Publication additionally needs every already-computed depth.
+                    depths = self.step if self.step == 3 else 1
+                    getattr(self, name)[:depths].copy_(stored[:depths].index_select(2, self.bank_ids))
+                    continue
+                axis = 1 if name in ("spec_k", "spec_v") else 0
                 value = stored.index_select(axis, self.bank_ids)
                 if name in ("hidden", "ver_k", "ver_v", "spec_k", "spec_v"):
                     getattr(self, name).copy_(value)
@@ -597,5 +613,8 @@ class CycleGraph:
             for name, stored in self.bank.pipeline.items():
                 if name == "chain_probs" and self.greedy:
                     continue
-                axis = 2 if name.startswith("ver_") else 1 if name.startswith("spec_") and name != "spec_len" else 0
+                if name.startswith("ver_"):
+                    stored[self.step].index_copy_(1, self.bank_ids, getattr(self, name)[self.step])
+                    continue
+                axis = 1 if name in ("spec_k", "spec_v") else 0
                 stored.index_copy_(axis, self.bank_ids, getattr(self, name))

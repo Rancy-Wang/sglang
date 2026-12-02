@@ -84,6 +84,7 @@ class LCSWorker(BaseSpecWorker):
         self.use_graphs = not check_cuda_graph_backend('decode','disabled')
         sizes = get_exec().graph.cuda_graph_config.decode.bs if self.use_graphs else [1]
         self.sizes = sorted({1,*[int(x) for x in sizes if x <= self.model_runner.max_running_requests]})
+        self.graph_pool = torch.cuda.graph_pool_handle() if self.use_graphs else None
         started,allocated = time.perf_counter(),torch.cuda.memory_allocated()
         if self.use_graphs:
             for size in self.sizes:

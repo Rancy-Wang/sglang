@@ -27,6 +27,11 @@ def check(capture, greedy):
     def advance(hidden, positions, fb, phase):
         # Carry the embedded token: losing/reordering an owner's saved hidden
         # state changes its final successor token.
+        # Materialize distinguishable KV at every phase and layer. Checking
+        # tokens alone would not detect lost/stale per-depth publication state.
+        for layer in range(layers):
+            key = hidden + phase * 100 + layer * 10
+            fb.lcs_v2_attention(torch.ones_like(key), key, key + 1000, layer)
         return hidden
 
     def logits(ids, hidden, head, fb):
@@ -39,13 +44,15 @@ def check(capture, greedy):
                model=NS(advance_loop=advance), lm_head=None, logits_processor=logits)
     worker = NS(bank=bank, req_to_token_pool=NS(req_to_token=table), embedding_table=embedding,
                 decoupled_layers=1, model_runner=NS(device=device, model=model,
-                token_to_kv_pool=pool, attn_backend=NS()))
+                token_to_kv_pool=pool, attn_backend=NS()),
+                graph_pool=torch.cuda.graph_pool_handle() if capture else None)
     original_parallel = runtime.get_parallel
     runtime.get_parallel = lambda: NS(tp_size=1)
     try:
         graphs = [runtime.CycleGraph(worker, batch, greedy, capture=capture, step=phase) for phase in range(4)]
     finally:
         runtime.get_parallel = original_parallel
+    assert (bank.proposals is None) == greedy
     bank.temperature.fill_(0 if greedy else 1)
     phases, emitted, next_slot, mixed = {}, {1: [], 2: []}, 1, []
     for dispatch in range(24):
@@ -94,9 +101,18 @@ def check(capture, greedy):
     assert emitted == {1: list(range(2, 8)), 2: list(range(5, 13))}, emitted
     assert bank.lengths[1:3].tolist() == [9, 9]
     assert (table[1, 3:9] > 0).all() and (table[2, 1:9] > 0).all()
+    for owner, prefix, anchor, count in ((1, 3, 1, 6), (2, 1, 4, 8)):
+        logical = table[owner, prefix:prefix + count].long()
+        for phase in range(4):
+            physical = depth_map[phase, logical]
+            for layer in range(layers):
+                expected = torch.arange(anchor, anchor + count, device=device) + phase * 100 + layer * 10
+                assert torch.equal(keys[layer][physical, 0, 0], expected.bfloat16()), (owner, phase, layer)
+                assert torch.equal(values[layer][physical, 0, 0], (expected.bfloat16() + 1000)), (owner, phase, layer)
     return {"capture": capture, "greedy": greedy, "passed": True,
             "mixed_phase_dispatches": len(mixed), "phase_examples": mixed[:3],
-            "output_ids": emitted, "row_reordering": True}
+            "output_ids": emitted, "row_reordering": True, "per_depth_kv_verified": True,
+            "greedy_probability_bytes": 0 if bank.proposals is None else bank.proposals.numel() * 4}
 
 
 if __name__ == "__main__":

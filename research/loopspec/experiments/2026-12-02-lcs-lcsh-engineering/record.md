@@ -135,3 +135,17 @@
 - Success: bitwise FP32 equality to native AR, including per-request lengths, causal widths and split boundaries; graph replay equal. Compare both target implementations on identical tensors with CUDA event timing and then strict service parity before selecting.
 - Risks: Triton layout/codegen/FMA changes, masked NaN suffixes, increased registers and reduced occupancy. A slower candidate is not reported as an optimization; preserve explicit reference timing.
 - Validation: local syntax/diff, A12 clean GPU arithmetic+latency oracle, then independent target-only AR/LCS services under identical2K fixture. Budget remains waived by user; iteration history retained.
+
+### E5 arithmetic validation
+
+- SHAd1fd7d546: native-AR FP32 bitwise equality28/28 cases including graph, varying row lengths and63/255/256/2K/4K boundaries. Paired target attentionB8 near2K:173–227us versus reference286–289us, near4K341–489us versus597–633us. Microkernel only; not end-to-end speedup.
+- Independent2K AR then LCS services running under frozen E5 source, PID2610632, e5/long. No source sync until complete.
+
+## E6 candidate plan: lean request state and phase transfer
+
+- Purpose: remove greedy-only unused vocabulary probability storage and redundant transfer of untouched verify-depth buffers; reduce graph scratch reservation through a worker-owned shared pool.
+- Scope: lcs_info.py, lcs_worker.py, cdb_oracle.py. Keep sampling laws/target math and committed KV layout unchanged.
+- Implementation: lazy probability allocation before first sampling graph, persisted thereafter; phase1/2 load depth0 for shallow draft, phase3 loads all prior depths for commit, save only just-produced depth. Graphs replay serially and all state crossing graphs is separately allocated in RequestBank.
+- Success: production synthetic oracle verifies per-owner/per-position/per-depth KV values through reorder, graph/eager and greedy/sampling; sampling joint laws unchanged; strict native services/CDB pass; record graph+runtime memory. No unverified memory-saving claim.
+- Risks: shared graph pool aliasing, stale depth data at commit, lazy allocation captured accidentally. Every sampling buffer allocated outside capture, cross-graph bank remains outside shared pool; test alternate graph orders and owner reuse.
+- Validation: compile/diff, GPU CDB and joint-law oracles, then strict services and memory logs. E5 source stays frozen remotely until its process exits.
