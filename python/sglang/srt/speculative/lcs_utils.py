@@ -1,6 +1,7 @@
 """LCS argument validation, proposal sampling and captured linear dispatch."""
 
 import torch
+import os
 from dataclasses import dataclass
 
 
@@ -194,6 +195,7 @@ class NativePagedTailAttention:
         )
         if heads % kv_heads or rows not in (4, 5, 8, 9):
             raise ValueError("Invalid native LCS head layout or query width")
+        self.validate_indices = os.environ.get("SGLANG_LCS_VALIDATE_PRIVATE_KV") == "1"
         self.batch, self.rows, self.dim = batch, rows, dim
         self.heads, self.kv_heads, self.splits = heads, kv_heads, splits
         count = batch * rows
@@ -222,6 +224,19 @@ class NativePagedTailAttention:
         self.locations.copy_(torch.where(active[:, None], locations, 0).flatten())
 
     def __call__(self, query, key, value, pool, layer):
+        if self.validate_indices:
+            if torch.cuda.is_current_stream_capturing():
+                raise RuntimeError("Private KV diagnostics require eager execution")
+            indices = self.indices[:int(self.indptr[-1])].tolist()
+            locations = self.locations.tolist()
+            capacity = len(pool.get_key_buffer(layer.layer_id))
+            bad = [(i, value) for i, value in enumerate(indices) if not 0 <= value < capacity]
+            bad_writes = [(i, value) for i, value in enumerate(locations) if not 0 <= value < capacity]
+            print({"private_kv_layer": layer.layer_id, "capacity": capacity,
+                   "indptr": self.indptr.tolist(), "index_range": [min(indices), max(indices)],
+                   "write_locations": locations, "bad_reads": bad[:16], "bad_writes": bad_writes[:16]}, flush=True)
+            if bad or bad_writes:
+                raise ValueError("Private KV physical index outside layer buffer")
         # The ordinary SGLang store dispatch preserves layout/dtype semantics.
         pool.set_kv_buffer(layer, self.locations,
                            key.view(-1, self.kv_heads, self.dim),

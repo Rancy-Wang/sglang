@@ -328,3 +328,11 @@
 4. Success: fixture CPU construction and precise eager traceback or full exact parity; graph mode must subsequently pass separately. No throughput reported from diagnostic execution.
 5. Risks: tokenizer fixes may change prompt IDs; preserve and compare fixture hashes, retain old artifacts. Eager success cannot establish graph safety; no tests are weakened.
 6. Validate compile/diff, freshGPU Huginn eager paired test with synchronous errors; Raven normal graph paired test after fixture fix. Record all exits and exact failure location.
+
+## E24 diagnostic candidate: validate real-pool private CSR bounds
+
+- E23 Huginn synchronous eager run localizes illegal access to the native core attention stage1, after successful prelude. FP32 scratch typing does not resolve it. Raven native fixture now builds with explicitly recorded Question/Answer formatting and its AR workload completed; LCS portion remains running and source will stay frozen until it exits.
+- Purpose/scope: add opt-in private-CSR bounds diagnostics in lcs_utils.py and a real pipeline lifecycle regression fixture. Debug mode is eager-only; production graph path retains no CPU readbacks from it.
+- Steps/success: compare generated CSR indices and write locations with the actual role/layer buffer capacity immediately before native attention; report offending row/ids and source metadata, then correct the proven cause in the next candidate. Preserve native operator and all quality gates.
+- Risks: diagnostic synchronization invalidates performance measurement, so results are correctness/debug evidence only. No tolerance adjustment, reset of iteration history, external process interruption or target-depth reduction.
+- Validation: compile/diff; freshGPU2 isolated single-request LCS with CUDA_LAUNCH_BLOCKING=1 and diagnostics. Stop on first concrete invalid bound or retain exact operator traceback if bounds pass.
