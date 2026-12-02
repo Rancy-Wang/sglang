@@ -66,6 +66,7 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
         graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph):
             run()
+    max_element_offset = 0
     for replay in range(2):
         if replay:
             owners[:2] = owners[:2].flip(0)
@@ -87,6 +88,7 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
                     logical += [int(tails[b, t]) for t in range(2 * width) if bool(masks[b, row, t])]
                 physical = [int(mapping[depth, slot]) for slot in logical] or [0]
                 indices.extend(physical); pointers.append(len(indices))
+        max_element_offset = max(max_element_offset, max(indices) * key.stride(0))
         assert op.indptr.tolist() == pointers
         assert op.indices[:len(indices)].tolist() == indices
         reference = torch.empty_like(op.output)
@@ -106,8 +108,8 @@ def check(width, planes, heads, kv_heads, dim, capture, large=False):
             expected[int(owners[b]), int(lengths[b]):int(lengths[b] + counts[b])] = tails[b, :int(counts[b])].int()
     assert torch.equal(table, expected), 'rejected/dummy mapping was published'
     if large:
-        assert max(indices) * key.stride(0) > 2**31
-    return dict(large_address=large, max_element_offset=max(indices) * key.stride(0), width=width, planes=planes, heads=heads, kv_heads=kv_heads, dim=dim,
+        assert max_element_offset > 2**31
+    return dict(large_address=large, max_element_offset=max_element_offset, width=width, planes=planes, heads=heads, kv_heads=kv_heads, dim=dim,
                 capture=capture, replays=2, passed=True,
                 native_output_bitwise_equal=True, target_prefix_unchanged=True,
                 accepted_only_mapping_publication=True)
