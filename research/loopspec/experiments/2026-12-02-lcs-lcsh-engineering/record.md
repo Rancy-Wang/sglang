@@ -180,3 +180,18 @@
 - Success: strict token equality against pairedAR per point when available, complete streams/stops, valid decode interval, throughput/acceptance/peak GPU memory/launchSHA persisted. Continue2K sizes through real CUDA OOM while separately labeling pool/admission limits; never count throttled concurrency as successful full-B capacity.
 - Risks: reserved KV versus physical limits, graph capture OOM before decode, server retracting requests, asynchronous streams and initial-token barrier. Keep raw server logs, classify failure phase, retain invalid cells rather than invent numbers. No altered allocator or forced target-depth reduction to manufacture OOM.
 - Validation: local pure aggregation/failure classification checks, one clean A12 small point, then full planned sweep after E8 jobs end. GPU preflight and own-process-only cleanup remain mandatory.
+
+### E9 local validation and frozen measurement checkout
+
+- Pure failure classification distinguishes real CUDA OOM, managed KV-pool exhaustion and unrelated CUDA errors. Acceptance ledger excludes the prefill token: gamma=(generated-B)/verify_cycles; rate uses SGLang's nominal proposal-slot denominator, explicitly labeled. Invalid/full-B-unreachable cells are not throughput data.
+- Use a separate A12 Git clone of loopspec-test pinned at E9 under /homes/ruoxi07/lcs-lcsh-20261202/measure-repo-e9, so a long measurement sequence cannot mix future source revisions between child engine launches. This is Git-based source synchronization; original designated checkout remains the development/test checkout. No old experiment directory modified.
+
+## E10 candidate plan: Raven graph-safe checkpoint-compatible initialization
+
+- Evidence: native Raven AR graph capture fails at torch2.14 nn.init.trunc_normal_, whose rejection loop evaluates GPU mask.any() on CPU. Model checkpoint initializer calls randn_like then trunc_normal_ with3-sigma bounds. Historical compatible Torch2.8 uses inverse-CDF initialization.
+- Purpose: retain nonzero truncated-normal latent distribution and original RNG-consumption protocol while removing data-dependent host synchronization during capture. Never zero latent state or reduce32 target loops.
+- Scope: native models/raven.py initializer helper and focused task oracle; keep all weights, block math, KV layout and model files unchanged.
+- Implementation: explicit legacy inverse-CDF uniform/erfinv/scale/clamp sequence, including original preliminary randn_like draw. Document Torch-version-dependent initialization algorithm, not an assertion that Torch2.14 rejection sampling yields same seeded samples.
+- Success: compare BF16 state tensors to actual Torch2.8 initialization with same seed/shape; finite bounded samples and moments; CUDA Graph capture/replay with progressing random state; then native Raven AR service starts/generates. Full HF output gate and request-stable random latent ownership for future LCS remain separate required checks.
+- Risks: dtype rounding, altered RNG consumption, scale application and dependency imports causing idle-GPU controller checks to fail. Keep CPU controller CUDA visibility empty and model process explicitly bound to a freshly idle GPU.
+- Validation: source/compile checks, old-env reference generation then current-env exact initializer/graph oracle onGPU1, fresh nativeRaven AR service onGPU2. E9 measurement clone remains frozen.

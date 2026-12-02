@@ -6,6 +6,7 @@ modeling/raven.py and modeling/components.py. No external runtime is imported.
 
 from contextlib import nullcontext
 from copy import deepcopy
+import math
 
 import torch
 from torch import nn
@@ -24,6 +25,27 @@ from sglang.srt.models.llama import LlamaDecoderLayer
 from sglang.srt.models.olmo2 import Olmo2DecoderLayer
 from sglang.srt.runtime_context import get_parallel, get_spec
 from sglang.srt.utils import add_prefix
+
+
+def initialize_recurrent_state(injected, std, scale):
+    """Checkpoint's Torch2.8 inverse-CDF initializer, safe inside CUDA Graphs.
+
+    Newer torch.nn.init.trunc_normal_ uses a data-dependent rejection loop.
+    Preserve the released checkpoint's preliminary normal draw and BF16
+    operation order rather than silently using zero or an untruncated latent.
+    """
+    hidden = torch.randn_like(injected)
+    if std > 0:
+        lower = (1.0 + math.erf(-3.0 / math.sqrt(2.0))) / 2.0
+        upper = (1.0 + math.erf(3.0 / math.sqrt(2.0))) / 2.0
+        hidden.uniform_(2.0 * lower - 1.0, 2.0 * upper - 1.0)
+        hidden.erfinv_().mul_(std * math.sqrt(2.0)).add_(0.0)
+        hidden.clamp_(min=-3.0 * std, max=3.0 * std)
+        if scale != 1:
+            hidden = hidden * scale
+    else:
+        hidden.zero_()
+    return hidden
 
 
 class RavenForCausalLM(nn.Module):
@@ -146,13 +168,8 @@ class RavenForCausalLM(nn.Module):
         injected = self._blocks(
             self.pre, injected * scale, positions, [(0, 0, len(input_ids), batch, None)]
         )
-        hidden = torch.randn_like(injected)
-        std = float(self.config.init_values["std"])
-        if std > 0:
-            nn.init.trunc_normal_(hidden, mean=0, std=std, a=-3 * std, b=3 * std)
-        else:
-            hidden.zero_()
-        return hidden * scale, injected
+        hidden = initialize_recurrent_state(injected, float(self.config.init_values["std"]), scale)
+        return hidden, injected
 
     def advance_recurrent(self, hidden, positions, groups, injected=None):
         if injected is None:
