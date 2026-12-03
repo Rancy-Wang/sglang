@@ -197,6 +197,9 @@ class RavenForCausalLM(nn.Module):
                 "Native Raven currently requires TP=PP=1, unquantized weights"
             )
         self.config = config
+        self.dflash_layer_ids = ()
+        self.dflash_features = {}
+        self._dflash_capture_active = False
         self.recurrent_seed = int(get_device().random_seed or 0)
         self.start_layer, self.end_layer = 0, config.logical_attention_layers
         self.layout = "huginn" if getattr(config, "qk_bias", False) else (
@@ -293,6 +296,7 @@ class RavenForCausalLM(nn.Module):
             output = attn.o_proj(torch.cat(parts))[0]
             if not self.post_norm:
                 hidden = block.finish_attention(hidden, output)
+                self._capture_dflash_block(block, hidden, groups)
                 continue
             hidden = hidden + (
                 block.post_attention_layernorm(output) if self.post_norm else output
@@ -303,7 +307,38 @@ class RavenForCausalLM(nn.Module):
             hidden = hidden + (
                 block.post_feedforward_layernorm(output) if self.post_norm else output
             )
+            self._capture_dflash_block(block, hidden, groups)
         return hidden
+
+    def _capture_dflash_block(self, block, hidden, groups):
+        if not self._dflash_capture_active:
+            return
+        for depth, start, end, _, _ in groups:
+            attention = block.self_attn.attn
+            index = attention[depth if len(attention) > 1 else 0].layer_id
+            if index in self.dflash_layer_ids:
+                if start != 0 or end != len(hidden):
+                    raise ValueError("DFlash full-target capture requires a single depth group")
+                self.dflash_features[index] = hidden.clone()
+
+    def set_dflash_layers_to_capture(self, layer_ids):
+        """Capture zero-based unrolled block outputs, before stage/final norms.
+
+        Prelude and coda each appear once; core blocks appear at all R depths.
+        Unlike Ouro's physical-layer contract these IDs span the complete target.
+        """
+        total = (self.config.n_layers_in_prelude
+                 + self.config.mean_recurrence * self.config.n_layers_in_recurrent_block
+                 + self.config.n_layers_in_coda)
+        if (not layer_ids or len(set(layer_ids)) != len(layer_ids)
+                or any(type(i) is not int or not 0 <= i < total for i in layer_ids)):
+            raise ValueError("Raven DFlash requires unique logical layer IDs in range")
+        if self.config.post_kv_repeats != 1:
+            raise ValueError("Raven DFlash requires full-target coda with one KV timeline")
+        self.dflash_layer_ids = tuple(layer_ids)
+
+    def get_dflash_noise_embedding_scale(self):
+        return float(self.config.init_values["embed_scale"])
 
     def prepare_recurrent(self, input_ids, positions, batch, input_embeds=None):
         injected = (
@@ -338,6 +373,14 @@ class RavenForCausalLM(nn.Module):
 
     @torch.no_grad()
     def forward(self, input_ids, positions, forward_batch, input_embeds=None, **kwargs):
+        self.dflash_features = {}
+        self._dflash_capture_active = bool(self.dflash_layer_ids)
+        try:
+            return self._forward_target(input_ids, positions, forward_batch, input_embeds)
+        finally:
+            self._dflash_capture_active = False
+
+    def _forward_target(self, input_ids, positions, forward_batch, input_embeds=None):
         endpoints = (
             set(get_spec().speculative_draft_depth or ())
             if get_spec().speculative_algorithm == "LOOPSPEC"
@@ -376,7 +419,9 @@ class RavenForCausalLM(nn.Module):
                 )
                 groups = [(depth, 0, len(input_ids), batch, backend)]
                 post = self.post_hidden(hidden, positions, groups)
-        return self.logits_processor(input_ids, post, self.lm_head, forward_batch)
+        aux = ([self.dflash_features[i] for i in self.dflash_layer_ids]
+               if self.dflash_layer_ids else None)
+        return self.logits_processor(input_ids, post, self.lm_head, forward_batch, aux)
 
     def get_input_embeddings(self):
         return self.embed_tokens

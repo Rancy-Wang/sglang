@@ -1,0 +1,55 @@
+# SpecForge 全量 DFlash 与 2K 对齐评测
+
+## 身份与预算
+
+- 当前窗口：codex://threads/01a23b07-3fb9-7072-a3c7-0ae6b87f95b9
+- 参考窗口：codex://threads/01a23956-0886-7300-958a-c651c3f65fab
+- 状态：准备中；训练、权重迁移和新评测均未执行。
+- 本地基线：loopspec-test@c8f730219a7fc7b7b6c5516052548dc15734fa62。
+- 官方 LoopSpec（只读）：41aa710ed7c9ce908cffa03597be5d1df19d7b56。
+- 已用修改验证轮次：0/10。只读分析、记录和网络恢复不计源码候选。
+- 正式 loopspec 分支无晋升授权；不修改原始模型及官方参考库。
+- 用户授权三模型全量训练、四模型权重交付、全部2K评测，以及任务范围内本地提交/push/pull。
+- 本地已有七处未跟踪历史证据路径，保持原样，不纳入本任务提交。
+
+## 修改前六项计划
+
+1. **目的**：使用SpecForge完成Raven、Huginn、Inkling标准5层/block16 DFlash全量训练，迁移核验既有Ouro权重，统一交付四模型及同卡同框架2K配对数据。
+2. **步骤**：现场选整台8×A100；审计环境/仓库/数据/底座；建立排除held-out的全量训练manifest；独立target adapter和配置；推理tap/embedding/head接线；单句特征与logits对齐、短步训练冒烟；Raven→Huginn→Inkling满卡训练；验证收敛、导出和hash；同卡AR/DFlash配对；汇总全部失败和greedy分歧；资源释放核验；仅loopspec-test同步。
+3. **范围**：本任务目录新增数据审计、训练适配、配置、对齐/导出/评测脚本；按核实后的最小需要修改python/sglang/srt/models/raven.py、DFlashWorkerV2和DFlash模型接口。复用参考bench_sglang_4methods.py口径，在本任务驱动增加dflash，保留原方法默认行为。SpecForge原有dirty文件保持不变，新增实现用独立文件/worktree隔离，并记录真实SpecForge源码SHA与补丁。完整Inkling SGLang移植不作为默认路径，按用户授权使用经验证standalone引擎。
+4. **成功标准**：三模型均全量数据覆盖，global_step≥10000且有多epoch/收敛证据、训练/验证loss和位置接受率；严格隔离demo尾512和全部reference fixtures；单句5-tap、embedding/head/logits与推理端对齐通过后才启动全量训练。四个标准HF/SGLang DFlashDraftModel目录含config/model.safetensors/export-manifest，Ouro三文件源/目标SHA256相同。四模型×B1/2/4/8/16均有真实测量或具体失败记录，不以未执行替代完成；greedy不等保留首分歧；速度仅同卡同框架配对。未通过门禁不宣称通过。
+5. **风险**：R32跨深度tap编号和norm位置；Huginn tied embeddings/embed_scale与head_dim96核兼容；Inkling NVFP4/MXFP8解量化、MoE/sconv/SWA及52.9GB target显存，embed_norm/padded vocab/softcap；训练数据泄漏；全量离线特征磁盘膨胀；共享NFS与其他窗口并发更新；环境漂移与BF16数值差异。先实测吞吐、峰值显存及磁盘预测，再选在线或分离target/draft方式，不缩小数据/步数。
+6. **验证计划**：每次GPU运行前nvidia-smi、进程、内存/swap、端口；A10>A11>A12>A13，经本窗口X5 socket。核实SpecForge及SGLang包路径/SHA、CUDA13 compat和原始模型config。单句feature误差、torch.equal、logits与argmax及无capture AR不变；短步forward/backward/optimizer和save/load；八卡torchrun冒烟与完整训练。评测使用原fixture输入IDs/hash，L2048、gen128、greedy/ignore_eos、seed0、TP1/BF16、context4096、mem0.90、radix off/page1/chunk8192/triton/pytorch/no-overlap/full decode graph、prefill graph off。预热后repeats2，whole/live/E2E/prefill/decode分别计时，accept_length=decode_tokens/verify_cycles、accept_rate=100*accepted/(15*nominal rounds)，排除bonus。记录两个repeat的tokens和首差异、min/max、原始计数；OOM/KV失败不改B/L。Inkling standalone独立framework列；训练和评测结束核验本任务GPU释放。
+
+## 2026-12-03 准备证据
+
+- 已读取AGENTS.md、四项项目技能及其方法/代码地图/任务模板/runbook。
+- 阅读参考RESULTS、PROFILE_DIAGNOSIS、记录与评测驱动；历史矩阵不能当本任务新配对。参考记录存在strict分歧和Huginn容量失败，最终表应继续明确披露。
+- read_thread工具对参考窗口返回空内容（默认host与两个显式host均如此），未声称已读取完整聊天历史；本地落盘结果仍可读取。
+- 本地raven.py无set_dflash_layers_to_capture；DFlashWorkerV2已支持可选get_dflash_noise_embedding_scale，Raven尚无对应接口。不得将target embedding缩放自动等同于当前draft训练约定，需远端核实。
+- 本地models搜索无Inkling2LoopForConditionalGeneration/inkling2_loop；参考bench_sglang_4methods.py接受任意methods字符串但build_command没有dflash分支，直接传dflash会误跑AR，必须先补驱动和校验。
+- 历史three-models-6methods的训练JSON不能证明本任务全量训练，不复用其摘要冒充≥10000步。
+
+## SSH 会话
+
+- 首次X5尝试exec session6160退出255：Connection closed by UNKNOWN port65535，未创建socket。间隔超过30秒后唯一一次重试成功。
+- 本窗口X5 socket `/tmp/cm-loopspec-01a23b07-x5`，本地master PID57437，交互session74250；hostname=x5、whoami=ruoxi、远端shell PID477460。2026-12-03 17:03+08核实提示符与ControlMaster存活。未触碰其他窗口socket。
+- 本地X5 SSH配置经x5-via-bus-proxy.py；保持现有代理，不修改全局SSH配置。
+- A10配置核实ruoxi07@a10.mit.edu；A11/A12/A13亦逐个ssh -G核实ruoxi07及对应主机。
+- A10连接待确认：session50638，专属socket `/tmp/cm-loopspec-01a23b07-a10`。ProxyCommand选项在ProxyJump=none之前；ssh -G确认内层指向上述X5 socket，ControlMaster=no、BatchMode=yes、ProxyCommand=false。
+
+## 待执行与限制
+
+- 尚未读取远端SpecForge实际源码、模型config、训练数据或现场GPU状态；用户提供的远端快照是待核验线索。
+- 固定训练参数：5层，block16，loss_type=dflash，gamma7.0，anchors512，lr6e-4，warmup0.04，max_grad_norm1.0，BF16；完整R32/R3，OuroR4。
+- 全量数据拟使用perfectblend_train.jsonl（核实实际行数及hash后），按内容及token序列排除demo尾512、reference fixtures及验证集，保存全部排除规则、来源行号与计数；不能只从demo子集删除尾512就认为其父集安全。
+- 不生成虚构RESULTS或速度CSV；每个阶段只有真实完成后更新状态。
+
+## Round 1/10 — 开始
+
+- 目的：先完成Raven/Huginn的逻辑层capture接线、独立SpecForge HF target adapter、对齐门禁和DFlash评测驱动；本轮先做前向门禁，不在未证明特征一致时开训。
+- 具体范围：raven.py；本目录recurrent_target.py、verify_r32_features.py、bench_dflash_2k.py及记录。训练主循环/数据隔离脚本待读取全部接口后纳入同轮候选或下一轮，不能以未验证代码开训。
+- tap约定：零基逻辑层输出（完整prelude→32次core→coda），在相应block输出之后、额外stage/final norm之前；Raven [1,50,99,148,197]、Huginn [1,33,65,97,129]。Huginn最后tap129为最后core层输出，未经过进入coda前ln_f。
+- HF adapter显式注入与SGLang相同position/token/seed初始化，完整R32；逐样本去padding，避免原生HF忽略attention_mask造成pad污染；不用outputs.hidden_states猜测逐层tuple。
+- 门禁要求报告逐tap exact/max_abs/relative_RMSE及完整同前缀logits/argmax，首先检查同端capture与独立hooks完全一致且开启capture不改target输出。跨框架若非逐值相同则保留差异并诊断，不自行宣称用户要求的数值一致通过。
+- 当前A10八卡现场0MiB；在单卡门禁前再次检查。全量训练尚未启动。
