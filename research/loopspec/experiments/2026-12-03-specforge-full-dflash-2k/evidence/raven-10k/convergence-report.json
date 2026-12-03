@@ -1,0 +1,99 @@
+{
+  "converged": false,
+  "checks": {
+    "budget_complete": true,
+    "finite_loss_and_gradients": true,
+    "three_comparable_late_validations": true,
+    "late_relative_loss_spread_at_most_5pct": false,
+    "late_accuracy_spread_at_most_3pp": true,
+    "cosine_schedule_ended_at_zero": true
+  },
+  "global_step": 10000,
+  "criterion": "Fixed 256-example subset with fixed validation RNG: final three checks at 6000/8000/10000 have relative loss range <=5% and accuracy range <=3pp; all training loss/gradients finite; final full validation and zero LR required.",
+  "relative_loss_spread": 0.07237167242813984,
+  "accuracy_spread": 0.022393766326279457,
+  "late_validation": [
+    {
+      "step": 6000,
+      "loss": 3.9779813741333783,
+      "accuracy": 0.184126302578818
+    },
+    {
+      "step": 8000,
+      "loss": 3.758079193998128,
+      "accuracy": 0.20171929270029243
+    },
+    {
+      "step": 10000,
+      "loss": 3.7020496521145105,
+      "accuracy": 0.20652006890509747
+    }
+  ],
+  "final_full_validation": {
+    "time_utc": "2026-12-03T14:02:47.421168+00:00",
+    "event": "validation",
+    "global_step": 10000,
+    "loss_example_mean": 3.749813203037862,
+    "token_accuracy": 0.20254433025005372,
+    "examples": 1328,
+    "scope": "full",
+    "subset_seed": 20261203,
+    "position_correct": [
+      0.0,
+      215837.0,
+      164928.0,
+      127645.0,
+      101200.0,
+      81835.0,
+      68074.0,
+      58049.0,
+      50568.0,
+      45425.0,
+      41226.0,
+      38170.0,
+      35765.0,
+      33857.0,
+      32513.0,
+      31128.0
+    ],
+    "position_total": [
+      0.0,
+      372864.0,
+      372541.0,
+      372246.0,
+      371940.0,
+      371635.0,
+      371333.0,
+      371004.0,
+      370678.0,
+      370348.0,
+      370047.0,
+      369741.0,
+      369448.0,
+      369141.0,
+      368848.0,
+      368549.0
+    ],
+    "prefix_correct": [
+      0.0,
+      215837.0,
+      129110.0,
+      80933.0,
+      52114.0,
+      33705.0,
+      21777.0,
+      14234.0,
+      9451.0,
+      6377.0,
+      4460.0,
+      3203.0,
+      2405.0,
+      1859.0,
+      1504.0,
+      1153.0
+    ],
+    "semantics": "teacher-forced held-out token/prefix agreement; not decode accept rate"
+  },
+  "limitation": "Observed validation plateau under this explicit criterion, not a proof of globally optimal weights.",
+  "metrics_sha256": "fe3479969efbbeb9c24cd82df13e42b8dfec26aa55df81fc9690c1efdbee258b"
+}

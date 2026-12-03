@@ -337,3 +337,11 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - heartbeat specforge-2k更新为13/13预算、固定checkout、新拓扑与新日志；不重复启动已存在relay，最终评测逐格审计。未授权第14轮。
 
 - 12:27:06Z Raven、12:27:44Z Huginn均写入mode=full/start，分别训练源1338895/1339548、验证1328/1327；total_steps10000、warmup400、global8/6、accum1、SHARD_GRAD_OP均从正式日志核实。12:29:15Z实际optimizer step Raven218、Huginn46，loss/梯度有限；Raven最近100步均0.5605秒，Huginn含启动的前46步均1.9677秒且最近一步1.533秒，尚不据短窗口承诺完整ETA。正式启动快照（含GPU UUID/内存/端口检查）evidence/round13/formal-start-snapshot.json；Inkling正式训练尚未开始，由A10 relay等待Raven完成后接棒。
+
+### Raven 10K预算完成及A10接力（2026-12-03 22:03+08）
+
+- Raven14:01:55Z完成optimizer step10000，consumed_samples80000，LR0；14:02:47Z完成1328条全量验证，loss3.749813203037862、teacher-forced token accuracy0.20254433025005372（不是decode accept rate）。14:02:58Z完整checkpoint-00010000写入、training_schedule_complete；14:03:07Z launcher exit0，八卡恢复0MiB。训练入口start至最终checkpoint约95.9分钟。
+- 最终checkpoint model.safetensors SHA256=6b4418b67faf3a809f7771d8d299f368855e0a786d168b7e1fa6286a400eb10d，metrics SHA256=fe3479969efbbeb9c24cd82df13e42b8dfec26aa55df81fc9690c1efdbee258b。checkpoint/全量验证/释放证据保存在evidence/raven-10k，原训练路径TASK_ROOT/ouro-aligned-raven-a10。标准HF最终目录导出由已部署node relay在Inkling训练后执行，当前不能声称已导出。
+- 运行既定assess_convergence.py，无代码修改：converged=false，唯一未过项为最后6000/8000/10000固定子集loss相对范围7.237%>5%；accuracy范围2.239pp在3pp内。子集loss3.97798→3.75808→3.70205持续改善，但不能宣称预设平台判据已满足。按用户硬停10000预算保留此判断，不擅自追加训练或放宽阈值。
+- A10 relay14:03:07.693Z自动启动Inkling新完整训练；其before.json再次核实八卡0MiB，5producer+3trainer/global6、完整数据源、无CPU-offload/no-cache；14:03首次复核仍在加载，实际step另核实。A12 Huginn14:02:55Z为3408/10000，loss/grad有限，继续原运行。
+- 14:04:35Z Inkling已完成正式step18，consumed108，loss6.6790、grad_norm4.6752有限；最近三步0.816/0.721/0.621秒，仅启动短窗口，不当成稳定全程ETA。Raven→Inkling接力已实证，不需要另开整机或重复启动。
