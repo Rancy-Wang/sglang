@@ -17,6 +17,7 @@ def _fused_kv_norm_rope_write_kernel(
     locs_row_width,
     KV: tl.constexpr,
     D: tl.constexpr,
+    BLOCK_D: tl.constexpr,
     NH: tl.constexpr,
     L: tl.constexpr,
     EPS: tl.constexpr,
@@ -37,8 +38,9 @@ def _fused_kv_norm_rope_write_kernel(
     pos = tl.load(pos_ptr + t).to(tl.int64)
 
     HALF: tl.constexpr = D // 2
-    half_ar = tl.arange(0, HALF)
-    d_ar = tl.arange(0, D)
+    half_ar = tl.arange(0, BLOCK_D // 2)
+    d_ar = tl.arange(0, BLOCK_D)
+    half_mask = half_ar < HALF
     # Rotation pairing: neox pairs dims (i, i + D/2), interleaved (GPT-J style)
     # pairs (2i, 2i + 1). The cos/sin cache layout is the same for both.
     if IS_NEOX:
@@ -47,10 +49,10 @@ def _fused_kv_norm_rope_write_kernel(
     else:
         off1 = 2 * half_ar
         off2 = 2 * half_ar + 1
-    cos = tl.load(cos_sin_ptr + pos * D + half_ar).to(tl.float32)
-    sin = tl.load(cos_sin_ptr + pos * D + HALF + half_ar).to(tl.float32)
-    knw1 = tl.load(knw_ptr + l * D + off1).to(tl.float32)
-    knw2 = tl.load(knw_ptr + l * D + off2).to(tl.float32)
+    cos = tl.load(cos_sin_ptr + pos * D + half_ar, half_mask, other=0).to(tl.float32)
+    sin = tl.load(cos_sin_ptr + pos * D + HALF + half_ar, half_mask, other=0).to(tl.float32)
+    knw1 = tl.load(knw_ptr + l * D + off1, half_mask, other=0).to(tl.float32)
+    knw2 = tl.load(knw_ptr + l * D + off2, half_mask, other=0).to(tl.float32)
 
     k_buf = tl.load(meta_ptr + l * 4 + 0).to(tl.pointer_type(tl.bfloat16))
     v_buf = tl.load(meta_ptr + l * 4 + 1).to(tl.pointer_type(tl.bfloat16))
@@ -59,20 +61,20 @@ def _fused_kv_norm_rope_write_kernel(
 
     row = kv_ptr + t * (L * 2 * KV) + l * (2 * KV)
     for h in tl.static_range(NH):
-        k = tl.load(row + h * D + d_ar).to(tl.float32)
+        k = tl.load(row + h * D + d_ar, d_ar < D, other=0).to(tl.float32)
         ms = tl.sum(k * k, 0) / D
         inv = 1.0 / tl.sqrt(ms + EPS)
-        k1 = tl.load(row + h * D + off1).to(tl.float32) * inv * knw1
-        k2 = tl.load(row + h * D + off2).to(tl.float32) * inv * knw2
+        k1 = tl.load(row + h * D + off1, half_mask, other=0).to(tl.float32) * inv * knw1
+        k2 = tl.load(row + h * D + off2, half_mask, other=0).to(tl.float32) * inv * knw2
         k1 = k1.to(tl.bfloat16).to(tl.float32)
         k2 = k2.to(tl.bfloat16).to(tl.float32)
         o1 = k1 * cos - k2 * sin
         o2 = k2 * cos + k1 * sin
-        tl.store(k_buf + loc * ks0 + h * D + off1, o1.to(tl.bfloat16))
-        tl.store(k_buf + loc * ks0 + h * D + off2, o2.to(tl.bfloat16))
+        tl.store(k_buf + loc * ks0 + h * D + off1, o1.to(tl.bfloat16), half_mask)
+        tl.store(k_buf + loc * ks0 + h * D + off2, o2.to(tl.bfloat16), half_mask)
 
-        v = tl.load(row + KV + h * D + d_ar)
-        tl.store(v_buf + loc * vs0 + h * D + d_ar, v)
+        v = tl.load(row + KV + h * D + d_ar, d_ar < D, other=0)
+        tl.store(v_buf + loc * vs0 + h * D + d_ar, v, d_ar < D)
 
 
 def fused_kv_norm_rope_write(
@@ -131,6 +133,7 @@ def fused_kv_norm_rope_write(
         locs_row_width,
         KV=kv_size,
         D=head_dim,
+        BLOCK_D=triton.next_power_of_2(head_dim),
         NH=kv_size // head_dim,
         L=num_layers,
         EPS=eps,

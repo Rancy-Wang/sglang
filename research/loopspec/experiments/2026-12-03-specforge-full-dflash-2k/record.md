@@ -168,3 +168,28 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 
 - 加速调度：A11于10:04:16Z检查，8张卡全部被其他任务占用（包含其他用户进程），不符合整机要求，跳过并保持专属SSH会话；优先使用明确授权且已空闲的A12。A10/A11状态变化不触碰其他进程。
 - Round7先验证启动隔离修复以尽快释放Raven全量训练前置阻塞；Inkling新适配器/评测补齐仍属总任务未完成工作，后续代码候选继续累计轮数，不把未实施项目计为通过。
+
+- Round7候选69d852fec69e1b39601d05484a86c4a215e0a0b8已本地AST/diff通过并push/A12共享NFS ff-only pull；A12 Huginn八卡initial父496294（round7-a12），L3072、512anchors、3steps，正在GPU验证。A10用户再次告知可用，现场仍遇GPU6短任务，直接启动被0MiB guard拒绝exit90；现有父3014985以15秒间隔最多15分钟等整机0MiB后执行Ravenresume，日志round7-a10/raven-eight-resume-wait.log。没有终止其他进程。
+
+## Round 8/10 — 修改前六项计划与开始（本地候选，待Round7远端验证结束再同步）
+
+1. 目的：完成尚缺的Inkling标准DFlash训练与独立推理、完整评测记录和完整训练导出，保持Raven/Huginn已验证数学路径。
+2. 步骤：新增只读复用原始Inkling引擎的worker，重新计算folded embed_norm并与旧I/O核对，传BF16五tap与合法unembed；将训练驱动按模型选worker及head softcap，不改原SpecForge loss。实现直接加载标准HF DFlash权重的standalone草稿、48层target的五tap捕获与KV/sconv提交/回滚；与SpecForge draft forward及原引擎AR做门禁。保存每次评测完整流事件、两repeat parity、均值/min-max、实际prefill或TTFT明确区分；完整训练导出强制检查epoch/global_step/validation与配置hash。
+3. 范围：本任务新Inkling worker、standard_dflash_standalone.py、验证/benchmark/export文件；train_full_dflash.py、native_target.py必要接线；bench_dflash_2k.py补齐证据。正式分支、原始模型/引擎和SpecForge dirty仓库不变。
+4. 成功标准：Inkling全48有效层、三pass不变；5层/block16的标准DFlash推理文件，mask200007<200058，embed_norm/unembed/softcap30一致；单句及short-gradient、8rank和推理门禁齐全后才full。每个模型完整源集和六epoch/≥10000步骤不变。最终报告不混框架、不伪造未测格。
+5. 风险：两torch版本、tap输入/输出约定、非对称批长度/尾块截断、stream timing与真实GPU prefilling区别、共享目录正在运行；只在Round7进程完成后同步新候选，长期训练使用固定Git checkout以免后续pull污染其target代码；失败保留日志。
+6. 验证：先代码审查/AST与CPU契约，再Git同步；Inkling五tap和I/O双调用一致、标准draft与SpecForge forward对比、KV/conv回滚及greedy parity；各节点整机空闲后8卡smoke，完整模式仅通过门禁后启动。Round7的未完成测试仍需分别收集，不把它们计为Round8通过。
+
+### Round8范围补充（修改前，来自Round7真实GPU失败）
+
+- A12 Huginn八卡resume exit0，step3模型SHA256与initial一致：7254edeb20ea7586af891abdbccc8eed0c9dde41f659b295b1c7a434dae5fd4b。生产DFLASH门禁失败于dflash_utils._table_qk_norm_rope_kernel：D96时HALF48，tl.arange要求2次幂。服务status=error，controller exit0仅表示失败账本写出/清理成功，不能标推理通过。
+- 本轮新增明确范围：python/sglang/srt/speculative/dflash_utils.py及python/sglang/kernels/ops/speculative/dspark/fused_kv_write.py的相同D/HALF向量范围；按next_power_of_2分配Triton向量，所有读写掩码按真实D/2或D，RMS分母仍为真实D，不改模型head维度。测试D64/96/128、两种RoPE布局、跳过loc和commit-lens尾部，检查V不变与越界区域不被写；随后重跑Huginn服务/greedy gate。
+
+### Round7完成及正式训练启动
+
+- FileStore修复后A10 Raven八卡resume exit0、权重SHA256与Round6 initial逐位一致（4292c157...）；完整报告round7-a10/raven-resume-report.json。所有6项Raven前置门禁均从实际artifact校验后生成raven-full-gates.json，没有用controller exit0代替服务status。
+- A12首轮只因PATH缺ninja失败，现有指定venv/bin中已包含ninja，显式加入PATH后同一候选重跑，无系统安装/驱动修改。Huginn八卡L3072/512anchors initial-env与resume均exit0，sha7254edeb...一致；head96训练FlexAttention成立，生产SGLang核失败另记上节。
+- Raven full父3029797，2026-12-03T10:15:18Z于A10现场八卡0MiB、无compute进程、RAM可用1.9TiB、NFS4.0TiB空闲后启动torchrun8。mode=full、data-raven-v1完整集、epochs6、accumulation4、total_steps251046、validate/checkpoint every1000；日志TASK_ROOT/full-raven-a10.log，曲线full-raven-a10/metrics.jsonl，exit文件只在结束后写。10:20Z已实际运行到step90，loss有限，未宣称完成/收敛。
+- 为防后续Inkling/推理修复的Git pull影响长训练，使用Git创建固定只读commit工作树/homes/ruoxi07/repo/sglang-dflash-01a23b07-r7@69d852fec69e1b39601d05484a86c4a215e0a0b8；源码仍来自本地loopspec-test push，无远端手改。训练PYTHONPATH和target repo参数均显式指向此工作树；最终SGLang评测仍使用用户指定sglang-lcsv2-bf16。
+- A13专属session46154、shell256764经本窗口X5检查，10:26:02Z GPU0和7有其他用户进程且其他卡有非0占用，跳过整机使用，不终止任何进程。现有并行资源为A10和A12。
+- Round8优先提交已完成的kernel修复、Inkling worker/训练接线/标准draft forward、导出与全repeat证据，以立即恢复Huginn生产门禁。完整Inkling speculative decode benchmark与独立数值门禁脚本仍待下一候选完成，不能把forward adapter当整套已验证推理交付。总预算不重置。

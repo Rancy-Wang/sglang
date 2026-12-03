@@ -21,7 +21,7 @@ import torch
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--mode', choices=['smoke', 'full'], required=True)
-    p.add_argument('--kind', choices=['raven', 'huginn'], required=True)
+    p.add_argument('--kind', choices=['raven', 'huginn', 'inkling'], required=True)
     p.add_argument('--model', type=Path, required=True)
     p.add_argument('--config', type=Path, required=True)
     p.add_argument('--data', type=Path)
@@ -50,7 +50,7 @@ def main():
     from transformers import Qwen3Config, PreTrainedTokenizerFast
     from specforge.modeling.draft.dflash import DFlashDraftModel, Qwen3DFlashDecoderLayer
     from specforge.optimizer import BF16Optimizer
-    from native_target import RavenDFlashTargetEngine
+    from native_target import RavenDFlashTargetEngine, InklingDFlashTargetEngine
     from training_components import ObservedDFlash, TokenCache, collate, load_target_io, sha
     dist.init_process_group('nccl', timeout=datetime.timedelta(minutes=60), device_id=torch.device('cuda', local))
     device = torch.device('cuda', local)
@@ -121,7 +121,16 @@ def main():
         assert checkpoint_meta['total_steps'] == total_steps
         draft.load_state_dict(load_file(str(a.resume/'model.safetensors')), strict=True)
     draft.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
-    embed, head = load_target_io(a.model, a.kind, device)
+    visible = os.environ.get('CUDA_VISIBLE_DEVICES', ','.join(map(str, range(world)))).split(',')
+    engine_type = InklingDFlashTargetEngine if a.kind == 'inkling' else RavenDFlashTargetEngine
+    engine = engine_type(a.model, a.target_python, visible[local],
+        a.output/'target-logs'/f'rank{rank}-{int(time.time())}.log', a.repo)
+    if a.kind == 'inkling':
+        # The worker refolds the ORIGINAL checkpoint's embedding norm and
+        # checks it against the already validated engine, before sharing I/O.
+        engine.set_capture_layers(draft.target_layer_ids)
+    embed, head = load_target_io(a.model, a.kind, device,
+        inkling_io=engine.provenance['io_path'] if a.kind == 'inkling' else None)
     wrapped = ObservedDFlash(draft_model=draft, target_lm_head=head,
                             target_embed_tokens=embed, mask_token_id=draft.mask_token_id,
                             block_size=16, attention_backend='flex_attention',
@@ -135,9 +144,6 @@ def main():
     optimizer = BF16Optimizer(fsdp, lr=6e-4, max_grad_norm=1.0,
                               warmup_ratio=.04, total_steps=total_steps)
     optimizer.configure_grad_norm_reduction(enabled=world > 1)
-    visible = os.environ.get('CUDA_VISIBLE_DEVICES', ','.join(map(str, range(world)))).split(',')
-    engine = RavenDFlashTargetEngine(a.model, a.target_python, visible[local],
-        a.output/'target-logs'/f'rank{rank}-{int(time.time())}.log', a.repo)
     def event(value):
         if rank == 0:
             value = {'time_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(), **value}
@@ -216,7 +222,8 @@ def main():
             wrapped.observing = False; wrapped.train(); restore_rng(previous_rng)
 
     try:
-        engine.set_capture_layers(draft.target_layer_ids)
+        if engine.proc is None:
+            engine.set_capture_layers(draft.target_layer_ids)
         ref = torch.load(a.reference, map_location='cpu', weights_only=True)
         ids = torch.tensor([ref['ids']], device=device)
         target = engine.generate_dflash_data(ids, torch.ones_like(ids), torch.ones_like(ids), diagnostic=True)
