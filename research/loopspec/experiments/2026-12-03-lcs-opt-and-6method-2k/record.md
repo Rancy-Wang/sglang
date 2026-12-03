@@ -100,3 +100,19 @@
 4. 成功标准：两Torch环境三模型指定batch完成或给出明确环境/正确性失败证据；可核对输入、原函数和输出；无参考文件改写，无历史结果覆盖，无性能invariant。
 5. 风险：原脚本import会加载权重/编译扩展；旧Torch依赖与新环境ABI；R32原始stream初始化与SGLang position策略区别；原Standalone总提交数停止并非逐请求128。全部单独标明，不静默替换。
 6. 验证：AST/diff检查→commit/push/pull同SHA→GPU0新鲜0MiB/进程/端口预检→Ouro AR/LCS/Hybrid，再Raven/Huginn；每模型每环境独立进程，错误保留退出码；profile与性能隔离。测量适配工具也计入本轮，修改后再验证按规则递增。
+
+### Round 2/10 验证结果（结束）
+- 提交 `20d728b459d1a23d0e888608d82fb853bcd50584`，本地 AST/diff 检查、push、A10 pull 均 exit0；运行时源码无改动。
+- 命令形式：`CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=4 <python> -u research/loopspec/experiments/2026-12-03-lcs-opt-and-6method-2k/profile_standalone.py --model <model> --fixture /homes/ruoxi07/lcs-lcsh-20261202/e38/<model>-reference-fixture.json --output $TASK_ROOT/profile_r2/standalone-<env>-<model> --batches <batches>`。Ouro批1/8/16，Raven1/16，Huginn1/4。t28移除CUDA_HOME/LD_LIBRARY_PATH/PYTHONPATH，t214使用接管环境变量。输出provenance.json保存完整实参。
+- t28三模型全部 exit0；数值与strict前缀差异见 PROFILE_DIAGNOSIS.md 及远端原始JSON。累计提交停止可能使部分行未达128，不把已输出前缀一致写作全长通过。
+- t214 R32在Transformers5.19模型加载报错，未获得性能；Ouro原扩展Python3.11 ABI与当前3.12不符，未获得性能。属于环境兼容失败，不能写作算法失败/通过。
+- 原扩展源码编译到任务独立目录：首次未发现PATH中的ninja exit1；加入现有venv/bin后exit0。参考源码与原so未改。
+- 下一步：Round3修测量入口兼容及补齐历史/profile工具。轮次不重计，剩余Round3–10。
+
+### Round 3/10：测量兼容、历史服务与算子诊断（开始）
+1. **目的**：排除Transformers/扩展ABI阻塞，完成阶段1–2需要的可复现采集；保持正式运行时和参考仓库只读。
+2. **步骤**：显式指定重新编译的扩展；在任务目录准备Transformers4.57.1/tokenizers0.22/hub0.36兼容覆盖层，Torch仍为指定2.14；新建服务采集入口复用现有请求解析，等待ready日志、记录每轮完整SSE、结束轮询0MiB；历史0ab的native消融仅通过显式诊断hook禁用其默认invariant安装，默认invariant结果仅标诊断；profile-only兼容hook修正metadata调用，不改变推理算子；加入无权重attention隔离基准，保存CUDAevents、Triton资源及输出误差。
+3. **范围**：本目录 `profile_standalone.py`、`profile_service.py`、`profile_hooks/sitecustomize.py`、`profile_attention.py`、两份任务文档。任务目录兼容依赖与编译产物留A10，不进Git。无python/sglang运行时源码改动。
+4. **成功标准**：同A10GPU0两Torch环境可运行参考函数；独立历史worktree准确选择native/legacy默认诊断；服务启动后再采样、原始token/时间完整、退出GPU0MiB；profile有实际GPU事件，算子相同输入与误差记录，未测字段明示。
+5. **风险**：依赖覆盖层影响导入、hook未传播子进程、历史CLI差异、CUPTI开销、随机页布局和真实布局不同、缓存热度误差。兼容路径均显式记录；诊断耗时不混入正式性能；微基准不替代端到端验证。
+6. **验证**：本地AST/diff→commit/push/pull→新环境导入/版本核查→同卡Ouro及R32参考→历史候选AR/LCS与Round1LCSH→独立CUPTI/事件与attention sweep。完整计划内多项测试为同一候选；任何后续源码修正重新计轮。先取得profile证据再进入运行时优化。

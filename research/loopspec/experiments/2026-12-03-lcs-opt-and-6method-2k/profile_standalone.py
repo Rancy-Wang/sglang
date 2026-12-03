@@ -9,6 +9,7 @@ import contextlib
 import gc
 import hashlib
 import inspect
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -205,8 +206,20 @@ def main():
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--gen-len", type=int, default=128)
     parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--extension", type=Path, help="Explicit Python/Torch-compatible rebuild of the unmodified reference extension")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    if args.extension:
+        args.extension = args.extension.resolve(strict=True)
+        original_spec = importlib.util.spec_from_file_location
+        original_extension = LB.parent / "cuda_build_v4/lcs_cuda_mq_v4_ext.so"
+
+        def extension_spec(name, location, *positional, **keywords):
+            if name == "lcs_cuda_mq_v4_ext" and Path(location) == original_extension:
+                location = str(args.extension)
+            return original_spec(name, location, *positional, **keywords)
+
+        importlib.util.spec_from_file_location = extension_spec
     for name in ("SPECVQ_INVARIANT_MATH", "SPECVQ_GEMM_FULL_PRECISION", "SGLANG_LCS_DEBUG_INVARIANT_LINEAR"):
         if os.environ.get(name) not in (None, "0"):
             raise RuntimeError(f"Unexpected invariant setting: {name}")
@@ -226,6 +239,7 @@ def main():
         "gpu": snapshot, "torch": torch.__version__, "cuda": torch.version.cuda,
         "triton": triton.__version__, "transformers": transformers.__version__,
         "driver_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip(),
+        "extension": {"path": str(args.extension), "sha256": sha(args.extension)} if args.extension else None,
         "fixture_sha256": sha(args.fixture), "diagnostic_profile": args.profile,
         "stop_policy": "original function: speculative sum(committed)>=B*gen_len; AR fixed steps; ignore EOS",
         "env": {k: os.environ.get(k) for k in ("CUDA_VISIBLE_DEVICES", "CUDA_HOME", "LD_LIBRARY_PATH", "PYTHONPATH")}}
