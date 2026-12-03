@@ -431,7 +431,8 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
                       DEPTH_B: tl.constexpr, DEPTH_R: tl.constexpr,
                       TAIL_B: tl.constexpr, MASK_B: tl.constexpr, MASK_R: tl.constexpr,
                       T: tl.constexpr, KN: tl.constexpr, KS: tl.constexpr,
-                      SCALE: tl.constexpr, BN: tl.constexpr = 64):
+                      SCALE: tl.constexpr, SPEC_LOOPS: tl.constexpr = 4,
+                      BN: tl.constexpr = 64):
     """One prefix scan shared by up to nine queries; private tails stay causal."""
     b, h, split = tl.program_id(0).to(tl.int64), tl.program_id(1), tl.program_id(2)
     r, d, n = tl.arange(0, 16), tl.arange(0, BD), tl.arange(0, BN)
@@ -469,7 +470,9 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
     if split == 0:
         valid = (n < T) & (owner != 0)
         logical = tl.load(Tail + b * TAIL_B + n, valid, 0).to(tl.int64)
-        physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
+        # Verify tail slots [0, T//2) live at target depth; spec tail slots [T//2, T) wrap over step 0..SPEC_LOOPS-1.
+        slot_depth = tl.where(n < (T // 2), depth, depth % SPEC_LOOPS) if MAP_S else 0
+        physical = tl.load(Map + slot_depth * MAP_S + logical, valid, 0).to(tl.int64)
         k = tl.load(K + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
         v = tl.load(V + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
@@ -511,7 +514,8 @@ def _private_mq_merge(Partial, LSE, Output, R: tl.constexpr, H: tl.constexpr,
 
 
 def private_mq_attention(q, k, v, table, owners, depth_map, depths, lengths,
-                         tail_slots, tail_mask, partial, lse, output):
+                         tail_slots, tail_mask, partial, lse, output,
+                         spec_loops=4):
     batch, rows, heads, dim = q.shape
     splits = partial.shape[2]
     _private_mq_split[(batch, heads, splits)](
@@ -520,7 +524,7 @@ def private_mq_attention(q, k, v, table, owners, depth_map, depths, lengths,
         table.shape[1], depth_map.stride(0) if depth_map.shape[0] > 1 else 0,
         q.stride(0), q.stride(1), q.stride(2), depths.stride(0), depths.stride(1), tail_slots.stride(0),
         tail_mask.stride(0), tail_mask.stride(1), tail_slots.shape[1],
-        k.stride(0), k.stride(1), dim ** -.5, num_warps=4)
+        k.stride(0), k.stride(1), dim ** -.5, spec_loops, num_warps=4)
     _private_mq_merge[(batch, heads, rows)](
         partial, lse, output, rows, heads, dim, triton.next_power_of_2(dim),
         splits, triton.next_power_of_2(splits), num_warps=4)

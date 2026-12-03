@@ -763,7 +763,9 @@ class MixedCycleGraph(CycleGraph):
 
     def attend(self, q, k, v, layer_id):
         layer = layer_id % self.layers
-        q, k, v = [x.view(self.batch, self.block_width + 1, self.heads, self.dim) for x in (q, k, v)]
+        verify_only = (not self.bank.private_kv) and (self.fixed_phase == 0)
+        r = self.block_width if verify_only else self.block_width + 1
+        q, k, v = [x.view(self.batch, r, self.heads, self.dim) for x in (q, k, v)]
         direct = getattr(self.worker, "direct_bank_kv", False)
         if direct:
             from sglang.kernels.ops.kvcache.recurrent_tail import store_bank_tail
@@ -772,10 +774,11 @@ class MixedCycleGraph(CycleGraph):
         else:
             self.ver_k[self.phases, layer, self.batch_indices] = k[:, :self.block_width]
             self.ver_v[self.phases, layer, self.batch_indices] = v[:, :self.block_width]
-            draft_slot = (self.phases - 1).clamp_min(0)
-            self.spec_k[layer, self.batch_indices, draft_slot] = k[:, self.block_width]
-            self.spec_v[layer, self.batch_indices, draft_slot] = v[:, self.block_width]
-        out = self.q_out[self.block_width + 1]
+            if not verify_only:
+                draft_slot = (self.phases - 1).clamp_min(0)
+                self.spec_k[layer, self.batch_indices, draft_slot] = k[:, self.block_width]
+                self.spec_v[layer, self.batch_indices, draft_slot] = v[:, self.block_width]
+        out = self.q_out[r]
 
         def invoke(rows, query, output, depths, mask):
             vk = self.ver_k[:, layer] if direct else self.ver_k[depths, layer, self.batch_indices]
@@ -786,14 +789,15 @@ class MixedCycleGraph(CycleGraph):
                 self.spec_k[layer], self.spec_v[layer], mask, output, depths=depths,
                 bank_ids=self.bank_ids if direct else None)
 
-        if layer < self.worker.decoupled_layers:
+        if not verify_only and layer < self.worker.decoupled_layers:
             invoke(self.block_width, q[:, :self.block_width], out[:, :self.block_width], self.phases, self.tail_mask[:, :self.block_width])
             invoke(1, q[:, self.block_width:], out[:, self.block_width:], self.zero_depths, self.tail_mask[:, self.block_width:])
         else:
-            invoke(self.block_width + 1, q, out, self.phases, self.tail_mask)
-        return out.view(self.batch * (self.block_width + 1), -1)
+            invoke(r, q, out, self.phases, self.tail_mask)
+        return out.view(self.batch * r, -1)
 
     def advance_model(self, hidden, fb, first):
+        verify_only = (not self.bank.private_kv) and (self.fixed_phase == 0)
         with forward_context(ForwardContext(self.runner.attn_backend, use_lcs_v2_linear=True)):
             model = self.model.model
             hybrid = getattr(self.worker, "hybrid", None) is not None
@@ -809,14 +813,14 @@ class MixedCycleGraph(CycleGraph):
                 model.dflash_feature_profile = None
                 model.capture_current_loop = prefill_capture
                 model.dflash_capture_rows = None
-            rows = self.block_width + 1
+            rows = self.block_width if verify_only else self.block_width + 1
             readout = hidden
             if hybrid and self.greedy and self.fixed_phase == 2:
                 rows = 1
                 readout = hidden.view(self.batch, self.block_width + 1, -1)[:, -1].contiguous()
             elif hybrid and self.fixed_phase == 0:
                 rows = self.block_width
-                readout = hidden.view(self.batch, self.block_width + 1, -1)[:, :rows].reshape(-1, self.hidden_dim)
+                readout = hidden if verify_only else hidden.view(self.batch, self.block_width + 1, -1)[:, :rows].reshape(-1, self.hidden_dim)
             logits_fb = self.forward_batches[rows]
             logits = self.model.logits_processor(logits_fb.input_ids, readout, self.model.lm_head, logits_fb).next_token_logits
         return hidden, logits
@@ -876,16 +880,23 @@ class MixedCycleGraph(CycleGraph):
             self.chain_probs = torch.where(first[:, None, None], 0., self.chain_probs)
         embedded = torch.nn.functional.embedding(self.tokens, self.worker.embedding_table)
         target_hidden = torch.where(first[:, None, None], embedded, self.hidden)
-        draft_token = self.last(self.chain, self.spec_len - 1)
-        hidden = torch.cat((target_hidden, torch.nn.functional.embedding(draft_token, self.worker.embedding_table)[:, None]), 1)
-        spec_position = self.lengths + self.base + self.phases - 1 - self.start
-        self.positions = torch.cat((self.lengths[:, None] + self.columns[None, :], spec_position.clamp_min(0)[:, None]), 1)
+        verify_only = (not self.bank.private_kv) and (self.fixed_phase == 0)
         vr, vt = self.columns[None, :, None], self.columns[None, None, :]
         verify_mask = (vt <= vr) & (vt < self.width[:, None, None])
-        vm = self.columns[None, :] < self.base[:, None]
-        sm = (self.columns[None, :] >= self.start[:, None]) & (self.columns[None, :] < self.phases[:, None])
-        self.tail_mask = torch.cat((torch.cat((verify_mask, torch.zeros_like(verify_mask)), -1), torch.cat((vm, sm), -1)[:, None]), 1)
-        fb = self.forward_batches[self.block_width + 1]
+        if verify_only:
+            hidden = target_hidden
+            self.positions = self.lengths[:, None] + self.columns[None, :]
+            self.tail_mask = torch.cat((verify_mask, torch.zeros_like(verify_mask)), -1)
+            fb = self.forward_batches[self.block_width]
+        else:
+            draft_token = self.last(self.chain, self.spec_len - 1)
+            hidden = torch.cat((target_hidden, torch.nn.functional.embedding(draft_token, self.worker.embedding_table)[:, None]), 1)
+            spec_position = self.lengths + self.base + self.phases - 1 - self.start
+            self.positions = torch.cat((self.lengths[:, None] + self.columns[None, :], spec_position.clamp_min(0)[:, None]), 1)
+            vm = self.columns[None, :] < self.base[:, None]
+            sm = (self.columns[None, :] >= self.start[:, None]) & (self.columns[None, :] < self.phases[:, None])
+            self.tail_mask = torch.cat((torch.cat((verify_mask, torch.zeros_like(verify_mask)), -1), torch.cat((vm, sm), -1)[:, None]), 1)
+            fb = self.forward_batches[self.block_width + 1]
         fb.positions.copy_(self.positions.flatten())
         # Ouro's shared core has identical weights/norms at every phase. Its
         # attention hook resolves per-request depth, so this scalar is only an
@@ -903,7 +914,8 @@ class MixedCycleGraph(CycleGraph):
             self.chain_context[self.batch_indices, slot] = torch.where(
                 selected[:, None], shallow, self.chain_context[self.batch_indices, slot])
             self.chain_context_valid[self.batch_indices, slot] |= selected
-        self.hidden.copy_(hidden.view(self.batch, self.block_width + 1, -1)[:, :self.block_width])
+        r_out = self.block_width if verify_only else self.block_width + 1
+        self.hidden.copy_(hidden.view(self.batch, r_out, -1)[:, :self.block_width])
         law = self.distribution(logits.view(self.batch, -1, self.vocab))
         if self.fixed_phase in (None, 0):
             root = self.last(law, self.width - 1)
@@ -966,7 +978,7 @@ class R32CycleGraph(MixedCycleGraph):
     def private_attention(self, query, key, value, layer):
         return self.native_attention(query, key, value, self.pool, layer)
 
-    def prepare_role(self, role, depths, draft_only=False):
+    def prepare_role(self, role, depths, draft_only=False, write_depths=None):
         rows = 1 if draft_only else self.block_width + 1
         self.native_attention = self.role_attention[rows]
         self.native_attention.prepare(
@@ -974,6 +986,7 @@ class R32CycleGraph(MixedCycleGraph):
             self.lengths, self.pending_slots,
             self.tail_mask[:, -1:] if draft_only else self.tail_mask,
             self.write_slots[:, -1:] if draft_only else self.write_slots,
+            write_depths=(write_depths[:, -1:] if (draft_only and write_depths is not None) else write_depths),
         )
 
     def advance_model(self, hidden, fb, first):
@@ -1018,7 +1031,9 @@ class R32CycleGraph(MixedCycleGraph):
                 self.hybrid_features[:, :, 0] = torch.where(first[:, None, None], pre_features, self.hybrid_features[:, :, 0])
             for step in range(loops):
                 depths = (self.phases * loops + step)[:, None].expand(-1, width + 1)
-                self.prepare_role("core", depths)
+                draft_write_depths = torch.full((self.batch, 1), step, device=self.device, dtype=torch.int64)
+                write_depths = torch.cat((depths[:, :width], draft_write_depths), 1)
+                self.prepare_role("core", depths, write_depths=write_depths)
                 carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
             if getattr(self.worker, "hybrid", None) is not None:
                 target_features = carried.view(self.batch, width + 1, -1)[:, :width]

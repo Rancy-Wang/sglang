@@ -241,7 +241,7 @@ class NativePagedTailAttention:
         self.operation = decode_attention_fwd_normal if heads == kv_heads else decode_attention_fwd_grouped
 
     def prepare(self, table, owners, depth_map, depths, lengths, tail_slots,
-                tail_mask, write_slots):
+                tail_mask, write_slots, write_depths=None):
         from sglang.kernels.ops.kvcache.recurrent_tail import private_tail_indices
 
         if depth_map.shape[0] == 1:
@@ -252,7 +252,10 @@ class NativePagedTailAttention:
         self.indptr[1:].copy_(sizes.flatten().cumsum(0))
         private_tail_indices(table, owners, depth_map, depths, lengths,
                              tail_slots, tail_mask, self.indptr, self.indices)
-        locations = depth_map[depths, write_slots]
+        wd = depths if write_depths is None else (
+            torch.zeros_like(write_depths) if depth_map.shape[0] == 1 else write_depths
+        )
+        locations = depth_map[wd, write_slots]
         self.locations.copy_(torch.where(active[:, None], locations, 0).flatten())
 
     def __call__(self, query, key, value, pool, layer):
@@ -294,9 +297,10 @@ class SharedPagedTailAttention:
         self.output = torch.empty((batch, rows, heads, dim), device=device, dtype=torch.bfloat16)
         self.locations = torch.zeros(batch * rows, device=device, dtype=torch.int64)
 
-    def prepare(self, table, owners, depth_map, depths, lengths, tail_slots, tail_mask, write_slots):
+    def prepare(self, table, owners, depth_map, depths, lengths, tail_slots, tail_mask, write_slots, write_depths=None):
         self.inputs = table, owners, depth_map, depths, lengths, tail_slots, tail_mask
-        mapped_depths = depths if depth_map.shape[0] > 1 else torch.zeros_like(depths)
+        wd = depths if write_depths is None else write_depths
+        mapped_depths = wd if depth_map.shape[0] > 1 else torch.zeros_like(wd)
         locations = depth_map[mapped_depths, write_slots]
         self.locations.copy_(torch.where(owners[:, None] != 0, locations, 0).flatten())
 

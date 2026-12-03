@@ -43,6 +43,7 @@ class RecurrentScheduler:
         self.chunks = deque()
         self.prefill_steps = 0
         self.decode_steps = getattr(self.policy, "recurrent_decode_steps", 1)
+        self.lcs_policy = getattr(self.policy, "stages", 0) > 1
 
     def inflight_batches(self):
         return ([w.batch for w in self.pending] + self.completed
@@ -73,13 +74,14 @@ class RecurrentScheduler:
             running.reqs + [r for w in self.pending for r in w.batch.reqs]
         ))
         view.batch_is_full = False
-        if self.chunks:
-            s.chunked_req = self.chunks.popleft()
-        plan = s.get_new_batch_prefill(view)
-        if plan.batch_to_run is not None:
-            self.pending.append(RecurrentWork(plan.batch_to_run))
-        elif s.chunked_req is not None:
-            self.chunks.appendleft(s.chunked_req)
+        if not (self.lcs_policy and any(w.batch.forward_mode.is_extend() for w in self.pending)):
+            if self.chunks:
+                s.chunked_req = self.chunks.popleft()
+            plan = s.get_new_batch_prefill(view)
+            if plan.batch_to_run is not None:
+                self.pending.append(RecurrentWork(plan.batch_to_run))
+            elif s.chunked_req is not None:
+                self.chunks.appendleft(s.chunked_req)
         # A partial chunk belongs to its work item until every depth is done.
         # This permits another request to enter at the next loop boundary.
         s.chunked_req = None
@@ -105,6 +107,8 @@ class RecurrentScheduler:
         self.pending = [w for w in self.pending if w.batch.reqs]
         prefills = [w for w in self.pending if w.batch.forward_mode.is_extend()]
         decodes = [w for w in self.pending if w.batch.forward_mode.is_decode()]
+        if self.lcs_policy and (not prefills or not decodes):
+            self.prefill_steps = self.decode_steps
         # Balance core work, not dispatch calls: an LCS dispatch contains four
         # complete recurrent steps. Give pending prefills the same four steps
         # between decode cycles, retaining the one-step default for AR/LoopSpec.
@@ -162,6 +166,8 @@ class RecurrentScheduler:
         timeline.ensure(slots, "pre", 0)
         for depth in range(self.total):
             timeline.ensure(slots, "core", depth)
+        for depth in getattr(self.policy, "depths", ()):
+            timeline.ensure(slots, "post", depth - 1)
         timeline.ensure(slots, "post", self.total - 1)
         if batch.forward_mode.is_extend():
             work.token_rows = torch.repeat_interleave(
@@ -219,6 +225,12 @@ class RecurrentScheduler:
                 features = capture(work.state, advanced.hidden[offset:offset+length], work.depth) or features
             work.state = RecurrentState(advanced.hidden[offset:offset+length].clone(), work.state.injected, features)
             work.depth += 1
+            if (work.batch.forward_mode.is_extend()
+                    and work.depth in getattr(self.policy, "depths", ())
+                    and work.depth != self.total
+                    and self.runner.model.has_injection):
+                post_depths = torch.full_like(work.forward.req_pool_indices, work.depth - 1)
+                self.executor.finish(work.forward, work.state, post_depths, token_rows=work.token_rows)
             offset += length
         return used_graph
 
@@ -236,10 +248,19 @@ class RecurrentScheduler:
             s.forward_stream.wait_stream(s.schedule_stream)
             works = carrier.recurrent_plan
             if self.policy and carrier.forward_mode.is_decode():
-                finished = self.policy.forward_recurrent(
-                    [work.batch for work in works],
-                    self._publish_recurrent if self.use_future_map else None,
-                )
+                if self.lcs_policy:
+                    can_coalesce = (not s.waiting_queue and not self.chunks
+                                    and not any(w.batch.forward_mode.is_extend() for w in self.pending))
+                    finished = self.policy.forward_recurrent(
+                        [work.batch for work in works],
+                        self._publish_recurrent if self.use_future_map else None,
+                        coalesce=can_coalesce,
+                    )
+                else:
+                    finished = self.policy.forward_recurrent(
+                        [work.batch for work in works],
+                        self._publish_recurrent if self.use_future_map else None,
+                    )
             else:
                 # Coalesce only an aligned, uninterrupted ordinary-AR cohort.
                 # Pending chunked prefill or mixed depth retains one-loop CDB.

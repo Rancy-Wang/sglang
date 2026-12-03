@@ -64,8 +64,11 @@ class MappingBank:
         self.state_rows = torch.zeros(self.capacity, dtype=torch.int64, device=mapping.device)
         self.fresh = torch.zeros(self.capacity, dtype=torch.bool, device=mapping.device)
         self.hidden_bank = None
+        self.injected_bank = None
+        self.prepare_embedding = None
         self.prepare_graph = None
         self.prepared_hidden = None
+        self.prepared_injected = None
         self.host_array[:] = 0
         self.host_array[:, 0] = -1
         self.host_array[:, 6] = -1
@@ -138,7 +141,7 @@ class MappingBank:
         self.host_array[:count] = packet
         self.host_array[count:, 0] = -1
         self.host_array[count:, 6] = -1
-        if self.hidden_bank is None:
+        if self.hidden_bank is None or self.prepare_embedding is None:
             self.control.copy_(self.host, non_blocking=True)
             self.update(count)
         elif self.prepare_graph is None:
@@ -169,6 +172,29 @@ class MappingBank:
         self.prepared_hidden = torch.empty((self.capacity, hidden_size),
                                           dtype=dtype, device=self.mapping.device)
         self.hidden_views = [self.prepared_hidden[:n] for n in range(self.capacity + 1)]
+
+    def bind_injection(self, hidden_size, dtype):
+        """Allocate persistent hidden and prelude-injection banks for Raven/Huginn."""
+        self.prepare_embedding = None
+        self.hidden_bank = torch.zeros((self.capacity + 1, hidden_size),
+                                       dtype=dtype, device=self.mapping.device)
+        self.injected_bank = torch.zeros_like(self.hidden_bank)
+        self.prepared_hidden = torch.empty((self.capacity, hidden_size),
+                                           dtype=dtype, device=self.mapping.device)
+        self.prepared_injected = torch.empty_like(self.prepared_hidden)
+        self.hidden_views = [self.prepared_hidden[:n] for n in range(self.capacity + 1)]
+        self.injected_views = [self.prepared_injected[:n] for n in range(self.capacity + 1)]
+
+    def save_prepared(self, indices, hidden, injected):
+        destinations = self.state_rows[indices]
+        self.hidden_bank.index_copy_(0, destinations, hidden)
+        self.injected_bank.index_copy_(0, destinations, injected)
+
+    def gather_state(self, count):
+        rows = self.state_rows[:count]
+        torch.index_select(self.hidden_bank, 0, rows, out=self.prepared_hidden[:count])
+        torch.index_select(self.injected_bank, 0, rows, out=self.prepared_injected[:count])
+        return self.prepared_hidden[:count], self.prepared_injected[:count]
 
     def run_preparation(self):
         self.control.copy_(self.host, non_blocking=True)

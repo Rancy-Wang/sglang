@@ -188,14 +188,14 @@ class LCSWorker(BaseSpecWorker):
 
     @torch.no_grad()
     @span('lcs.cdb_step', before=_phase_metadata)
-    def forward_recurrent(self,batches,on_publish=None):
+    def forward_recurrent(self,batches,on_publish=None,coalesce=False):
         # One physical shared-weight core pass across all request phases.
         views = [view for batch in batches for view in split_batch(batch)]
-        return self._forward_group(views,on_publish)
+        return self._forward_group(views,on_publish,coalesce=coalesce)
 
     @torch.no_grad()
     @span('lcs.phase')
-    def _forward_group(self,batches,on_publish):
+    def _forward_group(self,batches,on_publish,coalesce=False):
         started = time.perf_counter_ns() if self.host_timing else 0
         planned = [(batch,self.contexts[req.rid]) for batch in batches for req in batch.reqs]
         if not planned:
@@ -205,23 +205,43 @@ class LCSWorker(BaseSpecWorker):
         greedy = all(context.greedy for _,context in planned)
         phases = {context.phase for _, context in planned}
         phase = next(iter(phases)) if len(phases) == 1 else None
-        key = (size, greedy) if phase is None else (size, greedy, phase)
-        if key not in self.graphs:
-            self.graphs[key] = self.graph_type(self,size,greedy,capture=self.use_graphs,phase=phase)
-        graph = self.graphs[key]
-        prepare_started = time.perf_counter_ns() if started else 0
-        self._prepare_cycle(planned,graph,greedy)
-        if self.hybrid:
-            self._run_hybrid_tail(planned)
-        prepare_finished = time.perf_counter_ns() if started else 0
-        graph.replay()
-        if graph.timing is not None:
-            self.profile_pending.append(graph)
-        replay_finished = time.perf_counter_ns() if started else 0
-        if not any(context.phase == self.stages - 1 for _,context in planned):
-            for _, context in planned:
-                context.phase += 1
-            return []
+        if coalesce and phase == 0:
+            prepare_started = time.perf_counter_ns() if started else 0
+            prepare_finished = 0
+            for stage in range(self.stages):
+                key = (size, greedy, stage)
+                if key not in self.graphs:
+                    self.graphs[key] = self.graph_type(self,size,greedy,capture=self.use_graphs,phase=stage)
+                graph = self.graphs[key]
+                for _, context in planned:
+                    context.phase = stage
+                self._prepare_cycle(planned,graph,greedy)
+                if self.hybrid and stage == 0:
+                    self._run_hybrid_tail(planned)
+                if stage == 0:
+                    prepare_finished = time.perf_counter_ns() if started else 0
+                graph.replay()
+                if graph.timing is not None:
+                    self.profile_pending.append(graph)
+            replay_finished = time.perf_counter_ns() if started else 0
+        else:
+            key = (size, greedy) if phase is None else (size, greedy, phase)
+            if key not in self.graphs:
+                self.graphs[key] = self.graph_type(self,size,greedy,capture=self.use_graphs,phase=phase)
+            graph = self.graphs[key]
+            prepare_started = time.perf_counter_ns() if started else 0
+            self._prepare_cycle(planned,graph,greedy)
+            if self.hybrid:
+                self._run_hybrid_tail(planned)
+            prepare_finished = time.perf_counter_ns() if started else 0
+            graph.replay()
+            if graph.timing is not None:
+                self.profile_pending.append(graph)
+            replay_finished = time.perf_counter_ns() if started else 0
+            if not any(context.phase == self.stages - 1 for _,context in planned):
+                for _, context in planned:
+                    context.phase += 1
+                return []
         accepted,host_output = self._wait_counts(graph,count)
         if self.profile_pending:
             for timed in dict.fromkeys(self.profile_pending):

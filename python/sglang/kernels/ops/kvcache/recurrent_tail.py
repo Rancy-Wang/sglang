@@ -93,7 +93,7 @@ def _private_tail_indices(Table, Owners, DepthMap, Depths, Lengths, TailSlots,
                           TailMask, Indptr, Indices, B: tl.constexpr,
                           ROWS: tl.constexpr, TAIL: tl.constexpr,
                           TABLE_S: tl.constexpr, MAP_S: tl.constexpr,
-                          BLOCK: tl.constexpr):
+                          SPEC_LOOPS: tl.constexpr, BLOCK: tl.constexpr):
     query, tile = tl.program_id(0), tl.program_id(1)
     owner_index, row = query // ROWS, query % ROWS
     owner = tl.load(Owners + owner_index).to(tl.int64)
@@ -110,21 +110,22 @@ def _private_tail_indices(Table, Owners, DepthMap, Depths, Lengths, TailSlots,
         visible = (tl.load(TailMask + query * TAIL + tail) != 0) & (owner != 0)
         compact = tl.cumsum(visible.to(tl.int32)) - 1
         slots = tl.load(TailSlots + owner_index * TAIL + tail).to(tl.int64)
-        mapped = tl.load(DepthMap + depth * MAP_S + slots)
+        slot_depth = tl.where(tail < (TAIL // 2), depth, depth % SPEC_LOOPS) if MAP_S else 0
+        mapped = tl.load(DepthMap + slot_depth * MAP_S + slots)
         tl.store(Indices + start + prefix + compact, mapped, visible)
         if prefix + tl.sum(visible.to(tl.int32), 0) == 0:
             tl.store(Indices + start, 0)
 
 
 def private_tail_indices(table, owners, depth_map, depths, lengths, tail_slots,
-                         tail_mask, indptr, indices):
+                         tail_mask, indptr, indices, spec_loops=4):
     """Build causal views; all tails must be allocator-owned private slots."""
     batch, rows, tail = tail_mask.shape
     assert tail in (8, 16) and depths.shape == (batch, rows)
     _private_tail_indices[(batch * rows, triton.cdiv(table.shape[1], 256))](
         table, owners, depth_map, depths, lengths, tail_slots, tail_mask,
         indptr, indices, batch, rows, tail, table.stride(0),
-        depth_map.stride(0), 256,
+        depth_map.stride(0) if depth_map.shape[0] > 1 else 0, spec_loops, 256,
     )
 
 
@@ -177,7 +178,7 @@ def _store_bank_tail(K, V, VK, VV, SK, SV, Owners, Phases,
 
 def store_bank_tail(k, v, vk, vv, sk, sv, owners, phases, dummy):
     width, heads, dim = vk.shape[-3:]
-    _store_bank_tail[(len(owners), width + 1, triton.cdiv(heads * dim, 256))](
+    _store_bank_tail[(len(owners), k.shape[1], triton.cdiv(heads * dim, 256))](
         k, v, vk, vv, sk, sv, owners, phases, *k.stride()[:2], *v.stride()[:2],
         vk.stride(0), vk.stride(1), sk.stride(0), width, heads * dim, dummy, 256)
 

@@ -88,8 +88,8 @@ class LoopSpecWorker(BaseSpecWorker):
             raise RuntimeError("LoopSpec requires the ordinary recurrent CDB executor")
         self.executor = RecurrentRunner(self.model_runner, max_rows=self.max_rows, request_pool=self.private_pool)
         model = self.model_runner.model
-        if model.config.model_type != "ouro" or model.has_injection:
-            raise ValueError("LoopSpec resident state currently requires the Ouro embedding-only prelude")
+        if model.config.model_type not in ("ouro", "huginn_raven"):
+            raise ValueError("LoopSpec resident state requires Ouro or Raven/Huginn models")
         embedding = model.get_input_embeddings()
         self.embedding_table = None
         if get_parallel().tp_size > 1:
@@ -102,9 +102,12 @@ class LoopSpecWorker(BaseSpecWorker):
                     "LoopSpec replicated input embeddings require fixed weights; "
                     "restart the worker to load a different checkpoint."
                 )
-        self.mapping_bank.bind_prepare(
-            self._prepare_embedding,
-            model.config.hidden_size, embedding.weight.dtype)
+        if model.has_injection:
+            self.mapping_bank.bind_injection(model.config.hidden_size, embedding.weight.dtype)
+        else:
+            self.mapping_bank.bind_prepare(
+                self._prepare_embedding,
+                model.config.hidden_size, embedding.weight.dtype)
         self.prepared_batches = {}
 
     @torch.no_grad()
@@ -135,12 +138,16 @@ class LoopSpecWorker(BaseSpecWorker):
             return
         started, allocated = time.perf_counter(), torch.cuda.memory_allocated()
         sizes = get_exec().graph.cuda_graph_config.decode.bs
-        sizes = set(sizes) | {self.width * size for size in sizes}
-        self.executor.init_graphs(decode_sizes=sizes, prefill=False)
+        extra_sizes = set(sizes) | {self.width * size for size in sizes}
+        if self.model_runner.model.has_injection:
+            extra_sizes |= {size for size in range(1, min(self.max_rows, 32) + 1) if size & (size - 1) == 0}
+            extra_sizes |= {2 * size for size in sizes if 2 * size <= self.max_rows}
+        self.executor.init_graphs(decode_sizes=extra_sizes, prefill=False)
         from sglang.srt.distributed.parallel_state import graph_capture
         from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
-        with model_capture_mode():
-            self.mapping_bank.capture_prepare(graph_capture if get_parallel().tp_size > 1 else None)
+        if not self.model_runner.model.has_injection:
+            with model_capture_mode():
+                self.mapping_bank.capture_prepare(graph_capture if get_parallel().tp_size > 1 else None)
         self._additional_graph_memory_usage["draft_decode"] = (torch.cuda.memory_allocated() - allocated) / 2**30
         self._additional_graph_time_usage["draft_decode"] = time.perf_counter() - started
         logger.info("LoopSpec reuses CDB graphs, max requests=%d, branch width=%d",
@@ -245,7 +252,23 @@ class LoopSpecWorker(BaseSpecWorker):
                 context.owned.add(slot)
                 context.materialized[slot] = 0
         batch, depths = self._batch(rows)
-        state = RecurrentState(self.mapping_bank.hidden_views[len(rows)])
+        if self.model_runner.model.has_injection:
+            fresh = [i for i, (_, lane) in enumerate(rows) if lane.depth == 0]
+            if fresh:
+                import copy
+                indices = torch.tensor(fresh, device=self.model_runner.device, dtype=torch.int64)
+                fresh_batch = copy.copy(batch)
+                fresh_batch.batch_size = len(fresh)
+                for name in ("input_ids", "req_pool_indices", "seq_lens", "out_cache_loc", "positions"):
+                    setattr(fresh_batch, name, getattr(batch, name)[indices])
+                fresh_batch.seq_lens_sum = None
+                prepared = self.executor.prepare(fresh_batch)
+                self.role_replays["pre"] += int(len(fresh) in self.executor.prepare_graphs)
+                self.mapping_bank.save_prepared(indices, prepared.hidden, prepared.injected)
+            hidden, injected = self.mapping_bank.gather_state(len(rows))
+            state = RecurrentState(hidden, injected)
+        else:
+            state = RecurrentState(self.mapping_bank.hidden_views[len(rows)])
         return batch, state, depths
 
     @span("loopspec.core")
@@ -269,7 +292,10 @@ class LoopSpecWorker(BaseSpecWorker):
             endpoint_batch.batch_size = len(endpoints)
             for name in ("input_ids", "req_pool_indices", "seq_lens", "out_cache_loc", "positions"):
                 setattr(endpoint_batch, name, getattr(batch, name)[indices])
-            endpoint_state = RecurrentState(state.hidden[indices])
+            endpoint_state = RecurrentState(
+                state.hidden[indices],
+                state.injected[indices] if state.injected is not None else None,
+            )
             logits = self.executor.finish(endpoint_batch, endpoint_state, depths[indices]).next_token_logits
             self.role_replays["post"] += int(len(endpoints) in self.executor.finish_graphs)
             # Preserve all endpoint logits with one copy before graph-pool reuse.
