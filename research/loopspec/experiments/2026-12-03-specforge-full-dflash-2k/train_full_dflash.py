@@ -4,6 +4,7 @@ Run with torchrun. Smoke runs are explicitly non-deliverable; full runs require
 independent gate evidence. Final inference export is a separate reviewed step.
 """
 import argparse
+import contextlib
 import datetime
 import functools
 import json
@@ -37,6 +38,7 @@ def main():
     p.add_argument('--smoke-length', type=int, default=128)
     p.add_argument('--validate-every', type=int, default=1000)
     p.add_argument('--checkpoint-every', type=int, default=1000)
+    p.add_argument('--saved-tensor-offload', choices=['none', 'cpu'], default='none')
     a = p.parse_args()
     rank, local, world = [int(os.environ[k]) for k in ('RANK', 'LOCAL_RANK', 'WORLD_SIZE')]
     # SpecForge imports yunchang, which probes the current CUDA device.
@@ -119,6 +121,7 @@ def main():
         assert checkpoint_meta['complete'] and checkpoint_meta['world_size'] == world
         assert checkpoint_meta['config_sha256'] == sha(a.config)
         assert checkpoint_meta['total_steps'] == total_steps
+        assert checkpoint_meta.get('saved_tensor_offload', 'none') == a.saved_tensor_offload
         draft.load_state_dict(load_file(str(a.resume/'model.safetensors')), strict=True)
     draft.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
     visible = os.environ.get('CUDA_VISIBLE_DEVICES', ','.join(map(str, range(world)))).split(',')
@@ -176,7 +179,8 @@ def main():
         if rank == 0:
             metadata = {'complete':True, 'global_step':step, 'epoch':epoch, 'next_batch':next_batch,
                         'world_size':world, 'config_sha256':sha(a.config), 'total_steps':total_steps,
-                        'mode':a.mode, 'dataset_manifest_sha256':sha(a.data/'manifest.json') if a.data else None}
+                        'mode':a.mode, 'saved_tensor_offload':a.saved_tensor_offload,
+                        'dataset_manifest_sha256':sha(a.data/'manifest.json') if a.data else None}
             with (destination/'checkpoint.json.tmp').open('w') as f:
                 f.write(json.dumps(metadata, indent=2)+'\n'); f.flush(); os.fsync(f.fileno())
             os.replace(destination/'checkpoint.json.tmp', destination/'checkpoint.json')
@@ -249,6 +253,7 @@ def main():
         event({'event':'start', 'mode':a.mode, 'world_size':world, 'total_steps':total_steps,
                'rows_per_epoch':len(train), 'sampler_padding_rows':len(sampler)*world-len(train),
                'epochs':a.epochs, 'config_sha256':sha(a.config),
+               'saved_tensor_offload':a.saved_tensor_offload,
                'sglang_sha':subprocess.check_output(['git','-C',str(a.repo),'rev-parse','HEAD'],text=True).strip(),
                'specforge_sha':subprocess.check_output(['git','-C','/homes/ruoxi07/repo/SpecForge','rev-parse','HEAD'],text=True).strip(),
                'torch':torch.__version__, 'trainable_parameters':sum(p.numel() for p in fsdp.parameters())})
@@ -263,7 +268,10 @@ def main():
                     continue
                 ids, attention, loss_mask = [x.to(device) for x in cpu_batch]
                 target = engine.generate_dflash_data(ids, attention, loss_mask)
-                loss, accuracy, metrics = wrapped(ids, target.hidden_states, loss_mask)
+                saved_context = (torch.autograd.graph.save_on_cpu(pin_memory=True)
+                                 if a.saved_tensor_offload == 'cpu' else contextlib.nullcontext())
+                with saved_context:
+                    loss, accuracy, metrics = wrapped(ids, target.hidden_states, loss_mask)
                 finite = torch.isfinite(loss).int(); dist.all_reduce(finite, op=dist.ReduceOp.MIN)
                 if not finite:
                     raise RuntimeError('Non-finite training loss on at least one rank')

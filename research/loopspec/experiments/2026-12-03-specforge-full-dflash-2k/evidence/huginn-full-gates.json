@@ -1,0 +1,35 @@
+{
+  "native_feature_alignment": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round4/huginn-visible/report.json",
+    "sha256": "85b67592e5b0ed10f4bff59cfade1eef7ef2ffb62ce1e7c6d2a7d1148deb3541"
+  },
+  "target_io_alignment": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round7-a12/huginn-eight-resume/metrics.jsonl",
+    "sha256": "a6798998723da1493484c4a55009c6173e6c9ecbddbe52668d858fa667e9d3a4"
+  },
+  "single_gpu_backward": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round6/huginn-smoke/metrics.jsonl",
+    "sha256": "161b3ddbe70ad4d5f1136a9f53e1ce416cea9651054b796ad3f50a12091525d0"
+  },
+  "eight_gpu_backward_resume": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round7-a12/huginn-resume-report.json",
+    "sha256": "3afb0145311d115028c956df69a292dd8ee4fd89431993eeba8f078216cc3f40"
+  },
+  "production_dflash_load": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round8-a12/service-gate-gpu7/huginn/dflash/L2048-B1/result.json",
+    "sha256": "c2556d80139f9080edb744f2008890cf6363c069c091a053ea82e522391ab6a2"
+  },
+  "greedy_parity": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round8-a12/service-gate-gpu7/huginn/dflash/L2048-B1/result.json",
+    "sha256": "c2556d80139f9080edb744f2008890cf6363c069c091a053ea82e522391ab6a2"
+  },
+  "draft_config_sha256": "4c7b2f4d61d804ff02854c235463e554c888ba9c14072133f418deb0e976c75c",
+  "sglang_sha": "5c42c2cf1e7feece4b327235f37ad7944721b456",
+  "note": "Training mathematics unchanged since validated r7. Production head96 fixed and verified in r8; original artifacts retained."
+}

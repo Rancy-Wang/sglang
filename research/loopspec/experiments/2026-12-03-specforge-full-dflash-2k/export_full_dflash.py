@@ -67,6 +67,7 @@ def main():
         'global_step':meta['global_step'],'completed_epochs':meta['epoch'],
         'sglang_sha':startup['sglang_sha'],'specforge_sha':startup['specforge_sha'],
         'training_torch':startup['torch'],'target_provenance':target['target_provenance'],
+        'saved_tensor_offload':startup.get('saved_tensor_offload','none'),
         'target_layer_ids':taps,'block_size':16,'num_hidden_layers':5,
         'mask_token_id':config['dflash_config']['mask_token_id'],
         'feature_semantics':('logical visit INPUT at 5/17/23/41; final normalized OUTPUT at 48' if kind=='inkling' else 'zero-based full-depth unrolled block OUTPUT before extra stage/final norm'),

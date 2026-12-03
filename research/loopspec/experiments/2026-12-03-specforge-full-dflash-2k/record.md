@@ -4,10 +4,10 @@
 
 - 当前窗口：codex://threads/01a23b07-3fb9-7072-a3c7-0ae6b87f95b9
 - 参考窗口：codex://threads/01a23956-0886-7300-958a-c651c3f65fab
-- 状态：准备中；训练、权重迁移和新评测均未执行。
+- 当前状态：Ouro迁移已核验；A10 Raven全量训练运行中；Huginn前置门禁通过待整机调度；Inkling第9轮发现block16 tile与八卡长序列OOM，进入最后第10轮。最终全量训练/20格评测尚未完成。
 - 本地基线：loopspec-test@c8f730219a7fc7b7b6c5516052548dc15734fa62。
 - 官方 LoopSpec（只读）：41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 已用修改验证轮次：0/10。只读分析、记录和网络恢复不计源码候选。
+- 当前修改验证轮次：10/10（最后候选开始，历史失败完整保留）；只读分析、记录和网络恢复不计源码候选。
 - 正式 loopspec 分支无晋升授权；不修改原始模型及官方参考库。
 - 用户授权三模型全量训练、四模型权重交付、全部2K评测，以及任务范围内本地提交/push/pull。
 - 本地已有七处未跟踪历史证据路径，保持原样，不纳入本任务提交。
@@ -207,3 +207,21 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 
 - Round8 Huginn服务最终在A12GPU7通过：AR与DFlash status=ok，gen16/repeat1 greedy 1/1请求全16token一致，15 verify/225 nominal slots，未训练smoke草稿接受0。这是开训门禁而非最终性能。路径round8-a12/service-gate-gpu7；exit0，GPU7恢复0MiB。前两次GPU0启动被501MiB/4MiB现场guard拒绝，日志分别service-gate和service-gate-retry，未绕过保护。随后A12GPU0出现其他任务67625MiB，整机full暂不可启动。
 - Round9新增代码本地AST与diff检查通过。standalone AR修正旧引擎gen128计时实际多执行一个discarded decode的问题：明确prefill首token+127decode=128。历史LCS/LCSH/LoopCache/Floodgates仅在独立内存AST中为toks_gen及t0加入输出观察，不修改原文件和GPU数学；保留完整overrun原始tokens，按首次送达128token的时间和截断output做同口径窗口/parity，不将历史各算法accept率偷换成15槽DFlash口径。四个原函数均核实各有唯一t0/toks_gen hook。全部GPU验证尚待执行。
+
+### Round9结果
+
+- 候选2b44fbb6cb32a2e562bd27fac337a6257dbe56b9，本地AST及原函数唯一观察hook契约通过，Git push/pull完成。Inkling native/bridge exit0：5tap、I/O、softcap full-head projection、logits、重复传输逐位相同，capture不改变KV/conv与argmax。
+- 第一次draft-spec命令误写不存在configs/inkling-dflash.json，exit1；修正CLI为实际configs/inkling.json后同一候选exit0。Huginn报告生成也有同类CLI路径笔误，修正后逐artifact检查完成huginn-full-gates.json。非源码变更，失败命令保留。
+- Inkling独立draft与SpecForge在相同标准权重/输入下比较，两case relative_RMSE0.004365/0.004367，max_abs0.0390625/0.046875；通过预先0.005门限，但明确非bitwise。SpecTorch2.11，standaloneTorch2.8。
+- Inkling单卡3step反向/save/validation exit0，target I/O gate全部exact，val loss4.83437；只是smoke。
+- Inkling随机标准draft decode gate exit1：首分歧输出index1；验证前committed KV/sconv不变，以及n=0/1/2/16的提交全部exact通过。源代码审计根因：原eng._run_layer的M_PAD最大32，而GQA_GROUP3*Q16=48，prefix attention漏掉最后一组head的全部16行；原Q<=9路径不受此问题。
+- 八卡initial第一次因其他GPU0任务12941MiB被guard拒绝exit90；bounded15秒轮询整机0MiB后父661463启动。L3072/anchors512训练forward通过，backward所有rankOOM：target52.6–53GiB、parent22GiB，再申请6.11GiB失败，剩余仅4.14–4.54GiB。日志round9-a12/inkling-eight-initial-wait.log，exit1；父子全部退出后八卡0MiB，未动他人任务。
+
+## Round 10/10 — 最后候选修改前六项计划
+
+1. 目的：修复Inkling block16原引擎tile覆盖缺陷与完整anchors512反向显存峰值，完成本轮仍缺的full启动前置验证。
+2. 步骤：独立adapter在内存解析原_run_layer，仅将M_PAD选择改为max(16,next_power_of_2(3*Q))，保持Q1/3/8/9原值，Q16覆盖48行；训练增加明确cpu saved-tensor offload选项，用PyTorch原生save_on_cpu保留原SpecForge全部loss/梯度数学，暂存反向所需张量到本机RAM。验证原始/CPU offload loss及全部参数梯度逐值一致，随后8卡L3072/512anchors initial/resume、标准draft greedy/cache gate。
+3. 范围：本任务standard_dflash_standalone.py、inkling_dflash_decode.py、train_full_dflash.py、新verify_saved_tensor_offload.py和record/evidence；不改原始Inkling引擎/底座/SpecForge源码；A10固定r7全训不受影响，Huginn固定r8全训数学不变。
+4. 成功标准：Q16 prefix attention所有GQA行被覆盖，实际greedy与AR32token通过且拒绝状态隔离；offload与原始loss/grad相同，不减少anchors/data/L/depth；8卡worst-case反向+checkpoint恢复完全相同，全部门禁证据齐全再full。
+5. 风险：PCIe传输吞吐、pin-memory与FSDP/checkpoint hooks交互、BF16不同Q导致数值分歧、长序列target内存；完整保留误差/OOM/退出码，不用环境修复掩盖源码新迭代。
+6. 验证：本地AST/diff与tile覆盖契约→commit/push/pull→空闲单卡CPU-offload梯度对照/标准draft前向复核/AR与DFlash；全机空闲后8卡3step initial及step2恢复step3，检查模型SHA相同；最后候选失败则停止代码修改，说明需要新增预算，绝不开始第11轮。

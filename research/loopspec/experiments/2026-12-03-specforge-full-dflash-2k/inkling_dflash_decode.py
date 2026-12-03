@@ -4,11 +4,12 @@ import time
 import torch
 import torch.nn.functional as F
 
-from standard_dflash_standalone import full_target_with_taps
+from standard_dflash_standalone import full_target_with_taps, install_block16_attention
 
 
 class Decoder:
     def __init__(self, eng, weights, prefills, batch, draft=None, capacity=2240):
+        install_block16_attention(eng)
         self.eng, self.w, self.draft, self.b = eng, weights, draft, batch
         self.dev, self.capacity = weights.device, capacity
         b, q = batch, 16 if draft is not None else 1

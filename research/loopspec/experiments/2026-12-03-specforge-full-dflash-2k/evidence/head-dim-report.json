@@ -1,0 +1,42 @@
+{
+  "passed": true,
+  "torch": "2.14.1+cu130",
+  "tests": [
+    {
+      "head_dim": 64,
+      "neox": true,
+      "passed": true,
+      "invalid_and_uncommitted_rows_untouched": true
+    },
+    {
+      "head_dim": 64,
+      "neox": false,
+      "passed": true,
+      "invalid_and_uncommitted_rows_untouched": true
+    },
+    {
+      "head_dim": 96,
+      "neox": true,
+      "passed": true,
+      "invalid_and_uncommitted_rows_untouched": true
+    },
+    {
+      "head_dim": 96,
+      "neox": false,
+      "passed": true,
+      "invalid_and_uncommitted_rows_untouched": true
+    },
+    {
+      "head_dim": 128,
+      "neox": true,
+      "passed": true,
+      "invalid_and_uncommitted_rows_untouched": true
+    },
+    {
+      "head_dim": 128,
+      "neox": false,
+      "passed": true,
+      "invalid_and_uncommitted_rows_untouched": true
+    }
+  ]
+}

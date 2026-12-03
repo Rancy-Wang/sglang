@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "cache_exact": {
+    "k_cache": true,
+    "v_cache": true,
+    "conv_k": true,
+    "conv_v": true,
+    "conv_attn": true,
+    "conv_mlp": true
+  },
+  "capture_unchanged": true,
+  "input_ids": [
+    371,
+    151451,
+    149879,
+    151194,
+    149884,
+    152717,
+    13,
+    168355,
+    151661,
+    149876,
+    158808,
+    156090,
+    152778,
+    13
+  ],
+  "softcapped_argmax": 68014,
+  "original_argmax": 68014
+}

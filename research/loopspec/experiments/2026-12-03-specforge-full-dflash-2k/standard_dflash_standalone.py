@@ -5,12 +5,40 @@ MTP or historical three-layer block-diffusion adapters. Target I/O is supplied
 by the validated standalone target, including its folded embedding norm.
 """
 import json
+import ast
+import inspect
 from pathlib import Path
 
 import torch
 from torch import nn
 import torch.nn.functional as F
 from safetensors.torch import load_file
+
+
+def install_block16_attention(eng):
+    """Extend the original Q<=9 attention tile locally, without editing its file.
+
+    Inkling has three Q heads per KV head: Q16 needs 48 rows, padded to 64.
+    The original max-32 selection silently leaves 16 rows unwritten. All
+    original Q1/Q3/Q8/Q9 paths retain exactly their previous tile dimensions.
+    """
+    if getattr(eng._run_layer, '_dflash_full_gqa_rows', False):
+        return
+    tree = ast.parse(inspect.getsource(eng._run_layer))
+    replacements = []
+    class Tile(ast.NodeTransformer):
+        def visit_Assign(self, node):
+            if any(isinstance(t, ast.Name) and t.id == 'M_PAD' for t in node.targets):
+                node.value = ast.parse('max(16, triton.next_power_of_2(GQA_GROUP * Q))', mode='eval').body
+                replacements.append(node)
+            return node
+    tree = ast.fix_missing_locations(Tile().visit(tree))
+    assert len(replacements) == 1, 'Original engine attention selection changed; review adapter'
+    namespace = dict(eng._run_layer.__globals__)
+    exec(compile(tree, inspect.getsourcefile(eng._run_layer), 'exec'), namespace)
+    function = namespace['_run_layer']
+    function._dflash_full_gqa_rows = True
+    eng._run_layer = function
 
 
 def rms(x, weight, eps):

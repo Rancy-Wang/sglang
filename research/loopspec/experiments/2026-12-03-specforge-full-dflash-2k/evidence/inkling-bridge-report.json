@@ -1,0 +1,41 @@
+{
+  "fields_exact": {
+    "embedding": true,
+    "head_sample": true,
+    "head_probe": true,
+    "head_projection": true,
+    "logits": true
+  },
+  "features_exact": [
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "transport_exact": true,
+  "second_request_exact": true,
+  "provenance": {
+    "ready": true,
+    "pid": 650088,
+    "model": "/homes/ruoxi07/models/Inkling-2-Mini",
+    "torch": "2.8.0+cu128",
+    "taps": [
+      5,
+      17,
+      23,
+      41,
+      48
+    ],
+    "io_checks": {
+      "embedding_exact": true,
+      "head_exact": true
+    },
+    "io_path": "/dev/shm/dflash-target-44bysiv4/target_io.pt",
+    "engine_path": "/homes/ruoxi07/experiments/inkling2-lcs-20261203/scripts/inkling2_standalone_engine.py",
+    "engine_sha256": "c22567b8765d6e91802471db54e118ca49d816a07f3af2f491d338f6742557c6",
+    "model_config_sha256": "a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2",
+    "feature_semantics": "visit INPUT at 5/17/23/41; final normalized OUTPUT at 48"
+  },
+  "passed": true
+}
