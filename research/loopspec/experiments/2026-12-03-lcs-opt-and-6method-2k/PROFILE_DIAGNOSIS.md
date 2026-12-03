@@ -1,6 +1,6 @@
 # A10 同卡 Profile 与历史回溯
 
-状态：阶段 1–2 采集中，Round 3。历史指定点已完成；运行时仍为 Round 1。完整 waterfall、优化和 Gate A/B 尚未完成。
+状态：Round 4测量结束，Round 5/10 host候选开始验证。47个A10 CUPTI格点已闭合，30个AR/LCS格点进一步拆出lm_head；A12 26个服务诊断格点完成Event校准与调度消融。本文既有数据的运行时均为Round1（34878c3e9）。优化后的Gate A/B尚未完成。
 
 ## 固定口径
 
@@ -19,7 +19,13 @@
 
 ## 待测交付
 
-历史各SHA同卡重测与回退区间、exclusive kernel waterfall与周期残差、attention微基准、GEMM/Markov/phase/host/SSE消融、四种停止计时口径、逐轮收益和Gate A/B均待执行。未测项不得标通过。
+历史指定SHA同卡重测已完成，未观察到所指定区间的B16回退；不能给没有证据的退化区间编造二分结论。事件校准、同窗口accounting、coalesce/SSE消融已完成，仍需显式真实晚到负载的mixed-phase配对、优化及Gate A/B、官方六方法完整矩阵。未测项不得标通过。
+
+### 资源变更与结果分层
+
+02:39UTC起A10 GPU0被外部任务占用，Round4 GPU队列尚未开始；未终止该任务。用户随后明确要求“寻找一切可用GPU”。按A10→A11→A12→A13→X5核查，A12八张A10080GB全部空闲，选择GPU0（UUID `GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e`）继续补充诊断。A10旧等待队列随后取消，避免失效环境自动运行。A12两环境及方法配对固定同一GPU0，独立输出 `profile_r4_a12/` 与 `profile_r4_a12_retry1/`，03:57UTC结束确认0MiB。下文未标A12的既有结果仍来自A10原GPU0，不跨卡相除。
+
+03:55UTC A10 GPU4–7释放，选择GPU6 UUID `GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6`重建优化前后及Standalone的同卡配对。冻结参照worktree为1e7dff5d3（运行时34878c3e9），输出 `profile_r4_a10_gpu6/`，不与原GPU0/A12合成比值。
 
 ## 新实测：原 Torch2.8.0+cu128 / A10 GPU0
 
@@ -169,3 +175,179 @@ Ouro LCSH B16 DFlash/DSpark kernel累计分别74.543/74.869ms，draft-tail子sco
 | GPU kernel累计 | 71.1997 | 53.7417 | 63.0590 | 59.9842 |
 
 原AR使用 `_bf16_q1_lptr_stage1`，source未改而环境中的Triton/CUDA工具链变化；GEMM基本一致。环境升级对AR的约17.46ms kernel收益主要由prefix减少17.68ms解释，LCS则主要由merge减少3.37ms解释。该证据反驳将整体版本收益直接归于cuBLAS的假设；尚不能在没有编译器隔离消融时断言某个Triton版本单独造成全部变化。Round4将使用同份AST提取原Q1 kernel的同张量微基准及cubin资源核查。旧trace和闭合JSON位于 `profile_r3/standalone-t28-ouro-profile`。
+
+
+## Round3 全格点闭合 waterfall 索引
+
+完整分项及原始远端绝对路径见 [WATERFALL_R3.csv](WATERFALL_R3.csv)，47格CPU分析无错误，未四舍五入前闭合误差小于1e-7ms。所有行均为A10 GPU0诊断pass；Standalone闭合到decode同步范围wall，服务闭合到CUDA stream event，二者的host范围不同，不直接相减。服务这里都是prefill前开启profile产生的对齐诊断；正常错相/无CUPTI结果另测。AR单位为step，LCS/Hybrid单位为cycle。
+
+表内GEMM含lm_head；split-K reduction、RoPE、KV store、activation、copy/memset和未归属项在CSV单列，包含在GPU累计中。闭合式为“GPU累计−活动重叠+范围剩余间隙=测量范围”。间隙包含设备/driver/host等待和诊断扰动，不能直接命名为生产host税。
+
+追加30个AR/LCS格点的lm_head精确调用顺序归属，CPU分析errors=[]，所有graph的GEMM数量及累计时间均与原waterfall核对一致。每个head前的线性层数由源码确定：Ouro AR769、LCS每tick193；Raven AR833、LCS每tick133；Huginn AR561、LCS每tick85。每步AR一次head、Ouro LCS每cycle四次、R32每cycle八次。CSV新增lm_head与扣除head的GEMM列，两者属于原GEMM的细分，不额外相加；Hybrid含额外feature/draft/Markov线性层，未用这些规则强行归类。证据 `profile_r4/lm-head-attribution.json` 保存每个head的kernel/grid样例。
+
+| Torch2.14路径 | 模型 | B | AR lm_head ms/step | LCS lm_head ms/cycle |
+|---|---|---:|---:|---:|
+| Standalone | Ouro | 1 | 0.1137 | 0.5018 |
+| Standalone | Ouro | 16 | 0.1300 | 0.5651 |
+| Standalone | Raven | 1 | 0.2910 | 2.3503 |
+| Standalone | Raven | 16 | 0.3044 | 2.9563 |
+| Standalone | Huginn | 1 | 0.4221 | 3.3713 |
+| Standalone | Huginn | 4 | 0.4073 | 3.3165 |
+| SGLang | Ouro | 1 | 0.1135 | 0.5097 |
+| SGLang | Ouro | 16 | 0.1311 | 0.5754 |
+| SGLang | Raven | 1 | 0.2889 | 2.3491 |
+| SGLang | Raven | 16 | 0.3048 | 3.1203 |
+| SGLang | Huginn | 1 | 0.4289 | 3.4538 |
+| SGLang | Huginn | 4 | 0.4299 | 3.4568 |
+
+R32 Standalone的Norm由逐replay的8个连续kernel（cast→pow→mean→epsilon→rsqrt→mul→BF16 cast→weight mul）确认后从Other重分类；AR/LCS所有pow均匹配，Hybrid额外未匹配pow仍保留Other。精确同名的AR `_fwd_kernel_stage2` 归入attention merge，`_r32_store_slot_kernel` 归入KV store。原JSON未覆盖，分类证据留在远端 `profile_r4/r32-norm-attribution.json`。
+
+| 路径/环境 | 模型 | B | 方法 | GEMM | prefix | merge | Norm | GPU累计 | 重叠 | 剩余间隙 | 闭合ms |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| standalone/t214 | huginn | 1 | ar | 66.910 | 5.015 | 0.296 | 9.396 | 89.655 | 0.169 | 5.667 | 95.153 |
+| standalone/t214 | huginn | 1 | hybrid | 84.013 | 6.948 | 1.411 | 16.284 | 122.184 | 0.198 | 5.927 | 127.913 |
+| standalone/t214 | huginn | 1 | lcs | 83.124 | 6.879 | 1.383 | 16.239 | 119.829 | 0.201 | 5.391 | 125.019 |
+| standalone/t214 | huginn | 4 | ar | 66.314 | 16.852 | 0.300 | 11.830 | 105.476 | 0.168 | 3.441 | 108.749 |
+| standalone/t214 | huginn | 4 | hybrid | 97.877 | 23.491 | 3.131 | 21.156 | 160.855 | 0.201 | 6.322 | 166.977 |
+| standalone/t214 | huginn | 4 | lcs | 95.915 | 23.287 | 3.037 | 20.916 | 156.751 | 0.207 | 4.935 | 161.479 |
+| standalone/t214 | ouro | 1 | ar | 16.312 | 4.035 | 0.408 | 1.679 | 23.308 | 0.059 | 0.138 | 23.388 |
+| standalone/t214 | ouro | 1 | hybrid | 16.564 | 4.319 | 1.248 | 1.801 | 26.460 | 0.071 | 5.176 | 31.566 |
+| standalone/t214 | ouro | 1 | lcs | 15.514 | 4.205 | 1.138 | 1.714 | 24.576 | 0.065 | 4.194 | 28.705 |
+| standalone/t214 | ouro | 16 | ar | 15.689 | 33.829 | 0.459 | 1.767 | 53.742 | 0.117 | 0.142 | 53.766 |
+| standalone/t214 | ouro | 16 | hybrid | 25.841 | 34.384 | 4.241 | 2.386 | 70.674 | 0.186 | 6.135 | 76.624 |
+| standalone/t214 | ouro | 16 | lcs | 18.820 | 33.875 | 2.833 | 2.006 | 59.984 | 0.157 | 6.429 | 66.256 |
+| standalone/t214 | ouro | 8 | ar | 15.441 | 17.633 | 0.441 | 1.749 | 37.187 | 0.119 | 0.117 | 37.185 |
+| standalone/t214 | ouro | 8 | hybrid | 19.882 | 18.332 | 2.778 | 2.078 | 46.017 | 0.163 | 4.748 | 50.603 |
+| standalone/t214 | ouro | 8 | lcs | 16.809 | 18.080 | 1.874 | 1.864 | 40.660 | 0.131 | 4.096 | 44.625 |
+| standalone/t214 | raven | 1 | ar | 20.282 | 4.828 | 0.379 | 7.055 | 41.295 | 0.096 | 1.816 | 43.016 |
+| standalone/t214 | raven | 1 | hybrid | 29.005 | 6.715 | 1.445 | 11.018 | 65.075 | 0.123 | 5.402 | 70.354 |
+| standalone/t214 | raven | 1 | lcs | 28.726 | 6.605 | 1.434 | 11.027 | 63.996 | 0.121 | 4.399 | 68.274 |
+| standalone/t214 | raven | 16 | ar | 21.137 | 21.882 | 0.480 | 9.727 | 64.826 | 0.150 | 0.492 | 65.168 |
+| standalone/t214 | raven | 16 | hybrid | 53.204 | 31.438 | 6.674 | 14.060 | 127.430 | 0.192 | 15.377 | 142.614 |
+| standalone/t214 | raven | 16 | lcs | 46.140 | 30.035 | 6.517 | 14.032 | 116.948 | 0.188 | 12.801 | 129.561 |
+| standalone/t28 | ouro | 1 | ar | 16.326 | 6.849 | 0.401 | 1.694 | 26.135 | 0.060 | 0.160 | 26.236 |
+| standalone/t28 | ouro | 1 | hybrid | 16.565 | 4.409 | 1.776 | 1.838 | 27.139 | 0.071 | 4.274 | 31.342 |
+| standalone/t28 | ouro | 1 | lcs | 15.493 | 4.300 | 1.385 | 1.743 | 24.946 | 0.068 | 3.626 | 28.503 |
+| standalone/t28 | ouro | 16 | ar | 15.497 | 51.507 | 0.429 | 1.776 | 71.200 | 0.119 | 0.149 | 71.230 |
+| standalone/t28 | ouro | 16 | hybrid | 25.628 | 34.551 | 10.059 | 2.392 | 76.463 | 0.189 | 4.364 | 80.637 |
+| standalone/t28 | ouro | 16 | lcs | 18.795 | 33.548 | 6.205 | 2.018 | 63.059 | 0.163 | 3.106 | 66.002 |
+| sglang/t214 | huginn | 1 | ar | 67.273 | 5.345 | 0.626 | 1.800 | 79.424 | 0.162 | 7.664 | 86.927 |
+| sglang/t214 | huginn | 4 | ar | 66.116 | 21.012 | 0.554 | 1.990 | 93.306 | 0.163 | 4.623 | 97.766 |
+| sglang/t214 | huginn | 1 | lcs | 84.466 | 6.999 | 0.486 | 2.362 | 101.394 | 0.200 | 4.091 | 105.285 |
+| sglang/t214 | huginn | 4 | lcs | 96.174 | 20.557 | 0.957 | 2.487 | 127.544 | 0.197 | 3.885 | 131.233 |
+| sglang/t214 | huginn | 1 | lcsh-dspark | 85.224 | 6.986 | 0.487 | 2.419 | 102.683 | 0.189 | 3.817 | 106.311 |
+| sglang/t214 | huginn | 4 | lcsh-dspark | 97.290 | 20.729 | 0.986 | 2.557 | 129.610 | 0.200 | 3.437 | 132.846 |
+| sglang/t214 | ouro | 1 | ar | 16.403 | 4.796 | 0.744 | 2.828 | 26.768 | 0.060 | 4.035 | 30.743 |
+| sglang/t214 | ouro | 16 | ar | 15.755 | 33.833 | 1.270 | 2.711 | 56.740 | 0.130 | 4.125 | 60.735 |
+| sglang/t214 | ouro | 1 | lcs | 15.752 | 3.437 | 0.779 | 2.713 | 26.676 | 0.076 | 2.250 | 28.849 |
+| sglang/t214 | ouro | 16 | lcs | 18.780 | 34.035 | 1.433 | 3.016 | 61.976 | 0.172 | 2.923 | 64.727 |
+| sglang/t214 | ouro | 1 | lcsh-dflash | 16.716 | 3.599 | 1.002 | 2.776 | 28.874 | 0.070 | 2.467 | 31.271 |
+| sglang/t214 | ouro | 16 | lcsh-dflash | 27.310 | 34.224 | 3.295 | 3.321 | 74.543 | 0.185 | 4.159 | 78.516 |
+| sglang/t214 | ouro | 1 | lcsh-dspark | 16.815 | 3.580 | 1.000 | 2.765 | 29.021 | 0.067 | 2.548 | 31.502 |
+| sglang/t214 | ouro | 16 | lcsh-dspark | 27.464 | 34.162 | 3.296 | 3.324 | 74.869 | 0.186 | 3.071 | 77.753 |
+| sglang/t214 | raven | 1 | ar | 20.009 | 3.515 | 0.799 | 1.203 | 29.972 | 0.094 | 5.086 | 34.964 |
+| sglang/t214 | raven | 16 | ar | 21.225 | 10.150 | 0.874 | 1.372 | 37.897 | 0.146 | 4.064 | 41.816 |
+| sglang/t214 | raven | 1 | lcs | 28.508 | 4.243 | 0.607 | 1.701 | 43.329 | 0.122 | 3.851 | 47.057 |
+| sglang/t214 | raven | 16 | lcs | 46.684 | 28.153 | 2.243 | 1.801 | 88.968 | 0.190 | 3.966 | 92.743 |
+| sglang/t214 | raven | 1 | lcsh-dspark | 28.769 | 4.259 | 0.615 | 1.694 | 43.949 | 0.122 | 3.699 | 47.526 |
+| sglang/t214 | raven | 16 | lcsh-dspark | 50.546 | 28.508 | 2.302 | 1.846 | 94.311 | 0.194 | 3.733 | 97.850 |
+
+
+## Round4 A12 同卡补充：attention 与 Markov 微基准
+
+驱动入口1e7dff5d3，运行时代码34878c3e9。A12 GPU0，CUDA Graph重复调用，CUDA Event三组样本取中位数；数据、完整配置和样本见 [ATTENTION_R4_A12.csv](ATTENTION_R4_A12.csv) 与 [COMPONENTS_R4_A12.csv](COMPONENTS_R4_A12.csv)。算子、两环境AR扫描、两环境GEMM与当前环境Markov七个进程全部exit0。此处是隔离算子证据，不是A10端到端收益。B1相同输入反复使用可能驻留L2，B16 KV超过A100 L2，均不得推成权重轮转后的模型单层绝对时间。
+
+- **同源码AR编译环境差异复现**：Ouro B16/L2048/BN32/split1 的原Q1 stage1在Torch2.8/Triton3.4为0.33784ms，Torch2.14/Triton3.8为0.21142ms；该隔离特化均为64 registers/thread、shared2048→1024bytes，0 spills（A10完整模型trace中另一个stride特化为64→80，不能混用资源数）。同张量/同卡/同源码排除了模型、GEMM和服务调度变化，但仍是整体编译环境消融，不是独立更换单一Triton版本。
+- **Ouro分页MQ不是当前形状的大幅退化点**：B16连续页当前BN64/split1 stage+merge为0.17687ms，原contiguous MQ同split为0.18196ms，AR prefix-only用默认8split为0.17198ms。扫描最快分页组合0.17457ms，仅比当前组合低约1.3%；随机页当前0.18051ms、最快0.17742ms。二层寻址并未在该微基准表现为十几ms/cycle级别损失。AR只计算一个query且无MQ causal tail，不能把其差值全叫寻址开销。
+- **R32有不同形状的调参空间**：Raven B16当前8split/BN64/stage3为0.11297ms，扫描最低为1split/BN64/stage2的0.10171ms；随机页为0.11432→0.09811ms（最低stage3）。Huginn B4当前8split为0.13258ms，4split为0.13022ms，收益小。所有MQ组合都保存对FP32数学参考的误差；最大绝对误差是数值诊断，不构成模型greedy/1-ULP门禁。
+- **Norm来源核实**：A10原Standalone Raven B16 LCS的8-kernel Norm序列合计14.0316ms/cycle；Huginn B4为20.9156ms/cycle。SGLang已有融合路径，这部分不能归因给GEMM或错误地留作未知attention时间。
+
+Markov以下为真实checkpoint权重、synthetic hidden/logits，7个依赖草稿位置；单位ms。所有测试格的embedding复用与融合选择都与当前参考token完全相同，bias完全相同，全词表tie选最小索引。7-step整体与单算子处于不同图/缓存状态，不相加当作严格waterfall。Huginn B1仅复用embedding的样本波动较大，不能宣称该单项稳定加速。
+
+| 模型 | B | 单次embedding | add+argmax | fused select | 当前7步 | 复用embedding 7步 | 复用+融合7步 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ouro | 1 | 0.0031 | 0.0229 | 0.0047 | 0.4458 | 0.4266 | 0.2968 |
+| ouro | 16 | 0.0099 | 0.0225 | 0.0060 | 0.5535 | 0.4815 | 0.3527 |
+| raven | 1 | 0.0030 | 0.0493 | 0.0054 | 0.6783 | 0.6610 | 0.3405 |
+| raven | 16 | 0.0098 | 0.0480 | 0.0086 | 0.7988 | 0.7281 | 0.4298 |
+| huginn | 1 | 0.0023 | 0.0228 | 0.0038 | 0.3788 | 0.4169 | 0.2460 |
+| huginn | 4 | 0.0038 | 0.0247 | 0.0047 | 0.4383 | 0.4132 | 0.2562 |
+
+Ouro B16微基准整个7步减少约0.201ms，Raven B16约0.369ms；即使原样实现到生产，也不能解释或承诺十几ms的整周期提升。后续只有正式模型门禁和服务配对才能裁定实际收益。GEMM权重环至少64MiB，记录4B/5B/8B/9B各层及lm_head；它与实际模型图可能使用不同cuBLAS分块，完整CUPTI仍是周期归因主证据。
+
+### 错相图的额外行：源码证据，待配对事件裁定耗时
+
+`MixedCycleGraph.advance_model` 对齐phase0可使用verify-only行；Hybrid greedy phase2还能只投影draft行。纯LCS phase2走refine，不能删除其完整head。R32的固定phase图还会缩减prelude/coda行；跨phase图必须保留所有行，当前实现没有按各请求phase压缩这些区域。
+
+| 路径 | 对齐一个完整周期的core行总数 | mixed图等价周期core行 | 对齐lm_head行总数 | mixed lm_head行 |
+|---|---:|---:|---:|---:|
+| Ouro LCS，4 tick | 19B | 20B | 19B | 20B |
+| Ouro Hybrid，4 tick | 35B | 36B | 27B | 36B |
+| R32 LCS/Hybrid，8 stage×4 core loops | 288B | 288B | 32B | 72B |
+
+以上为图内行数，不是额外提交token数；graph bucket padding仍可能增加实际行数。R32对齐prelude为16B、mixed为72B；对齐post/coda为32B、mixed为72B。这提供错相可能损失的具体机制，不能在事件消融完成前将行数比直接转换成速度比。Ouro所有core行总数还需乘48个core layer；R32每次core loop按模型的6/4层展开。
+
+## Round4 服务事件：主瓶颈证据与初始假设修正（A12）
+
+完整26格（包括消融）见 [EVENTS_R4_A12.csv](EVENTS_R4_A12.csv)，分析errors=[]。默认配置的三模型事件校准如下，单位ms/step或完整cycle；没有CUPTI，也没有额外GraphTiming捕获节点。每格排除首个诊断dispatch。
+
+| 模型 | B | AR Event | LCS Event | DSpark Event | AR dispatch | LCS dispatch | DSpark dispatch |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Ouro | 1 | 26.7276 | 26.4288 | 28.7992 | 27.1243 | 26.9408 | 29.3813 |
+| Ouro | 16 | 56.7389 | 61.8193 | 74.7534 | 57.2697 | 70.5369 | 83.3867 |
+| Raven | 1 | 29.3573 | 42.5662 | 43.1901 | 29.7511 | 43.0745 | 43.7138 |
+| Raven | 16 | 37.6378 | 88.4422 | 93.3277 | 38.1626 | 97.1869 | 101.7357 |
+| Huginn | 1 | 78.7046 | 100.6584 | 102.1338 | 79.1178 | 101.1651 | 102.7101 |
+| Huginn | 4 | 92.8928 | 126.9189 | 128.9173 | 93.3393 | 129.4784 | 131.3941 |
+
+Ouro DFlash Event B1/16为28.6192/74.4092ms，dispatch为29.1198/82.8667ms。DFlash与DSpark均加载同一个B3b checkpoint，DFlash忽略Markov部分；不是另一个base DFlash权重的比较。R32 checkpoint-only调用从bundle读取配置，不传没有HF config的checkpoint目录为draft-model。
+
+首次服务启动因PATH缺ninja失败，补已有venv/bin后在 `profile_r4_a12_retry1/` 重试。另发现测量入口在同一服务中跨B复用RID，可能触发服务延迟2秒的旧abort任务：LCS/DFlash/DSpark B1成功，随后B16 warmup-0被提前结束，整进程exit1。失败保留，缺失大batch改用独立进程重试；不能把该失败当作模型完成128-token测试。
+
+以下已完成格点使用同一A12 GPU0；事件表排除每regime首个dispatch，原始记录全部保留。`aligned-events`使用batch envelope、prefill预算32768、mem_fraction=.80；AR默认8192/.90，配置差异仍需后续同配置成对验证，不将两者之差冒充优化收益。
+
+| 方法/测量 | B | 满批phase | CUDA stream ms | dispatch间隔ms | 元数据拆分CPU ms/call | 逐请求结果处理exclusive ms/dispatch |
+|---|---:|---|---:|---:|---:|---:|
+| AR event-only | 16 | 普通AR | 56.7389 | 57.2697 | N/A | 含同步等待，不能算纯host |
+| LCS aligned event-only | 16 | 全0，34次原始dispatch | 61.7759 | 70.7402 | 4.9582 | 1.9171 |
+| LCS deferred CUPTI | 16 | 全0，32次原始dispatch | 64.1232 | 79.4657 | 9.6468 | 2.4338 |
+| LCSH-DSpark aligned event-only | 16 | 全0，21次原始dispatch | 74.7642 | 83.6777 | 4.8718 | 1.8905 |
+
+LCS event-only相邻调用之间约8.96ms未包含在cdb_step stream区间中；其中每周期 `split_recurrent_batch` 重新构造B个全批SamplingBatchInfo再逐行filter，CPU约4.96ms/call。CUPTI将该跨度放大至9.65ms，故必须用event-only与normal确认生产尺度。原 `_publish_cycle` 已支持同phase多请求batch，但调用前无条件拆成单请求，导致每周期16个结果处理子调用。保留同phase原生batch是有实测支持的下一候选；不同phase批次仍共享原混合执行图，不能换成独立服务循环。
+
+**锯齿不是永久错相的充分证据**：deferred CUPTI从全部首token收到后才开启，满批记录仍全部phase0/coalesce=True，日志同时仍有864.82→565.97等锯齿。`batch_result_processor` 对每个单请求结果递增forward_ct_decode，`metrics_reporter`每40个结果结算一次；B16一个周期16个结果，窗口会跨越交替的2/3个周期，并在周期中途重置token计数。这个日志窗口可产生锯齿，而不是GPU周期交替变慢。原用户提出的“前9/16 decode导致永久错相”尚不能由这些记录确认。prefill中途提前decode及其位置进度不齐可在日志看到，但必须与永久phase错位分开。
+
+aligned SSE1的两次无profile LCS为whole670.804/671.448、live723.284/724.327 tok/s，gamma3.09756。event-only同配置whole660.510/live712.136，显示测量仍有约1.5%扰动。两者都没有消除掉批长尾；不能把已经对齐的约671 tok/s与旧约669 tok/s差别称作巨大phase修复收益。
+
+相同满批窗口的严格配对 accounting：用相邻phase0 dispatch中同一16个RID的position增量作为上一周期实际committed数，再分别除以该周期Event时间或相邻dispatch间隔。排除首个诊断dispatch，不使用整请求gamma推算局部周期。
+
+| A12 测量 | 连续完整周期数 | 窗口committed | 窗口gamma | Event ms | dispatch间隔ms | committed/Event tok/s | committed/dispatch tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| LCS aligned event-only | 32 | 1664 | 3.2500 | 61.7569 | 70.7402 | 842.011 | 735.084 |
+| DSpark aligned event-only | 19 | 1300 | 4.2763 | 74.7316 | 83.6777 | 915.557 | 817.674 |
+| LCS deferred CUPTI | 30 | 1581 | 3.2938 | 64.1115 | 79.4657 | 822.006 | 663.179 |
+| DSpark deferred CUPTI | 16 | 1069 | 4.1758 | 77.4937 | 92.8945 | 862.167 | 719.230 |
+
+原始派生数据：A12 `profile_r4_a12_retry1/matched-window-accounting.json`。Event是stream区间，仍含GPU空隙；不是kernel busy time。上述局部gamma与整请求gamma不同，不能互换。
+
+SSE独立normal pass中，LCS interval1/8两次whole均值671.126/678.437，live723.805/719.918；DSpark whole730.649/742.870，live798.107/805.235。输出与gamma保持相同。DSpark rep0的whole token分子由2002变为2032，而decode时间仅2.73835→2.73566s；LCS分子2024→2032。SSE合并改变最后首事件的观察窗口，因此不能把whole tok/s差直接叫作HTTP/SSE性能收益。DSpark全批结束尾部约0.938s，远大于该计时差。
+
+强制关闭coalesce的同配置LCS消融也exit0：满批phase0/1/2/3各34次，平均tick Event15.4345ms，四tick折算61.7380ms。按连续phase0到下一phase0的32个完整周期重新配对，gamma3.25、周期间隔70.4802ms、737.796tok/s；合并模式对应70.7402ms、735.084tok/s。两者小差异不足以支持“继续合并四tick是主要优化”的结论。该强制开关只存在诊断hook中，不改变生产CDB。
+
+decoupled_layers=4的默认请求方式B16 Event62.9013ms、dispatch71.4355ms、整请求gamma3.22029，exit0。相同默认配置decoupled_layers=2单batch重试exit0，Event61.8193ms、dispatch70.5369ms、split4.8713ms，满批32次phase0。增加decoupled层数没有降低周期时间；gamma及请求窗口变化须另外列出，不据此改默认值。
+
+### 对“LCS周期为何比自身AR慢”的同卡回答
+
+以下全部为A12固定GPU0 B16事件校准，分别注明环境及计时范围，不使用A10/A12拼接的加速比：
+
+| 实现/环境 | AR ms/step | LCS ms/cycle | LCS减AR ms | 范围 |
+|---|---:|---:|---:|---|
+| Standalone Torch2.8/cu128 | 70.6962 | 62.2613 | -8.4349 | 每周期decode graph replay stream之和 |
+| Standalone Torch2.14/cu130 | 53.3490 | 59.0377 | +5.6887 | 同上 |
+| SGLang Round1 Torch2.14/cu130 | 56.7389 | 61.8193 | +5.0804 | AR scheduler.forward / LCS cdb_step stream |
+| SGLang同一Event pass相邻dispatch | 57.2697 | 70.5369 | +13.2672 | 包含两次forward之间的调度/结果处理 |
+
+1. **环境已经改变Standalone内部的正负关系。** 新环境AR降低约17.35ms，LCS仅降低约3.22ms；所以旧环境“LCS周期比AR短”不能直接迁移到新环境。A10独立CUPTI及两环境同源AR kernel扫描进一步将主要变化定位到AR attention，GEMM总时间基本不变；尚不能把联合Torch/Triton/CUDA升级拆成单一版本的因果贡献。
+2. **相同新环境下，多行推测GPU周期本来就比AR长。** A10 CUPTI已闭合到额外GEMM/head行和tail merge；A12独立Event确认Standalone约+5.69ms、SGLang约+5.08ms。微基准没有发现Ouro paged MQ比原contiguous MQ有数量级退化。
+3. **SGLang额外存在约8.19ms的周期间开销差。** LCS相邻dispatch减stream约8.72ms，AR约0.53ms。LCS中metadata拆分约4.87ms和逐请求结果处理约1.91ms是实测大项，余项不强行归类。这是下一轮host优化的依据。
+4. **原69.5ms是混合计时窗口反推值，不是直接测得的GPU周期。** 全请求gamma、live-B窗口、长尾掉批和SSE事件边界需分开；日志锯齿本身也不能证明永久错相。这里没有把A12诊断冒充原A10计时的精确复现。

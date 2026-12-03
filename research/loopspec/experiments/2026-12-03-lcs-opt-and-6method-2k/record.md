@@ -163,3 +163,39 @@
 - 附加静态发现：纯LCS phase2走refine(law)，完整head行被使用；Hybrid greedy phase2已有只取draft行优化。不能为了减行改变纯LCS refinement算法并冒称等价性能优化。
 - Round4编辑阶段补充：旧/新环境AR trace已证实attention prefix 51.507→33.829ms而GEMM约15.497→15.689ms。纳入同一尚未验证候选：`profile_attention.py --standalone-ar-only`在两环境编译同份原Q1 kernel、保存cubin资源；不归因于cuBLAS。`--events`默认不注入GraphTiming捕获节点，另设`--graph-events`明确区分额外instrumentation。CPU分析可显式排除每regime首个诊断dispatch并记录数量。
 - Round4本地AST、时间区间并集、独立请求/批envelope增量SSE与first-token callback检查exit0；git diff --check exit0。完整候选已审查，后续远端GPU验证结果另记。
+- Round4提交 `1e7dff5d309e59900896c733728e9677e6b5bae5`，push与A10 ff-only pull exit0，tracked clean、sglang.__file__对应指定worktree；CUDA不可见的measurement hook导入exit0。
+- GPU资源变化：02:39UTC左右外部用户ruitaol的PID2124042占用固定GPU0（7.5GiB、持续GPU计算），其余卡也在运行外部任务。Round4 GPU实验尚未启动。仅对本任务排队父进程2129124/2130509发送SIGSTOP，防止90秒预检超时被误记为算子失败；watcher2134530每30秒检查GPU0，归0MiB后自动SIGCONT恢复。同卡约束保留，不终止他人进程。这是资源等待，不是用户要求暂停任务。
+- Round4队列日志 `profile_r4/operators-queue.log` 与 `service-queue.log` 保存完整命令；前者计划两环境AR scan、三模型attention、两环境GEMM/当前Markov、两环境Ouro event-only；后者计划默认event-only、延后CUPTI、batch envelope、大prefill、无coalesce、SSE1/8、decoupled4及R32 event-only。等待GPU时CPU analyzer2129125继续处理Round3原始trace。
+- 用户最新指示“寻找一切可用GPU”。02:52UTC经既有X5 master分别建立并保留A11 session76190、A12 session16276、A13 session4027，SSH_CONNECTION均来源18.25.6.221。A10八卡计算占用；A11八卡有既有任务（GPU4–7虽0%但约2445MiB，PID1348986，不终止）；X5两张5090占用；A13 GPU1–6仍有4–10MiB状态且已有其他任务。A12八张A10080GB全部0MiB、无compute-app，按优先级选择A12 GPU0 UUID GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e开展同卡配对补充诊断，原A10结果与验收单列，不跨卡算比值。
+- A12现场确认驱动570.195.03、Torch2.14.1+cu130、模型/fixtures/旧conda/venv均存在；/homes实际挂载同一NFS，源码HEAD1e7dff5d3、loopspec-test、tracked clean、origin正确。A12输出限定 `profile_r4_a12/`，不覆盖A10 `profile_r4/`，不改变本任务轮次。
+- A12算子父PID3856186，服务消融父PID3860294等待算子退出/显存归零后开始；完整命令分别保存在 `profile_r4_a12/operators-queue.log`、`service-queue.log`。复用A12 session16276，没有另开认证连接。A12额外ff-only pull exit0（共享NFS，Already up to date）。
+- A12两环境AR扫描、三模型attention、当前环境GEMM/Markov、旧环境GEMM七进程均exit0；当前环境Ouro B1/16 event-only也exit0，旧环境随后运行。CSV汇总是只读分析产物，不是新行为候选。微基准Markov全部格点exact_tokens/exact_bias/tie检查通过；不替代模型Gate A。
+- A10 CPU分析完成47个Round3 CUPTI格点，errors=[]，严格闭合；R32连续Norm kernel序列归属完成，AR/LCS所有pow匹配，Hybrid未匹配项保持Other。仓库新增 `WATERFALL_R3.csv`、`ATTENTION_R4_A12.csv`、`COMPONENTS_R4_A12.csv` 与文档表格；原始大型trace与cubin留远端。
+- A12两环境Standalone event-only均exit0，算子队列完成后GPU0=0MiB。服务首次AR/LCS因新会话PATH缺少已有venv/bin，JIT找不到ninja，exit1；DFlash已派发到同类失败，保留execution/log，父队列3860294停止并终止以防重复派发，未终止他人或正常测量中的GPU任务。仅补PATH为已有venv/bin，无依赖安装、无源码修改；重试父PID3870641，端口31801起，独立输出 `profile_r4_a12_retry1/`。同一Round4候选，环境失败不写作算法失败。
+- 核对A10旧等待队列也未带ninja PATH；为避免空闲后自动执行失效环境及后续共享worktree更新时错用候选，已取消本任务未启动的父PID2129124/2130509及watcher2134530，保留日志。A10 GPU0仍被外部计算占用，后续主动重新检查后再派发；不再声称旧自动续跑仍有效。A10 shell已补同一已有venv/bin，持久连接保留。
+- A12 retry1 AR event-only B1/16 exit0。LCS与DFlash已完成B1，但B16 warmup在warmup-0完整性断言处exit1；日志仅15条新prefill请求，warmup-0未进入LCS周期。源码核查发现tokenizer_manager.create_abort_task按RID延迟2秒取消，测量工具跨batch复用warmup/rep0 RID；快路径B1结束后可能在旧取消任务执行前重用RID。保留失败，不弱化断言；后续对缺失B16/B4格点用同候选、单batch独立服务重试，未改变请求长度/fixture/算法。下一轮候选应修复唯一RID并保存异常stream细节。
+- 单batch重试父PID3878263等待主服务队列完成，端口31901起；仅补缺失的大batch结果。retry1 deferred Ouro LCS、aligned event-only LCS、aligned SSE1 LCS均exit0。deferred满批32次全phase0，仍有日志锯齿；不得把锯齿本身作为永久错相证据。event-only同phase满批cdb_step61.776ms、dispatch间隔70.740ms、元数据split4.958ms/call，支持下一候选保留同phase原生batch。CUPTI split9.647ms显著受扰动，分开披露。
+- A12 DSpark deferred、aligned events、SSE1/8与LCS SSE8也exit0。DSpark Event74.764ms、dispatch83.678ms、split4.872ms；满批21次全phase0。追加matched-window accounting，以相邻同RID position增量配对Event/host时间，避免全请求gamma混入局部窗口。数据与SSE观察窗口差异见PROFILE_DIAGNOSIS。
+- 重试队列的附加preflight重定向目录未建立，早期shell输出该错误但继续运行；profile_service自身launch.json仍完整保存GPU/进程/free内存预检。03:32UTC创建该数据目录，后续附加快照恢复；未更改候选或掩盖退出码。03:30UTC复查A10八卡仍被外部计算占用。
+
+- 主服务队列与单batch补跑结束：Ouro三种spec方法大batch、Raven LCS大batch补跑exit0；Huginn AR/LCS原event进程已覆盖B1/4且exit0。03:50UTC GPU0=0MiB。Raven/Huginn DSpark却在CLI解析阶段exit1：队列误将仅含checkpoint的目录传成HF draft-model，缺model_type；此前不是RID错误，也未得到这两种方法B1事件。核对Round3成功launch使用checkpoint-only，故新父PID3916836按原成功调用方式移除多余draft-model参数，独立跑RavenB1/16、HuginnB1/4。候选源码/模型权重未变，原失败完整保留。
+- CPU全服务分析首轮exit0，等待上述四格后再生成final汇总。另对既有A10 AR/LCS trace按源代码中每个head前GEMM数量（Ouro AR769/LCS193，Raven833/133，Huginn561/85）逐graph核对总数并单独提取lm_head；分析父PID3915113，原trace不修改。
+- 03:55UTC重新查询A10：GPU4/5/6/7全部0MiB且没有compute进程，GPU0–3仍由外部PID2219932–2219935计算。按用户“寻找一切可用GPU”采用A10 GPU6 UUID `GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6`，重建该卡优化前后/Standalone配对，不与原GPU0或A12相除。主机available约2.086TB、swap使用8.50GB（记录现状，不改系统），32000–32050端口无监听。为后续候选同步期间保持基线不可变，创建只读用途detached worktree `profile_r4_driver_wt` 于1e7dff5d3；仅Git checkout，不远端编辑源码。
+
+### Round 5/10 预定计划（等待Round4完整验证结束，尚未改源码）
+1. **目的**：消除实测约5ms/cycle的同phase批次元数据拆分，修复trace签名、服务就绪/清理和同波初始prefill插队；保持真实晚到请求的原生混合phase执行。
+2. **步骤**：LCS同phase batch保持原对象和SamplingBatchInfo，混phase仍沿用安全拆分；forward不再无条件逐请求拆分。首次decode前冻结已等待/分块/在途prefill cohort，只在其已有prefill可推进时延迟decode，后到请求不扩张cohort，容量不足时允许decode释放资源，空闲后重置。metadata接受并记录coalesce。bench及validate等待ready日志后再健康探测，结束轮询显存0MiB。profile入口跨B使用唯一RID，失败保存已收集stream；增加显式晚到半批诊断，等首批已输出decode token后才提交其余请求，在历史只读worktree和候选各采集真实mixed-phase满批，不伪造bank phase。Gate A开启profile时把mixed_depth证据纳入退出码。
+3. **范围**：`python/sglang/srt/speculative/lcs_worker.py`、`python/sglang/srt/managers/scheduler_components/recurrent.py`；本目录`bench_sglang_4methods.py`、`profile_service.py`及新增CPU合约测试；`research/loopspec/experiments/2026-12-02-lcs-lcsh-engineering/validate_service.py`；诊断/记录文档。暂不改attention、Markov或数值计算，单独量化host候选收益；官方矩阵驱动放到后续候选。
+4. **成功标准**：同phase batch身份及逐行ownership保留，mixed-phase仍正确发布完成行；初始cohort不会被无限晚到请求扩大或因容量不足死锁；三个已知工程故障不再出现。Gate A三模型LCS/LCSH保持原严格/1-ULP/branch-stop标准且mixed_depth_execution_verified=True。性能同卡同配置比较，满批split消耗应降到无SamplingBatchInfo重建的量级，正式吞吐不回退；不以日志锯齿消失代替性能证据。
+5. **风险**：按batch发布可能暴露stride/seq_lens/过滤别名错误；pending工作对象身份若变化会重复执行；cohort等待可能影响TTFT及动态CDB。通过多请求不同停止长度、请求复用、混phase、分块和容量阻塞合约及服务门禁验证，失败如实保留并进入下一轮。
+6. **验证**：本地AST/diff、CPU合约检查→本任务文件commit/push loopspec-test→共享远端ff-only pull核对SHA。CPU运行现有`2026-10-29-cdb-v2/test_recurrent.py`和新合约测试；CUDA不可见controller执行`validate_service.py --bf16-gate --profile-cdb --gpus 0 --recurrent-init-mode position`（Ouro不需要position覆盖），先Ouro，再Raven/Huginn。通过后用profile_service normal/event/CUPTI与Round4相同UUID、fixture、buckets、请求模式配对，OuroB1/16优先；再扩展Gate B及六方法完整矩阵。A10继续核查资源；A12补充结果始终单列，不跨卡相除。所有进程日志/退出码及最终0MiB存档。
+
+### Round 4/10 验证结果（结束）
+- 候选1e7dff5d3，运行时仍34878c3e9。A12九个算子/Standalone事件进程全部exit0；服务测量经前述保留失败与独立重试，最终补齐Ouro B1/16 AR/LCS/DFlash/DSpark、Raven B1/16 AR/LCS/DSpark、Huginn B1/4 AR/LCS/DSpark，以及Ouro调度/SSE/decoupled消融。
+- checkpoint-only四进程全部exit0；`all-service-summary-final.exit=0`。03:57UTC `gpu-after-checkpoint-only.txt`证明A12 GPU0 UUID不变且0MiB；无本任务GPU进程。只读head分析30格errors=[]，已补入CSV，累计GEMM闭合校验通过。
+- 本轮测量工具仍有跨B RID复用缺陷，不能称其全项正确；通过独立服务完成所需数据，Round5修复该工程问题。原始trace/失败目录保留。此轮未改任何srt运行时代码。
+- A10 GPU6追加只读配对基线父PID2283096，冻结driver/runtime worktree1e7dff5d3；normal Ouro AR/LCS/DSpark B1/16各4次（足够独立重复，也使旧RID延迟abort在下一B前结束）、B16 event-only，以及Standalone Ouro当前环境B1/4/8/16。命令/预检/退出码在`profile_r4_a10_gpu6/`。此为下一运行时候选的独立冻结参照，不因主worktree后续pull改变源码。
+
+### Round 5/10（开始）
+- 基线1e7dff5d3，按上述六项计划实施；新增测试文件具体为本目录`test_host_contracts.py`。A10新卡可用后，性能与门禁优先改用GPU6（UUID已记），Gate A的`--gpus`随实际预检选择；所有比值仍必须同UUID。本地开发与冻结参照采集独立，发布候选前后核对tracked diff。
+- 本地6文件AST与diff检查exit0；`python3 .../test_host_contracts.py -v`的3个采集/清理测试通过，7个native CPU测试因本机没有Torch而明确skip，待远端运行。新增晚到负载barrier仅在显式诊断参数启用时分配/设置Event，普通计时请求不承担该统计开销。26格Event汇总与30格head归属已入文档/CSV，原始trace不入Git。

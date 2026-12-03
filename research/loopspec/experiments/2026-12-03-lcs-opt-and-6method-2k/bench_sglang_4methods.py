@@ -47,6 +47,17 @@ def require_idle(gpus):
     return snapshot
 
 
+def wait_idle(gpus, timeout=90):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return require_idle(gpus)
+        except RuntimeError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1)
+
+
 def classify_failure(log):
     if re.search(r"CUDA out of memory|CUDA error: out of memory|torch\.OutOfMemoryError", log, re.I):
         return "cuda_oom"
@@ -276,15 +287,17 @@ def run_cell(args, chosen_prompts, method, batch):
         while True:
             if proc.poll() is not None:
                 raise RuntimeError(f"Server exited {proc.returncode}")
-            try:
-                with http(url, "/get_server_info", timeout=5) as resp:
-                    server_info = json.load(resp)
-                    save(cell_dir / "server-info.json", server_info)
-                break
-            except (OSError, ValueError):
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("Server readiness deadline")
-                time.sleep(1)
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Server readiness deadline")
+            if "The server is fired up and ready to roll!" in log_path.read_text(errors="replace"):
+                try:
+                    with http(url, "/get_server_info", timeout=5) as resp:
+                        server_info = json.load(resp)
+                        save(cell_dir / "server-info.json", server_info)
+                    break
+                except (OSError, ValueError):
+                    pass
+            time.sleep(1)
 
         cap = server_info.get("max_total_num_tokens")
         req_toks = batch * (args.length + args.gen_len + 4)
@@ -309,14 +322,22 @@ def run_cell(args, chosen_prompts, method, batch):
         if status == "ok":
             status = classify_failure(log_path.read_text(errors="replace") if log_path.exists() else "")
     finally:
-        if proc is not None and proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGTERM)
+        if proc is not None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
             try:
                 proc.wait(timeout=60)
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait(timeout=30)
-        time.sleep(2)
+        try:
+            snapshot = wait_idle(args.gpu)
+        except RuntimeError as exc:
+            save(cell_dir / "gpu-after.json", {"snapshot": gpu_snapshot(args.gpu), "error": repr(exc)})
+            raise
+        save(cell_dir / "gpu-after.json", {"snapshot": snapshot, "idle_verified": True})
 
     if status == "ok" and method == "loopspec":
         # Extract cycles from server log LoopSpec lines across rep0..repN-1

@@ -23,8 +23,8 @@ from sglang.srt.utils.recurrent_trace import span
 logger = logging.getLogger(__name__)
 
 
-def _phase_metadata(worker, batches, on_publish=None):
-    return {"shared_core_pass": True, "core_passes": worker.policy.loops_per_stage, "requests": [{"rid": req.rid, "phase": worker.contexts[req.rid].phase,
+def _phase_metadata(worker, batches, on_publish=None, coalesce=False):
+    return {"shared_core_pass": True, "coalesce": coalesce, "core_passes": worker.policy.loops_per_stage, "requests": [{"rid": req.rid, "phase": worker.contexts[req.rid].phase,
                            "position": worker.contexts[req.rid].length}
                           for batch in batches for req in batch.reqs]}
 
@@ -124,6 +124,13 @@ class LCSWorker(BaseSpecWorker):
         self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
 
     def split_recurrent_batch(self,batch):
+        # A native batch already owns independent per-row sampling state. Rows
+        # at the same phase publish together, even when acceptance/stop lengths
+        # differ. Preserve its identity for RecurrentWork retirement, and avoid
+        # reconstructing B full SamplingBatchInfo objects every cycle.
+        phases = {self.contexts[req.rid].phase for req in batch.reqs}
+        if len(phases) <= 1:
+            return [batch]
         return split_batch(batch)
 
     def capture_prefill_features(self, previous, hidden, depth):
@@ -190,7 +197,7 @@ class LCSWorker(BaseSpecWorker):
     @span('lcs.cdb_step', before=_phase_metadata)
     def forward_recurrent(self,batches,on_publish=None,coalesce=False):
         # One physical shared-weight core pass across all request phases.
-        views = [view for batch in batches for view in split_batch(batch)]
+        views = [view for batch in batches for view in self.split_recurrent_batch(batch)]
         return self._forward_group(views,on_publish,coalesce=coalesce)
 
     @torch.no_grad()

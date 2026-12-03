@@ -44,6 +44,17 @@ def require_idle(gpus):
     return snapshot
 
 
+def wait_idle(gpus, timeout=90):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return require_idle(gpus)
+        except RuntimeError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1)
+
+
 def fixtures(model):
     from sglang.srt.utils.hf_transformers import get_config, get_tokenizer
 
@@ -362,14 +373,16 @@ def run(args, method, fixture, workload_fn=workload):
         while True:
             if process.poll() is not None:
                 raise RuntimeError(f"Server exited {process.returncode}; see {directory / 'server.log'}")
-            try:
-                with http(url, "/get_server_info", timeout=5) as response:
-                    save(directory / "server-info.json", json.load(response))
-                break
-            except (OSError, ValueError):
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("Server readiness deadline exceeded")
-                time.sleep(1)
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Server readiness deadline exceeded")
+            if "The server is fired up and ready to roll!" in (directory / "server.log").read_text(errors="replace"):
+                try:
+                    with http(url, "/get_server_info", timeout=5) as response:
+                        save(directory / "server-info.json", json.load(response))
+                    break
+                except (OSError, ValueError):
+                    pass
+            time.sleep(1)
         rows = workload_fn(url, fixture, directory, profile_cdb=profiling)
         save(directory / "outputs.json", rows)
         evidence = cdb_evidence(directory / "profile")
@@ -381,15 +394,22 @@ def run(args, method, fixture, workload_fn=workload):
         save(directory / "execution.json", {"completed": False, "error": repr(error), "sha": sha})
         raise
     finally:
-        if process is not None and process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
+        if process is not None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
             try:
                 process.wait(timeout=60)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=30)
-        time.sleep(2)
-        save(directory / "gpu-after.json", {"snapshot": gpu_snapshot(args.gpus)})
+        try:
+            snapshot = wait_idle(args.gpus)
+        except RuntimeError as exc:
+            save(directory / "gpu-after.json", {"snapshot": gpu_snapshot(args.gpus), "error": repr(exc)})
+            raise
+        save(directory / "gpu-after.json", {"snapshot": snapshot, "idle_verified": True})
 
 
 def main():
@@ -449,6 +469,8 @@ def main():
         boundary = bf16_boundary_evidence(reference, candidate, result, args.output / args.method / "server.log", fixture["stop_token_ids"])
         save(args.output / "bf16-boundary.json", boundary)
         accepted = boundary["branch_aware_passed"]
+    if args.profile_cdb:
+        accepted = accepted and result["mixed_depth_execution_verified"]
     return 0 if accepted else 1
 
 

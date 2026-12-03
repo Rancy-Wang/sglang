@@ -44,6 +44,38 @@ class RecurrentScheduler:
         self.prefill_steps = 0
         self.decode_steps = getattr(self.policy, "recurrent_decode_steps", 1)
         self.lcs_policy = getattr(self.policy, "stages", 0) > 1
+        self.decode_started = False
+        self.initial_prefill_cohort = None
+
+    def _capture_initial_cohort(self, running):
+        if not self.lcs_policy:
+            return
+        owned = running.reqs + list(self.chunks) + [
+            req for work in self.pending for req in work.batch.reqs
+        ]
+        if not any(not req.finished() for req in owned):
+            self.decode_started = False
+            self.initial_prefill_cohort = None
+        if (not self.decode_started and self.initial_prefill_cohort is None
+                and not running.is_empty()):
+            # Freeze the requests visible before the first decode admission.
+            # Later arrivals must not keep extending a prefill barrier.
+            self.initial_prefill_cohort = set(self.scheduler.waiting_queue) | set(self.chunks) | {
+                req for work in self.pending if work.batch.forward_mode.is_extend()
+                for req in work.batch.reqs
+            }
+
+    def _hold_initial_decode(self):
+        if self.decode_started or not self.initial_prefill_cohort:
+            return False
+        # Hold only while an admitted member can advance. If the remaining
+        # cohort cannot be admitted (e.g. KV capacity), decode must make progress
+        # and release resources. Late requests retain ordinary loop-boundary CDB.
+        return any(
+            req in self.initial_prefill_cohort and not req.finished()
+            for work in self.pending if work.batch.forward_mode.is_extend()
+            for req in work.batch.reqs
+        )
 
     def inflight_batches(self):
         return ([w.batch for w in self.pending] + self.completed
@@ -66,6 +98,7 @@ class RecurrentScheduler:
                     running.merge_batch(batch)
         self.completed.clear()
         self.chunks = deque(req for req in self.chunks if not req.finished())
+        self._capture_initial_cohort(running)
 
         # Pending rows count against the SAME native request/KV admission
         # budget. They cannot be prepared_for_decode a second time mid-token.
@@ -86,7 +119,8 @@ class RecurrentScheduler:
         # This permits another request to enter at the next loop boundary.
         s.chunked_req = None
 
-        if not running.is_empty() and not running.is_prefill_only:
+        if (not running.is_empty() and not running.is_prefill_only
+                and not self._hold_initial_decode()):
             decode = s.update_running_batch(running)
             if decode is not None and not decode.is_empty():
                 batches = self.policy.split_recurrent_batch(decode) if self.policy else [decode]
@@ -120,6 +154,9 @@ class RecurrentScheduler:
             self.prefill_steps = 0
         if not selected:
             return NextBatchPlan(batch_to_run=None, running_batch=running)
+        if selected[0].batch.forward_mode.is_decode():
+            self.decode_started = True
+            self.initial_prefill_cohort = None
         # Rotate partial prefill work to avoid monopolizing all R loops.
         for work in selected:
             self.pending.remove(work)

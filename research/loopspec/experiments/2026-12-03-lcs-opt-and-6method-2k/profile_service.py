@@ -21,10 +21,15 @@ import bench_sglang_4methods as bench
 HERE = Path(__file__).resolve().parent
 
 
-def run_batch(url, chosen, prefix, count, envelope=False, first_events=None, first_times=None):
+def run_batch(url, chosen, prefix, count, envelope=False, first_events=None, first_times=None,
+              late_wave_size=0, failure_path=None):
     params = dict(temperature=0, top_k=1, top_p=1., ignore_eos=True, max_new_tokens=count)
     rows = [dict(rid=f"{prefix}-{i}", input_ids=ids, sampling_params=params,
                  output_ids=[], events=[], meta=None) for i, ids in enumerate(chosen)]
+    if not 0 <= late_wave_size < len(rows) or (late_wave_size and (envelope or count < 2)):
+        raise ValueError("Late-wave diagnostics need independent requests and a nonempty initial wave")
+    initial_count = len(rows) - late_wave_size
+    decode_ready = [threading.Event() for _ in range(initial_count)] if late_wave_size else []
 
     def consume(indices):
         selected = [rows[i] for i in indices]
@@ -53,19 +58,38 @@ def run_batch(url, chosen, prefix, count, envelope=False, first_events=None, fir
                 now = time.perf_counter()
                 row["events"].append(dict(time=now, tokens=n))
                 row["meta"] = meta
+                if late_wave_size and i < initial_count and n > 1 and not decode_ready[i].is_set():
+                    decode_ready[i].set()
                 if first_events is not None and n > 0 and not first_events[i].is_set():
                     first_times[i] = now
                     first_events[i].set()
 
-    if envelope:
-        consume(list(range(len(rows))))
-    else:
-        with ThreadPoolExecutor(max_workers=len(rows)) as pool:
-            futures = [pool.submit(consume, [i]) for i in range(len(rows))]
-            for future in futures:
-                future.result()
-    for row in rows:
-        assert len(row["output_ids"]) == count and row["meta"]["finish_reason"], row["rid"]
+    try:
+        if envelope:
+            consume(list(range(len(rows))))
+        else:
+            with ThreadPoolExecutor(max_workers=len(rows)) as pool:
+                futures = [pool.submit(consume, [i]) for i in range(initial_count)]
+                if late_wave_size:
+                    deadline = time.monotonic() + 1800
+                    while not all(event.is_set() for event in decode_ready):
+                        for future in futures:
+                            if future.done():
+                                future.result()
+                        if all(future.done() for future in futures):
+                            raise RuntimeError("Initial wave ended before generating a decode token")
+                        if time.monotonic() > deadline:
+                            raise TimeoutError("Initial-wave decode barrier")
+                        time.sleep(.001)
+                    futures += [pool.submit(consume, [i]) for i in range(initial_count, len(rows))]
+                for future in futures:
+                    future.result()
+        for row in rows:
+            assert len(row["output_ids"]) == count and row["meta"]["finish_reason"], row["rid"]
+    except BaseException as error:
+        if failure_path is not None:
+            bench.save(failure_path, {"error": repr(error), "rows": rows})
+        raise
     firsts = [next(e["time"] for e in r["events"] if e["tokens"] > 0) for r in rows]
     start, end = max(firsts), max(r["events"][-1]["time"] for r in rows)
     at = lambda t: [max((e["tokens"] for e in r["events"] if e["time"] <= t), default=0) for r in rows]
@@ -85,7 +109,8 @@ def run_batch(url, chosen, prefix, count, envelope=False, first_events=None, fir
 def measured_batch(args, url, chosen, prefix, cell, method):
     diagnostic = args.profile or args.events
     if not diagnostic:
-        return run_batch(url, chosen, prefix, args.gen_len, args.envelope)
+        return run_batch(url, chosen, prefix, args.gen_len, args.envelope,
+                         late_wave_size=args.late_wave_size, failure_path=cell / "failed-stream.json")
     first_events = [threading.Event() for _ in chosen]
     first_times = [None for _ in chosen]
     transition = {"before_prefill": args.profile_before_prefill, "event_only": args.events}
@@ -107,7 +132,8 @@ def measured_batch(args, url, chosen, prefix, cell, method):
             started = True
         with ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(run_batch, url, chosen, prefix, args.gen_len,
-                                 args.envelope, first_events, first_times)
+                                 args.envelope, first_events, first_times,
+                                 args.late_wave_size, cell / "failed-stream.json")
             if not started:
                 deadline = time.monotonic() + 1800
                 while not all(event.is_set() for event in first_events):
@@ -186,8 +212,8 @@ def acquire(args, method):
     bench.save(directory / "launch.json", {"sha": sha, "command": command, "gpu": snapshot,
         "host": socket.gethostname(), "env": {k: v for k, v in env.items() if k.startswith(("SGLANG", "LCS_DIAGNOSTIC")) or k in ("CUDA_HOME", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "PYTHONPATH")},
         "fixture_sha256": hashlib.sha256(args.fixture.read_bytes()).hexdigest(),
-        "diagnostic_only": args.profile or args.events or args.no_coalesce or args.legacy_math == "default-diagnostic",
-        "measurement_options": {k: getattr(args, k) for k in ("events", "graph_events", "profile_before_prefill", "envelope", "no_coalesce", "stream_interval")},
+        "diagnostic_only": args.profile or args.events or args.no_coalesce or args.late_wave_size > 0 or args.legacy_math == "default-diagnostic",
+        "measurement_options": {k: getattr(args, k) for k in ("events", "graph_events", "profile_before_prefill", "envelope", "no_coalesce", "stream_interval", "late_wave_size")},
         "legacy_math": args.legacy_math, "driver_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip(),
         "preflight": {"memory": subprocess.check_output(["free", "-b"], text=True),
                       "processes": subprocess.check_output(["nvidia-smi", "--query-compute-apps=gpu_uuid,pid,used_memory", "--format=csv,noheader"], text=True)}})
@@ -223,13 +249,14 @@ def acquire(args, method):
             cap = server_info.get("max_total_num_tokens")
             if cap is not None and cap < batch * (args.length + args.gen_len + 4):
                 raise RuntimeError(f"KV capacity {cap} cannot admit B{batch}")
-            warm, rows = run_batch(url, chosen, "warmup", 32, args.envelope)
+            warm, rows = run_batch(url, chosen, f"B{batch}-warmup", 32, args.envelope,
+                                   failure_path=cell / "failed-warmup.json")
             bench.save(cell / "warmup.json", {"summary": warm, "rows": rows})
             for repeat in range(1 if args.profile or args.events else args.repeats):
-                summary, rows = measured_batch(args, url, chosen, f"rep{repeat}", cell, method)
+                summary, rows = measured_batch(args, url, chosen, f"B{batch}-rep{repeat}", cell, method)
                 acceptance = bench.extract_acceptance(rows, method)
                 result = {"B": batch, "repeat": repeat, "method": method,
-                          "diagnostic_only": args.profile or args.events or args.no_coalesce or args.legacy_math == "default-diagnostic",
+                          "diagnostic_only": args.profile or args.events or args.no_coalesce or args.late_wave_size > 0 or args.legacy_math == "default-diagnostic",
                           **summary, **acceptance}
                 bench.save(cell / f"rep{repeat}.json", {"summary": result, "rows": rows})
                 results.append(result)
@@ -279,10 +306,16 @@ def main():
     p.add_argument("--graph-events", action="store_true", help="Also capture nested event nodes; explicit extra instrumentation")
     p.add_argument("--profile-before-prefill", action="store_true", help="Explicit admission-observer diagnostic")
     p.add_argument("--envelope", action="store_true", help="One colocated batch request")
+    p.add_argument("--late-wave-size", type=int, default=0,
+                   help="Diagnostic: submit this many requests only after the initial wave has decoded")
     p.add_argument("--no-coalesce", action="store_true", help="Diagnostic one-tick dispatch; never production performance")
     args = p.parse_args()
     if args.profile and args.events:
         p.error("Choose --profile or --events")
+    if args.late_wave_size < 0 or args.late_wave_size >= min(args.batches):
+        p.error("--late-wave-size must leave at least one initial request in every batch")
+    if args.late_wave_size and (args.envelope or args.gen_len < 2):
+        p.error("Late-wave diagnostics require independent requests and at least two output tokens")
     args.output.mkdir(parents=True, exist_ok=False)
     for method in args.methods:
         acquire(args, method)
