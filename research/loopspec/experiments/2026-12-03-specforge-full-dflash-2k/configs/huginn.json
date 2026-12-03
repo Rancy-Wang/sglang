@@ -1,0 +1,43 @@
+{
+  "architectures": [
+    "DFlashDraftModel"
+  ],
+  "model_type": "qwen3",
+  "hidden_size": 5280,
+  "num_hidden_layers": 5,
+  "num_attention_heads": 55,
+  "num_key_value_heads": 55,
+  "head_dim": 96,
+  "intermediate_size": 17920,
+  "rms_norm_eps": 1e-06,
+  "rope_theta": 50000,
+  "vocab_size": 65536,
+  "attention_bias": false,
+  "attention_dropout": 0.0,
+  "hidden_act": "silu",
+  "initializer_range": 0.02,
+  "max_position_embeddings": 4096,
+  "layer_types": [
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention"
+  ],
+  "use_cache": false,
+  "tie_word_embeddings": false,
+  "block_size": 16,
+  "num_target_layers": 132,
+  "dtype": "bfloat16",
+  "dflash_config": {
+    "block_size": 16,
+    "mask_token_id": 65516,
+    "target_layer_ids": [
+      1,
+      33,
+      65,
+      97,
+      129
+    ]
+  }
+}

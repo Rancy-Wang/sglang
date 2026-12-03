@@ -73,9 +73,12 @@ def main():
                     with torch.no_grad():
                         embedding = model.get_input_embeddings()(torch.tensor(ids,device='cuda'))
                         embedding = embedding * model.get_dflash_noise_embedding_scale()
+                        head_probe = torch.arange(model.config.hidden_size, device='cuda').float().sin().to(torch.bfloat16)[None]
+                        head_projection = torch.nn.functional.linear(head_probe, model.lm_head.weight)
                     torch.save({'ids':ids, 'taps':a.taps, 'features':[f.cpu() for f in features],
                                 'logits':logits[0].detach().cpu(), 'embedding':embedding.cpu(),
-                                'head_sample':model.lm_head.weight[:64].detach().cpu()}, a.directory/'diagnostic.pt')
+                                'head_sample':model.lm_head.weight[:64].detach().cpu(),
+                                'head_probe':head_probe.cpu(), 'head_projection':head_projection.cpu()}, a.directory/'diagnostic.pt')
             result.flush()
             del result
             control.write(json.dumps({'ok':True})+'\n')

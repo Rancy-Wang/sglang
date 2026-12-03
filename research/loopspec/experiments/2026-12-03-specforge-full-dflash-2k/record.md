@@ -107,3 +107,32 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 4. **成功标准**：训练adapter返回的五tap与服务native reference逐值相同，embedding/head语义相同；socket/共享内存重入和正常退出可靠；数据排除数与hash可追溯，任意full运行必须全量manifest、八rank、≥10000 optimizer steps且完成配置epoch数；5层/block16/gamma7/anchors512等固定参数。短训只能标smoke，不导出到最终models路径。
 5. **风险**：两套distributed环境冲突、NFS IPC瓶颈、子进程遗留、BF16传输误转float、训练val泄漏、保存/恢复丢optimizer状态。使用隔离env和本机共享内存，完整退出码与child PID；两端记录源SHA、fixture和模型config哈希。不可直接套HF5不兼容loader。
 6. **验证**：本地AST/CLI数据规则检查→commit/push/pull→GPU0 native bridge逐值比对与Huginn检查→小batch真实target+draft forward/backward/save/load→八卡smoke；每步只在前置门禁通过后推进。未完成的full训练或benchmark绝不标通过。
+
+- Round4首个CPU-only控制进程导入SpecForge时，yunchang强制查询CUDA而失败；两个模型均未启动target。保留原日志。显式CUDA_VISIBLE_DEVICES=0后用同一候选重跑（环境纠正，无新源码候选）。Raven-visible门禁已passed=true：五tap、embedding、head样本、末位logits、BF16 IPC及连续第二次请求全部逐值一致。Huginn仍验证中。
+
+### Round4完成
+
+- f81a9bacba1a2dbf08af3abfedb04923d6e6a016，A10父2940862；raven-visible和huginn-visible均exit0/passed=true，五tap、embedding、head样本、末位logits、原始BF16 IPC与连续第二请求全部exact。父进程SpecForge2.11、target子进程SGLang2.14；每项实际target源码SHA在report.json。GPU0结束0MiB。
+- 这是部署端原生SGLang实现与SpecForge隔离adapter的一致性，不是原生HF参考差异已修复。HF诊断原失败完整保留；后续训练使用通过的native adapter。尚未进行训练梯度/分布式/性能门禁。
+
+## Round 5/10 — 修改前计划与开始
+
+1. 目的：实现经严格隔离的全量数据准备、标准SpecForge训练循环和可恢复/可审计导出；完成未覆盖的生产DFlash逻辑层数量接线。
+2. 步骤：完整父集扫描，内容/ID/fixture锚点排除，固定内容hash划分val，模型模板tokenization及assistant loss mask，输出mmap tokens/index和manifest；标准5层config；调用SpecForge DFlashDraftModel、OnlineDFlashModel、BF16Optimizer与FSDP，记录真实optimizer step、epoch、逐位置验证统计；单卡/八卡smoke后才full；先验证head_dim96。修正DFlash辅助配置对Raven的物理层数误判为完整逻辑层数，仅作用huginn_raven。
+3. 范围：本任务prepare_data.py、train_full_dflash.py、training_components.py、configs/*.json、记录；model_runner_components/spec_aux_hidden_state.py的Raven层数解析。SpecForge仓库仍保持既有dirty内容不变。
+4. 成功标准：原始1420909行全部核对与归类，不设训练样本上限；heldout512不能进入train或val，fixture锚点全排除；完整模式8rank、六epoch、optimizer steps≥10000，保存全部loss/val曲线，不以smoke当full；标准5层/block16/gamma7/anchors512/lr6e-4/warmup0.04/gradnorm1/BF16固定。full最终导出需完整进度与验证证据，未收敛仍不宣称完成。逻辑层范围使用pre+32*core+coda，不用改目标深度规避。
+5. 风险：数据mask错位、重复内容跨split、FSDP权重与optimizer分片恢复不完整、native target常驻显存、长任务磁盘。manifest记录模板/hash及过滤原因，逐rank保存master/optimizer/RNG，保留最近两个optimizer checkpoints，最终目录仅完整训练后单独核验导出。
+6. 验证：本地AST与静态配置/数据合约→commit/push/pull→CPU数据审计；真实单卡draft forward/backward和save/load、生产DFlash加载冒烟；八卡smoke；全量只在全部门禁通过后启动并监控。不同长度/短步smoke不进入最终2K评测表。
+
+### Round5结果
+
+- 本地候选尚未提交；首次AST检查在training_components.py:144发现未闭合括号，AST子命令exit1（后续git diff --check exit0不代表AST通过）。尚未运行CPU数据处理/GPU梯度门禁，也未同步这批新文件。按修改+验证规范计为Round5失败，不重置计数。
+
+## Round 6/10 — 修改前计划与开始
+
+1. 目的：修复Round5语法失败，完成全量训练驱动的可执行性与隔离数据审计。
+2. 步骤：修复统计表达式；审查FSDP参数/optimizer shard、准确恢复游标/RNG与atomic checkpoint marker；核验配置及逻辑层范围；提交同步后全量CPU数据处理与单卡原生target+标准draft的梯度/验证/存储冒烟，随后八卡恢复测试及服务接线门禁。
+3. 范围：Round5所列新增训练文件和spec_aux_hidden_state.py；不改SpecForge dirty文件、原始模型及正式分支。
+4. 成功标准：Round5全部标准不变；未通过生产加载、单卡与八卡恢复、greedy parity门禁时full模式拒绝启动；冒烟目录不能作为最终模型交付。
+5. 风险：Huginn head96 FlexAttention、全量数据模板、八卡内存及NFS保存吞吐；失败记录真实异常，不降低数据/目标深度/训练步数。
+6. 验证：本地AST/config/diff与针对逻辑深度范围检查，Git同步；A10 GPU0前后0MiB，Raven/Huginn独立smoke；CPU全量数据manifest审计；实际退出码与日志写入本记录。余下预算4轮含本轮。

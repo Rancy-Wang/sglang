@@ -176,9 +176,19 @@ def _resolve_dflash_aux_hidden_state(
                 f"in config. Got target={target_num_layers}."
             )
         target_num_layers = int(target_num_layers)
-        # Loop models: target layer ids span num_hidden_layers * num_loops.
-        num_loops = getattr(model_config.hf_text_config, "num_loops", 1)
-        target_num_layers = target_num_layers * int(num_loops)
+        target_config = model_config.hf_text_config
+        if getattr(target_config, "model_type", None) == "huginn_raven":
+            # Raven captures full-depth block outputs, including prelude/coda;
+            # num_hidden_layers describes physical shared weights, not visits.
+            target_num_layers = (
+                target_config.n_layers_in_prelude
+                + target_config.mean_recurrence
+                * target_config.n_layers_in_recurrent_block
+                + target_config.n_layers_in_coda
+            )
+        else:
+            num_loops = getattr(target_config, "num_loops", 1)
+            target_num_layers = target_num_layers * int(num_loops)
 
         if (
             trained_target_layers is not None
