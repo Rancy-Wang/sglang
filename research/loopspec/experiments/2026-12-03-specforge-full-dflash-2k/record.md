@@ -193,3 +193,17 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 为防后续Inkling/推理修复的Git pull影响长训练，使用Git创建固定只读commit工作树/homes/ruoxi07/repo/sglang-dflash-01a23b07-r7@69d852fec69e1b39601d05484a86c4a215e0a0b8；源码仍来自本地loopspec-test push，无远端手改。训练PYTHONPATH和target repo参数均显式指向此工作树；最终SGLang评测仍使用用户指定sglang-lcsv2-bf16。
 - A13专属session46154、shell256764经本窗口X5检查，10:26:02Z GPU0和7有其他用户进程且其他卡有非0占用，跳过整机使用，不终止任何进程。现有并行资源为A10和A12。
 - Round8优先提交已完成的kernel修复、Inkling worker/训练接线/标准draft forward、导出与全repeat证据，以立即恢复Huginn生产门禁。完整Inkling speculative decode benchmark与独立数值门禁脚本仍待下一候选完成，不能把forward adapter当整套已验证推理交付。总预算不重置。
+
+## Round 9/10 — 修改前六项计划与开始
+
+1. 目的：补齐Inkling标准五层DFlash的独立数值门禁、完整推测生成与同框架配对评测，避免将forward组件误称完整推理。
+2. 步骤：原引擎单句native参考与worker传输重复对齐；相同权重/输入对照SpecForge SDPA和独立草稿；block16目标验证只提交接受前缀的KV、sconv及五tap草稿context；逐token AR parity；保存2K双repeat原始tokens、cycle统计/时间与失败。
+3. 范围：本任务新增verify_inkling_dflash.py、inkling_dflash_decode.py、bench_inkling_dflash_2k.py，以及必要的standard_dflash_standalone.py和记录修复；不改原引擎、底座、SpecForge原仓库和正式分支。
+4. 成功标准：完整48层/三pass；五层block16标准模型，不使用MTP；独立特征与I/O一致、draft前向误差量化、拒绝分支不污染cache；短训/八卡恢复/实际greedy门禁全通过才full；最终训练和评测范围不变。
+5. 风险：Torch2.8/2.11内核差异、sconv尾块提交、不同完成长度、显存与NFS；失败如实记录，固定Raven运行checkout不受本候选影响。
+6. 验证：审查全路径后AST/契约检查→Git提交同步→A12空闲卡单句/草稿forward/短训/AR配对；整机空闲后8卡恢复；最终fixture不改模板、SHA严格核验，L2048/gen128/repeats2。第9轮不清零历史轮次，剩余第10轮。
+
+- Round8 head_dim核GPU回归exit0，A12GPU0，D64/96/128、NeoX/交错RoPE、非法loc和未commit行、V与尾部storage不变均通过，证据round8-a12/head-dim-report.json。Huginn实际服务gate仍在执行，尚不宣称通过。
+
+- Round8 Huginn服务最终在A12GPU7通过：AR与DFlash status=ok，gen16/repeat1 greedy 1/1请求全16token一致，15 verify/225 nominal slots，未训练smoke草稿接受0。这是开训门禁而非最终性能。路径round8-a12/service-gate-gpu7；exit0，GPU7恢复0MiB。前两次GPU0启动被501MiB/4MiB现场guard拒绝，日志分别service-gate和service-gate-retry，未绕过保护。随后A12GPU0出现其他任务67625MiB，整机full暂不可启动。
+- Round9新增代码本地AST与diff检查通过。standalone AR修正旧引擎gen128计时实际多执行一个discarded decode的问题：明确prefill首token+127decode=128。历史LCS/LCSH/LoopCache/Floodgates仅在独立内存AST中为toks_gen及t0加入输出观察，不修改原文件和GPU数学；保留完整overrun原始tokens，按首次送达128token的时间和截断output做同口径窗口/parity，不将历史各算法accept率偷换成15槽DFlash口径。四个原函数均核实各有唯一t0/toks_gen hook。全部GPU验证尚待执行。
