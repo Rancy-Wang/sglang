@@ -1,0 +1,968 @@
+{
+  "passed": true,
+  "verifier_committed_state_unchanged": {
+    "k_cache": true,
+    "v_cache": true,
+    "conv_k": true,
+    "conv_v": true,
+    "conv_attn": true,
+    "conv_mlp": true
+  },
+  "commit_checks": [
+    {
+      "n": 0,
+      "checks": {
+        "conv_k": true,
+        "conv_v": true,
+        "conv_attn": true,
+        "conv_mlp": true,
+        "k_cache": true,
+        "v_cache": true
+      },
+      "passed": true
+    },
+    {
+      "n": 1,
+      "checks": {
+        "conv_k": true,
+        "conv_v": true,
+        "conv_attn": true,
+        "conv_mlp": true,
+        "k_cache": true,
+        "v_cache": true
+      },
+      "passed": true
+    },
+    {
+      "n": 2,
+      "checks": {
+        "conv_k": true,
+        "conv_v": true,
+        "conv_attn": true,
+        "conv_mlp": true,
+        "k_cache": true,
+        "v_cache": true
+      },
+      "passed": true
+    },
+    {
+      "n": 16,
+      "checks": {
+        "conv_k": true,
+        "conv_v": true,
+        "conv_attn": true,
+        "conv_mlp": true,
+        "k_cache": true,
+        "v_cache": true
+      },
+      "passed": true
+    }
+  ],
+  "matched_requests": 1,
+  "num_requests": 1,
+  "first_divergence": null,
+  "ar": {
+    "output_ids": [
+      [
+        68014,
+        31485,
+        154710,
+        68014,
+        38522,
+        174941,
+        198,
+        371,
+        158808,
+        156090,
+        152778,
+        150489,
+        149882,
+        220,
+        47157,
+        180553,
+        11,
+        150207,
+        177113,
+        152778,
+        166386,
+        82,
+        159486,
+        150033,
+        150112,
+        153490,
+        166386,
+        82,
+        13,
+        68014,
+        4115,
+        149910
+      ]
+    ],
+    "events": [
+      [
+        {
+          "time": 2650603.752254385,
+          "tokens": 1
+        },
+        {
+          "time": 2650603.77677176,
+          "tokens": 2
+        },
+        {
+          "time": 2650603.799970908,
+          "tokens": 3
+        },
+        {
+          "time": 2650603.823324796,
+          "tokens": 4
+        },
+        {
+          "time": 2650603.846524315,
+          "tokens": 5
+        },
+        {
+          "time": 2650603.869728143,
+          "tokens": 6
+        },
+        {
+          "time": 2650603.892959122,
+          "tokens": 7
+        },
+        {
+          "time": 2650603.91618888,
+          "tokens": 8
+        },
+        {
+          "time": 2650603.939436888,
+          "tokens": 9
+        },
+        {
+          "time": 2650603.962683767,
+          "tokens": 10
+        },
+        {
+          "time": 2650603.985956365,
+          "tokens": 11
+        },
+        {
+          "time": 2650604.009241163,
+          "tokens": 12
+        },
+        {
+          "time": 2650604.032524021,
+          "tokens": 13
+        },
+        {
+          "time": 2650604.053704116,
+          "tokens": 14
+        },
+        {
+          "time": 2650604.074780631,
+          "tokens": 15
+        },
+        {
+          "time": 2650604.095842036,
+          "tokens": 16
+        },
+        {
+          "time": 2650604.116908771,
+          "tokens": 17
+        },
+        {
+          "time": 2650604.138014316,
+          "tokens": 18
+        },
+        {
+          "time": 2650604.159140441,
+          "tokens": 19
+        },
+        {
+          "time": 2650604.180244436,
+          "tokens": 20
+        },
+        {
+          "time": 2650604.201159871,
+          "tokens": 21
+        },
+        {
+          "time": 2650604.222090367,
+          "tokens": 22
+        },
+        {
+          "time": 2650604.243021022,
+          "tokens": 23
+        },
+        {
+          "time": 2650604.263959337,
+          "tokens": 24
+        },
+        {
+          "time": 2650604.284893543,
+          "tokens": 25
+        },
+        {
+          "time": 2650604.305831138,
+          "tokens": 26
+        },
+        {
+          "time": 2650604.326763864,
+          "tokens": 27
+        },
+        {
+          "time": 2650604.347716309,
+          "tokens": 28
+        },
+        {
+          "time": 2650604.368684804,
+          "tokens": 29
+        },
+        {
+          "time": 2650604.38963214,
+          "tokens": 30
+        },
+        {
+          "time": 2650604.410591335,
+          "tokens": 31
+        },
+        {
+          "time": 2650604.431565761,
+          "tokens": 32
+        }
+      ]
+    ],
+    "cycles": [
+      {
+        "time": 2650603.77677176,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          2
+        ]
+      },
+      {
+        "time": 2650603.799970908,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          3
+        ]
+      },
+      {
+        "time": 2650603.823324796,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          4
+        ]
+      },
+      {
+        "time": 2650603.846524315,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          5
+        ]
+      },
+      {
+        "time": 2650603.869728143,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          6
+        ]
+      },
+      {
+        "time": 2650603.892959122,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          7
+        ]
+      },
+      {
+        "time": 2650603.91618888,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          8
+        ]
+      },
+      {
+        "time": 2650603.939436888,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          9
+        ]
+      },
+      {
+        "time": 2650603.962683767,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          10
+        ]
+      },
+      {
+        "time": 2650603.985956365,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          11
+        ]
+      },
+      {
+        "time": 2650604.009241163,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          12
+        ]
+      },
+      {
+        "time": 2650604.032524021,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          13
+        ]
+      },
+      {
+        "time": 2650604.053704116,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          14
+        ]
+      },
+      {
+        "time": 2650604.074780631,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          15
+        ]
+      },
+      {
+        "time": 2650604.095842036,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          16
+        ]
+      },
+      {
+        "time": 2650604.116908771,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          17
+        ]
+      },
+      {
+        "time": 2650604.138014316,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          18
+        ]
+      },
+      {
+        "time": 2650604.159140441,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          19
+        ]
+      },
+      {
+        "time": 2650604.180244436,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          20
+        ]
+      },
+      {
+        "time": 2650604.201159871,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          21
+        ]
+      },
+      {
+        "time": 2650604.222090367,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          22
+        ]
+      },
+      {
+        "time": 2650604.243021022,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          23
+        ]
+      },
+      {
+        "time": 2650604.263959337,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          24
+        ]
+      },
+      {
+        "time": 2650604.284893543,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          25
+        ]
+      },
+      {
+        "time": 2650604.305831138,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          26
+        ]
+      },
+      {
+        "time": 2650604.326763864,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          27
+        ]
+      },
+      {
+        "time": 2650604.347716309,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          28
+        ]
+      },
+      {
+        "time": 2650604.368684804,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          29
+        ]
+      },
+      {
+        "time": 2650604.38963214,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          30
+        ]
+      },
+      {
+        "time": 2650604.410591335,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          31
+        ]
+      },
+      {
+        "time": 2650604.431565761,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          32
+        ]
+      }
+    ],
+    "verify_cycles": 31,
+    "accepted_draft_tokens": null,
+    "nominal_proposal_slots": null,
+    "accept_length": 1.0,
+    "gamma": 1.0,
+    "accept_rate_pct": null,
+    "whole_decode_tokens": 31,
+    "whole_decode_seconds": 0.6793113760650158,
+    "whole_decode_tok_s": 45.63444849042693,
+    "live_B_tokens": 31,
+    "live_B_seconds": 0.6793113760650158,
+    "live_B_tok_s": 45.63444849042693,
+    "counter_semantics": "15 slots per active cycle; accepted prefix before final output truncation; bonus excluded",
+    "timing_semantics": "synchronous standalone cohort; decode starts with all prefill next tokens available"
+  },
+  "dflash": {
+    "output_ids": [
+      [
+        68014,
+        31485,
+        154710,
+        68014,
+        38522,
+        174941,
+        198,
+        371,
+        158808,
+        156090,
+        152778,
+        150489,
+        149882,
+        220,
+        47157,
+        180553,
+        11,
+        150207,
+        177113,
+        152778,
+        166386,
+        82,
+        159486,
+        150033,
+        150112,
+        153490,
+        166386,
+        82,
+        13,
+        68014,
+        4115,
+        149910
+      ]
+    ],
+    "events": [
+      [
+        {
+          "time": 2650609.188711519,
+          "tokens": 1
+        },
+        {
+          "time": 2650609.235771604,
+          "tokens": 2
+        },
+        {
+          "time": 2650609.279993618,
+          "tokens": 3
+        },
+        {
+          "time": 2650609.320723612,
+          "tokens": 4
+        },
+        {
+          "time": 2650609.361231387,
+          "tokens": 5
+        },
+        {
+          "time": 2650609.402184641,
+          "tokens": 6
+        },
+        {
+          "time": 2650609.443446654,
+          "tokens": 7
+        },
+        {
+          "time": 2650609.484143548,
+          "tokens": 8
+        },
+        {
+          "time": 2650609.523837486,
+          "tokens": 9
+        },
+        {
+          "time": 2650609.563517123,
+          "tokens": 10
+        },
+        {
+          "time": 2650609.603028402,
+          "tokens": 11
+        },
+        {
+          "time": 2650609.643614936,
+          "tokens": 12
+        },
+        {
+          "time": 2650609.683805153,
+          "tokens": 13
+        },
+        {
+          "time": 2650609.723850749,
+          "tokens": 14
+        },
+        {
+          "time": 2650609.764289384,
+          "tokens": 15
+        },
+        {
+          "time": 2650609.803889802,
+          "tokens": 16
+        },
+        {
+          "time": 2650609.843832779,
+          "tokens": 17
+        },
+        {
+          "time": 2650609.884973982,
+          "tokens": 18
+        },
+        {
+          "time": 2650609.925133338,
+          "tokens": 19
+        },
+        {
+          "time": 2650609.965069585,
+          "tokens": 20
+        },
+        {
+          "time": 2650610.004655263,
+          "tokens": 21
+        },
+        {
+          "time": 2650610.044943469,
+          "tokens": 23
+        },
+        {
+          "time": 2650610.084209268,
+          "tokens": 24
+        },
+        {
+          "time": 2650610.123539607,
+          "tokens": 25
+        },
+        {
+          "time": 2650610.162892845,
+          "tokens": 26
+        },
+        {
+          "time": 2650610.202573143,
+          "tokens": 27
+        },
+        {
+          "time": 2650610.243690456,
+          "tokens": 29
+        },
+        {
+          "time": 2650610.283819732,
+          "tokens": 30
+        },
+        {
+          "time": 2650610.324431687,
+          "tokens": 31
+        },
+        {
+          "time": 2650610.36570737,
+          "tokens": 32
+        }
+      ]
+    ],
+    "cycles": [
+      {
+        "time": 2650609.235771604,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          2
+        ]
+      },
+      {
+        "time": 2650609.279993618,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          3
+        ]
+      },
+      {
+        "time": 2650609.320723612,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          4
+        ]
+      },
+      {
+        "time": 2650609.361231387,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          5
+        ]
+      },
+      {
+        "time": 2650609.402184641,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          6
+        ]
+      },
+      {
+        "time": 2650609.443446654,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          7
+        ]
+      },
+      {
+        "time": 2650609.484143548,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          8
+        ]
+      },
+      {
+        "time": 2650609.523837486,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          9
+        ]
+      },
+      {
+        "time": 2650609.563517123,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          10
+        ]
+      },
+      {
+        "time": 2650609.603028402,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          11
+        ]
+      },
+      {
+        "time": 2650609.643614936,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          12
+        ]
+      },
+      {
+        "time": 2650609.683805153,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          13
+        ]
+      },
+      {
+        "time": 2650609.723850749,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          14
+        ]
+      },
+      {
+        "time": 2650609.764289384,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          15
+        ]
+      },
+      {
+        "time": 2650609.803889802,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          16
+        ]
+      },
+      {
+        "time": 2650609.843832779,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          17
+        ]
+      },
+      {
+        "time": 2650609.884973982,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          18
+        ]
+      },
+      {
+        "time": 2650609.925133338,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          19
+        ]
+      },
+      {
+        "time": 2650609.965069585,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          20
+        ]
+      },
+      {
+        "time": 2650610.004655263,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          21
+        ]
+      },
+      {
+        "time": 2650610.044943469,
+        "commit_lengths": [
+          2
+        ],
+        "output_lengths": [
+          23
+        ]
+      },
+      {
+        "time": 2650610.084209268,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          24
+        ]
+      },
+      {
+        "time": 2650610.123539607,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          25
+        ]
+      },
+      {
+        "time": 2650610.162892845,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          26
+        ]
+      },
+      {
+        "time": 2650610.202573143,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          27
+        ]
+      },
+      {
+        "time": 2650610.243690456,
+        "commit_lengths": [
+          2
+        ],
+        "output_lengths": [
+          29
+        ]
+      },
+      {
+        "time": 2650610.283819732,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          30
+        ]
+      },
+      {
+        "time": 2650610.324431687,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          31
+        ]
+      },
+      {
+        "time": 2650610.36570737,
+        "commit_lengths": [
+          1
+        ],
+        "output_lengths": [
+          32
+        ]
+      }
+    ],
+    "verify_cycles": 29,
+    "accepted_draft_tokens": 2,
+    "nominal_proposal_slots": 435,
+    "accept_length": 1.0689655172413792,
+    "gamma": 1.0689655172413792,
+    "accept_rate_pct": 0.45977011494252873,
+    "whole_decode_tokens": 31,
+    "whole_decode_seconds": 1.1769958510994911,
+    "whole_decode_tok_s": 26.33824067522527,
+    "live_B_tokens": 31,
+    "live_B_seconds": 1.1769958510994911,
+    "live_B_tok_s": 26.33824067522527,
+    "counter_semantics": "15 slots per active cycle; accepted prefix before final output truncation; bonus excluded",
+    "timing_semantics": "synchronous standalone cohort; decode starts with all prefill next tokens available"
+  }
+}

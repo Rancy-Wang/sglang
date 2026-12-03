@@ -225,3 +225,15 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 4. 成功标准：Q16 prefix attention所有GQA行被覆盖，实际greedy与AR32token通过且拒绝状态隔离；offload与原始loss/grad相同，不减少anchors/data/L/depth；8卡worst-case反向+checkpoint恢复完全相同，全部门禁证据齐全再full。
 5. 风险：PCIe传输吞吐、pin-memory与FSDP/checkpoint hooks交互、BF16不同Q导致数值分歧、长序列target内存；完整保留误差/OOM/退出码，不用环境修复掩盖源码新迭代。
 6. 验证：本地AST/diff与tile覆盖契约→commit/push/pull→空闲单卡CPU-offload梯度对照/标准draft前向复核/AR与DFlash；全机空闲后8卡3step initial及step2恢复step3，检查模型SHA相同；最后候选失败则停止代码修改，说明需要新增预算，绝不开始第11轮。
+
+### Round10阶段证据（八卡offload仍未运行）
+
+- 候选2f729feec56fd2bd29752b675fecf528e4b667b5，本地AST/tile覆盖契约/diff通过，push/pull完成。CPU-offload对照exit0：原loss与offload均12.71015739440918，58个参数梯度全部逐位相等，参数/anchors/原SpecForge loss未减少或替换；evidence/inkling-offload-report.json。
+- 修复Q16后，已训练3步标准5层draft的decode gate exit0：同引擎32token AR完全一致（1/1、无首分歧），验证前committed KV/sconv不变以及n=0/1/2/16的提交全部exact；29cycles，accept0.45977%仅smoke，不是最终2K指标。evidence/inkling-decode-gate.json。
+- 同Torch2.11再测标准draft，relative_RMSE仍约0.004365/0.004368，说明前向BF16误差不能归因于跨Torch版本；两种实现均记录非bitwise，保持0.005原定门限。数学路径差异未据此隐瞒，后续完整2K逐请求parity仍须实测。
+- A10 Raven全量在step1000完成1328条验证：loss5.01769358、teacher-forced token accuracy0.121149824，完整checkpoint-00001000落盘；11:03Z继续至step1224，无full完成/收敛声明。
+- A12发现其他窗口持续评测父668607：/homes/ruoxi07/repo/LCS/benchmarks/bench_lcs.py，输出experiments/lcs/2026-12-03-ouro-lcs-vs-floodgates/a12-round-5-retry，GPU0不断在cell间加载/释放。已停止仅本任务等待shell682641（尚未开GPU训练），避免在其cell间隙抢整机；未动其他窗口进程。已异步询问用户资源协调，默认等待其自然结束。先在空闲GPU7运行Inkling L2048/B1,2/gen16/repeat1服务门禁父694991；不计最终数据。
+
+- 用户回复其他A12任务“过一会会停掉，等停掉后你就可以使用了”。11:09:26Z父668607已退出、八卡0MiB、无compute进程、RAM可用1.9TiB；已启动本任务八卡offload测试父704560，round10-a12/inkling-eight-initial-active.log，仍未宣称通过。
+- Inkling L2048 B1/B2、gen16/repeat1的AR/DFlash服务门禁已全部status=ok且parity分别1/1、2/2。GPU7各cell前后0MiB。完整gen128/repeats2尚未运行。
+- Ouro正式2K评测启动前失败exit1，KeyError global_step：旧export-manifest字段为metadata.global_step=10000，新驱动只读顶层global_step。没有启动GPU、没有改动原manifest或模型；final-ouro-a12-gpu7.log保留。已按10轮上限停止代码修改，并异步请求追加第11–12轮用于兼容新旧manifest且保留训练>=10000门禁，等待用户明确授权。现有训练/既定GPU验证继续，不把等待或后续操作重算新预算。

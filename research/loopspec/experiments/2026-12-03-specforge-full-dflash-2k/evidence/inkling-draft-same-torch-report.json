@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "torch": "2.11.0+cu130",
+  "cases": [
+    {
+      "exact": false,
+      "max_abs": 0.0390625,
+      "relative_rmse": 0.004365344066172838
+    },
+    {
+      "exact": false,
+      "max_abs": 0.046875,
+      "relative_rmse": 0.004367966670542955
+    }
+  ],
+  "tolerance_relative_rmse": 0.005
+}
