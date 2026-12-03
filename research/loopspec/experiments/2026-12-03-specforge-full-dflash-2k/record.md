@@ -307,3 +307,22 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 计划细化：同一候选包含launcher和node relay；A10训练Raven后优先Inkling，训练均完成后导出/评测；A12训练Huginn后导出/评测。controller只清理自己创建的进程组，保存前后GPU/内存/端口快照。消费仍是原SpecForge loss，无CPU offload，pool只预取一批，结果按请求ID和顺序对应。
 - 验证稳定性判据作为报告而非伪造保证：固定256子集在6000/8000/10000 loss相对范围<=5%、accuracy范围<=3pp，全部loss/grad有限，最后全量验证与LR到0。预算结束仍允许导出诚实标注converged=false的10K预算权重用于评测，不自动加步数或把预算完成当充分收敛；最终报告必须披露实际判断。此为用户明确改成硬停10K后的交付语义，原验证数据与阈值证据保留。
 - heartbeat specforge-2k已更新为最新10K/分离式计划与12/12预算，不再包含旧6epoch、CPU offload和禁CUDA缓存要求。
+
+### Round12远端验证进展与预算阻塞
+
+- 测试候选280da88d5e0d38474d6def6c266d5880078a4ff3已push及共享repo ff-only同步。旧训练停止后A10/A12八卡0MiB，原checkpoint保留。
+- verify_pool_cpu.py实际BF16共享内存队列、乱序响应按请求顺序拼接及payload回收均执行通过；整个脚本exit1，失败于学习率峰值误差阈值1e-12。只读复核原SpecForge调度器：第400次更新使用0.0006，第401次使用0.0006000000160638094，衔接误差1.606e-11，10000次更新后LR为0；400/10000预算本身正确。未更改断言、未把脚本整体记为通过。日志round12-a10/pool-cpu.log、pool-cpu.exit。
+- Raven新8rank、batch1、accum1、SHARD_GRAD_OP、L3072短测及step2恢复到step3均exit0，五tap/embedding/head单句检查exact；两个最终model.safetensors SHA256均e37986c0e30c5f59ecc54b33cc5d71929df28b81367ecd41932789f81590787b。路径round12-a10/raven-initial及raven-resume。12:18Z后八卡恢复0MiB。
+- Huginn在A12运行5producer+3trainer、batch2、L3072短测，已完成step3和验证，尚需等待checkpoint/清理/恢复及SHA。Inkling同拓扑短测suite已在A10启动，父3221787，round12-a10/inkling-smoke.log。两者不构成正式10K开训，最终门禁未完成。
+- 已向用户明确申请追加第13轮，用于修正学习率验证的浮点误差判定以及同候选冒烟确认的必要问题；等待授权期间只验证当前候选，不修改源码。正式10K训练未启动，不能称三模型均进入正式训练。12/12预算不重置。
+
+## Round 13/13 — 用户追加一轮：调度器数值验证与正式开训
+
+用户明确答复“追加1轮（第13轮）”。不重置历史轮次；本轮结束后再需源码修改必须重新授权。
+
+1. 目的：修正CPU验证脚本对原SpecForge调度器浮点舍入的错误拒绝，保留严格10000/400步预算；完成新拓扑门禁后干净启动正式训练。
+2. 步骤：核对stock调度器实际warmup/cosine实现，验证完整10000步曲线、warmup单调/余弦单调、峰值相对误差与末值0；将舍入偏差显式输出。完成当前Huginn/Inkling恢复SHA检查；若未发现其他错误则不修改训练数学及流水线。
+3. 范围：verify_pool_cpu.py与record/evidence；若本轮冻结前GPU暴露必要问题，先补充具体根因/范围，否则不扩大修改。
+4. 成功标准：队列BF16/乱序结果/回收测试仍exact；学习率10000步逐值符合原公式到合理浮点精度、warmup400/末值0、错误步数或曲线不能通过；三模型新拓扑L3072反向/恢复SHA一致。正式运行新目录、global6/8、无旧optimizer恢复。
+5. 风险：放宽峰值检查掩盖错误曲线；以逐点解析曲线、阶段单调和精确末步消除，仅容纳已测1.606e-11调度器衔接偏差。保留Round12脚本exit1证据；不把不同候选的测试伪报为当前SHA新跑。
+6. 验证：本地AST/CPU预算和manifest契约/diff；待Round12所有GPU进程退出再commit/push/远端同步；远端完整queue+LR验证及必要新候选GPU门禁；对未变训练代码保留文件hash与先前执行SHA，可明确复用其测试证据。全门禁核实后部署固定Git checkout的A10/A12 node relay并确认真实训练step日志。
