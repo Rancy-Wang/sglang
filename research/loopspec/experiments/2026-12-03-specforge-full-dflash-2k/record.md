@@ -277,3 +277,15 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 2026-12-03 19:41:32+08实测Raven2200、Huginn77步，均仍运行；NFS3.9TiB剩余。三模型全训/最终导出及20格评测尚未完成。A11/A13资源不满足0MiB要求，未为正式评测占用它们。
 - 已创建本窗口heartbeat续查automationId=specforge-2k，ACTIVE，每30分钟继续检查资源、训练/checkpoint/验证、调度Inkling、导出和正式评测。只在实际完成最终交付、GPU释放和记录推送后关闭。若机器不可达/审批失败/预算耗尽需如实报告，禁止虚报后台已完成。当前11/12，剩余1轮代码候选，未擅用第12轮。
 - 下一次GPU动作：优先空闲整机启动Inkling固定r10完整6epoch、accumulation4、cpu offload且PYTORCH_NO_CUDA_MEMORY_CACHING=1；A10/A12原训练持续，不占其GPU评测。单卡正式Ouro需原fixtureSHA、指定SGLang环境和共享checkout、--methods ar dflash --batches 1 2 4 8 16 --length 2048 --gen-len 128 --repeats 2，输出独立主机/GPU目录，现场前后0MiB。启动前再次核验资源/内存/进程/端口，不把其他持续评测的cell间隙当整机可用。
+
+## 训练时长口径纠正（用户质疑Ouro约一小时训练）
+
+用户追问“为什么全部训练要这么久？Ouro的训练当时花了一小时左右，24GPU就训练完了”。只读回溯迁移权重TRANSFER_PROVENANCE后找到原始配置与日志，不能再把本任务自选六epoch说成用户不可更改的硬要求或必要收敛时长。
+
+- 对应Ouro权重的历史配置：/homes/ruitaol/loop/configs/experiments/specforge/ouro-2.6b-thinking-dflash-dp3.yaml。num_epochs=10但max_steps=10000先截停；batch_size=2、accumulation_steps=1、trainer nproc=3；managed_local明确GPU4做capture、GPU5/6/7做trainer，共4张GPU。SHARD_GRAD_OP、objective_chunk_blocks128、objective_checkpointing=true、Mooncake分离流水线。
+- 历史consumer计数：/dataset/ruitaol/specforge/outputs/ouro-2.6b-thinking-dflash-dp3/control/refs.jsonl.consumed_count为count60000、bytes817562515520；与10000步×3rank×batch2一致。日志restart5显示base_prompts1290261，使用完整数据源并不表示已遍历全部有效样本。原run不是六epoch完整消费。
+- 历史日志/dataset/ruitaol/specforge/logs/ouro-2.6b-thinking-dflash-dp3-restart5.log末尾W&B summary：optimizer_step_time_s0.53124、global_samples_per_second11.2944；W&B run20261102_081612，step10000 checkpoint约09:39，与约一小时量级相符。未把末步计时当全程均值。
+- 当前global batch8×1×4=32，约133.9万有效样本×6≈803万样本处理次数，约25.1万optimizer steps；相对旧Ouro60000样本约134倍，更新次数约25倍。这是周级ETA的主要量级来源。当前Raven约32/2.32=13.8样本每秒，Huginn约32/7.64=4.2样本每秒；不能把完整时长差都归因为每步内核更慢。
+- 当前实现还未采用历史异步capture/trainer流水线，每rank同步target后draft、microbatch1并累积4次；这些是优化候选，但未profile量化其独立损失，不冒称已经证明具体加速倍数。R32、Huginn更大hidden/head与Inkling解量化也不能作为不核对训练量的借口。
+- 已明确承认：把参考Qwen示例num_epochs6固化为本任务必要门槛，且未先对照Ouro实际max_steps和消费量，是方案制定偏差。原始用户要求全量数据与收敛，不能未经澄清改成只消费60000或320000样本即称全量完成。
+- 已异步请用户明确口径：保留全量覆盖、取消未经验证的固定六遍并优化吞吐（推荐），或对齐Ouro10000步预算、允许未遍历全量并依据验证追加。等待回答期间原Raven/Huginn继续保存进度，不改其学习率/优化器、不丢弃checkpoint；暂不新启动Inkling固定六epoch计划。heartbeat必须先读取本节，待用户口径明确再调整计划；尚未使用第12轮代码候选。
