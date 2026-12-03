@@ -1,0 +1,39 @@
+{
+  "native_feature_alignment": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round9-a12/inkling-bridge/bridge-report.json",
+    "sha256": "27b5a8c83da6ca4b534e8d292a529a177aab93cbbb7d74aeaa0c5de79ccc2652"
+  },
+  "target_io_alignment": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-eight-nocache-resume/metrics.jsonl",
+    "sha256": "afcaa6c1dfe129cff4ff1b51151dcb4d69848d45db1580c67ff3ea6a6c09a677"
+  },
+  "single_gpu_backward": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round9-a12/inkling-single/metrics.jsonl",
+    "sha256": "abdef77da4269d783316a15a9a9ffd082015d533b3ba277b4a36d9463a1f73a1"
+  },
+  "eight_gpu_backward_resume": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-resume-report.json",
+    "sha256": "c1f255de0eb29e3a5b09e47d42311f80cdf4195bfe02b89f093415588b09ea28"
+  },
+  "production_dflash_load": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-service-gate/DFlash/L2048-B2/result.json",
+    "sha256": "8a470467f3cfc615f4342ee4da3d0c1f6d7ee251ef98e7b323779b8b22157613"
+  },
+  "greedy_parity": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-service-gate/DFlash/L2048-B2/result.json",
+    "sha256": "8a470467f3cfc615f4342ee4da3d0c1f6d7ee251ef98e7b323779b8b22157613"
+  },
+  "draft_config_sha256": "717f717dc01570237450d8af2cc0dca3e4063f4c27f2a31527c3387e369bfcc3",
+  "sglang_sha": "2f729feec56fd2bd29752b675fecf528e4b667b5",
+  "required_environment": {
+    "PYTORCH_NO_CUDA_MEMORY_CACHING": "1"
+  },
+  "saved_tensor_offload": "cpu",
+  "note": "Pretraining gates only; standalone production smoke L2048 B2 gen16 repeat1. Full training, convergence, final 128-token repeated evaluation remain pending."
+}

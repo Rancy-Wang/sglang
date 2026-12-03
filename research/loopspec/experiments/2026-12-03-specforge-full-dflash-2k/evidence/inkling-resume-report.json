@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "initial": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-eight-nocache/checkpoint-00000003",
+  "resume": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-eight-nocache-resume/checkpoint-00000003",
+  "model_sha256": "845aecf625e742f99519a50551c339a17c447ed47710097a3e652246b8fa4d36",
+  "resume_sha256": "845aecf625e742f99519a50551c339a17c447ed47710097a3e652246b8fa4d36",
+  "bitwise_equal": true,
+  "world_size": 8,
+  "saved_tensor_offload": "cpu",
+  "PYTORCH_NO_CUDA_MEMORY_CACHING": "1",
+  "sglang_sha": "2f729feec56fd2bd29752b675fecf528e4b667b5"
+}

@@ -4,7 +4,7 @@
 
 - 当前窗口：codex://threads/01a23b07-3fb9-7072-a3c7-0ae6b87f95b9
 - 参考窗口：codex://threads/01a23956-0886-7300-958a-c651c3f65fab
-- 当前状态：Ouro迁移已核验；A10 Raven全量训练运行中；Huginn前置门禁通过待整机调度；Inkling第9轮发现block16 tile与八卡长序列OOM，进入最后第10轮。最终全量训练/20格评测尚未完成。
+- 当前状态：Ouro迁移已核验；A10 Raven全量训练运行中；Huginn已在A12启动全量训练；Inkling第10轮全部训练前置门禁通过，待第三台整机或现有节点释放。最终全量训练/20格评测尚未完成。
 - 本地基线：loopspec-test@c8f730219a7fc7b7b6c5516052548dc15734fa62。
 - 官方 LoopSpec（只读）：41aa710ed7c9ce908cffa03597be5d1df19d7b56。
 - 当前修改验证轮次：10/10（最后候选开始，历史失败完整保留）；只读分析、记录和网络恢复不计源码候选。
@@ -237,3 +237,17 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 用户回复其他A12任务“过一会会停掉，等停掉后你就可以使用了”。11:09:26Z父668607已退出、八卡0MiB、无compute进程、RAM可用1.9TiB；已启动本任务八卡offload测试父704560，round10-a12/inkling-eight-initial-active.log，仍未宣称通过。
 - Inkling L2048 B1/B2、gen16/repeat1的AR/DFlash服务门禁已全部status=ok且parity分别1/1、2/2。GPU7各cell前后0MiB。完整gen128/repeats2尚未运行。
 - Ouro正式2K评测启动前失败exit1，KeyError global_step：旧export-manifest字段为metadata.global_step=10000，新驱动只读顶层global_step。没有启动GPU、没有改动原manifest或模型；final-ouro-a12-gpu7.log保留。已按10轮上限停止代码修改，并异步请求追加第11–12轮用于兼容新旧manifest且保留训练>=10000门禁，等待用户明确授权。现有训练/既定GPU验证继续，不把等待或后续操作重算新预算。
+
+### Round10八卡offload后续（同一源码候选）
+
+- 最初CPU-offload八卡测试完成step1/checkpoint1后停止推进；四个target子进程消失，未取得明确异常堆栈。仅对本任务torchrun704572发送SIGTERM，未触碰其他任务；失败日志及step1 checkpoint保留。py-spy对本任务rank被系统拒绝ptrace，未提权。可能是独立target/draft进程缓存竞争，尚未把假设当确定根因。
+- 同一2f729feec5候选、相同L3072/512anchors/5层/block16和CPU-offload，以PYTORCH_NO_CUDA_MEMORY_CACHING=1重跑，round10-a12/inkling-eight-nocache退出0：3步、validation、checkpoint全部完成，loss12.2552→6.5519→6.3151，smoke val4.64109。没有缩小张量或更改源码/模型数学。11:24:50Z复核八卡均0MiB，无本任务target/rank残留。
+- 禁用CUDA缓存时PyTorch peak_allocated_GB返回0，不能作为显存占用；独立5秒采样nvidia-smi记录峰值73261MiB（采样值不是精确瞬时峰值）。原始telemetry及metrics收入evidence。后两步约58.1/52.8秒，包含保存checkpoint的区间；不是完整数据集平均step耗时，不据此宣称加速或完整训练ETA。
+- 11:25Z同一环境从checkpoint2恢复到step3，父740189，日志round10-a12/inkling-eight-nocache-resume.log；尚待最终权重SHA比对。此验证完毕将优先在A12启动Huginn全量训练，与A10 Raven并行。
+- A10 Raven11:24:50Z第1790步、loss有限；仍是第一epoch，不宣称完整训练或收敛。
+
+- Inkling八卡resume退出0，最终模型SHA256=845aecf625e742f99519a50551c339a17c447ed47710097a3e652246b8fa4d36，与initial逐位相同；loss/梯度范数/验证统计亦相同。报告round10-a12/inkling-resume-report.json。GPU清理过程中短暂4MiB，等待到八卡0MiB后才启动下一训练。逐artifact哈希核实后生成inkling-full-gates.json，要求cpu saved-tensor-offload和PYTORCH_NO_CUDA_MEMORY_CACHING=1；只证明开训门禁，不代表全训/收敛/最终评测通过。
+- A12 Huginn全量父750033于11:29Z启动，nohup并重定向stdin；现场八卡0MiB、无compute任务，RAM可用约1.9TiB、NFS约3.9TiB，检查端口。使用固定r8 checkout@5c42c2cf1e7feece4b327235f37ad7944721b456、完整data-huginn-v1、epochs6、accumulation4、validation/checkpoint每1000步；日志TASK_ROOT/full-huginn-a12.log，输出TASK_ROOT/full-huginn-a12。和A10 Raven并行，未改变收敛标准。
+- 11:30Z再次查A11八卡均占用；A13 GPU0/7有占用且其他卡4–10MiB；X5仅2×RTX5090且已占用，不满足8×A100。Inkling无第三台完整空闲节点，未启动全量、未设置可抢占其他任务的后台启动器。
+
+- 11:31:30Z Huginn full启动事件确认world_size8、train1339548、total_steps251166、epochs6，target五tap/embedding/head projection均exact；11:32:16Z已完成step3，loss15.3036、grad_norm53.5521有限。Raven11:32:22Z已完成step1991，loss4.51514。两项均未完成首epoch，不能交付最终权重。
