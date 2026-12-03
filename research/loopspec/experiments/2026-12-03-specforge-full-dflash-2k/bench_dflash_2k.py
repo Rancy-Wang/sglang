@@ -11,6 +11,7 @@ from pathlib import Path
 import socket
 import statistics
 import subprocess
+from manifest_steps import completed_training_step
 
 REFERENCE = Path(__file__).resolve().parents[1] / '2026-12-03-lcs-opt-and-6method-2k/bench_sglang_4methods.py'
 spec = importlib.util.spec_from_file_location('reference_bench', REFERENCE)
@@ -124,7 +125,9 @@ def run_cell(args, prompts, method, batch):
             ('config.json','model.safetensors','export-manifest.json') if (args.draft_model/name).exists()}
         if args.gen_len==128 and args.repeats==2:
             manifest = json.loads((args.draft_model/'export-manifest.json').read_text())
-            assert manifest['global_step']>=10000
+            step, fields = completed_training_step(manifest)
+            provenance['draft_global_step'] = step
+            provenance['draft_global_step_fields'] = fields
     ref.save(directory/'provenance.json',provenance)
     result = original_cell(args,prompts,method,batch)
     if result['status']=='ok' and args.gen_len==128 and args.repeats==2:

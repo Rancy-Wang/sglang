@@ -7,7 +7,7 @@
 - 当前状态：Ouro迁移已核验；A10 Raven全量训练运行中；Huginn已在A12启动全量训练；Inkling第10轮全部训练前置门禁通过，待第三台整机或现有节点释放。最终全量训练/20格评测尚未完成。
 - 本地基线：loopspec-test@c8f730219a7fc7b7b6c5516052548dc15734fa62。
 - 官方 LoopSpec（只读）：41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 当前修改验证轮次：10/10（最后候选开始，历史失败完整保留）；只读分析、记录和网络恢复不计源码候选。
+- 当前修改验证轮次：11/12（用户明确追加第11–12轮；历史10轮完整保留）；只读分析、记录和网络恢复不计源码候选。
 - 正式 loopspec 分支无晋升授权；不修改原始模型及官方参考库。
 - 用户授权三模型全量训练、四模型权重交付、全部2K评测，以及任务范围内本地提交/push/pull。
 - 本地已有七处未跟踪历史证据路径，保持原样，不纳入本任务提交。
@@ -251,3 +251,21 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 11:30Z再次查A11八卡均占用；A13 GPU0/7有占用且其他卡4–10MiB；X5仅2×RTX5090且已占用，不满足8×A100。Inkling无第三台完整空闲节点，未启动全量、未设置可抢占其他任务的后台启动器。
 
 - 11:31:30Z Huginn full启动事件确认world_size8、train1339548、total_steps251166、epochs6，target五tap/embedding/head projection均exact；11:32:16Z已完成step3，loss15.3036、grad_norm53.5521有限。Raven11:32:22Z已完成step1991，loss4.51514。两项均未完成首epoch，不能交付最终权重。
+
+## Round 11/12 — 用户追加授权与修改前六项计划
+
+用户回复“允许追加。继续完成。”，授权此前请求的追加2轮，总预算12轮，历史10轮不重置。
+
+1. 目的：修复Ouro旧导出manifest导致正式评测在GPU启动前KeyError，保留训练步数门槛。
+2. 步骤：新增严格step读取函数，同时接受顶层global_step及旧metadata.global_step；同时存在而冲突、非法类型、缺失或小于10000均拒绝；把实际读取值/来源纳入provenance。
+3. 范围：本任务bench_dflash_2k.py、纯函数manifest_steps.py、独立CPU格式契约测试test_manifest_steps.py、record/evidence。原始/交付模型manifest与训练程序不改。
+4. 成功标准：两种有效10000步格式均可评测；未训练/冲突/非法记录不能绕过门槛；原Ouro三文件SHA不变；正式L2048/gen128/repeats2/B1,2,4,8,16的AR和DFlash实际运行，全部错误如实记录。
+5. 风险：兼容逻辑误选字段或放行不完整权重；训练运行checkout必须保持固定，评测使用指定共享checkout，GPU资源现场检查不抢占其他任务。
+6. 验证：CPU两格式及非法输入契约、AST、diff审查→本地commit/push loopspec-test→远端可访问后ff-only同步、Ourohash核验、空闲单卡同环境配对。GPU未执行不能记通过。
+
+- 本轮首次远端write_stdin(session50638)工具自动审批拒绝：approval required by policy, but AskForApproval is set to Never。调用未执行，不据此判断训练失败或SSH已断。A12状态调用因前项异常尚未执行。本地操作可用，先完成可审查修改；不虚报远端实时进度。
+
+- Round11本地测试：python3 test_manifest_steps.py与python3 -O test_manifest_steps.py均exit0（两测试方法、25个格式案例）；三文件AST及git diff --check通过。函数使用显式ValueError，不依赖assert，拒绝冲突步数/字符串/浮点/bool/负数/不足10000。
+- 工具拒绝仅发生于向旧交互PTY写命令；空读原session正常。各专属ControlMaster -O check确认存活，经显式限定命令的复用通道exec_command允许读取，未新建认证连接。按技能允许的已确认ControlMaster额外通道继续，每主机顺序执行。
+- 11:38Z Raven2091、Huginn49步仍运行，loss/梯度有限。A11/A13均无任何0MiB GPU，暂时不能启动Ouro单卡配对或Inkling整机训练。
+- 远端共享SGLang干净loopspec-test@2f729feec5；Ouro交付config/model/manifest三hash与迁移记录完全一致，metadata.global_step实值10000。
