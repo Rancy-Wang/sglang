@@ -5,6 +5,7 @@ The standalone stream tests also run on the local machine without Torch.
 """
 from contextlib import contextmanager
 from importlib.util import find_spec
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,9 +16,14 @@ from unittest.mock import Mock, patch
 
 import bench_sglang_4methods as bench
 import profile_service as acquire
+import bench_official_references as official
 
 os.environ.setdefault("SGLANG_RECURRENT_TRACE", "1")
 HAS_TORCH = find_spec("torch") is not None
+VALIDATE_PATH = Path(__file__).resolve().parent.parent / "2026-12-02-lcs-lcsh-engineering/validate_service.py"
+validate_spec = importlib.util.spec_from_file_location("quality_service", VALIDATE_PATH)
+quality = importlib.util.module_from_spec(validate_spec)
+validate_spec.loader.exec_module(quality)
 
 
 class Request:
@@ -203,6 +209,71 @@ class TestInitialAdmission(unittest.TestCase):
 
 
 class TestAcquisition(unittest.TestCase):
+    def test_official_replay_statistics_exclude_other_callers_and_restore(self):
+        class Graph:
+            def replay(self):
+                return 7
+
+        original = Graph.replay
+        namespace = {"__name__": "loopcache.batching"}
+        exec("def generate_batch(graph):\n    return graph.replay()\n", namespace)
+        torch = SimpleNamespace(cuda=SimpleNamespace(CUDAGraph=Graph))
+        with self.assertRaisesRegex(ValueError, "intentional"):
+            with official.replay_statistics(torch) as stats:
+                self.assertEqual(Graph().replay(), 7)
+                self.assertEqual(stats["graph_replays"], 0)
+                self.assertEqual(namespace["generate_batch"](Graph()), 7)
+                self.assertEqual(stats["graph_replays"], 1)
+                raise ValueError("intentional")
+        self.assertIs(Graph.replay, original)
+
+    def test_quality_stream_signals_decode_after_prefill(self):
+        import threading
+        ready = threading.Event()
+
+        @contextmanager
+        def http(url, route, payload):
+            def events():
+                for count in (1, 2):
+                    self.assertFalse(ready.is_set())
+                    data = {"output_ids": [count], "meta_info": {"completion_tokens": count,
+                            "finish_reason": {"type": "length"} if count == 2 else None}}
+                    yield b"data: " + json.dumps(data).encode()
+                    self.assertEqual(ready.is_set(), count > 1)
+            yield events()
+
+        case = {"rid": "dynamic-0", "input_ids": [1], "sampling_params": {"max_new_tokens": 2}}
+        with patch.object(quality, "http", http):
+            row = quality.generate("unused", case, decode_ready=ready)
+        self.assertEqual(row["output_ids"], [1, 2])
+        self.assertTrue(ready.is_set())
+
+    def test_quality_dynamic_wave_requires_an_actual_decode_trigger(self):
+        triggered = []
+
+        def generate(url, case, delay=0, decode_ready=None):
+            import time
+            if case["rid"] == "dynamic-0":
+                self.assertIsNotNone(decode_ready)
+                triggered.append(case["rid"])
+                decode_ready.set()
+            elif case["rid"].startswith("dynamic-"):
+                self.assertEqual(triggered, ["dynamic-0"])
+            count = case["sampling_params"]["max_new_tokens"]
+            now = time.perf_counter()
+            return {**case, "sent": now, "output_ids": [1]*count,
+                    "events": [{"time": now+.01, "tokens": 1}, {"time": now+.02, "tokens": count}],
+                    "meta": {"finish_reason": {"type": "length"}}}
+
+        with TemporaryDirectory() as temporary, patch.object(quality, "generate", generate):
+            directory = Path(temporary)
+            rows = quality.workload("unused", {"prompts": [{"input_ids": [1]}]*8}, directory)
+            proof = json.loads((directory / "dynamic-arrival.json").read_text())
+        self.assertEqual(len(rows), 21)
+        self.assertEqual(len(proof["later_rids"]), 7)
+        self.assertEqual([len(r["output_ids"]) for r in rows if r["mode"] == "dynamic"],
+                         [128, 16, 96, 8, 64, 32, 128, 24])
+
     def test_late_wave_waits_for_decode_tokens_and_retains_complete_streams(self):
         ready = set()
 

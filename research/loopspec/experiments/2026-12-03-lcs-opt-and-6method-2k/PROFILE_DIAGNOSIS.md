@@ -2,6 +2,20 @@
 
 状态：Round 4测量结束，Round 5/10 host候选开始验证。47个A10 CUPTI格点已闭合，30个AR/LCS格点进一步拆出lm_head；A12 26个服务诊断格点完成Event校准与调度消融。本文既有数据的运行时均为Round1（34878c3e9）。优化后的Gate A/B尚未完成。
 
+## A10 GPU6 独立配对基线（Round5前）
+
+用户要求寻找可用GPU后，A10 GPU6释放，固定UUID `GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6`重新测量。driver冻结于只读用途worktree `profile_r4_driver_wt`、SHA1e7dff5d3，运行时仍34878c3e9；主worktree后续pull不会改变此参照。当前Torch2.14.1/cu130、同份Ouro 2K fixture、独立请求、prefill8192、greedy128。normal四次均值：
+
+| Ouro | B1 whole/live tok/s | B16 whole tok/s | B16 live tok/s |
+| --- | ---: | ---: | ---: |
+| AR | 36.909 | 278.766 | 276.792 |
+| LCS | 129.359 | 680.756 | 729.818 |
+| LCSH-DSpark B3b | 199.674 | 701.618 | 779.874 |
+
+B16独立Event诊断（排除各regime首个dispatch）再次确认满批同phase0：AR GPU stream56.7675ms、dispatch57.3054ms；LCS61.9813/70.9910ms；DSpark75.0105/84.2720ms。同批metadata split CPU分别LCS5.0295ms、DSpark5.1885ms。该卡重复支持host拆批瓶颈，不依赖A12推算。正常请求gamma有轻微分支变化（LCS3.136–3.175、DSpark4.113–4.164），后续收益同时报告输出/接受长度，不能只除吞吐。原始证据在`profile_r4_a10_gpu6/`，事件分析`event-summary.json` errors=[]。
+
+Round5候选767620a9b的10项原生CPU合约已通过；旧timeline测试在冻结参照与候选均存在同一长度外清零断言失败，详情见record。服务Gate A/B尚未完成，表中不是优化后结果。
+
 ## 固定口径
 
 - GPU：A10 GPU0，UUID `GPU-28724466-676c-013c-747a-ae88ed3f11ec`，A100-SXM4-80GB。

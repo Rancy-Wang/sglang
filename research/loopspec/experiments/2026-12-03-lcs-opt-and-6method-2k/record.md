@@ -199,3 +199,23 @@
 ### Round 5/10（开始）
 - 基线1e7dff5d3，按上述六项计划实施；新增测试文件具体为本目录`test_host_contracts.py`。A10新卡可用后，性能与门禁优先改用GPU6（UUID已记），Gate A的`--gpus`随实际预检选择；所有比值仍必须同UUID。本地开发与冻结参照采集独立，发布候选前后核对tracked diff。
 - 本地6文件AST与diff检查exit0；`python3 .../test_host_contracts.py -v`的3个采集/清理测试通过，7个native CPU测试因本机没有Torch而明确skip，待远端运行。新增晚到负载barrier仅在显式诊断参数启用时分配/设置Event，普通计时请求不承担该统计开销。26格Event汇总与30格head归属已入文档/CSV，原始trace不入Git。
+- 候选 `767620a9bed206eb85895546a8417fb58e58cac0` 已push、A10 ff-only pull，均exit0；`sglang.__file__`为指定主worktree。CSV提交前统一CRLF为LF，仅文件格式变化。`CUDA_VISIBLE_DEVICES="" ... test_host_contracts.py -v`远端10项全部通过（无skip），exit0。
+- 旧`2026-10-29-cdb-v2/test_recurrent.py`直接CPU运行exit1：3项调用Triton设备kernel，CUDA不可见时没有active driver；其余3项通过。显式`TRITON_INTERPRET=1`复查，5项通过、1项在重绑定后要求长度外scratch单元清零处失败（实际[18,31,0,0]、预期[18,0,0,0]）。同命令切换冻结1e7dff5d3的脚本与PYTHONPATH，得到完全相同失败，属于既有测试/实现契约差异；不改旧断言、不记全通过。原始/解释器/冻结基线日志及exit均在`round5_a10_gpu6/cpu-recurrent*`。
+- Gate A父PID2312836等待冻结参照父2283096退出后串行执行Ouro LCS/DFlash/DSpark、Raven/Huginn LCS/DSpark，任一非零退出即停止派发；CUDA不可见controller、物理GPU6、native BF16、`--bf16-gate --profile-cdb`，R32显式position与checkpoint-only。完整命令在`round5_a10_gpu6/gate-queue.log`，每格单独预检/日志/退出码，尚未报通过。
+- 冻结A10 GPU6参照七进程均exit0，`gpu-after-baseline.txt`为0MiB；随后Gate A按队列启动。B16当前环境Standalone聚合口径LCS847.17–848.65、Hybrid911.16–912.08tok/s；部分行不足128、部分超额，strict差异照存，不能标为每请求固定128 parity通过。
+- 后续官方矩阵只读准备：LoopCache单批融合与batching实现、auto门限、ShallowLayerPool均已核对；R32官方request-bank seed1234与SGLang position seed0不同，保留原生策略并明确记录，各自与paired AR校验，不能称跨实现latent完全相同。Floodgates官方run_wave/run_continuous会截到max_new，但返回decode计时停在最后look-ahead drain之前；计划同时保留官方值及外层同步完整边界，不把超额token计吞吐。Huginn官方RavenBatchEngine的triton elementwise分支不支持interleaved RoPE，须按代码提示使用其现有inductor入口；不改官方源码。六方法驱动尚未实现/评测。
+- Ouro LCS Gate A首次exit1：21请求中15项strict一致，6项第一分歧全部落在1-ULP内且停止合法，`branch_aware_passed=True`；但`mixed_depth_execution_verified=False`，不能验收。动态trace55次LCS dispatch中早期逐tick始终同phase、随后coalesce，未有混phase；后续六格按fail-fast未派发。AR与LCS清理均0MiB。使用本轮已计划的显式late-wave事件诊断（首8请求已输出decode token后才提交后8，2K B16，profile-before-prefill）定位覆盖缺口或真实回退，不取消CDB门禁。
+- 晚到诊断父2338827 exit0：共173次mixed-phase dispatch，满批出现(phase0:8,phase3:8)、(phase0:8,phase1:8)等真实交错，16请求完整128token。原生共享core/GEMM CDB仍存在；原Gate固定150ms到达未覆盖它。诊断不含目标logit裁定，不能据此替代完整Gate A。
+
+### Round 5/10 验证结果（结束，未验收）
+- 候选767620a9b：新CPU合约10/10；旧timeline测试既有失败与冻结参照一致。Ouro质量1-ULP/branch-stop通过，但正式CDB门禁false导致exit1，后续模型/性能未运行。晚到事件诊断证实mixed能力保留，但尚无相同负载的完整质量门禁；本轮不得标成功。
+
+### Round 6/10 六项计划（开始前记录）
+1. **目的**：补足真实晚到CDB质量覆盖，并以官方入口实现可复核的六方法参考矩阵采集；保留Round5 host优化，不新增数值/attention/Markov候选，以便独立量化host收益。
+2. **步骤**：validate动态负载首请求输出首个decode token后才允许其余请求按原间隔到达，保存barrier证据，保留原21项质量/停止判定及mixed-depth硬退出；CPU测试验证触发与不完整stream异常。新增官方reference driver，CPU控制进程逐B启动隔离子进程、预检与0MiB清理；LoopCache B1使用runtime.generate、B>=2使用generate_batch，auto/Cyclic两档、独立warmup/计时/统计pass。Floodgates使用官方图引擎与权重、native非invariant，保留官方计时和含排空的外层同步时间，截断计数到128。OOM/错误完整保存，任何parity差异显式记录。
+3. **范围**：`2026-12-02-lcs-lcsh-engineering/validate_service.py`、本目录`test_host_contracts.py`及新增`bench_official_references.py`、文档/结果表。参考仓库与srt运行时均不改；R5 host候选运行时代码SHA保留可追溯。
+4. **成功标准**：Gate A三模型所有计划方法各自有真实late-wave证据、mixed_depth_execution_verified=True及原质量门禁通过；官方LoopCache入口/标签/统计边界正确，B1 paired AR token检查可审计；90格六方法原始结果及LoopCache第二档补列，OOM不得隐藏；A10同UUID配对性能与waterfall闭合，Ouro B16 LCSH>LCS及差距量化。
+5. **风险**：请求在首decode前结束会无法构造晚到负载，必须明确失败不能超时当通过；profiler改变节奏，要求实际trace证据。官方R32 latent策略和精度与SGLang不同，内部AR配对及跨框架差异必须分开；CUDA Graph构建时间/OOM、look-ahead排空及M1一replay一tick不能混标为稳态周期收益。统计hook仅用于独立pass并恢复。
+6. **验证**：本地AST/CPU acquisition合约、审查diff→commit/push loopspec-test→A10 ff-only pull与CPU10项扩展；先同GPU6全Gate A，再normal性能和event/CUPTI与冻结基线配对；官方B1先核对入口、输出、gamma计数，再扩展B2/4/8/16并保留失败。官方引用SHA、环境、配置、完整fixtures、停止、输出、prefill/graph/decode/E2E时间及最终0MiB均落盘。已有A10冻结基线/算子只读复核可独立继续，不使用新候选替代历史源码。
+- Round6本地3文件AST/diff检查exit0；扩展后的合约13项中本地6项通过、7项native因无Torch显式skip。官方统计合约验证只计generate_batch调用的graph replay，并在异常后恢复原函数。驱动对Floodgates批引擎使用现有Lcal=2048参数校准实际上下文；单批prefill/drain拆分单独diagnostic pass，计时pass不挂钩；LoopCache M1同时标注一tick gamma和depth-equivalent换算，不混入Cyclic。
+- 只读冻结诊断父2346323：Ouro LCS与DSpark显式late-wave Event均exit0；随后A10 attention/components微基准，命令指定冻结脚本与PYTHONPATH。它们的provenance内Git SHA取启动cwd（主worktree767620a9b），而实际kernel/测量源码来自冻结1e7dff5d3；此路径差异由完整队列命令保留，数值kernel树在两SHA间相同，不冒称源文件来自cwd。

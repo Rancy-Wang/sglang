@@ -14,6 +14,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from urllib.request import Request, urlopen
 
@@ -91,7 +92,7 @@ def fixtures(model):
             "prompts": prompts}
 
 
-def generate(url, case, delay=0):
+def generate(url, case, delay=0, decode_ready=None):
     if delay:
         time.sleep(delay)
     sent = time.perf_counter()
@@ -114,6 +115,8 @@ def generate(url, case, delay=0):
             if len(output) != count:
                 raise AssertionError((case["rid"], len(output), count))
             events.append({"time": time.perf_counter(), "tokens": count})
+            if decode_ready is not None and count > 1:
+                decode_ready.set()
     if final is None or not events or not final["meta_info"].get("finish_reason"):
         raise AssertionError((case["rid"], "incomplete stream", final))
     if len(output) > case["sampling_params"]["max_new_tokens"]:
@@ -255,9 +258,28 @@ def workload(url, fixture, directory, profile_cdb=False):
                 response.read()
         try:
             with ThreadPoolExecutor(max_workers=len(cases)) as executor:
-                futures = [executor.submit(generate, url, case,
-                                           i * .15 if mode in ("dynamic", "reuse") else 0)
-                           for i, case in enumerate(cases)]
+                if mode == "dynamic" and len(cases) > 1:
+                    # Arrival timestamps alone do not prove a late request:
+                    # model prefill/profiler latency can align the entire wave.
+                    ready = threading.Event()
+                    futures = [executor.submit(generate, url, cases[0], 0, ready)]
+                    deadline = time.monotonic() + 1800
+                    while not ready.wait(.01):
+                        if futures[0].done():
+                            futures[0].result()
+                            raise RuntimeError("Initial request ended before its first decode token")
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("Dynamic CDB decode barrier")
+                    save(directory / "dynamic-arrival.json", {
+                        "initial_rid": cases[0]["rid"], "trigger": "completion_tokens > 1",
+                        "barrier_passed_at": time.perf_counter(), "later_rids": [c["rid"] for c in cases[1:]],
+                        "later_spacing_seconds": .15})
+                    futures += [executor.submit(generate, url, case, i * .15)
+                                for i, case in enumerate(cases[1:])]
+                else:
+                    futures = [executor.submit(generate, url, case,
+                                               i * .15 if mode == "reuse" else 0)
+                               for i, case in enumerate(cases)]
                 rows = [future.result() for future in futures]
         finally:
             if profiling:
@@ -438,6 +460,8 @@ def main():
     parser.add_argument("--prompt-length", type=int, choices=(2048, 4096))
     parser.add_argument("--quality-concurrency", type=int, choices=(1, 2, 4, 8), default=8)
     args = parser.parse_args()
+    if args.profile_cdb and args.quality_concurrency < 2:
+        parser.error("--profile-cdb requires at least two requests for mixed-depth evidence")
     if any(int(gpu) not in (0, 1, 2, 3, 6) for gpu in args.gpus.split(",")):
         parser.error("This task only allocates physical GPUs 0,1,2,3,6")
     args.output = args.output.resolve()
