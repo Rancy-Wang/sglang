@@ -16,14 +16,6 @@ import subprocess
 import sys
 import types
 
-import torch
-import triton
-import triton.language as tl
-
-from sglang.kernels.ops.attention import lcs_v2 as lcs
-from sglang.kernels.ops.attention.decode_attention import decode_attention_fwd
-from sglang.kernels.ops.kvcache.recurrent_tail import store_bank_tail
-
 LB = Path("/homes/ruoxi07/experiments/loopburst-20261201/scripts")
 
 
@@ -42,10 +34,15 @@ def original_kernel(filename, name):
 def resources(kernel):
     if kernel is None:
         return None
+    cubin = kernel.asm.get("cubin")
+    artifact = None
+    if cubin:
+        artifact = ASSEMBLY / (hashlib.sha256(cubin).hexdigest()[:20] + ".cubin")
+        artifact.write_bytes(cubin)
     return {"name": kernel.name, "n_regs": getattr(kernel, "n_regs", None),
             "n_spills": getattr(kernel, "n_spills", None),
             "shared_bytes": kernel.metadata.shared, "num_warps": kernel.metadata.num_warps,
-            "num_stages": kernel.metadata.num_stages}
+            "num_stages": kernel.metadata.num_stages, "cubin": str(artifact) if artifact else None}
 
 
 def timed(call):
@@ -208,23 +205,63 @@ def shape(kind, batch, layout, output):
     return records
 
 
+def standalone_ar(batch, output):
+    """Unchanged Q1 source: isolate the measured Torch/Triton environment delta."""
+    torch.manual_seed(20261203)
+    b, h, d, length = batch, 16, 128, 2048
+    q = torch.randn((b, h, d), device="cuda", dtype=torch.bfloat16)
+    k = torch.randn((b, h, length, d), device="cuda", dtype=torch.bfloat16)
+    v = torch.randn_like(k)
+    lengths = torch.full((b,), length, device="cuda", dtype=torch.int32)
+    kernel = original_kernel("p7_e2e_48layer_benchmark.py", "_bf16_q1_lptr_stage1")
+    for splits in (1, 2, 4, 8, 16):
+        po = torch.empty((b, h, splits, d), device="cuda", dtype=torch.float32)
+        pl = torch.empty((b, h, splits), device="cuda", dtype=torch.float32)
+        for bn in (32, 64):
+            def call():
+                return kernel[(b, h, splits)](q, k, v, lengths, po, pl,
+                    *q.stride(), *k.stride(), *po.stride(), *pl.stride(),
+                    d ** -.5, bn, splits, d, num_warps=4, num_stages=2)
+            record = dict(kind="ouro", B=b, L=length, name="standalone_ar_stage1",
+                          splits=splits, BN=bn, cache_policy="same input reused; B16 KV exceeds A100 L2",
+                          **timed(call))
+            output.write(json.dumps(record) + "\n")
+            output.flush()
+
+
 def main():
+    global torch, triton, tl, lcs, decode_attention_fwd, store_bank_tail, ASSEMBLY
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--models", nargs="+", default=["ouro", "raven", "huginn"])
     p.add_argument("--layouts", nargs="+", default=["contiguous", "shuffled"])
     p.add_argument("--batches", nargs="+", type=int)
+    p.add_argument("--standalone-ar-only", action="store_true", help="Works without SGLang imports under the original Torch environment")
     args = p.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    ASSEMBLY = args.output / "assembly"
+    ASSEMBLY.mkdir()
     snapshot = subprocess.check_output(["nvidia-smi", "-i", os.environ["CUDA_VISIBLE_DEVICES"],
         "--query-gpu=uuid,name,memory.used", "--format=csv,noheader,nounits"], text=True)
     if any(int(row.split(",")[-1]) for row in snapshot.strip().splitlines()):
         raise RuntimeError(snapshot)
+    # Importing SGLang kernels can create a CUDA context. Inspect ownership first.
+    import torch
+    import triton
+    import triton.language as tl
+    if not args.standalone_ar_only:
+        from sglang.kernels.ops.attention import lcs_v2 as lcs
+        from sglang.kernels.ops.attention.decode_attention import decode_attention_fwd
+        from sglang.kernels.ops.kvcache.recurrent_tail import store_bank_tail
     (args.output / "provenance.json").write_text(json.dumps({"command": sys.argv, "torch": torch.__version__,
         "triton": triton.__version__, "gpu": snapshot,
         "sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "sources": {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in LB.glob("p*.py")}}, indent=2))
     with torch.inference_mode(), (args.output / "results.jsonl").open("w") as stream:
+        if args.standalone_ar_only:
+            for batch in args.batches or [1, 16]:
+                standalone_ar(batch, stream)
+            return
         for kind in args.models:
             for batch in args.batches or ([1, 4] if kind == "huginn" else [1, 16]):
                 for layout in args.layouts:

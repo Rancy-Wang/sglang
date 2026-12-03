@@ -4,6 +4,7 @@ One server per method, shared graph buckets across batch sizes. Performance and
 instrumented profile are separate invocations. Every SSE event is retained.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -12,11 +13,118 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 import bench_sglang_4methods as bench
 
 HERE = Path(__file__).resolve().parent
+
+
+def run_batch(url, chosen, prefix, count, envelope=False, first_events=None, first_times=None):
+    params = dict(temperature=0, top_k=1, top_p=1., ignore_eos=True, max_new_tokens=count)
+    rows = [dict(rid=f"{prefix}-{i}", input_ids=ids, sampling_params=params,
+                 output_ids=[], events=[], meta=None) for i, ids in enumerate(chosen)]
+
+    def consume(indices):
+        selected = [rows[i] for i in indices]
+        sent = time.perf_counter()
+        for row in selected:
+            row["sent"] = sent
+        payload = dict(stream=True, sampling_params=params,
+                       rid=[r["rid"] for r in selected] if envelope else selected[0]["rid"],
+                       input_ids=[r["input_ids"] for r in selected] if envelope else selected[0]["input_ids"])
+        with bench.http(url, "/generate", payload) as response:
+            for line in response:
+                if not line.startswith(b"data:"):
+                    continue
+                raw = line[5:].strip()
+                if raw == b"[DONE]":
+                    break
+                event = json.loads(raw)
+                if "error" in event:
+                    raise RuntimeError(event)
+                i = indices[event["index"]] if envelope else indices[0]
+                row, meta = rows[i], event["meta_info"]
+                assert meta["id"] == row["rid"], (meta["id"], row["rid"])
+                n, current = meta["completion_tokens"], event.get("output_ids", [])
+                row["output_ids"] = current if len(current) == n else row["output_ids"] + current
+                assert len(row["output_ids"]) == n, (row["rid"], n)
+                now = time.perf_counter()
+                row["events"].append(dict(time=now, tokens=n))
+                row["meta"] = meta
+                if first_events is not None and n > 0 and not first_events[i].is_set():
+                    first_times[i] = now
+                    first_events[i].set()
+
+    if envelope:
+        consume(list(range(len(rows))))
+    else:
+        with ThreadPoolExecutor(max_workers=len(rows)) as pool:
+            futures = [pool.submit(consume, [i]) for i in range(len(rows))]
+            for future in futures:
+                future.result()
+    for row in rows:
+        assert len(row["output_ids"]) == count and row["meta"]["finish_reason"], row["rid"]
+    firsts = [next(e["time"] for e in r["events"] if e["tokens"] > 0) for r in rows]
+    start, end = max(firsts), max(r["events"][-1]["time"] for r in rows)
+    at = lambda t: [max((e["tokens"] for e in r["events"] if e["time"] <= t), default=0) for r in rows]
+    consumed = at(start)
+    valid = end > start and all(0 < n < count for n in consumed)
+    whole_tokens = count * len(rows) - sum(consumed)
+    live_end = min(r["events"][-1]["time"] for r in rows)
+    live_s, live_tokens = max(0., live_end - start), sum(at(live_end)) - sum(consumed)
+    e2e = end - min(r["sent"] for r in rows)
+    return dict(decode_valid=valid, whole_decode_tok_s=whole_tokens / (end-start) if valid else None,
+                whole_decode_tokens=whole_tokens, whole_decode_seconds=end-start,
+                live_B_tok_s=live_tokens / live_s if live_s else None, live_B_tokens=live_tokens,
+                live_B_seconds=live_s, e2e_tok_s=count*len(rows)/e2e, e2e_seconds=e2e,
+                retractions=sum(r["meta"].get("num_retractions", 0) for r in rows)), rows
+
+
+def measured_batch(args, url, chosen, prefix, cell, method):
+    diagnostic = args.profile or args.events
+    if not diagnostic:
+        return run_batch(url, chosen, prefix, args.gen_len, args.envelope)
+    first_events = [threading.Event() for _ in chosen]
+    first_times = [None for _ in chosen]
+    transition = {"before_prefill": args.profile_before_prefill, "event_only": args.events}
+    payload = dict(output_dir=str(cell / "trace"), activities=["CUDA_PROFILER"] if args.events else ["CPU", "GPU"],
+                   profile_id=f"{method}-B{len(chosen)}", record_shapes=True, with_stack=False,
+                   detailed_annotations=True)
+
+    def start():
+        transition["start_request_time"] = time.perf_counter()
+        with bench.http(url, "/start_profile", payload) as response:
+            transition["start_response"] = response.read().decode()
+        transition["start_response_time"] = time.perf_counter()
+        transition["first_token_times"] = list(first_times)
+
+    started = False
+    try:
+        if args.profile_before_prefill:
+            start()
+            started = True
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(run_batch, url, chosen, prefix, args.gen_len,
+                                 args.envelope, first_events, first_times)
+            if not started:
+                deadline = time.monotonic() + 1800
+                while not all(event.is_set() for event in first_events):
+                    if future.done():
+                        future.result()
+                        raise RuntimeError("Batch completed before all first-token events")
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("First-token barrier")
+                    time.sleep(.001)
+                start()
+                started = True
+            return future.result()
+    finally:
+        if started:
+            with bench.http(url, "/stop_profile", {}) as response:
+                transition["stop_response"] = response.read().decode()
+        bench.save(cell / "profile-transition.json", transition)
 
 
 def idle(gpu, deadline=90):
@@ -35,6 +143,7 @@ def acquire(args, method):
     directory.mkdir(parents=True, exist_ok=False)
     snapshot = idle(args.gpu)
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", args.port))
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.repo, text=True).strip()
     tracked = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=args.repo, text=True)
@@ -56,22 +165,29 @@ def acquire(args, method):
                SGLANG_CACHE_DIR=str(args.cache_dir), SGLANG_RECURRENT_AR_CDB="0")
     for name in ("SPECVQ_GEMM_FULL_PRECISION", "SPECVQ_INVARIANT_MATH", "SGLANG_LCS_DEBUG_INVARIANT_LINEAR",
                  "SGLANG_LCS_AR_EQUIVALENT_VERIFY", "SGLANG_RECURRENT_TRACE", "SGLANG_LCS_CYCLE_PROFILE",
-                 "SGLANG_LCS_HOST_TIMING", "LCS_DIAGNOSTIC_NATIVE_LEGACY", "LCS_DIAGNOSTIC_TRACE_COMPAT"):
+                 "SGLANG_LCS_HOST_TIMING", "LCS_DIAGNOSTIC_NATIVE_LEGACY", "LCS_DIAGNOSTIC_TRACE_COMPAT",
+                 "LCS_DIAGNOSTIC_NO_COALESCE"):
         env.pop(name, None)
     if args.legacy_math == "native":
         env["LCS_DIAGNOSTIC_NATIVE_LEGACY"] = "1"
-    if args.profile:
+    if args.profile or args.events:
         env.update(SGLANG_RECURRENT_TRACE="1", SGLANG_PROFILE_V2="0",
-                   SGLANG_LCS_CYCLE_PROFILE="1", SGLANG_LCS_HOST_TIMING="1",
+                   SGLANG_LCS_CYCLE_PROFILE="1" if args.profile or args.graph_events else "0",
+                   SGLANG_LCS_HOST_TIMING="1" if args.profile else "0",
                    LCS_DIAGNOSTIC_TRACE_COMPAT="1")
-    if args.profile or args.legacy_math == "native":
+    if args.no_coalesce:
+        env.update(LCS_DIAGNOSTIC_TRACE_COMPAT="1", LCS_DIAGNOSTIC_NO_COALESCE="1")
+    if args.envelope:
+        env["SGLANG_ENABLE_COLOCATED_BATCH_GEN"] = "1"
+    if args.profile or args.events or args.no_coalesce or args.legacy_math == "native":
         env["PYTHONPATH"] = str(HERE / "profile_hooks") + ":" + env["PYTHONPATH"]
     data = json.loads(args.fixture.read_text())
     bench.save(directory / "fixture.json", data)
     bench.save(directory / "launch.json", {"sha": sha, "command": command, "gpu": snapshot,
         "host": socket.gethostname(), "env": {k: v for k, v in env.items() if k.startswith(("SGLANG", "LCS_DIAGNOSTIC")) or k in ("CUDA_HOME", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "PYTHONPATH")},
         "fixture_sha256": hashlib.sha256(args.fixture.read_bytes()).hexdigest(),
-        "diagnostic_only": args.profile or args.legacy_math == "default-diagnostic",
+        "diagnostic_only": args.profile or args.events or args.no_coalesce or args.legacy_math == "default-diagnostic",
+        "measurement_options": {k: getattr(args, k) for k in ("events", "graph_events", "profile_before_prefill", "envelope", "no_coalesce", "stream_interval")},
         "legacy_math": args.legacy_math, "driver_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip(),
         "preflight": {"memory": subprocess.check_output(["free", "-b"], text=True),
                       "processes": subprocess.check_output(["nvidia-smi", "--query-compute-apps=gpu_uuid,pid,used_memory", "--format=csv,noheader"], text=True)}})
@@ -107,21 +223,13 @@ def acquire(args, method):
             cap = server_info.get("max_total_num_tokens")
             if cap is not None and cap < batch * (args.length + args.gen_len + 4):
                 raise RuntimeError(f"KV capacity {cap} cannot admit B{batch}")
-            warm, rows = bench.run_batch(url, chosen, "warmup", 32)
+            warm, rows = run_batch(url, chosen, "warmup", 32, args.envelope)
             bench.save(cell / "warmup.json", {"summary": warm, "rows": rows})
-            for repeat in range(1 if args.profile else args.repeats):
-                if args.profile:
-                    with bench.http(url, "/start_profile", {"output_dir": str(cell / "trace"),
-                        "activities": ["CPU", "GPU"], "profile_id": f"{method}-B{batch}",
-                        "record_shapes": True, "with_stack": False, "detailed_annotations": True}) as response:
-                        response.read()
-                summary, rows = bench.run_batch(url, chosen, f"rep{repeat}", args.gen_len)
-                if args.profile:
-                    with bench.http(url, "/stop_profile", {}) as response:
-                        response.read()
+            for repeat in range(1 if args.profile or args.events else args.repeats):
+                summary, rows = measured_batch(args, url, chosen, f"rep{repeat}", cell, method)
                 acceptance = bench.extract_acceptance(rows, method)
                 result = {"B": batch, "repeat": repeat, "method": method,
-                          "diagnostic_only": args.profile or args.legacy_math == "default-diagnostic",
+                          "diagnostic_only": args.profile or args.events or args.no_coalesce or args.legacy_math == "default-diagnostic",
                           **summary, **acceptance}
                 bench.save(cell / f"rep{repeat}.json", {"summary": result, "rows": rows})
                 results.append(result)
@@ -167,7 +275,14 @@ def main():
     p.add_argument("--decoupled-layers", type=int)
     p.add_argument("--legacy-math", choices=("native", "default-diagnostic"))
     p.add_argument("--profile", action="store_true")
+    p.add_argument("--events", action="store_true", help="CUDA events without torch.profiler/CUPTI")
+    p.add_argument("--graph-events", action="store_true", help="Also capture nested event nodes; explicit extra instrumentation")
+    p.add_argument("--profile-before-prefill", action="store_true", help="Explicit admission-observer diagnostic")
+    p.add_argument("--envelope", action="store_true", help="One colocated batch request")
+    p.add_argument("--no-coalesce", action="store_true", help="Diagnostic one-tick dispatch; never production performance")
     args = p.parse_args()
+    if args.profile and args.events:
+        p.error("Choose --profile or --events")
     args.output.mkdir(parents=True, exist_ok=False)
     for method in args.methods:
         acquire(args, method)

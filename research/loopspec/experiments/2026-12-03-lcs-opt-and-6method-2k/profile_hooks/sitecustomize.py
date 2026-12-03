@@ -31,6 +31,22 @@ try:
             return original_span(name, before=before, after=after, gpu=gpu)
 
         recurrent_trace.span = compatible_span
+
+        import importlib.util
+        if importlib.util.find_spec("sglang.srt.speculative.lcs_worker") is not None:
+            from sglang.srt.speculative.lcs_worker import LCSWorker
+
+            LCSWorker.split_recurrent_batch = recurrent_trace.span(
+                "lcs.split_recurrent_batch", before=recurrent_trace.batch_metadata
+            )(LCSWorker.split_recurrent_batch)
+
+            if os.environ.get("LCS_DIAGNOSTIC_NO_COALESCE") == "1":
+                original_forward = LCSWorker.forward_recurrent
+
+                def single_tick(self, batches, on_publish=None, coalesce=False):
+                    return original_forward(self, batches, on_publish, coalesce=False)
+
+                LCSWorker.forward_recurrent = single_tick
 except BaseException:
     import traceback
     traceback.print_exc()

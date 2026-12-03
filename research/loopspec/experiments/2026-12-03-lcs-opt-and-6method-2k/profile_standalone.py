@@ -206,8 +206,11 @@ def main():
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--gen-len", type=int, default=128)
     parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--events", action="store_true", help="Separate CUDA-event pass without CUPTI")
     parser.add_argument("--extension", type=Path, help="Explicit Python/Torch-compatible rebuild of the unmodified reference extension")
     args = parser.parse_args()
+    if args.profile and args.events:
+        parser.error("Choose either --profile or --events")
     args.output.mkdir(parents=True, exist_ok=False)
     if args.extension:
         args.extension = args.extension.resolve(strict=True)
@@ -241,6 +244,7 @@ def main():
         "driver_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip(),
         "extension": {"path": str(args.extension), "sha256": sha(args.extension)} if args.extension else None,
         "fixture_sha256": sha(args.fixture), "diagnostic_profile": args.profile,
+        "diagnostic_events": args.events,
         "stop_policy": "original function: speculative sum(committed)>=B*gen_len; AR fixed steps; ignore EOS",
         "env": {k: os.environ.get(k) for k in ("CUDA_VISIBLE_DEVICES", "CUDA_HOME", "LD_LIBRARY_PATH", "PYTHONPATH")}}
     save(args.output / "provenance.json", provenance)
@@ -264,18 +268,20 @@ def main():
                      "first_diff": next((j for j, (x, y) in enumerate(zip(a[:args.gen_len], b[:args.gen_len])) if x != y), None)}
                     for i, (a, b) in enumerate(zip(reference, tokens))]
                 save(cell / "parity.json", parity)
-                if args.profile:
-                    with ReplayEvents(torch) as replay, torch.profiler.profile(
+                if args.profile or args.events:
+                    profiler = torch.profiler.profile(
                         activities=[torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.CUDA],
-                        record_shapes=False, with_stack=False) as profile:
+                        record_shapes=False, with_stack=False) if args.profile else contextlib.nullcontext()
+                    with ReplayEvents(torch) as replay, profiler as profile:
                         result = run(method, batch, args.gen_len, False)
-                    profile.export_chrome_trace(str(cell / "trace.json"))
+                    if args.profile:
+                        profile.export_chrome_trace(str(cell / "trace.json"))
                     save(cell / "replays.json", replay.results())
                     measurements = [result]
                 else:
                     measurements = [run(method, batch, args.gen_len, False) for _ in range(args.repeats)]
                 result = {"batch": batch, "method": method, "measurements": measurements,
-                          "profiled": args.profile, "parity": parity}
+                          "profiled": args.profile, "event_only": args.events, "parity": parity}
                 save(cell / "result.json", result)
                 print(json.dumps(result), flush=True)
 

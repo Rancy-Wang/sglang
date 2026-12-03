@@ -3,7 +3,7 @@
 - 分支：`loopspec-test`（基线提交 `ee046d7e31`）
 - 实验机器：`A10` (`a10.mit.edu`, `ruoxi07`, 8× NVIDIA A100-SXM4-80GB)
 - 远端代码库：`/homes/ruoxi07/repo/sglang-lcsv2-bf16`
-- 预算上限：10 轮（当前：`1/10`）
+- 预算上限：10 轮（当前：`4/10` 开始；下文原Round1历史状态保留）
 
 ## 六项修改计划
 
@@ -116,3 +116,50 @@
 4. **成功标准**：同A10GPU0两Torch环境可运行参考函数；独立历史worktree准确选择native/legacy默认诊断；服务启动后再采样、原始token/时间完整、退出GPU0MiB；profile有实际GPU事件，算子相同输入与误差记录，未测字段明示。
 5. **风险**：依赖覆盖层影响导入、hook未传播子进程、历史CLI差异、CUPTI开销、随机页布局和真实布局不同、缓存热度误差。兼容路径均显式记录；诊断耗时不混入正式性能；微基准不替代端到端验证。
 6. **验证**：本地AST/diff→commit/push/pull→新环境导入/版本核查→同卡Ouro及R32参考→历史候选AR/LCS与Round1LCSH→独立CUPTI/事件与attention sweep。完整计划内多项测试为同一候选；任何后续源码修正重新计轮。先取得profile证据再进入运行时优化。
+
+### 用户追加：后续六方法 LoopCache 官方公平口径
+- 在SGLang根因定位后，完成三模型、L2048、B1/2/4/8/16、同A10GPU0且启用CUDA Graph的六方法对比；继承同一任务预算，不重计。
+- 只读官方 `/homes/ruoxi07/repo/LoopCache-official`：B1必须 `loopcache.runtime.generate` 融合单批入口，核实 fuse_ouro/fuse_native、SharedCodaFinalOriginal、prepare_fused_scheduler、ShallowLayerPool；B>=2用 `loopcache.batching.generate_batch`，warmup独立。
+- 两档独立：`method="auto"`（2K按官方配置应为M1）与显式Cyclic（Ouro3，Raven/Huginn2）；总表并列或明确最快档，不把M1贴成LoopSpec。以上规则待现场源码核实，用户提供的44.4/65.4不是本次实测。
+- 不沿用历史bench_ouro/bench_r32中的LoopCache测法；不累计飞行中replaced进入接受率分母。正式计时pass无统计hook；gamma=`decoded_tokens_excluding_prefill/(B*n_cycles)`，周期只在单独统计pass记录；最终参与验证的draft槽位无法直接核实时接受率写 `N/A (official unexposed)`。
+- 同卡同2K fixture、greedy、max_new_tokens128、eos_ids=()；B1与paired AR做token parity；OOM完整记录不筛掉。不得为最快值改变模型深度或停止条件。
+
+### Round3 采集进度（尚未结束）
+- 提交 `d06a1dec1a3782665d5f1cc05ff9ec2bd5e8fa16`；AST/diff、push/pull exit0，A10 tracked clean；运行时仍34878c3e9。
+- 兼容层pip安装目录 `profile_r3/hf457`（transformers4.57.1,tokenizers0.22.2,hub0.36.0）exit0，但原环境kernels新版本与旧hub dataclass冲突，三个Standalone入口均exit1、无可用数字。另建 `profile_r3/hf457-kernels` 安装kernels0.11.0/hub0.36.2，exit0，CPU activation import通过；第二次兼容层的Ouro已完成九格结果，见诊断文档。依赖修复未改脚本候选，不隐藏任何源码迭代。
+- `profile_attention.py`首次在import后检查到自身4MiB CUDA context，exit1；未产出微基准数据。下一候选需把资源检查前置到CUDA相关导入之前；尚未修改。
+- 历史0ab AR与显式native LCS exit0。后续首次尝试因probe没有SO_REUSEADDR遇到TIME_WAIT，exit1；`ss`证实无监听服务。已按一方法一个新端口31500–31506重试，不改候选源码、不覆盖失败目录。
+- A10队列：compat2父PID1903485暂以SIGSTOP停在等待Ouro子PID1908216完成（保留exit status；子进程正常完成后为Z）。历史重试PID1911564等待该子进程结束，在GPU空闲检查后运行；结束自动SIGCONT1903485继续Raven/Huginn与独立profile。此为本任务队列顺序控制，不是用户任务暂停。
+- 后续服务profile队列PID1916445等待compat2完成后运行，端口31601起逐方法递增，Ouro AR/LCS/DFlash/DSpark B1/16，Raven AR/LCS/DSpark B1/16，Huginn AR/LCS/DSpark B1/4。均profile-only，不将其吞吐当正式性能。
+- 官方LoopCache现场只读SHA `e8bb649c260dce7ece85958ce1288b131596c74e`；已有未跟踪pycache/build/egg-info全部保留。源码确认auto在length<8192为M1，runtime单批入口确有fuse_ouro/fuse_native/coda融合。尚未运行LoopCache新矩阵。
+- 01:42UTC历史重试七个单方法进程全部exit0；默认invariant结果仅诊断。f2/66/348的B16 LCS whole均值642.008/644.729/669.581，未观察到该区间回退。GPU0清理后队列自动恢复compat2的Raven/Huginn采集。详细表见诊断文档。
+- 01:32UTC起主机其他GPU出现外部进程（GPU1、后续GPU4–7），未触碰；本任务继续固定GPU0，不把主机其他卡的显存归零当作本任务清理目标。所有使用过的实验卡只有GPU0。
+- 官方LoopCache单批返回graph_replays；batching内部cycles不原生返回。M1一次replay是一个tick，Cyclic一次replay包含完整depth循环。后续gamma表必须明确周期单位，统计独立pass不得改计时pass；接受率无法核实时标N/A。
+- Torch2.8 Ouro B1/16 AR/LCS/Hybrid独立profile也已排队，父PID1989075；等待服务profile全部结束，再使用原conda解释器并移除CUDA_HOME/LD_LIBRARY_PATH/PYTHONPATH运行同一profile_standalone候选，输出 `profile_r3/standalone-t28-ouro-profile`。用于整体版本变化的kernel分解，不混入正式吞吐。
+- 02:00UTC compat2六个进程（三模型normal/profile）全部exit0，GPU0归零后服务profile队列已启动；三模型两环境的指定Standalone格点补齐，原始strict/部分长度限制保留。新的Ouro/Raven/Huginn CUPTI文件保存在各profile目录，原始trace不进Git。
+- 只读分析使用仓库 `llm-torch-profiler-analysis` 技能；按CPU decode scopes及CUDA launch correlation过滤，独立JSON保存CUDA event、kernel累计、活动时间并集、重叠及host/driver剩余间隙。首批OuroB16闭合表见诊断文档。R32的通用Torch pointwise仍需细分，不把Other强行标成Norm。
+- 发现CUPTI扰动：OuroB16 LCS profile范围66.256ms vs无profiler约59.6ms；下一候选需event-only校准与独立profiling消融，不能把扰动当生产开销。
+- 核对实际词表：Ouro/DFlash49152、Raven128256、Huginn65536。Markov后续微基准按实际权重尺寸；151936不适用于本任务checkpoint。
+- 后续六方法参考核查：官方Floodgates `/homes/ruoxi07/repo/floodgates-official` SHA `351b77a66f18b7e0bd1eee1c651e49345e34fe04`，tracked/untracked均干净；三模型官方runs/args.json与drafter文件已存在，尚未评测。官方serving脚本默认DET=1，正式性能须显式DET=0遵守本任务红线，不能沿用旧自训LoRA脚本冒充官方路径。
+- Ouro LCS CUPTI运行的B16满批区间出现33次全phase0/coalesce=True，不能当作旧无profiler错相路径的实测。CUPTI在prefill前开启会改变admission节奏；该数据标记为aligned诊断。后续需在所有首token到达后开启profile，另用event-only确认初始phase分布，再比较完整周期。
+
+### Round 4/10 计划（Round3采集结束后开始）
+1. **目的**：修复Round3测量工具已证实的问题，并消除CUPTI对启动phase的干扰，补齐可用于运行时优化决策的算子与调度消融。
+2. **步骤**：attention预检移至CUDA相关import之前；端口probe增加SO_REUSEADDR。Standalone增加独立event-only pass；服务在所有请求首token到达后开启profile，并提供无torch.profiler的CUDA Event pass。显式batch envelope与大prefill预算构造对齐队列；诊断hook强制不合并cycle只用于比较四次scheduler往返，所有phase以metadata核实。对LCS `split_recurrent_batch` 加测量span，验证每cycle逐请求metadata拆分/重复sampling-info构造与结果处理的host/GPU开销；当前profile中B16每cycle有16个子result加外层result。加入真实维度GEMM/Markov微基准及可复用waterfall分析，按kernel correlation和时间并集闭合；正式性能与诊断分开。
+3. **范围**：本任务 `profile_attention.py`、`profile_standalone.py`、`profile_service.py`、`profile_hooks/sitecustomize.py`、新增 `profile_components.py`、`analyze_waterfall.py` 及记录文档。仍不修改python/sglang运行时或参考源码。官方六方法新入口在后续根因定位完成的候选中实现。
+4. **成功标准**：attention sweep可实际产生CUDA时间、编译资源及相同数学输入误差；事件校准能解释CUPTI扰动；服务phase状态在profile前后可追溯，对齐/错相/强制逐tick不混标；GEMM行数4B/5B/8B/9B与Markov重复embedding、加法+argmax均有实测；CPU/GPU重叠不重复计时，原始trace保持。
+5. **风险**：大prefill预算可能OOM，需显式记录并以相同内存预算做成对消融；延后profile仍有启动扰动，排除首个诊断周期并完整披露；微基准缓存热度不同，GEMM采用权重环/明确冷热口径，Markov按实际词表；forced-no-coalesce只作为测量变量，不能写成生产优化或削弱CDB。
+6. **验证**：Round3收尾后再进入本轮；本地AST/diff→commit/push/pull→GPU0空闲预检。先算子正确性与资源，再两环境GEMM/Ouro event-only；SGLang对齐/错相、合并/逐tick、stream_interval=1与较大间隔成对测量。复用同一GPU UUID、2K fixture、native BF16与128停止；任何失败保留目录/退出码，修改后不得仍冒称同一候选。
+
+
+### Round 3/10 验证结果（结束）
+- d06a1dec1：历史重试7进程、当前环境Standalone三模型normal/profile共6进程、三模型服务profile共10进程、旧Torch Ouro B1/16 profile全部exit0。失败的首次兼容环境/端口/attention预检结果按前述保留；attention数据仍缺，Round3不是全项通过。
+- 旧Torch最后profile目录 `profile_r3/standalone-t28-ouro-profile`，执行参数已保存在provenance；结束 `gpu-after-t28-profile.txt` 确认GPU0 UUID相同、0MiB。X5/A10持久连接保留。CPU只读trace分析不占GPU，结果写独立JSON。
+- CUPTI首轮采集覆盖用户指定三模型两batch和AR/LCS/LCSH；prefill前开启导致满批相位对齐，必须标明诊断选择，不冒充错相性能。所有性能结论仍来自独立normal pass。
+- 无srt运行时改动；历史采样点未发现B16回退，不声称稀疏采样证明每个未测提交均无回退。源码沿革：8d358db52引入prefill_steps配额，9aefc6d82引入跨dispatch phase状态；其组合提供错相机制，但不是已实测的速度回退commit。
+
+### Round 4/10（开始）
+- 基线d06a1dec1，执行上列六项计划；仅测量工具候选，运行时优化未开始。先记录计划再编辑，所有新增行为参数均诊断显式开启。
+- 附加静态发现：纯LCS phase2走refine(law)，完整head行被使用；Hybrid greedy phase2已有只取draft行优化。不能为了减行改变纯LCS refinement算法并冒称等价性能优化。
+- Round4编辑阶段补充：旧/新环境AR trace已证实attention prefix 51.507→33.829ms而GEMM约15.497→15.689ms。纳入同一尚未验证候选：`profile_attention.py --standalone-ar-only`在两环境编译同份原Q1 kernel、保存cubin资源；不归因于cuBLAS。`--events`默认不注入GraphTiming捕获节点，另设`--graph-events`明确区分额外instrumentation。CPU分析可显式排除每regime首个诊断dispatch并记录数量。
+- Round4本地AST、时间区间并集、独立请求/批envelope增量SSE与first-token callback检查exit0；git diff --check exit0。完整候选已审查，后续远端GPU验证结果另记。
