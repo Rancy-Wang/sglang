@@ -91,3 +91,19 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 4. 成功标准：Round1既定对齐门禁不变，权重完整加载，无随机缺失权重；capture不影响AR。
 5. 风险：重复初始化覆盖权重；只在from_pretrained加载权重前的构造阶段补post_init，且检查missing/unexpected/mismatched keys。
 6. 验证：AST/diff、commit/push/pull；GPU0空闲后HF单句，复用未变native候选的round2张量并明确来源SHA；随后Huginn独立native/HF，两端全部退出后核验0MiB。
+
+### Round3结果
+
+- 02aa01ba1f97f2cd048cc2e13768e925ad21f0d4，AST/diff、push/pull exit0；Raven HF exit0，比较exit2/passed=false。五tap relative_RMSE=0.01676/0.02523/0.02820/0.02128/0.04098；末位logits relative_RMSE0.539、max_abs9.546875；两端argmax578相同，embedding/head抽查逐值相同。没有以argmax相同宣称特征一致。
+- Native参考来自03e697fb7的round2/native.pt，raven.py自Round1未变；HF来自Round3。独立误差账本round3/raven/report.json。
+- Huginn native exit0，132层5tap及capture不改logits通过；HF exit1因native SGLang config未保留旧HF专用block_size字段。GPU0均已归0MiB，尚未训练。
+- 数据只读审计：perfectblend_train行数1420909，SHA256=0aa633c56ccbe3262c33d4c864443bdf83eb405ecaf5b1bdd4eab573b9436771。demo尾512全部存在父集（ID和内容各512）。原数据禁止直接开训，必须内容级排除。
+
+## Round 4/10 — 修改前六项计划与开始
+
+1. **目的**：消除训练/部署target特征的实现差异，完成可复用的隔离target数据通道与严格数据准备；保留HF诊断，不把其误差当通过。
+2. **步骤**：SpecForge父进程使用独立SGLang target子进程（指定评测venv及已同步源码）；通过Unix socket传输入ID、/dev/shm传原始BF16特征，无量化/归一化改变；每rank子进程与draft同一物理卡，隔离两套distributed全局状态。先单句与既有native.pt逐值比较，检查同端capture不改输出。训练数据准备完整遍历父集，按内容/ID排除heldout及fixture文本/IDs，固定hash划分验证集并保存审计。再准备标准5层配置与原SpecForge模型/loss/optimizer的完整训练驱动，验证统计及checkpoint恢复独立实现，烟测通过才允许full模式。
+3. **范围**：新增native_target.py、target_worker.py、prepare_data.py、train_full_dflash.py及必要gate入口/配置文件；本目录内隔离，不改SpecForge dirty源码。raven.py保持已验证的capture代码。HF adapter只补缺失原始字段供诊断。
+4. **成功标准**：训练adapter返回的五tap与服务native reference逐值相同，embedding/head语义相同；socket/共享内存重入和正常退出可靠；数据排除数与hash可追溯，任意full运行必须全量manifest、八rank、≥10000 optimizer steps且完成配置epoch数；5层/block16/gamma7/anchors512等固定参数。短训只能标smoke，不导出到最终models路径。
+5. **风险**：两套distributed环境冲突、NFS IPC瓶颈、子进程遗留、BF16传输误转float、训练val泄漏、保存/恢复丢optimizer状态。使用隔离env和本机共享内存，完整退出码与child PID；两端记录源SHA、fixture和模型config哈希。不可直接套HF5不兼容loader。
+6. **验证**：本地AST/CLI数据规则检查→commit/push/pull→GPU0 native bridge逐值比对与Huginn检查→小batch真实target+draft forward/backward/save/load→八卡smoke；每步只在前置门禁通过后推进。未完成的full训练或benchmark绝不标通过。
