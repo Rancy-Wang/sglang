@@ -53,3 +53,26 @@
 - HF adapter显式注入与SGLang相同position/token/seed初始化，完整R32；逐样本去padding，避免原生HF忽略attention_mask造成pad污染；不用outputs.hidden_states猜测逐层tuple。
 - 门禁要求报告逐tap exact/max_abs/relative_RMSE及完整同前缀logits/argmax，首先检查同端capture与独立hooks完全一致且开启capture不改target输出。跨框架若非逐值相同则保留差异并诊断，不自行宣称用户要求的数值一致通过。
 - 当前A10八卡现场0MiB；在单卡门禁前再次检查。全量训练尚未启动。
+
+### Round1结果与环境审计
+
+- 候选b43c88cfef1f5179e4f4fed5e985eb14ff2ad28a；本地AST/CLI路由/diff、commit/push、A10 ff-only pull均exit0。
+- A10会话50638已确认hostname=a10.mit.edu、ruoxi07、shell PID2895321、master57497；专属X5跳转。现场八卡均A100-SXM4-80GB且0MiB、无compute进程，可用RAM1.9TiB、swap已用7.9/8GiB，NFS剩余4.1TiB。最高优先级A10满足要求，无需检查低优先级机器。
+- SpecForge main@40d8feffdc7ef77a38278802301981897bb6f250；origin为用户fork；两个modified脚本和两个untracked gpt-oss配置保持原样。只读源码快照通过已确认存活的本窗口ControlMaster下载到本地/tmp/loopspec-01a23b07-reference，不修改远端源码。
+- Spec环境torch2.11.0+cu130、transformers5.8.1，specforge.__file__对应指定repo；CUDA13 compat/CUDA_HOME显式设置。原训练入口构建eval_loader但主循环未使用，后续必须补实际验证和逐位置统计。
+- Ouro迁移已完成（2026-12-03T09:06:08Z），copytree保留全部文件、源目录不变；config/model/export-manifest均源目标hash一致，三个目标文件chmod0644且readable=true。详见ouro-migration.json。
+- e38三模型fixture SHA256与用户指定值全部一致。Inkling fixture SHA256=2fa4c9126e0c3791e25fa0a79717a63ca4c75ca59e63bc2ed2782fceb4e57c95；meta确认demo held_out_tail[174488:175000]、四个prompt、reasoning_effort0.0。
+- SpecForge原生Raven config具备hidden_size→n_embd attribute_map，但transformers5.8.1 AutoTokenizer触发远程旧RavenConfig初始化时max_position_embeddings尚未设定，抛AttributeError。Huginn/Inkling tokenizer可读；Inkling实际len=200058，合法unused特殊token可用，原始MTP不作为本任务draft。
+- Native单句门禁父PID2909946，GPU0(UUID GPU-28724466-676c-013c-747a-ae88ed3f11ec)，命令verify_r32_features.py --stage native --model /homes/ruoxi07/models/Raven-Llama-3.2 --output <TASK_ROOT>/round1/raven；执行解释器为指定SGLang venv，PYTHONPATH指向同步repo/python及SpecForge，native-launch.log记录完整命令。
+- 门禁exit1：AutoTokenizer初始化时上述config兼容错误，尚未运行target forward；GPU0结束0MiB。日志根：/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round1/raven/{native.log,native.exit,native-launch.log}。不能将本地AST或导入失败标为GPU对齐通过。
+
+## Round 2/10 — 修改前计划与开始
+
+1. 目的：修复已证实的HF5加载兼容错误，不改变模型数值或评测输入。
+2. 步骤：按tokenizer_config声明显式PreTrainedTokenizerFast读取tokenizer；独立adapter使用现有SGLang RavenConfig映射原始JSON，再实例化原生HF模型类；仅在内存子类中将HF4 list格式tied keys映射为HF5字典；Huginn恢复checkpoint原FP32频率buffer。重跑单句native/HF两端并比较。
+3. 范围：本目录recurrent_target.py、verify_r32_features.py、record.md；raven.py候选保持Round1不变。
+4. 成功标准：模型/权重加载无missing或unexpected key，初始化固定R32/position seed0；capture开启不改变AR；输出误差账本按Round1标准，不能降低对齐门槛。
+5. 风险：HF兼容类错误tie weights、Huginn频率BF16化、配置额外字段丢失。对原始配置/权重校验，显式恢复FP32频率；不修改原始模型目录。
+6. 验证：AST/diff→commit/push/pull→同A10 GPU0、原解释器/compat、新round2目录；每个子进程前0MiB检查、后快照；失败保留Round1日志，不覆盖。
+
+CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功；Huginn原类在HF5 tie_weights处报list无keys，故需兼容映射。该诊断未加载GPU模型。

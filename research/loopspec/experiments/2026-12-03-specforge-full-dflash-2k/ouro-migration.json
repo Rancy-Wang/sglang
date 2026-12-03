@@ -1,0 +1,26 @@
+{
+  "source": "/homes/ruoxi07/experiments/loopspec/tp2-20261106/models/Ouro-2.6B-Thinking-DFlash",
+  "destination": "/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash",
+  "time_utc": "2026-12-03T09:06:08.771450+00:00",
+  "files": [
+    {
+      "file": "config.json",
+      "source_sha256": "53f5bda531f90430a379a69a4ee68df1ffbe5e09ca96d00225bce6e3843d418d",
+      "destination_sha256": "53f5bda531f90430a379a69a4ee68df1ffbe5e09ca96d00225bce6e3843d418d",
+      "readable": true
+    },
+    {
+      "file": "model.safetensors",
+      "source_sha256": "d7757a0958fe3d62df63baf3451457df4f0f05f0a3f949cf9ca70e44cbf9067c",
+      "destination_sha256": "d7757a0958fe3d62df63baf3451457df4f0f05f0a3f949cf9ca70e44cbf9067c",
+      "readable": true
+    },
+    {
+      "file": "export-manifest.json",
+      "source_sha256": "04fe50b6147590126c9092c18d242ce4cc4f96e63f7a255603a44051e9f391da",
+      "destination_sha256": "04fe50b6147590126c9092c18d242ce4cc4f96e63f7a255603a44051e9f391da",
+      "readable": true
+    }
+  ],
+  "source_unchanged": true
+}

@@ -42,8 +42,8 @@ def main():
         return 0 if report['passed'] else 2
     snapshot = subprocess.check_output(['nvidia-smi', '--query-gpu=index,uuid,name,memory.used', '--format=csv'], text=True)
     (a.output / f'{a.stage}-gpu-before.txt').write_text(snapshot)
-    from transformers import AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(str(a.model), trust_remote_code=True)
+    from transformers import PreTrainedTokenizerFast
+    tok = PreTrainedTokenizerFast.from_pretrained(str(a.model))
     ids = tok.encode('The capital of France is Paris. Explain why the sky appears blue.', add_special_tokens=True)
     torch.manual_seed(0)
     if a.stage == 'hf':

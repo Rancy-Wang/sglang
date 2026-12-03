@@ -8,7 +8,8 @@ from pathlib import Path
 
 import torch
 from torch import nn
-from transformers import AutoConfig, AutoModelForCausalLM
+from transformers.dynamic_module_utils import get_class_from_dynamic_module
+from safetensors import safe_open
 from specforge.inference.target_engine.dflash_target_model import (
     DFlashTargetEngine, DFlashTargetOutput,
 )
@@ -51,18 +52,41 @@ class RavenDFlashTargetEngine(DFlashTargetEngine):
     @classmethod
     def from_pretrained(cls, pretrained_model_name_or_path, torch_dtype=torch.bfloat16,
                         device='cuda', cache_dir=None, seed=0, **kwargs):
-        config = AutoConfig.from_pretrained(pretrained_model_name_or_path, trust_remote_code=True)
+        from sglang.srt.configs.raven import RavenConfig
         # Released config names differ from HF weight-tying defaults. Resolve
         # from the checkpoint itself, without altering the original directory.
         raw = json.loads((Path(pretrained_model_name_or_path) / 'config.json').read_text())
-        config.tie_word_embeddings = bool(raw['tie_embeddings'])
-        config.init_values = raw['init_values']
-        model = AutoModelForCausalLM.from_pretrained(
+        config = RavenConfig(**raw)
+        original = get_class_from_dynamic_module(
+            'raven_modeling_minimal.RavenForCausalLM', pretrained_model_name_or_path)
+
+        class CompatibleRaven(original):
+            _tied_weights_keys = {'lm_head.weight': 'transformer.wte.weight'} if raw['tie_embeddings'] else {}
+
+        model, loading = CompatibleRaven.from_pretrained(
             pretrained_model_name_or_path, config=config, trust_remote_code=True,
             torch_dtype=torch_dtype, cache_dir=cache_dir, local_files_only=True,
-        ).to(device)
+            output_loading_info=True,
+        )
+        if loading.get('missing_keys') or loading.get('unexpected_keys') or loading.get('mismatched_keys'):
+            raise RuntimeError(f'Incomplete target weight load: {loading}')
+        model = model.to(device)
         if config.tie_word_embeddings:
             model.lm_head.weight = model.transformer.wte.weight
+        if raw.get('qk_bias'):
+            # from_pretrained(dtype=bf16) can cast floating buffers. Use the
+            # checkpoint's exact FP32 RoPE table, as native SGLang does.
+            loaded_frequency = False
+            for shard in sorted(Path(pretrained_model_name_or_path).glob('*.safetensors')):
+                with safe_open(shard, framework='pt', device='cpu') as f:
+                    if 'freqs_cis' in f.keys():
+                        freq = f.get_tensor('freqs_cis')
+                        assert freq.dtype == torch.float32
+                        model.freqs_cis = freq.to(device)
+                        loaded_frequency = True
+                        break
+            if not loaded_frequency:
+                raise ValueError('Huginn checkpoint has no FP32 frequency buffer')
         return cls(model, seed)
 
     def _capture(self, module, args, output):
