@@ -61,3 +61,42 @@
 ### Round 1/10（进行中）
 - 基线：`ee046d7e31` on `loopspec-test`
 - 状态：准备应用 Step 2A–2D 代码修改。
+
+
+## 2026-12-03 深度 Profile / 历史回溯接管
+
+- 当前聊天：`01a23956-0886-7300-958a-c651c3f65fab`。
+- 接管核查：本地 `loopspec-test` / `da9e85d481c309bf8d616350546bce718e7b1960`；运行时最后修改为 `34878c3e942316b121c501d50ed2bad164be1464`。无 tracked diff，其他实验未跟踪文件保留。
+- 官方参考库：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`，只读。
+- 预算继承：已使用 Round 1/10；阶段 1–2 只读复现尚未进入 Round 2。后续脚本/测试/行为候选也计入同一预算，修改前另写候选计划。
+- 用户给出的 Round 1 数值及异常视作待核对历史证据；尚未由本聊天重新实测。原记录的“进行中”不能作为 Gate A/B 通过证据。
+- X5 会话：`31207`，hostname `x5`，user `ruoxi`，shell PID `4187180`，ControlPath `/Users/x.puppet/.ssh/cm-loopspec-01a23956-X5`，首次身份及 master check 成功。
+- A10 指定访问：`ruoxi07@a10.mit.edu`，经上述 X5 master。首次 session `72061` 在认证提示前返回 `Connection closed by 198.18.0.32 port 22` / exit 255；未建立目标会话，未启动 GPU 任务。按技能至少间隔 30 秒后仅追加一次重试。
+
+### 四阶段六项计划（运行时修改之前）
+
+1. **目的**：建立 A10 同 GPU / 同 fixture ground truth，区分硬件、Torch/CUDA、历史实现、调度错相、算子及计时口径；基于证据优化并保留原生 CDB。
+2. **步骤**：先核实 Standalone 脚本与环境，复现 AR/LCS_v2/Hybrid；独立 detached worktree 测 `0ab88db24`、`50c6e2146`/`f2e9bb468`、`66c280111`、`34878c3e9`，若确有回退再缩小相邻历史区间；完成事件/CUPTI/算子与 accounting 拆解后进入 Round 2，逐轮验证，最后 Gate A/B。
+3. **范围**：阶段 1–2 先仅写本目录 `record.md`、`PROFILE_DIAGNOSIS.md` 与证据索引；历史源码只读。阶段 3 预定 `python/sglang/srt/speculative/lcs_worker.py` 的 trace metadata、`python/sglang/srt/utils/recurrent_trace.py` 相关接口、`python/sglang/srt/managers/scheduler_components/recurrent.py`、本目录 `bench_sglang_4methods.py`；其余 attention/graph/Markov 文件须有实测支持后逐轮列明。
+4. **成功标准**：Gate A 三模型 LCS/LCSH 相应 mixed-depth / 1-ULP / branch-stop 原门禁通过；Gate B 同 A10 GPU 配对 Ouro B=1/4/8/16、Raven B=1/4/8/16、Huginn B=1/2/4/8，Ouro B16 LCSH>LCS；完整披露历史最优与 Standalone 差距，未测格点不得标通过。waterfall 各分项与残差闭合到周期，区分 stream interval、exclusive kernel time、host wall time，禁止相加重叠嵌套跨度。
+5. **风险**：旧脚本与 fixture/stop policy 不匹配、不同 graph bucket/GEMM 路径、profiler 扰动、启动预热和掉批长尾、同波次识别伤害真实晚到 CDB、GPU 被他人使用。禁止终止其他进程或更换硬件拼接结果。
+6. **验证**：先记录 GPU UUID/显存/进程/端口/内存/swap、Python/Torch/CUDA/sglang 路径、各源码 SHA、模型配置、模板及完整输入 IDs/hash。Standalone 原 2.8（若存在）与 2.14 环境分表；正式性能全禁 invariant，旧 invariant 只作标明的诊断消融。稳态满批、live-B、whole decode、sum(committed)>=B*128 四口径分别保存。每轮本地检查→仅本任务文件 commit/push loopspec-test→A10 pull 同 SHA→正确性→性能；记录退出码与原始日志，最终验证本任务 GPU 0 MiB。
+
+
+### 接管环境与只读核查结果
+- A10 正确持久 session `99168` / shell PID `1847193`，SSH_CONNECTION 来源 `18.25.6.221`（X5），ControlPath `/Users/x.puppet/.ssh/cm-loopspec-01a23956-A10`。先前两个失败是本地 `ProxyJump=none` 的参数优先级错误，实际没有复用跳板；已移除此选项，经 `ssh -G` 核实 ProxyCommand 后连接成功。全局配置未改。
+- A10 源码干净 / HEAD `da9e85d48`。8 张卡均 0 MiB；固定 GPU0 UUID `GPU-28724466-676c-013c-747a-ae88ed3f11ec`。主机可用内存约 1.9 TiB，swap 7.1/8 GiB（保留此现状），/homes 可用 4.3 TiB。
+- 两环境实查：`/homes/ruoxi07/anaconda3/envs/sglang/bin/python3` = Torch2.8.0+cu128/CUDA12.8；任务指定 venv = Torch2.14.1+cu130/CUDA13.0，sglang.__file__ 对应指定源码。
+- 历史 detached worktree `$TASK_ROOT/bisect_wt` 已创建于 `0ab88db24`，exit0；无源码编辑。
+- Dec1 已归档报告是 TP2、512-token、invariant GEMM、AR另一冻结SHA，不可当作本次TP1/native/128-token结论。
+- 三份e38 fixture均4条唯一2048-token序列，显式复用历史prefix而不二次套模板；Ouro质量门禁须另用checkpoint chat template。sha256: Ouro `47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40`，Raven `0d0aa5c01f31e75a7eb9b3a452cbdc1a56cee82b2493a7434a9f7520931a2f23`，Huginn `7965fb761fb145599d382e98f928be435a9ce87409db632df389d38af3e1f18a`。
+- gate_r1 result.json 实查：Ouro LCS B16 whole673.65/live722.27/gamma3.136，严格8/16 mismatch；DSpark B3b严格16/16通过；DFlash4/16 mismatch；b2b3b文件没有parity字段。不能将这些记录当作新的1-ULP门禁。
+- 69.5ms是跨计时窗口gamma/live吞吐的反推值，不是直接CUDA event周期。须保留为待解释估算值。
+
+### Round 2/10：只读实现的测量适配工具（开始）
+1. 目的：原Standalone主入口会覆盖历史结果且不能选择fixture/批量/环境；提供独立可复现入口，阶段1–2保持运行时源码及参考脚本只读。
+2. 步骤：本地新建测量入口，直接调用已核实的原AR/LCS/Hybrid函数；固定e38输入，独立结果路径；记录环境、源码hash、token IDs及退出状态，先AR再配对；可选CUDA event/torch.profiler诊断另跑，正常性能无profile。
+3. 范围：本目录 `profile_standalone.py`、`PROFILE_DIAGNOSIS.md`、`record.md`。运行时优化仍未开始，后续候选从Round3继续，遵守同一10轮上限。
+4. 成功标准：两Torch环境三模型指定batch完成或给出明确环境/正确性失败证据；可核对输入、原函数和输出；无参考文件改写，无历史结果覆盖，无性能invariant。
+5. 风险：原脚本import会加载权重/编译扩展；旧Torch依赖与新环境ABI；R32原始stream初始化与SGLang position策略区别；原Standalone总提交数停止并非逐请求128。全部单独标明，不静默替换。
+6. 验证：AST/diff检查→commit/push/pull同SHA→GPU0新鲜0MiB/进程/端口预检→Ouro AR/LCS/Hybrid，再Raven/Huginn；每模型每环境独立进程，错误保留退出码；profile与性能隔离。测量适配工具也计入本轮，修改后再验证按规则递增。
