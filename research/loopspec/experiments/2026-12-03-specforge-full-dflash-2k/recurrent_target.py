@@ -63,6 +63,11 @@ class RavenDFlashTargetEngine(DFlashTargetEngine):
         class CompatibleRaven(original):
             _tied_weights_keys = {'lm_head.weight': 'transformer.wte.weight'} if raw['tie_embeddings'] else {}
 
+            def __init__(self, config):
+                super().__init__(config)
+                if not hasattr(self, 'all_tied_weights_keys'):
+                    self.post_init()
+
         model, loading = CompatibleRaven.from_pretrained(
             pretrained_model_name_or_path, config=config, trust_remote_code=True,
             torch_dtype=torch_dtype, cache_dir=cache_dir, local_files_only=True,

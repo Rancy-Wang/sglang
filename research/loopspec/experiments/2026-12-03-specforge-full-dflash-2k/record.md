@@ -76,3 +76,18 @@
 6. 验证：AST/diff→commit/push/pull→同A10 GPU0、原解释器/compat、新round2目录；每个子进程前0MiB检查、后快照；失败保留Round1日志，不覆盖。
 
 CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功；Huginn原类在HF5 tie_weights处报list无keys，故需兼容映射。该诊断未加载GPU模型。
+
+### Round2结果
+
+- 候选03e697fb7c14978d37335acd713ff02bf958595f，本地AST/diff、push/pull exit0。
+- A10 GPU0父2916105，round2/raven/native.exit=0：完整200层5-tap抽取完成，15-token单句，开启capture与关闭capture的target末位logits逐值相同，显存归0MiB。
+- round2/raven/hf.exit=1：原生Raven构造器未调用HF post_init，HF5 from_pretrained结束阶段缺all_tied_weights_keys；尚无HF特征输出或跨端比较结论。单独错误与成功日志均保留，GPU0归0MiB。
+
+## Round 3/10 — 修改前计划与开始
+
+1. 目的：补足原生HF Raven构造器的HF5生命周期元数据，取得独立对齐输出。
+2. 步骤：兼容子类在原构造结束且缺all_tied_weights_keys时调用post_init；Huginn已有post_init不重复。核查完整加载账本后重跑HF/native比较。
+3. 范围：recurrent_target.py及记录；不改SGLang数学路径和原始checkpoint。
+4. 成功标准：Round1既定对齐门禁不变，权重完整加载，无随机缺失权重；capture不影响AR。
+5. 风险：重复初始化覆盖权重；只在from_pretrained加载权重前的构造阶段补post_init，且检查missing/unexpected/mismatched keys。
+6. 验证：AST/diff、commit/push/pull；GPU0空闲后HF单句，复用未变native候选的round2张量并明确来源SHA；随后Huginn独立native/HF，两端全部退出后核验0MiB。
