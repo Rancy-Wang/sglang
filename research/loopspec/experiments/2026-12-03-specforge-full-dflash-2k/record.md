@@ -353,3 +353,11 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 正式A10 GPU0评测已开始。Ouro AR五档成功，但DFLASH五档均在模型加载前被kv_cache_hook.py:handle_loopvq_compatibility拒绝：optimized profile的speculative_algorithm白名单遗漏DFLASH。完整错误ValueError: The optimized Ouro decode profile requires Triton with AR, LoopSpec or LCS-v2. 不是OOM；原失败cell完整保留final-a10-gpu0/ouro/dflash/L2048-B*/，不能将benchmark驱动exit0记作五档成功。
 - 已只读检查hook及Ouro实现；初步修复范围为仅允许标准BF16/Triton DFLASH经过optimized profile检查，原LoopVQ限制保留，并必须做GPU差分/完整正式评测。当前13/13预算用尽，已异步请求用户追加第14轮；尚未获授权，未修改源码或改变profile绕过检查。Raven/Inkling既定评测、Huginn训练继续，不重复请求或擅用新轮次。
 - 17:02:52Z Huginn9806/10000，loss/grad有限，仍未完成最后验证/导出。17:05Z Raven正式B1 DFLASH已完成两次汇总：whole_decode38.72799tok/s、accept_length2.645833、accept_rate11.38889%、parity_complete=true；其余挡位仍在运行，不能外推全矩阵。
+
+### 三模型10K全部完成与评测进展（2026-12-04 01:33+08）
+
+- Huginn17:14:07Z完成1327条全量验证，loss3.3963708808391546、teacher-forced accuracy0.21970087937782773；17:14:57Z完整step10000 checkpoint及完成事件，消费60000、LR0。平台判据converged=false：末三次loss相对范围8.081%>5%，accuracy范围2.747pp通过。原训练数据/数学/预算未更改。
+- Huginn已导出/homes/ruoxi07/models/Huginn-3.5B-DFlash且可读、SHA重新核验：config61131787e4cfe2c7e2520cb5205f3ed3b91261680fcc92dbc69402a1547d5568；model9bab9bd1f471c3c751753a631ec8113dc56104f5fbff42349313900d7bdc9c59；manifest18ebdd58e4700be1ac91861d631916153511ad6c855fc161d0f2bbb02f26c017。至此四个指定DFlash目录齐备；不等于评测/收敛要求全部完成。Huginn A12 GPU0评测继续，AR B16已记录configured_kv_capacity_limit：24724<34880，未改B/L/genlen。
+- Raven A10 GPU0五档AR/DFLASH均完成计时。DFLASH B1/2/4/8/16 whole_decode均值38.72799/66.33442/124.47175/154.64945/212.22717tok/s，对应同卡AR speedup1.15084/0.98614/0.95463/0.64828/0.50555。B8两次repeat均6/8请求匹配，第3和7号请求在0-based第7token首次分歧（AR353、DFLASH9）；其余四档全部repeat通过。低接受率和批量减速如实保留，不能宣称普遍加速或全档greedy无损。
+- A10 node relay已结束，Inkling benchmark exit1是cwd不在Git仓库导致git rev-parse HEAD失败，尚未开始GPU测试；原日志ouro-aligned-a10-relay/benchmark-inkling.log保留。无需源码更改：从固定r13仓库cwd执行完全相同脚本/参数，使用新输出TASK_ROOT/final-a10-gpu0-inkling-cwd，日志同名.log，父3712757；启动前八卡0MiB、无compute进程、RAM约1.9TiB可用并检查端口。仅修正执行目录，不伪计新源码候选、不覆盖失败目录。
+- Ouro参数白名单修复仍等待已提交的第14轮授权，不反复询问，也不改profile规避。现有Huginn和Inkling评测继续。
