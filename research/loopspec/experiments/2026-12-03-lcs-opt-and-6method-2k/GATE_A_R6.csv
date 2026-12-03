@@ -1,0 +1,8 @@
+case,exit_code,requests,strict_matches,first_divergences,bf16_passed,branch_stop_passed,mixed_depth_verified,mixed_dispatches,shared_gemm_across_phases,source,sha
+ouro-lcs,0,21,15,6,True,True,True,165,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-ouro-lcs,8385144d28353c615e5dc04f7d3a51c379d8074c
+ouro-lcsh-dflash,0,21,15,6,True,True,True,136,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-ouro-lcsh-dflash,8385144d28353c615e5dc04f7d3a51c379d8074c
+ouro-lcsh-dspark,0,21,13,8,True,True,True,124,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-ouro-lcsh-dspark,8385144d28353c615e5dc04f7d3a51c379d8074c
+raven-lcs,0,21,16,5,True,True,True,113,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-raven-lcs,8385144d28353c615e5dc04f7d3a51c379d8074c
+raven-lcsh-dspark,0,21,18,3,True,True,True,121,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-raven-lcsh-dspark,8385144d28353c615e5dc04f7d3a51c379d8074c
+huginn-lcs-context4096,0,21,18,3,True,True,True,121,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-huginn-lcs-context4096,8385144d28353c615e5dc04f7d3a51c379d8074c
+huginn-lcsh-dspark-context4096,0,21,18,3,True,True,True,121,True,/homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round6_a10_gpu6/gate-huginn-lcsh-dspark-context4096,8385144d28353c615e5dc04f7d3a51c379d8074c

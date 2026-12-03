@@ -3,7 +3,7 @@
 - 分支：`loopspec-test`（基线提交 `ee046d7e31`）
 - 实验机器：`A10` (`a10.mit.edu`, `ruoxi07`, 8× NVIDIA A100-SXM4-80GB)
 - 远端代码库：`/homes/ruoxi07/repo/sglang-lcsv2-bf16`
-- 预算上限：10 轮（当前：`4/10` 开始；下文原Round1历史状态保留）
+- 预算上限：10 轮（当前：`7/10` 开始；Round6验证结束；下文各轮原始历史状态保留）
 
 ## 六项修改计划
 
@@ -219,3 +219,54 @@
 6. **验证**：本地AST/CPU acquisition合约、审查diff→commit/push loopspec-test→A10 ff-only pull与CPU10项扩展；先同GPU6全Gate A，再normal性能和event/CUPTI与冻结基线配对；官方B1先核对入口、输出、gamma计数，再扩展B2/4/8/16并保留失败。官方引用SHA、环境、配置、完整fixtures、停止、输出、prefill/graph/decode/E2E时间及最终0MiB均落盘。已有A10冻结基线/算子只读复核可独立继续，不使用新候选替代历史源码。
 - Round6本地3文件AST/diff检查exit0；扩展后的合约13项中本地6项通过、7项native因无Torch显式skip。官方统计合约验证只计generate_batch调用的graph replay，并在异常后恢复原函数。驱动对Floodgates批引擎使用现有Lcal=2048参数校准实际上下文；单批prefill/drain拆分单独diagnostic pass，计时pass不挂钩；LoopCache M1同时标注一tick gamma和depth-equivalent换算，不混入Cyclic。
 - 只读冻结诊断父2346323：Ouro LCS与DSpark显式late-wave Event均exit0；随后A10 attention/components微基准，命令指定冻结脚本与PYTHONPATH。它们的provenance内Git SHA取启动cwd（主worktree767620a9b），而实际kernel/测量源码来自冻结1e7dff5d3；此路径差异由完整队列命令保留，数值kernel树在两SHA间相同，不冒称源文件来自cwd。
+- Round6候选 `8385144d28353c615e5dc04f7d3a51c379d8074c`，本地commit/push与A10 ff-only pull exit0；远端CPU合约13/13无skip，exit0，日志 `round6_a10_gpu6/cpu-host-contracts.log`。srt运行时仍为Round5 host候选，没有新增数值改动。
+- 冻结诊断父2346323四进程全部exit0，GPU6归0MiB；1152行attention、198行components结果入CSV。晚到对照LCS冻结/候选满批GPU tick16.1526/16.1540ms、dispatch18.4382/16.4637ms；真实mixed下host税下降，不能当无hook生产吞吐。一次CPU汇总把Gate质量目录误送B目录格式解析，包含StopIteration错误；三个late-event报告有效，错误列表完整保留，不声称该汇总errors=[]。
+- Gate A父2363384在冻结诊断退出且GPU6空闲后运行，完整命令/每格退出码在 `round6_a10_gpu6/gate-queue.log`。目前Ouro LCS、DFlash exit0：两者strict均有6个first-divergence，但原1-ULP/branch-stop通过、mixed_depth_execution_verified=True，实际mixed dispatch分别165/136；未把strict写成通过。其余计划格点继续顺序运行。
+- A12 GPU0补充官方入口烟测父3953798：Ouro LoopCache与Floodgates acquisition均exit0，结束0MiB。LoopCache auto M1约85.59、Cyclic M3约67.14tok/s，两个档位都在第26个token与官方eager full-depth AR strict不等；统计pass与timing输出一致，accept_rate=N/A。Floodgates plain/fixed strict通过。此为A12 API/质量检查，不进入A10最终配对加速比，也不因acquisition exit0声称LoopCache无损通过。
+- A12补充R32 B1入口检查父3959440，按Raven/Huginn、LoopCache/Floodgates四进程顺序运行，输出同一 `round6_a12_reference_smoke/` 下独立目录。使用现有HF兼容路径和官方只读SHA，未改参考源码；完整命令在 `r32-queue.log`。最终A10完整矩阵待Gate A结束。
+
+- 正式无hook性能父2395944等待Gate父2363384退出且七个exit均0后才派发，另核对HEAD=8385144d2。先Ouro B1/16 AR/LCS/DSpark四重复normal及独立Event，再三模型B1/2/4/8/16四种SGLang方法。完整命令`round6_a10_gpu6/performance-queue.log`；矩阵每方法独立服务、共享1/2/4/8/16 graph桶，若大桶容量导致小B缺失，须保留失败并用既有单格入口补齐。普通性能不使用profile hook。
+- A12三模型B1官方入口六进程已全部exit0；后续父3963431用B2验证不同的batching/BatchEngine代码路径，输出`round6_a12_reference_batch_smoke/`。这是既定Round6候选的接口覆盖，不替代A10同卡最终值。
+- 04:44UTC前后A10 GPU0短暂释放，拟补A10原UUID Event校准；第一次父2406353在GPU预检看到54323MiB，退出92，未启动任何CUDA模型；不视为算法失败、不终止占用进程。随后再次核实0MiB，父2410999以90秒等待/实际空闲检查启动两环境Ouro Event，输出`round6_a10_gpu0_frozen_events/`，旧失败queue.log保留。父2412634仅在这两格exit0后继续冻结Round1三模型AR/LCS/DSpark Event与R32 Standalone Event。GPU6继续用于最终性能配对，不跨UUID计算优化收益。
+
+- Gate A五格（Ouro LCS/DFlash/DSpark、Raven LCS/DSpark）exit0且mixed=true。Huginn首次AR启动exit1：默认context8192超过checkpoint原生4096，尚未加载/执行候选；最后Huginn DSpark未派发，性能等待父2395944按设计exit90且没有运行性能。使用脚本已有`--context-length 4096`重试，独立目录`gate-huginn-*-context4096`保留原失败；纠正不适用于该模型的调用参数，候选源码未变、短质量prompt/21请求/128预算/完整R32/1-ULP与CDB门禁均不变，不扩大模型RoPE上限。
+- `cuobjdump`12.8逐文件核对六个实际cubin，均exit0：Ouro当前/最快组合72 registers，Raven96，Huginn128，STACK/LOCAL均0；Triton runtime动态shared分别Ouro39168→21632bytes、Raven20736→20480、Huginn39168→39168。cuobjdump的静态SHARED=0不能代替Triton动态shared。第一次误传多文件仅输出usage，单独保留`attention-cubin-resources-first-attempt.txt`，最终有效资源输出`round5_a10_gpu6/attention-cubin-resources.txt`。
+
+- Huginn重试父2420568，context4096 LCS已exit0，DSpark继续；替代性能父2423350等待七格有效退出码（保留原Huginn错误目录），先Ouro normal/Event；完整矩阵父2428725再等待paired-ouro-events.exit=0，按模型依次SGLang四方法B1/2/4/8/16、所需Standalone补点、官方LoopCache/Floodgates全B。命令分别保存`paired-ouro-queue.log`、`full-matrix-queue.log`，未测格不报通过。
+- A10原GPU0两环境Ouro Event共12格全部完成，两个进程exit0，分析exit0/errors=[]。B16 old/new AR70.7800/53.3061ms、LCS62.3116/59.1957ms、Hybrid75.5459/69.3173ms，直接复现环境导致AR与LCS周期关系反转；后续冻结服务Event父2412634继续。该数据不参与GPU6候选收益比。
+- A12 B1与B2三模型×两框架共12个controller均exit0。B1 LoopCache仅Ouro两档strict失败（token26），其余R32两档均strict通过；B2 LoopCache官方batch API无paired AR，明确N/A，六格统计pass均与timing输出一致。Floodgates B1/B2全部plain/fixed/cost（OuroB1仅plain/fixed）与其原生AR strict通过。04:54UTC所有参考检查退出、GPU0=0MiB。之后一次同型号A100理论occupancy资源查询exit0/清理0MiB，无新性能数字、无参考源码修改。
+
+- Round6 Gate A七格全部exit0：Ouro LCS/DFlash/DSpark、Raven LCS/DSpark、Huginn原生context4096 LCS/DSpark。各21请求，strict全等分别15/15/13/16/18/18/18；first-divergence全部通过原1-ULP及branch-stop，mixed_depth_execution_verified=True，共享GEMM跨phase证据分别165/136/124/113/121/121次。原始JSON/完整命令/清理快照保留，摘要`GATE_A_R6.csv`。Huginn结束GPU6=0MiB后父2423350已启动正式normal配对；不把联合门禁通过表述成strict完全一致。
+
+- GPU6 paired Ouro normal与Event进程均exit0。四次normal均值：AR B1/16=36.775/278.557，LCS129.260/769.236，DSpark199.618/798.028tok/s；相同GPU6冻结B16 LCS680.756、DSpark701.618，whole分别+13.00%/+13.74%，DSpark比LCS+3.74%。B16 LCS四次strict均8/16，DSpark均16/16；冻结参照具有完全相同strict状态。CSV`PAIRED_OURO_R6.csv`保存范围、原始路径、窗口分子/分母。
+- 独立Event分析exit0/errors=[]：B16候选AR/LCS/DSpark GPU stream56.8596/61.8219/74.7666ms，相邻dispatch57.3921/62.4939/75.4560ms。冻结LCS/DSpark dispatch70.9910/84.2720ms；metadata split每call5.0295/5.1885→0.0553/0.0616ms。GPU基本未变、主要减少周期间host税；每call与每dispatch调用次数分别保留。
+- 初始cohort也改变whole观察窗口分子：LCS1966.5→2032、DSpark1916.5→2032；分子因素+3.33%/+6.03%，窗口时长倒数因素+9.36%/+7.28%。E2E时长分别−3.25%/−3.49%，不能把整个13%以上whole提升写成GPU加速。严格同RID position增量匹配数据`performance/matched-window-accounting.json`。
+- A10 GPU0冻结Event完成后，候选profile父2444471计划三模型两B的20个独立Event/CUPTI进程，Ouro额外DFlash，同一GPU0与原47格waterfall配对；命令`candidate-gpu0-profile-queue.log`。A12 CPU分析父3977485仅等20个exit0后读共享trace，CUDA不可见，不占GPU；任何非零则退出，不将部分trace写成完整成功。此为既定Round6候选验证，无数值源码修改。
+- 对既有20个服务CUPTI格点Other做操作名细分，`OTHER_KERNELS_R3.csv`每行之和与最终WATERFALL_R3的Other核对通过；AR `_fwd_kernel_stage2`归merge，真实`memcpy32_post`是kernel而非GPU runtime memcpy，分开处理。所有细分属于旧Other，不重复相加。数据分析初次分类断言发现这两种名称差异，修正分析后才生成CSV；未改运行时/测量候选。
+- 05:33UTC Ouro完整矩阵六个controller（SGLang四方法、官方LoopCache、官方Floodgates）均exit0，B1/2/4/8/16覆盖完成。LoopCache B1融合入口auto/Cyclic分别85.516/67.148tok/s，两档均在token26与官方eager AR strict分歧；Floodgates B1/2/4通过自身AR strict，B8/16 fixed/cost均有strict差异。所有原始token/退出码保留，采集exit0不代表parity通过。随后GPU6顺序进入Raven，GPU0候选profile也在Raven阶段。
+- 静态追溯精确到`9aefc6d82`：LCS从保留batch改为`split_batch(batch)`，forward也逐请求拆分；`7368fcd62`共享图继续保留该路径。此为已测host开销的源码来源，不是已经完成相邻commit性能二分的净回退点；当前指定历史点实测无B16回退。宽路径Git pickaxe只读检索耗时过长，停止本次本地git子进程后改用定点blame/show得到上述证据，无仓库修改。
+- 05:44UTC候选三模型10个Event进程全部exit0，共20格，`EVENTS_R6_A10_CANDIDATE.csv`与冻结42格单列。原A10 GPU0 Raven16 LCS/DSpark dispatch97.0282/102.2623→88.8757/93.3947ms，Huginn4 129.9109/131.6571→127.6260/129.6813ms，AR基本不变。GPU0还在Huginn CUPTI阶段，不能提前声称已释放。CPU head核对父4009979等待完整waterfall分析退出0后执行，检查每graph GEMM数量和总耗时守恒。
+- 增补历史27格摘要`HISTORY_A10_GPU0.csv`：每格两次、实际SHA/源目录/同卡UUID、native/invariant诊断标签与范围均保留；0ab native B1亦完整测得121.106–121.298tok/s，未漏掉该格。
+- 05:50UTC候选20个Event/CUPTI进程全部exit0，GPU0父2444471结束，`round6_a10_gpu0_candidate_profiles/gpu-after.txt`确认原UUID、0MiB。A12 CPU汇总父3977485与head核对父4009979随后均exit0：40行=20Event+20CUPTI，errors=[]、未舍入闭合误差0；12个AR/LCS格点head数量与总GEMM时间守恒。`WATERFALL_R6_A10_CANDIDATE.csv`保留20行全分项，并修正已知精确kernel名`_fwd_kernel_stage2`的merge归属；Hybrid head未未经验证单拆。A12 GPU0再次确认0MiB。
+- Huginn矩阵AR的B1/2/4/8完成，B16在KV容量24724检查处拒绝，exit1；LoopSpec B1/2/4完成，B8在容量16822检查处拒绝，exit1、B16未派发。不是实际CUDA OOM。按本轮已记录的“最大桶导致小B缺失时单格补齐”验证方案，主队列结束后用同一GPU6、同SHA、同fixture/128/greedy、原脚本既有单batch入口分别复测LoopSpec B8与B16；独立B8服务仅预留至B8 graph/max-running9，保存新配置容量与原失败，不能把小并发结果贴成B8。没有改候选源码或降低质量标准，属于计划内配置对照。
+- Huginn Standalone B1/2/4/8×AR/LCS/Hybrid全12格完成、exit0；LoopCache B1/2/4/8双档完成，B16 auto在原官方prefill路径CUDA OOM，worker exit2。现有worker按auto→Cyclic顺序，因此Cyclic尚未执行，不能把它记为独立OOM或双档完成。原failure.json保留。主队列/Floodgates及已排队single-B补点继续，未在活跃测量中pull新代码。
+
+### Round 7/10 预定计划（Round6队列及单格补测收尾后开始，尚未改源码）
+
+1. **目的**：保证官方LoopCache的两个挡位可独立启动，补齐Huginn B16 auto OOM之后尚未运行的Cyclic，避免前一挡位失败隐藏另一挡位的容量或速度。
+2. **步骤**：给本地官方评测驱动增加显式`--loopcache-methods`选择，默认仍为auto与cyclic；controller将选择完整传入worker，worker仅遍历所选官方method。原auto失败目录不变，独立新输出目录运行Cyclic B16。如当前Floodgates有初始化/模式失败，先按原trace确认是否发生于公共KV分配，不把未运行模式冒称独立测量。
+3. **范围**：仅本任务`bench_official_references.py`及记录/结果文档。官方LoopCache/Floodgates源码、权重、SGLang运行时和数值门禁不变。
+4. **成功标准**：默认CLI行为保持两个挡位，显式cyclic只进入官方Cyclic路径；B16 Cyclic有独立provenance、原始输出或真实OOM、worker退出码、显存归零证据。成功时仍128输出、greedy、eos_ids=()、CUDA Graph、独立warmup/两次timing/单独statistics；不得以少token或小B补点。
+5. **风险**：参数只传controller而未传worker、误覆盖原失败、把不同时期driver SHA与运行时混淆。保存两个SHA及完整命令，旧/新结果单列，检查实际resolved method与配置。
+6. **验证**：Round6全部GPU作业结束后才开始修改；本地AST/CLI选择检查、diff审查→commit/push loopspec-test→A10 ff-only pull核对源码/导入路径→同GPU6单独Cyclic B16。若该路径OOM仍算有效容量观测，不能算性能或parity通过。运行时代码树与8385144d2核对不变，既有Gate A/性能数据保留其原SHA；本轮不把测量入口新增参数冒称新的运行时加速。
+
+### Round 6/10 验证结果（结束）
+- 候选8385144d28353c615e5dc04f7d3a51c379d8074c：Gate A七格exit0、原生mixed-depth/1-ULP/branch-stop通过；GPU0候选20个Event及20个CUPTI格点全部完成并闭合，原GPU0于05:50UTC归0MiB。
+- A10 GPU6完整矩阵队列2428725及单格补测2610038均结束；两个队列末尾快照均0MiB。Huginn LoopSpec独立B8/B16仍在KV容量16822检查失败（均exit1），没有CUDA OOM，也没有输出速度。原多batch失败及独立复测均保留。Huginn Floodgates B1/2/4/8完成，B16 worker真实CUDA OOM（exit2），详细失败阶段按原trace记录，不将未运行挡位伪装为测量。
+- 六方法采集退出码不代表strict parity通过；所有分歧与容量失败进入最终矩阵。Ouro配对四次normal：LCS680.756→769.236、DSpark701.618→798.028tok/s，分别+13.00%/+13.74%；AR不变，DSpark比LCS高3.74%。
+- 06:43UTC GPU6=0MiB，GPU0已被外部PID2631274再次占用；使用此前已存档的05:50UTC释放证明，不终止外部进程，不声称此刻GPU0仍为0MiB。
+
+### Round 7/10（开始）
+- Round6 GPU作业均已退出，按上列六项计划实施，仅增加官方LoopCache挡位选择参数。运行时不变；保留全部Round6原结果及实际源码SHA。
+
+- Round7本地AST、默认auto/cyclic及显式cyclic CLI路由检查exit0；git diff --check exit0。Huginn Floodgates B16原trace定位到RavenBatchEngine.__init__的公共V缓存分配（372MiB申请失败），没有任何模式目录，因此标记公共初始化OOM，fixed/cost未进入执行。

@@ -123,7 +123,9 @@ def loopcache(args, prompts, torch):
         return result
 
     summaries = []
-    for label, method in (("auto", "auto"), ("cyclic", 3 if args.model_kind == "ouro" else 2)):
+    methods = {"auto": "auto", "cyclic": 3 if args.model_kind == "ouro" else 2}
+    for label in args.loopcache_methods:
+        method = methods[label]
         directory = args.output / label
         directory.mkdir()
         config = resolve_config(name, method, 2048, "tuned")
@@ -340,7 +342,8 @@ def controller(args):
         command = [sys.executable, str(Path(__file__).resolve()), "--worker", "--batch", str(batch),
                    "--framework", args.framework, "--reference", str(args.reference), "--model", str(args.model),
                    "--model-kind", args.model_kind, "--fixture", str(args.fixture), "--output", str(directory),
-                   "--repeats", str(args.repeats), "--gpu", args.gpu]
+                   "--repeats", str(args.repeats), "--gpu", args.gpu,
+                   "--loopcache-methods", *args.loopcache_methods]
         env = dict(os.environ, CUDA_VISIBLE_DEVICES=args.gpu, OMP_NUM_THREADS="4", PYTHONDONTWRITEBYTECODE="1",
                    DET="0", SHARE="0", FP32P="1", FUSED="1", PIPE="1", PREFILL="eager", PREFIX="0",
                    GEMM="triton", EXACT1="1", CALIB="0", GEMM_TMAX="64",
@@ -393,8 +396,12 @@ def main():
     p.add_argument("--batches", nargs="+", type=int, default=[1, 2, 4, 8, 16])
     p.add_argument("--batch", type=int)
     p.add_argument("--repeats", type=int, default=2)
+    p.add_argument("--loopcache-methods", nargs="+", choices=("auto", "cyclic"),
+                   default=["auto", "cyclic"], help="Official modes to acquire independently")
     p.add_argument("--worker", action="store_true")
     args = p.parse_args()
+    if len(set(args.loopcache_methods)) != len(args.loopcache_methods):
+        p.error("LoopCache methods must be unique")
     args.output, args.reference = args.output.resolve(), args.reference.resolve()
     if args.repeats < 1 or any(b not in (1, 2, 4, 8, 16) for b in args.batches):
         p.error("Expected positive repeats and B in 1/2/4/8/16")
