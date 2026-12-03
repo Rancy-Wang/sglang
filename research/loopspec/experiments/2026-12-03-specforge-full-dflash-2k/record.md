@@ -361,3 +361,12 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - Raven A10 GPU0五档AR/DFLASH均完成计时。DFLASH B1/2/4/8/16 whole_decode均值38.72799/66.33442/124.47175/154.64945/212.22717tok/s，对应同卡AR speedup1.15084/0.98614/0.95463/0.64828/0.50555。B8两次repeat均6/8请求匹配，第3和7号请求在0-based第7token首次分歧（AR353、DFLASH9）；其余四档全部repeat通过。低接受率和批量减速如实保留，不能宣称普遍加速或全档greedy无损。
 - A10 node relay已结束，Inkling benchmark exit1是cwd不在Git仓库导致git rev-parse HEAD失败，尚未开始GPU测试；原日志ouro-aligned-a10-relay/benchmark-inkling.log保留。无需源码更改：从固定r13仓库cwd执行完全相同脚本/参数，使用新输出TASK_ROOT/final-a10-gpu0-inkling-cwd，日志同名.log，父3712757；启动前八卡0MiB、无compute进程、RAM约1.9TiB可用并检查端口。仅修正执行目录，不伪计新源码候选、不覆盖失败目录。
 - Ouro参数白名单修复仍等待已提交的第14轮授权，不反复询问，也不改profile规避。现有Huginn和Inkling评测继续。
+
+### 现有评测全部结束与报告归档（2026-12-04 02:10+08）
+
+- 无新增源码候选，仍13/13。聚合60格原始result.json，生成RESULTS.md、MATRIX_DFLASH_2K.csv、GREEDY_DIVERGENCES.csv、REFERENCE_COMPARISON.csv、VALIDATION_TOKEN_POSITIONS.csv；使用临时报告生成器与bundled Artifact Tool写入/检查表值，按用户明确要求仅交付CSV和Markdown，不生成额外xlsx。此为已有结果分析，不更改运行行为或消耗/重置代码轮次。
+- 60格中33格完成计时、25格启动/计时包装错误、2格KV容量拒绝。20个DFlash格点中14格有计时，5格greedy exact、9格strict mismatch；5格Ouro白名单启动失败，Huginn B16容量拒绝。56个逐请求首分歧完整列出，失败数值留空，不以0伪造。两次均值/min/max与原repeat逐项核对，15-slot计数、127×B/cycles、同GPU同框架AR比通过独立数据检查；Inkling首分歧由原output_ids重新计算并与已有parity汇总一致。
+- Huginn B2/4两次均全部分歧，B8每次4/8匹配；B1通过。B16 AR容量24724、DFLASH22152，要求34880，均configured_kv_capacity_limit。Inkling DFlash五档均有分歧，匹配合计0/2、2/4、4/8、8/16、16/32；所有档位均慢于同引擎AR。尚无逐首分歧数值归因，不预断为BF16舍入。
+- Inkling四种对照方法LCS_v2/LCSH/LoopCache/Floodgates五档全部NameError: torch is not defined。只读定位bench_inkling_dflash_2k.py:LegacyTrace.instrument：inspect.getsource会unwrap，而function.__globals__与getsourcefile仍取torch装饰wrapper，编译时namespace错误。下一候选建议用inspect.unwrap取得统一源函数/全局命名空间/文件，再用装饰函数CPU契约及每方法GPU冒烟验证，保留原引擎数学与原失败日志。该问题不同于已修正的运行cwd；不能通过远端monkeypatch绕过轮次纪律。原第14轮请求只针对Ouro，新候选需明确涵盖此额外计时包装修复；未获授权前不修改。
+- 原始聚合JSON留在TASK_ROOT/round13/completed-evaluation-audit.json，SHA256=395a8582293fd5cc4bcaf67e456e3abd9e6f0835be4f2081c5d6635eef107291。evidence/round13/completed-evaluation-summary.json保留完整计时/计数/provenance/异常/已记录parity，仅省略原始token/events/cycles数组；完整原件不删。新增report-data-audit.json保存行数及检查结果。
+- A10/A12于2026-12-03T18:10:27Z再次核验八卡均0MiB且无compute进程，RAM各约1.9TiB available。final-resource-check.json保留UUID/内存/swap与退出码。既定训练和评测均结束，专属SSH主连接保留。当前全部权重已交付，但Ouro与Inkling对照评测需源码修复，尚未完成任务验收；不把训练预算完成误称充分收敛。

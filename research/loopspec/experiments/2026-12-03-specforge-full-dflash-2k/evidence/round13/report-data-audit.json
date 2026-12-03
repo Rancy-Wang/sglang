@@ -1,0 +1,23 @@
+{
+  "captured_utc": "2026-12-03T18:03:27.211182+00:00",
+  "raw_sha256": "395a8582293fd5cc4bcaf67e456e3abd9e6f0835be4f2081c5d6635eef107291",
+  "records": 60,
+  "measured": 33,
+  "startup_or_wrapper_errors": 25,
+  "kv_capacity_limits": 2,
+  "dflash_cells": 20,
+  "parity_exact_cells": 5,
+  "parity_mismatch_cells": 9,
+  "divergent_requests": 56,
+  "checks": [
+    "60 unique cells",
+    "two repeats per measured cell",
+    "summary means match repeats",
+    "15 slots per verify cycle",
+    "gamma excludes prefill token",
+    "accept rate numerator/denominator",
+    "same GPU/framework paired AR speedup",
+    "Inkling parity independently recomputed from output IDs",
+    "failure metrics left blank"
+  ]
+}
