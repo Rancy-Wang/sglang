@@ -1,0 +1,5 @@
+/homes/ruoxi07/repo/SpecForge/specforge/modeling/draft/llama3_eagle.py:34: UserWarning: flash_attn is not found, falling back to flex_attention. Please install flash_attn if you want to use the flash attention backend.
+  warnings.warn(
+[transformers] The `check_model_inputs` decorator is deprecated in favor of `merge_with_config_defaults`.
+Set TORCH_CUDA_ARCH_LIST to 8.0
+{"queue_BF16_exact": true, "out_of_order_responses_ordered": true, "remaining_payloads": 0, "schedule_steps": 10000, "warmup_steps": 400, "peak_lr": 0.0006000000160638094, "peak_overshoot": 1.60638094623064e-11, "max_curve_absolute_error": 1.60638094623064e-11, "curve_relative_tolerance": 1e-07, "curve_absolute_tolerance": 1e-14, "negative_controls_rejected": 4, "final_lr": 0.0}

@@ -326,3 +326,14 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 4. 成功标准：队列BF16/乱序结果/回收测试仍exact；学习率10000步逐值符合原公式到合理浮点精度、warmup400/末值0、错误步数或曲线不能通过；三模型新拓扑L3072反向/恢复SHA一致。正式运行新目录、global6/8、无旧optimizer恢复。
 5. 风险：放宽峰值检查掩盖错误曲线；以逐点解析曲线、阶段单调和精确末步消除，仅容纳已测1.606e-11调度器衔接偏差。保留Round12脚本exit1证据；不把不同候选的测试伪报为当前SHA新跑。
 6. 验证：本地AST/CPU预算和manifest契约/diff；待Round12所有GPU进程退出再commit/push/远端同步；远端完整queue+LR验证及必要新候选GPU门禁；对未变训练代码保留文件hash与先前执行SHA，可明确复用其测试证据。全门禁核实后部署固定Git checkout的A10/A12 node relay并确认真实训练step日志。
+
+### Round13验证完成与正式调度部署
+
+- 最终候选4c19ddd28fa08f697ab5db64320e3eabc04458d9已commit/push并远端ff-only同步；固定训练checkout为/homes/ruoxi07/repo/sglang-dflash-01a23b07-r13。相对Round12仅record.md及verify_pool_cpu.py改变，训练/target/pool源码逐文件hash保留，未重复声称在Round13 SHA上新跑GPU测试。
+- 六项本地CPU单测、AST及diff-check通过。远端round13/pool-cpu.log exit0：队列BF16 exact、乱序响应正确复原、payload回收；10000点曲线最大绝对误差1.60638094623064e-11，400步warmup、最终LR0，四种错误曲线均拒绝。容差为rel1e-7/abs1e-14，保留原调度器不改训练超参。
+- 三模型Round12 initial/resume全部exit0，L3072、SHARD_GRAD_OP、无CPU offload且原生CUDA缓存；step3模型及loss/grad_norm/LR/validation精确一致。Raven SHA e37986c0e30c5f59ecc54b33cc5d71929df28b81367ecd41932789f81590787b；Huginn d37a8e0b068047ce2bef3cefe4b35d03e80ea72efd29667231f7a7f40aefe7bf；Inkling 82756525c7278e2cb17d7ad515d7bbd6eb48eff41072161f254d9d9d5d29507b。全部结束后A10/A12八卡0MiB。Inkling Trainer实测保留显存约63GiB，不能引用预估<25GiB；本次完整L3072/batch2反向未OOM。
+- 全部历史六项artifact再次核验SHA，更新当前target_io及eight_gpu_backward_resume证据到新拓扑；新gates与resume报告为TASK_ROOT/round13/{raven,huginn,inkling}-{full-gates,resume-report}.json。明确区分旧生产推理gate与本次训练topology gate，最终128token评测尚未运行。
+- 2026-12-03T12:26:09Z两个持久node relay启动：A10父3236711，A12父843929；日志TASK_ROOT/ouro-aligned-a10-relay.log、ouro-aligned-a12-relay.log；状态各自同名目录/state.json，训练日志train-raven.log/train-huginn.log。A10按Raven→Inkling，A12 Huginn；每次launcher现场核验整机空闲并记录before.json。此次为新目录干净初始化，无--resume旧学习率。12:26:38Z仍在加载阶段，暂未把launch事件冒称已完成optimizer step。
+- heartbeat specforge-2k更新为13/13预算、固定checkout、新拓扑与新日志；不重复启动已存在relay，最终评测逐格审计。未授权第14轮。
+
+- 12:27:06Z Raven、12:27:44Z Huginn均写入mode=full/start，分别训练源1338895/1339548、验证1328/1327；total_steps10000、warmup400、global8/6、accum1、SHARD_GRAD_OP均从正式日志核实。12:29:15Z实际optimizer step Raven218、Huginn46，loss/梯度有限；Raven最近100步均0.5605秒，Huginn含启动的前46步均1.9677秒且最近一步1.533秒，尚不据短窗口承诺完整ETA。正式启动快照（含GPU UUID/内存/端口检查）evidence/round13/formal-start-snapshot.json；Inkling正式训练尚未开始，由A10 relay等待Raven完成后接棒。

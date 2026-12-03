@@ -1,0 +1,44 @@
+{
+  "native_feature_alignment": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round9-a12/inkling-bridge/bridge-report.json",
+    "sha256": "27b5a8c83da6ca4b534e8d292a529a177aab93cbbb7d74aeaa0c5de79ccc2652"
+  },
+  "target_io_alignment": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round12-a10/inkling-resume/metrics.jsonl",
+    "sha256": "ea03e709040dfe1d22855fd400ba61efc73b487e60748a5f2d0f9a6ef6e82056"
+  },
+  "single_gpu_backward": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round9-a12/inkling-single/metrics.jsonl",
+    "sha256": "abdef77da4269d783316a15a9a9ffd082015d533b3ba277b4a36d9463a1f73a1"
+  },
+  "eight_gpu_backward_resume": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round13/inkling-resume-report.json",
+    "sha256": "945513d88b4c37a266e392ad902d02e69b32173a861091cdcf5b083c75401c45"
+  },
+  "production_dflash_load": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-service-gate/DFlash/L2048-B2/result.json",
+    "sha256": "8a470467f3cfc615f4342ee4da3d0c1f6d7ee251ef98e7b323779b8b22157613"
+  },
+  "greedy_parity": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round10-a12/inkling-service-gate/DFlash/L2048-B2/result.json",
+    "sha256": "8a470467f3cfc615f4342ee4da3d0c1f6d7ee251ef98e7b323779b8b22157613"
+  },
+  "draft_config_sha256": "717f717dc01570237450d8af2cc0dca3e4063f4c27f2a31527c3387e369bfcc3",
+  "sglang_sha": "4c19ddd28fa08f697ab5db64320e3eabc04458d9",
+  "saved_tensor_offload": "none",
+  "required_environment": {
+    "PYTORCH_NO_CUDA_MEMORY_CACHING": "unset"
+  },
+  "schedule_and_queue": {
+    "passed": true,
+    "artifact": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/round13/pool-cpu.log",
+    "sha256": "9911cf73e351a13394dc62857b1567657c4e6353dc551bf98b9388c803e39da2"
+  },
+  "note": "Runtime identical to Round12 GPU-tested candidate; Round13 changes only CPU validation and record. Historical feature/production parity artifacts retain original source provenance. Final 10K training and full 2K evaluation are not yet complete."
+}
