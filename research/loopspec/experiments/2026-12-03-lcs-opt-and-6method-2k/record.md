@@ -3,7 +3,7 @@
 - 分支：`loopspec-test`（基线提交 `ee046d7e31`）
 - 实验机器：`A10` (`a10.mit.edu`, `ruoxi07`, 8× NVIDIA A100-SXM4-80GB)
 - 远端代码库：`/homes/ruoxi07/repo/sglang-lcsv2-bf16`
-- 预算上限：10 轮（当前：`7/10` 开始；Round6验证结束；下文各轮原始历史状态保留）
+- 预算上限：10 轮（当前：`7/10` 已结束；无Round8候选；下文各轮原始历史状态保留）
 
 ## 六项修改计划
 
@@ -270,3 +270,16 @@
 - Round6 GPU作业均已退出，按上列六项计划实施，仅增加官方LoopCache挡位选择参数。运行时不变；保留全部Round6原结果及实际源码SHA。
 
 - Round7本地AST、默认auto/cyclic及显式cyclic CLI路由检查exit0；git diff --check exit0。Huginn Floodgates B16原trace定位到RavenBatchEngine.__init__的公共V缓存分配（372MiB申请失败），没有任何模式目录，因此标记公共初始化OOM，fixed/cost未进入执行。
+
+- Round7提交53160ab1f55bcce5084783222b64b843c37b6532，push与A10 ff-only pull exit0；git diff 8385144d2 HEAD -- python/sglang为空，运行时树不变，导入路径核对。Cyclic-only命令及环境完整保存于`round7_a10_gpu6/queue.log`与worker launch/provenance。
+
+### Round 7/10 验证结果（结束）
+
+- 提交53160ab1f55bcce5084783222b64b843c37b6532；本地AST/CLI路由/diff检查exit0，push及A10 ff-only pull exit0，运行时tree与8385144d2一致。
+- 命令：`CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 PYTHONPATH=<hf457-kernels>:<hf457>:<sglang/python> <venv/python> -u research/loopspec/experiments/2026-12-03-lcs-opt-and-6method-2k/bench_official_references.py --framework loopcache --reference /homes/ruoxi07/repo/LoopCache-official --model /homes/ruoxi07/models/Huginn-3.5B --model-kind huginn --fixture /homes/ruoxi07/lcs-lcsh-20261202/e38/huginn-reference-fixture.json --output /homes/ruoxi07/experiments/loopspec/2026-12-03-lcs-opt-and-6method-2k/round7_a10_gpu6/official-loopcache-huginn-cyclic --gpu 6 --batches 16 --loopcache-methods cyclic`；完整展开环境和命令在queue.log/launch.json/provenance.json，沿用已核对CUDA13/compat。
+- worker PID对应父队列2687333，实际resolved method2/Cyclic、graph_enabled=True，warmup prefill的norm_2 FP32临时量84MiB申请CUDA OOM，worker exit2。controller exit0表示采集失败账本/显存清理成功，不是性能或parity通过。旧auto失败保留，未再将Cyclic标为未执行或推断OOM。
+- `round7_a10_gpu6/official-loopcache-huginn-cyclic/B16/gpu-after.json`与`gpu-after.txt`确认同GPU6 UUID、0MiB；06:47UTC再次复核0MiB，无本任务benchmark/launch_server进程或服务端口。原GPU0已于05:50UTC归零，后来由外部ruitaol PID2631274等占用，不终止。A12 GPU0于06:47UTC复核0MiB。
+- 最终只读汇总170条：160 measured、7 failed（5 KV容量拒绝+2独立LoopCache OOM）、3 not_run_after_worker_failure（Floodgates公共初始化OOM）。主CSV保留两次范围、strict账本/未暴露指标、失败、实际SHA及源路径；28个成功LoopCache挡位statistics均匹配timing输出。数据汇总不构成新源码候选。
+- 最终交付PROFILE_DIAGNOSIS.md、MATRIX_A10_GPU6.csv、comparison_2k.csv及各专门waterfall/accounting/history表；另提供RESULTS.md阅读入口。没有将所有2K strict差异写成通过，没有将容量失败写成速度0，没有跨GPU/环境计算优化加速比。原Gate A与指定Gate B采集完成；未通过/未裁定范围如实列出。结束本任务迭代于7/10，正式loopspec分支不变。
+
+- 最终只读校验：67行CUPTI闭合式未舍入误差0；矩阵170个唯一键、160条均两次计时、fixture hash无缺失、LoopCache28条统计与计时输出一致；CSV结构及git diff --check均exit0。最终提交仅文档/数据，未开启Round8或重复未改变运行时的GPU测试。

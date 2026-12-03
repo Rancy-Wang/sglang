@@ -1,6 +1,6 @@
 # A10 同卡 Profile 与历史回溯
 
-状态：Round 6/10，候选8385144d2（运行时host优化来自767620a9b）。Gate A七格全部通过原1-ULP、branch-stop及真实mixed-depth联合门禁；正式Gate B与完整六方法矩阵正在A10 GPU6采集。47个A10 CUPTI格点已闭合，30个AR/LCS格点进一步拆出lm_head；A10同卡两环境Event已复现周期关系反转。冻结参照运行时为Round1（34878c3e9），候选与A12补充数据分别标注。
+状态：Round 7/10结束。SGLang候选8385144d2（运行时host优化来自767620a9b），官方挡位独立补测驱动53160ab1f；两者运行时树相同。Gate A七格全部通过原1-ULP、branch-stop及真实mixed-depth联合门禁；Gate B指定点和完整矩阵已采集，容量拒绝、OOM及strict分歧分别保留，不能概称全矩阵正确性通过。67个A10 CUPTI格点已闭合，42个AR/LCS格点进一步拆出lm_head；A10同卡两环境Event已复现周期关系反转。冻结参照运行时为Round1（34878c3e9），GPU0/GPU6/A12证据分别标注。
 
 ## Gate A：原生CDB与数值门禁
 
@@ -59,7 +59,7 @@ LCS/DSpark分别减少8.50/8.82ms调度周期，GPU stream仅变化约0.16/0.24m
 
 长尾掉批仍在：候选LCS live/whole窗口为2.2367/2.6416s，DSpark1.7254/2.5463s。rep0每请求验证cycle分布，冻结LCS为36×4、37×4、41×3、46×4、49×1；候选为36/37/41/46各4。冻结DSpark为23×4、25×2、28×2、33×3、34×1、39×3、40×1；候选为23/28/33/39各4。这一真实部分批次损失必须与Standalone `sum(committed)>=B*128`停止分开。原Standalone AR从cached首token再跑128 decode步，质量账本129 token；B1 LCS/Hybrid账本131/134，吞吐只计新committed，不能贴成逐请求恰好128的输出通过。
 
-本节数据完成不代表整个Gate B矩阵已经完成；其余模型/批量和官方参考继续采集。候选没有修改attention/GEMM/Markov数值实现。
+本节采用独立四次重复；完整矩阵另用两次重复，二者不能混成六次同一批实验。候选没有修改attention/GEMM/Markov数值实现。
 
 ### 原A10 GPU0：三模型Event复核
 
@@ -132,7 +132,73 @@ CUPTI与span/event节点有扰动；这些Event区间不能代替前文无CUPTI 
 - **比较范围**：SGLang主列为whole decode，另列live和E2E；LoopCache主列为官方decode，另列prefill+decode与同步调用时间；Floodgates主列为官方decode，另列完整drain边界。不能把这些边界直接视为严格相同E2E吞吐。R32 SGLang/Floodgates使用position seed0，LoopCache保留官方request-bank seed1234，历史Standalone保留显式state pool seed20261201；即使prompt相同，也不能声称跨实现latent状态完全相同。每种路径分别与自身AR对比。
 - **质量及失败**：acquisition exit0仅表示完成采集；所有strict分歧、OOM、容量拒绝与未导出的统计分别记录。Gate A的1-ULP/branch-stop结论限于其21请求负载，不自动覆盖矩阵内每个2K输出。官方库不原生导出的batch AR parity明确为N/A。
 
-Ouro官方矩阵已经完整采集：LoopCache B1 auto/Cyclic均在token26与官方AR严格分歧；Floodgates B1/2/4 fixed/cost匹配自身AR，B8/16两种spec策略均存在严格分歧。这些结果不因吞吐较高而被过滤，也不被称为无损通过。其余模型的最终表在采集结束后汇总。
+Ouro官方矩阵已经完整采集：LoopCache B1 auto/Cyclic均在token26与官方AR严格分歧；Floodgates B1/2/4 fixed/cost匹配自身AR，B8/16两种spec策略均存在严格分歧。这些结果不因吞吐较高而被过滤，也不被称为无损通过。Raven B1 LoopCache双挡均strict匹配自身AR；Huginn B1结果及全部batch列在最终矩阵，未导出的batch parity保持N/A。
+
+## 最终矩阵与Gate B（A10 GPU6）
+
+完整账本见 [MATRIX_A10_GPU6.csv](MATRIX_A10_GPU6.csv)（170条），主表见 [comparison_2k.csv](comparison_2k.csv)（15行）。170条包含60个SGLang格点、30个LoopCache挡位、44个Floodgates挡位及36个Standalone格点；160条完成两次计时，5条KV容量拒绝、2条LoopCache独立OOM、3条Floodgates公共初始化OOM后未进入模式。**完成采集不等于160条均通过正确性。** 每条保留原始路径、driver/implementation SHA、fixture hash、两次范围、质量账本和失败；Standalone来自原实验函数，没有对应独立Git implementation SHA，driver SHA与函数路径另存。
+
+下表单位tok/s，均值取两次，不筛选最快样本。SG列为whole decode；LC/FG为官方decode窗口。†表示至少一次与自身AR strict不一致，尚未逐点1-ULP裁定；‡表示官方batch API未导出paired AR，不能写作通过；无标记的已测格点strict一致。OOM不填零吞吐，不删除该行。表用于并列展示各实现的原生decode口径，不能将不同窗口的比值称为严格相同E2E加速比。
+
+| 模型/B | SG AR | LoopSpec | LCS | LCSH-DS | LC auto | LC Cyclic | FG fixed | FG cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ouro/1 | 36.94 | 102.18 | 128.71 | 199.50 | 85.52† | 67.15† | 180.67 | — |
+| ouro/2 | 72.48 | 149.49† | 240.34 | 295.79 | 87.31‡ | 84.74‡ | 439.41 | 442.81 |
+| ouro/4 | 126.41 | 181.29† | 334.19† | 356.13† | 139.41‡ | 141.74‡ | 550.88 | 553.48 |
+| ouro/8 | 197.81 | 205.17† | 520.37† | 654.94† | 183.92‡ | 232.77‡ | 645.88† | 715.30† |
+| ouro/16 | 277.68 | 254.04† | 769.85† | 796.94 | 247.11‡ | 345.65‡ | 769.59† | 936.61† |
+| raven/1 | 33.45 | 118.28 | 174.57 | 162.06 | 123.50 | 72.96 | 217.02 | 217.45 |
+| raven/2 | 66.52 | 164.13 | 321.15 | 315.34 | 146.93‡ | 88.30‡ | 401.21 | 421.96 |
+| raven/4 | 129.63 | 219.63 | 557.92† | 509.48† | 148.78‡ | 168.81‡ | 491.95 | 530.68 |
+| raven/8 | 236.31 | 267.01 | 912.79 | 837.14 | 187.79‡ | 293.51‡ | 807.08 | 877.22 |
+| raven/16 | 415.75 | 314.82† | 1192.95† | 1076.41 | 201.29‡ | 453.74‡ | 1030.90† | 1261.52† |
+| huginn/1 | 12.57 | 39.12 | 65.89 | 61.79 | 25.64 | 48.53 | 63.83 | 64.45 |
+| huginn/2 | 23.92 | 41.89† | 80.82† | 75.32† | 34.29‡ | 47.08‡ | 78.26 | 83.05 |
+| huginn/4 | 42.54 | 56.28† | 124.94† | 123.16† | 48.39‡ | 80.78‡ | 96.75 | 106.06 |
+| huginn/8 | 73.89 | KV容量不足 | 200.03† | 198.09† | 63.86‡ | 112.48‡ | 151.81† | 175.48 |
+| huginn/16 | KV容量不足 | KV容量不足 | KV容量不足 | KV容量不足 | OOM | OOM | 初始化OOM | 初始化OOM |
+
+LoopCache在B1走官方单批融合路径；2K auto解析为M1，Cyclic为Ouro M3/R32 M2。28个成功挡位的独立statistics输出全部与timing输出一致，accept_rate为N/A，不累计飞行中replaced。Huginn B16 auto（driver8385144d2）和独立Cyclic（driver53160ab1f）各自warmup prefill在norm_2的FP32临时量申请84MiB时OOM；显存仅余58.94MiB。Cyclic配置已核对requested=2、resolved.method=2、graph_enabled=True，但OOM发生在graph运行之前，不能声称该格完成CUDA Graph性能测量。两次worker exit2，controller exit0表示失败记录与清理完成。
+
+Huginn SGLang B16的AR/LCS容量24724、DSpark24059，LoopSpec B8/16容量16822，均在admission检查拒绝。独立B8/B16服务复测也失败，保存原尝试与独立配置。Floodgates B16在RavenBatchEngine公共V缓存初始化申请372MiB时OOM；plain/fixed/cost均未执行，表中两种spec挡位共享这一初始化失败证据，不能冒称三次独立OOM。未调小B、上下文或输出预算来填充失败格。
+
+### 官方decode与完整调用边界
+
+为避免把遗漏最后drain的官方decode窗口当作同口径服务速度，下表另列同步完整调用（统一B×128输出除平均调用时间，包含prefill；SG包含HTTP/服务开销，LC/FG包含其API实际图准备和最后输出处理）。LC/FG各取前表native decode最快的成功挡位并注明，不能把该选择改称完整调用最快。FG drain后decode来自同步外层wall减官方prefill，仍包含该API的其他调用开销，原始时间全部在CSV。
+
+| 模型/B | SG DSpark完整请求 tok/s | LC选用挡位：官方decode / 同步完整调用 tok/s | FG选用挡位：官方decode / drain后decode / 同步完整调用 tok/s |
+|---|---:|---:|---:|
+| ouro/1 | 96.72 | auto: 85.52 / 56.68 | fixed: 180.67 / N/A* / 105.49 |
+| ouro/16 | 159.66 | cyclic: 345.65 / 170.12 | cost: 936.61 / 929.47 / 281.06 |
+| raven/1 | 113.63 | auto: 123.50 / 78.60 | cost: 217.45 / 217.40 / 134.56 |
+| raven/16 | 309.48 | cyclic: 453.74 / 192.54 | cost: 1261.52 / 1257.78 / 273.20 |
+| huginn/1 | 41.02 | cyclic: 48.53 / 25.91 | cost: 64.45 / 64.45 / 39.43 |
+| huginn/4 | 61.75 | cyclic: 80.78 / 41.96 | cost: 106.06 / 105.93 / 51.62 |
+
+*Ouro B1官方引擎不返回prefill分项，故normal pass的drain后decode为N/A；独立boundary-diagnostic.json保存prefill测量，不混入无hook计时列。完整调用包含prefill/setup，与稳态decode排名可以不同；既不能用native decode漏计drain，也不能用某框架每调用重建图的setup成本声称其GPU steady-state更慢。质量标记沿用主表。
+
+### Gate B指定点与Standalone
+
+以下12个模型/B组合的AR/LCS/Hybrid三方法均测得，Standalone与SGLang都固定GPU6和当前环境，每格两次。Standalone仍采用原聚合提交停止，SG逐请求128输出；原Hybrid drafter与SG DSpark也不是跨实现同一权重声明。strict/短输出账本见CSV，不把相同prompt等同于相同R32 latent。
+
+| 模型/B | Standalone AR / LCS / Hybrid | SG AR / LCS / DSpark whole | SG LCS / DSpark live |
+|---|---:|---:|---:|
+| ouro/1 | 43.44 / 146.57 / 208.66 | 36.94 / 128.71 / 199.50 | 128.71 / 199.50 |
+| ouro/4 | 140.80 / 403.82 / 475.00 | 126.41 / 334.19 / 356.13 | 368.47 / 457.92 |
+| ouro/8 | 217.23 / 628.44 / 706.72 | 197.81 / 520.37 / 654.94 | 581.98 / 704.04 |
+| ouro/16 | 299.08 / 847.91 / 911.62 | 277.68 / 769.85 / 796.94 | 812.84 / 864.40 |
+| raven/1 | 25.03 / 120.44 / 117.84 | 33.45 / 174.57 / 162.06 | 174.57 / 162.06 |
+| raven/4 | 83.52 / 394.09 / 373.18 | 129.63 / 557.92 / 509.48 | 565.88 / 523.72 |
+| raven/8 | 136.10 / 618.89 / 566.93 | 236.31 / 912.79 / 837.14 | 924.37 / 853.97 |
+| raven/16 | 250.89 / 987.26 / 885.16 | 415.75 / 1192.95 / 1076.41 | 1210.42 / 1096.20 |
+| huginn/1 | 11.44 / 57.75 / 52.03 | 12.57 / 65.89 / 61.79 | 65.89 / 61.79 |
+| huginn/2 | 21.44 / 82.16 / 78.59 | 23.92 / 80.82 / 75.32 | 94.86 / 95.06 |
+| huginn/4 | 39.02 / 132.69 / 125.57 | 42.54 / 124.94 / 123.16 | 147.84 / 141.98 |
+| huginn/8 | 67.70 / 218.31 / 211.16 | 73.89 / 200.03 / 198.09 | 235.63 / 220.54 |
+
+Ouro16本表两次复测DSpark796.94 > LCS769.85；独立四次冻结/候选配对为798.03 > 769.24，均满足用户指定的顺序。对本表同卡Standalone，SG whole LCS低9.20%、DSpark低12.58%；Raven16 LCS/DSpark分别高20.83%/21.61%。这些是明确保留停止/latent/drafter差异的原生吞吐差距，不能代替算法质量等价或相同停止下的加速比。Huginn B≥2的whole仍低于Standalone，而满批live更高，前文matched-window accounting给出了长尾掉批解释。
+
+Gate A七格通过并不覆盖这些2K strict差异；本任务没有把矩阵全部判为“无损通过”。在要求每个矩阵点严格等价后才发表统一速度排名的情形，仍需逐点相同前缀logits裁定及统一R32初始状态。当前提供完整证据，不修改官方算法或削弱门禁来消除差异。
 
 ## A10 GPU6 独立配对基线（Round5前）
 
@@ -208,9 +274,9 @@ MQ combined输出另与同数学输入的FP32 attention参考比较（不计入�
 4. 69.5ms是全程gamma与live-B吞吐反推值；不是直接event周期。AR57.3ms也由吞吐反推，二者统计窗口有差异。实测waterfall必须另取同批同周期。
 5. 当前已取回的Git refs中没有`2026-12-01-lcsv2-bf16`或`2026-10-29-cdb-v2`同名分支，按对应实验目录的提交历史核查。前者`report.md`明确记录LCS checkout5eae4d46b的运行时树等同0ab88db24，AR/其他服务对照使用55bd66a5b，TP2、512输出及invariant路径；后者主`results.md`为9bf97cdca、X5 RTX5090、非Thinking及正常EOS。之后17b55e656/314f62a6d新增的Thinking检查属于独立`2026-10-29-thinking-batch-profile`任务，不能混作同A10/同2K fixture的历史对照。正式`loopspec`及`origin/loopspec`均保持82a851f6fe12c6e17354054fd7b160594f203b66，其speculative树包含LoopSpec但没有LCS worker；本任务仅沿`loopspec-test`推进。
 
-## 待测交付
+## 历史定位的证据边界
 
-历史指定SHA同卡重测已完成，未观察到所指定区间的B16回退；不能给没有证据的退化区间编造二分结论。事件校准、同窗口accounting、coalesce/SSE消融与显式真实晚到mixed-phase配对已完成；Gate A七格通过，host候选正在完成Gate B及官方六方法完整矩阵。未测项不得标通过。
+历史指定SHA同卡重测已完成，未观察到所指定区间的B16回退；不能给没有证据的退化区间编造二分结论。事件校准、同窗口accounting、coalesce/SSE消融与显式真实晚到mixed-phase配对已完成；Gate A七格通过；Gate B及官方矩阵结果见前文。没有测得的相邻历史commit净性能变化、未逐点裁定的2K输出1-ULP及未分离的Hybrid head耗时仍明确保留为局限。
 
 ### 资源变更与结果分层
 
@@ -567,3 +633,11 @@ Event测量的host间隔也随主机负载/调度变化；以上不是原69.5ms�
 2. **相同新环境下，多行推测GPU周期本来就比AR长。** A10 CUPTI已闭合到额外GEMM/head行和tail merge；A12独立Event确认Standalone约+5.69ms、SGLang约+5.08ms。微基准没有发现Ouro paged MQ比原contiguous MQ有数量级退化。
 3. **冻结SGLang额外存在约8.19ms的周期间开销差。** A12 LCS相邻dispatch减stream约8.72ms，AR约0.53ms。LCS中metadata拆分约4.87ms和逐请求结果处理约1.91ms是实测大项，余项不强行归类。这曾构成Round5 host优化的依据；文首A10 GPU6配对结果已验证候选将LCS周期间剩余开销降至0.672ms。
 4. **原69.5ms是混合计时窗口反推值，不是直接测得的GPU周期。** 全请求gamma、live-B窗口、长尾掉批和SSE事件边界需分开；日志锯齿本身也不能证明永久错相。这里没有把A12诊断冒充原A10计时的精确复现。
+
+## 交付与资源释放
+
+运行时优化提交767620a9b，最终门禁/主矩阵driver8385144d2，独立官方Cyclic补测driver53160ab1f；后续文档提交不改变上述测量SHA。正式loopspec保持82a851f6fe12c6e17354054fd7b160594f203b66，官方参考tracked diff为空。所有源码均本地提交后经origin loopspec-test push及A10 ff-only pull同步；远端没有直接编辑运行时。
+
+原A10 GPU0在05:50UTC完成后已归0MiB，证据`round6_a10_gpu0_candidate_profiles/gpu-after.txt`；06:43UTC外部用户ruitaol重新占用GPU0–3，不终止其任务。最终GPU6在06:47UTC再次核对0MiB，无本任务服务/benchmark进程及32301/32601端口。A12补充GPU0在06:47UTC再次核对0MiB。X5/A10/A11/A12/A13持久连接保持，不将后来外部占用称为本任务泄漏或谎报此刻所有卡空闲。
+
+保留的局限：未测得指定历史点之间的净性能退化，不能伪造相邻commit二分；部分2K strict差异未逐点做1-ULP判定；Hybrid head未脱离总GEMM可靠单拆；子scope event存在扰动；未取得硬件实测achieved occupancy（提供编译资源和CUDA理论驻留上限）；旧timeline单测的长度外scratch断言在冻结参照与候选同样失败。attention/Markov微基准候选未进入生产，不宣称其synthetic收益为模型收益。当前主瓶颈优化和所列门禁/测量在7/10轮结束，没有消耗不必要的第8–10轮。
