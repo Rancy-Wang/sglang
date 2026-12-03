@@ -269,3 +269,11 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 工具拒绝仅发生于向旧交互PTY写命令；空读原session正常。各专属ControlMaster -O check确认存活，经显式限定命令的复用通道exec_command允许读取，未新建认证连接。按技能允许的已确认ControlMaster额外通道继续，每主机顺序执行。
 - 11:38Z Raven2091、Huginn49步仍运行，loss/梯度有限。A11/A13均无任何0MiB GPU，暂时不能启动Ouro单卡配对或Inkling整机训练。
 - 远端共享SGLang干净loopspec-test@2f729feec5；Ouro交付config/model/manifest三hash与迁移记录完全一致，metadata.global_step实值10000。
+
+### Round11已完成的验证与持续执行状态
+
+- 候选856282bcc747fc6a06f8a0ef5330311f2dfea96e已push及远端ff-only pull；CPU契约在spec Python远端再次exit0，真实Ouro export-manifest读取结果(10000, [metadata.global_step])。SGLang环境import实际评测驱动、构建B1/2/4/8/16各AR/DFLASH共10组命令通过，显式保留optimized、TP1与block16；此为CPU接线检查，不代替GPU兼容性/性能结论。
+- 在共享checkout更新前，经Git创建Inkling固定工作树/homes/ruoxi07/repo/sglang-dflash-01a23b07-r10@2f729feec56fd2bd29752b675fecf528e4b667b5，供后续full --repo与PYTHONPATH使用，匹配inkling-full-gates.json的SHA。只读原模型/SpecForge dirty仓库，无远端源码手改。
+- 2026-12-03 19:41:32+08实测Raven2200、Huginn77步，均仍运行；NFS3.9TiB剩余。三模型全训/最终导出及20格评测尚未完成。A11/A13资源不满足0MiB要求，未为正式评测占用它们。
+- 已创建本窗口heartbeat续查automationId=specforge-2k，ACTIVE，每30分钟继续检查资源、训练/checkpoint/验证、调度Inkling、导出和正式评测。只在实际完成最终交付、GPU释放和记录推送后关闭。若机器不可达/审批失败/预算耗尽需如实报告，禁止虚报后台已完成。当前11/12，剩余1轮代码候选，未擅用第12轮。
+- 下一次GPU动作：优先空闲整机启动Inkling固定r10完整6epoch、accumulation4、cpu offload且PYTORCH_NO_CUDA_MEMORY_CACHING=1；A10/A12原训练持续，不占其GPU评测。单卡正式Ouro需原fixtureSHA、指定SGLang环境和共享checkout、--methods ar dflash --batches 1 2 4 8 16 --length 2048 --gen-len 128 --repeats 2，输出独立主机/GPU目录，现场前后0MiB。启动前再次核验资源/内存/进程/端口，不把其他持续评测的cell间隙当整机可用。
