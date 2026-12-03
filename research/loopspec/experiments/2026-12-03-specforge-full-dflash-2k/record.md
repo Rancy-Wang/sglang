@@ -7,7 +7,7 @@
 - 当前状态：Ouro迁移已核验；A10 Raven全量训练运行中；Huginn已在A12启动全量训练；Inkling第10轮全部训练前置门禁通过，待第三台整机或现有节点释放。最终全量训练/20格评测尚未完成。
 - 本地基线：loopspec-test@c8f730219a7fc7b7b6c5516052548dc15734fa62。
 - 官方 LoopSpec（只读）：41aa710ed7c9ce908cffa03597be5d1df19d7b56。
-- 当前修改验证轮次：11/12（用户明确追加第11–12轮；历史10轮完整保留）；只读分析、记录和网络恢复不计源码候选。
+- 当前修改验证轮次：12/12（用户明确指定最后候选改为Ouro对齐10K预算；历史11轮完整保留）；只读分析、记录和网络恢复不计源码候选。
 - 正式 loopspec 分支无晋升授权；不修改原始模型及官方参考库。
 - 用户授权三模型全量训练、四模型权重交付、全部2K评测，以及任务范围内本地提交/push/pull。
 - 本地已有七处未跟踪历史证据路径，保持原样，不纳入本任务提交。
@@ -289,3 +289,21 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 当前实现还未采用历史异步capture/trainer流水线，每rank同步target后draft、microbatch1并累积4次；这些是优化候选，但未profile量化其独立损失，不冒称已经证明具体加速倍数。R32、Huginn更大hidden/head与Inkling解量化也不能作为不核对训练量的借口。
 - 已明确承认：把参考Qwen示例num_epochs6固化为本任务必要门槛，且未先对照Ouro实际max_steps和消费量，是方案制定偏差。原始用户要求全量数据与收敛，不能未经澄清改成只消费60000或320000样本即称全量完成。
 - 已异步请用户明确口径：保留全量覆盖、取消未经验证的固定六遍并优化吞吐（推荐），或对齐Ouro10000步预算、允许未遍历全量并依据验证追加。等待回答期间原Raven/Huginn继续保存进度，不改其学习率/优化器、不丢弃checkpoint；暂不新启动Inkling固定六epoch计划。heartbeat必须先读取本节，待用户口径明确再调整计划；尚未使用第12轮代码候选。
+
+## Round 12/12 — 用户紧急口径调整：Ouro对齐10K与分离流水线
+
+本节覆盖之前固定六epoch/251K及等待训练口径选择的计划。用户明确授权停止旧训练、保留产物、不沿用旧LR断点，新的独立输出干净初始化。训练源仍完整且排除heldout，但不要求遍历全量。
+
+1. 目的：三模型严格10000步、400步warmup、余弦退至0、global batch6或8，消除原固定六epoch和Inkling共卡内存瓶颈。
+2. 步骤：停止匹配本任务输出的旧torchrun，保留checkpoint；训练入口增加ouro-aligned budget、batch/SHARD_GRAD_OP、subset/full验证、消费计数和resume隔离。新增5producer+3trainer独立进程池，/dev/shm有界请求/响应、按确定性样本顺序消费、后台预取、超时与父进程退出清理；Inkling解除CPU offload及禁CUDA缓存。独立调度器保证Raven结束/释放后Inkling接棒，保存状态日志；导出/收敛报告改为明确10K预算和全量最终验证。更新同窗口heartbeat，不自动重开旧长训。
+3. 范围：本任务train_full_dflash.py、export_full_dflash.py、新budget/producer_pool/launch/契约验证辅助脚本、必要training_components接线、记录；不改原始SpecForge脏文件、底座、正式分支或原Inkling引擎。
+4. 成功标准：训练global_step10000、total_steps10000、global_batch6/8、consumed60000/80000、从零400步warmup余弦完整曲线；pool BF16特征/诊断逐位一致、训练按序可恢复且无丢重样本、SMOKE短程保存恢复一致；Inkling5/3训练不使用CPU-offload或no-cache。末步全量验证数量准确、标准HF导出manifest如实budget_profile=ouro-aligned-10k，不声称六epoch。
+5. 风险：producer失败/队列死锁、进程生命周期、SHARD_GRAD_OP显存、batch2长序列、梯度checkpoint、跨rank验证padding、学习率末步与恢复偏移、分离队列随机顺序；有界窗口与显式sample/request identity，CPU契约及GPU门禁后才full。预计小时数需实测，不能保证预算结束一定收敛。
+6. 验证：审查预算与采样/消费/验证契约、AST、原loss/梯度数学不变、Git diff；一次候选commit/push/pull后A10/A12空闲检查，Raven8rank、Huginn/Inkling5producer3trainer含L3072/batch2 smoke、checkpoint恢复SHA、原单句特征门禁。完成既定短测后开Raven/Huginn新10K，并由真实调度器接力Inkling；若候选需改源码，停止并申请第13轮，绝不重命名重计。
+
+- 2026-12-03T11:56:58Z仅SIGTERM Raven torchrun3029960，11:57:02Z仅SIGTERM Huginn torchrun750371；均核对/proc argv --output精确匹配旧任务。停止审计full-raven-a10-user-stop.json/full-huginn-a12-user-stop.json。原产物保留。
+
+- Round12候选本地9个Python文件AST通过，test_ouro_aligned.py四项预算/旧checkpoint拒绝/预取有界有序/不把预算完成视为收敛测试与历史manifest两项测试均exit0，diff-check通过。实际队列BF16与原SpecForge10000步LR CPU契约、GPU短测尚待同步后执行。
+- 计划细化：同一候选包含launcher和node relay；A10训练Raven后优先Inkling，训练均完成后导出/评测；A12训练Huginn后导出/评测。controller只清理自己创建的进程组，保存前后GPU/内存/端口快照。消费仍是原SpecForge loss，无CPU offload，pool只预取一批，结果按请求ID和顺序对应。
+- 验证稳定性判据作为报告而非伪造保证：固定256子集在6000/8000/10000 loss相对范围<=5%、accuracy范围<=3pp，全部loss/grad有限，最后全量验证与LR到0。预算结束仍允许导出诚实标注converged=false的10K预算权重用于评测，不自动加步数或把预算完成当充分收敛；最终报告必须披露实际判断。此为用户明确改成硬停10K后的交付语义，原验证数据与阈值证据保留。
+- heartbeat specforge-2k已更新为最新10K/分离式计划与12/12预算，不再包含旧6epoch、CPU offload和禁CUDA缓存要求。

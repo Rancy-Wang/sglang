@@ -4,7 +4,6 @@ Run with torchrun. Smoke runs are explicitly non-deliverable; full runs require
 independent gate evidence. Final inference export is a separate reviewed step.
 """
 import argparse
-import contextlib
 import datetime
 import functools
 import json
@@ -14,6 +13,9 @@ from pathlib import Path
 import random
 import subprocess
 import time
+import itertools
+
+from ouro_budget import budget
 
 import numpy as np
 import torch
@@ -32,15 +34,26 @@ def main():
     p.add_argument('--gate-evidence', type=Path)
     p.add_argument('--reference', type=Path, required=True)
     p.add_argument('--resume', type=Path)
-    p.add_argument('--epochs', type=int, default=6)
-    p.add_argument('--accumulation', type=int, default=4)
+    p.add_argument('--budget-profile', choices=['ouro-aligned'], required=True)
+    p.add_argument('--max-steps', type=int, default=10000)
+    p.add_argument('--batch-size', type=int, required=True)
+    p.add_argument('--accumulation', type=int, default=1)
+    p.add_argument('--topology', choices=['colocated','disaggregated'], required=True)
+    p.add_argument('--pool-dir', type=Path)
     p.add_argument('--smoke-steps', type=int, default=3)
     p.add_argument('--smoke-length', type=int, default=128)
-    p.add_argument('--validate-every', type=int, default=1000)
-    p.add_argument('--checkpoint-every', type=int, default=1000)
-    p.add_argument('--saved-tensor-offload', choices=['none', 'cpu'], default='none')
+    p.add_argument('--validate-every', type=int, default=2000)
+    p.add_argument('--validation-subset', type=int, default=256)
+    p.add_argument('--checkpoint-every', type=int, default=2000)
     a = p.parse_args()
     rank, local, world = [int(os.environ[k]) for k in ('RANK', 'LOCAL_RANK', 'WORLD_SIZE')]
+    plan = budget(world, a.batch_size, a.accumulation, a.max_steps, a.topology, a.kind)
+    if os.environ.get('PYTORCH_NO_CUDA_MEMORY_CACHING') not in (None, '0'):
+        raise ValueError('Ouro-aligned runs require the native CUDA caching allocator')
+    if a.smoke_steps < 1 or a.smoke_steps > a.max_steps:
+        raise ValueError('Invalid smoke step budget')
+    if a.validation_subset < 1 or a.validate_every < 1 or a.checkpoint_every < 1:
+        raise ValueError('Positive validation/checkpoint intervals required')
     # SpecForge imports yunchang, which probes the current CUDA device.
     torch.cuda.set_device(local)
     import torch.distributed as dist
@@ -61,7 +74,6 @@ def main():
     config_json = json.loads(a.config.read_text())
     assert config_json['num_hidden_layers'] == 5 and config_json['block_size'] == 16
     assert len(config_json['dflash_config']['target_layer_ids']) == 5
-    assert a.epochs >= 6 or a.mode == 'smoke'
     if '/models/' in str(a.output.resolve()) or a.output.name.endswith('-DFlash'):
         raise ValueError('Training/checkpoints must stay outside final inference destinations')
     if a.output.exists() and a.resume is None:
@@ -73,7 +85,7 @@ def main():
     a.output.mkdir(parents=True, exist_ok=True)
     manifest = None
     if a.mode == 'full':
-        assert world == 8 and a.data is not None and a.gate_evidence is not None
+        assert a.data is not None and a.gate_evidence is not None
         manifest = json.loads((a.data/'manifest.json').read_text())
         assert manifest['complete'] and manifest['source_rows'] == 1420909
         assert manifest['kind'] == a.kind and manifest['counts']['heldout'] >= 512
@@ -97,15 +109,15 @@ def main():
         unit = tokenizer('A training smoke check computes gradients on ordinary text. ', add_special_tokens=False)['input_ids']
         ids = torch.tensor((unit * math.ceil(a.smoke_length/len(unit)))[:a.smoke_length])
         assert config_json['dflash_config']['mask_token_id'] not in ids
-        train = [(ids, torch.ones_like(ids, dtype=torch.float32))] * (world*a.accumulation*a.smoke_steps)
+        train = [(ids, torch.ones_like(ids, dtype=torch.float32))] * (world*a.batch_size*a.smoke_steps)
         val = train[:world]
-    sampler = DistributedSampler(train, num_replicas=world, rank=rank, shuffle=True, seed=42, drop_last=False)
-    loader = DataLoader(train, batch_size=1, sampler=sampler, collate_fn=collate,
-                        num_workers=0, generator=torch.Generator().manual_seed(1442))
-    steps_per_epoch = math.ceil(len(loader)/a.accumulation)
-    total_steps = a.epochs*steps_per_epoch if a.mode == 'full' else a.smoke_steps
-    if a.mode == 'full':
-        assert total_steps >= 10000
+    sampler = DistributedSampler(train, num_replicas=world, rank=rank, shuffle=True, seed=42, drop_last=True)
+    loader = DataLoader(train, batch_size=a.batch_size, sampler=sampler, collate_fn=collate,
+                        num_workers=0, drop_last=True, generator=torch.Generator().manual_seed(1442))
+    total_steps = a.max_steps
+    run_steps = total_steps if a.mode == 'full' else a.smoke_steps
+    if len(loader) < run_steps:
+        raise ValueError('Dataset must support this complete budget without replay')
     torch.manual_seed(42); random.seed(42); np.random.seed(42)
     config = Qwen3Config(**config_json)
     config._attn_implementation = 'flex_attention'
@@ -121,16 +133,21 @@ def main():
         assert checkpoint_meta['complete'] and checkpoint_meta['world_size'] == world
         assert checkpoint_meta['config_sha256'] == sha(a.config)
         assert checkpoint_meta['total_steps'] == total_steps
-        assert checkpoint_meta.get('saved_tensor_offload', 'none') == a.saved_tensor_offload
+        for key, value in plan.items():
+            if checkpoint_meta.get(key) != value:
+                raise ValueError(f'Resume budget mismatch: {key}')
+        assert checkpoint_meta['mode'] == a.mode and checkpoint_meta['run_steps'] == run_steps
         draft.load_state_dict(load_file(str(a.resume/'model.safetensors')), strict=True)
     draft.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
     visible = os.environ.get('CUDA_VISIBLE_DEVICES', ','.join(map(str, range(world)))).split(',')
-    engine_type = InklingDFlashTargetEngine if a.kind == 'inkling' else RavenDFlashTargetEngine
-    engine = engine_type(a.model, a.target_python, visible[local],
-        a.output/'target-logs'/f'rank{rank}-{int(time.time())}.log', a.repo)
-    if a.kind == 'inkling':
-        # The worker refolds the ORIGINAL checkpoint's embedding norm and
-        # checks it against the already validated engine, before sharing I/O.
+    if a.topology == 'disaggregated':
+        from producer_pool import PoolTargetEngine
+        if a.pool_dir is None:
+            raise ValueError('Disaggregated trainers require --pool-dir')
+        engine = PoolTargetEngine(a.pool_dir, rank, draft.target_layer_ids)
+    else:
+        engine = RavenDFlashTargetEngine(a.model, a.target_python, visible[local],
+            a.output/'target-logs'/f'rank{rank}-{int(time.time())}.log', a.repo)
         engine.set_capture_layers(draft.target_layer_ids)
     embed, head = load_target_io(a.model, a.kind, device,
         inkling_io=engine.provenance['io_path'] if a.kind == 'inkling' else None)
@@ -140,7 +157,7 @@ def main():
                             num_anchors=512, loss_decay_gamma=7.0, loss_type='dflash')
     # Frozen embedding/head stay replicated, outside FSDP optimizer shards.
     wrapped.draft_model = FSDP(draft, use_orig_params=True, device_id=device,
-        sharding_strategy=ShardingStrategy.FULL_SHARD,
+        sharding_strategy=ShardingStrategy.SHARD_GRAD_OP,
         auto_wrap_policy=functools.partial(transformer_auto_wrap_policy,
             transformer_layer_cls={Qwen3DFlashDecoderLayer}), limit_all_gathers=True)
     fsdp = wrapped.draft_model
@@ -179,7 +196,9 @@ def main():
         if rank == 0:
             metadata = {'complete':True, 'global_step':step, 'epoch':epoch, 'next_batch':next_batch,
                         'world_size':world, 'config_sha256':sha(a.config), 'total_steps':total_steps,
-                        'mode':a.mode, 'saved_tensor_offload':a.saved_tensor_offload,
+                        'mode':a.mode, **plan, 'run_steps':run_steps,
+                        'consumed_samples':step*plan['global_batch_size'],
+                        'fsdp_sharding':'SHARD_GRAD_OP', 'saved_tensor_offload':'none',
                         'dataset_manifest_sha256':sha(a.data/'manifest.json') if a.data else None}
             with (destination/'checkpoint.json.tmp').open('w') as f:
                 f.write(json.dumps(metadata, indent=2)+'\n'); f.flush(); os.fsync(f.fileno())
@@ -195,21 +214,23 @@ def main():
         return destination
 
     @torch.no_grad()
-    def validate(step):
+    def validate(step, full=False):
         previous_rng = rng_state()
         torch.manual_seed(12345 + rank)
         wrapped.eval(); wrapped.observing = True
         accum = torch.zeros(3, 16, dtype=torch.float64, device=device)
         losses = torch.zeros(4, dtype=torch.float64, device=device)
+        selected = (list(range(len(val))) if full else
+                    np.random.default_rng(20261203).permutation(len(val))[:a.validation_subset].tolist())
         try:
-            for k in range(math.ceil(len(val)/world)):
+            for k in range(math.ceil(len(selected)/world)):
                 index = k*world+rank
-                ids, attention, loss_mask = [x.to(device) for x in collate([val[min(index, len(val)-1)]])]
+                ids, attention, loss_mask = [x.to(device) for x in collate([val[selected[min(index, len(selected)-1)]]])]
                 target = engine.generate_dflash_data(ids, attention, loss_mask)
                 loss, accuracy, metrics = wrapped(ids, target.hidden_states, loss_mask)
                 if not torch.isfinite(loss):
                     raise RuntimeError('Non-finite validation loss')
-                if index < len(val):
+                if index < len(selected):
                     accum += wrapped.observation
                     count = metrics['accuracy_denom']
                     losses += torch.stack((loss.double(), torch.ones((),device=device),
@@ -217,6 +238,7 @@ def main():
             dist.all_reduce(accum); dist.all_reduce(losses)
             stats = {'event':'validation', 'global_step':step, 'loss_example_mean':(losses[0]/losses[1]).item(),
                      'token_accuracy':(losses[2]/losses[3]).item(), 'examples':int(losses[1]),
+                     'scope':'full' if full else 'fixed-subset', 'subset_seed':20261203,
                      'position_correct':accum[0].tolist(), 'position_total':accum[1].tolist(),
                      'prefix_correct':accum[2].tolist(),
                      'semantics':'teacher-forced held-out token/prefix agreement; not decode accept rate'}
@@ -225,6 +247,7 @@ def main():
         finally:
             wrapped.observing = False; wrapped.train(); restore_rng(previous_rng)
 
+    succeeded = False
     try:
         if engine.proc is None:
             engine.set_capture_layers(draft.target_layer_ids)
@@ -251,68 +274,80 @@ def main():
             torch.manual_seed(42+rank); random.seed(42+rank); np.random.seed(42+rank)
         step = state['global_step']
         event({'event':'start', 'mode':a.mode, 'world_size':world, 'total_steps':total_steps,
-               'rows_per_epoch':len(train), 'sampler_padding_rows':len(sampler)*world-len(train),
-               'epochs':a.epochs, 'config_sha256':sha(a.config),
-               'saved_tensor_offload':a.saved_tensor_offload,
+               **plan, 'run_steps':run_steps, 'source_train_rows':len(train),
+               'source_val_rows':len(val), 'sampling':'DistributedSampler shuffle seed42, no replacement',
+               'config_sha256':sha(a.config), 'saved_tensor_offload':'none',
+               'fsdp_sharding':'SHARD_GRAD_OP',
                'sglang_sha':subprocess.check_output(['git','-C',str(a.repo),'rev-parse','HEAD'],text=True).strip(),
                'specforge_sha':subprocess.check_output(['git','-C','/homes/ruoxi07/repo/SpecForge','rev-parse','HEAD'],text=True).strip(),
-               'torch':torch.__version__, 'trainable_parameters':sum(p.numel() for p in fsdp.parameters())})
+               'torch':torch.__version__, 'rank_local_trainable_parameters':sum(p.numel() for p in fsdp.parameters())})
         last_checkpoint = None
         last_validation = None
-        for epoch in range(state['epoch'], a.epochs if a.mode == 'full' else 1):
-            sampler.set_epoch(epoch); wrapped.train()
-            group_loss = torch.zeros(3, device=device, dtype=torch.float64)
-            started = time.monotonic()
-            for batch_index, cpu_batch in enumerate(loader):
-                if epoch == state['epoch'] and batch_index < state['next_batch']:
-                    continue
+        sampler.set_epoch(0); wrapped.train()
+        batches = itertools.islice(enumerate(loader), state['next_batch'], run_steps)
+        prefetch = None
+        if a.topology == 'disaggregated':
+            from producer_pool import FeaturePrefetch
+            prefetch = FeaturePrefetch(batches, engine)
+            stream = iter(prefetch)
+        else:
+            stream = ((index, cpu, None) for index, cpu in batches)
+        try:
+            iterator = iter(stream)
+            while step < run_steps:
+                started = time.monotonic()
+                batch_index, cpu_batch, cpu_features = next(iterator)
                 ids, attention, loss_mask = [x.to(device) for x in cpu_batch]
-                target = engine.generate_dflash_data(ids, attention, loss_mask)
-                saved_context = (torch.autograd.graph.save_on_cpu(pin_memory=True)
-                                 if a.saved_tensor_offload == 'cpu' else contextlib.nullcontext())
-                with saved_context:
-                    loss, accuracy, metrics = wrapped(ids, target.hidden_states, loss_mask)
+                if cpu_features is None:
+                    hidden = engine.generate_dflash_data(ids, attention, loss_mask).hidden_states
+                else:
+                    hidden = cpu_features.to(device)
+                loss, accuracy, metrics = wrapped(ids, hidden, loss_mask)
                 finite = torch.isfinite(loss).int(); dist.all_reduce(finite, op=dist.ReduceOp.MIN)
                 if not finite:
                     raise RuntimeError('Non-finite training loss on at least one rank')
-                group_start = batch_index//a.accumulation*a.accumulation
-                group_size = min(a.accumulation, len(loader)-group_start)
-                (loss/group_size).backward()
-                group_loss += torch.stack((loss.detach().double(), accuracy.detach().double(), torch.ones((),device=device)))
-                del target, loss
-                if (batch_index+1)%a.accumulation and batch_index+1 != len(loader):
-                    continue
+                loss.backward()
                 norm = optimizer.step(); step += 1
                 if not torch.isfinite(norm):
                     raise RuntimeError('Non-finite gradient norm')
-                dist.all_reduce(group_loss)
-                event({'event':'train', 'global_step':step, 'epoch':epoch,
-                       'epoch_fraction':epoch+(batch_index+1)/len(loader),
-                       'loss':(group_loss[0]/group_loss[2]).item(),
-                       'token_accuracy_example_mean':(group_loss[1]/group_loss[2]).item(),
+                group = torch.stack((loss.detach().double(), accuracy.detach().double()))
+                dist.all_reduce(group); group /= world
+                event({'event':'train', 'global_step':step, 'epoch':0,
+                       'epoch_fraction':step*plan['global_batch_size']/len(train),
+                       'consumed_samples':step*plan['global_batch_size'],
+                       'loss':group[0].item(), 'token_accuracy_example_mean':group[1].item(),
                        'lr':optimizer.get_learning_rate(), 'grad_norm':float(norm),
                        'seconds':time.monotonic()-started,
                        'peak_allocated_GB':torch.cuda.max_memory_allocated()/1e9})
-                group_loss.zero_(); started = time.monotonic()
-                end_epoch = batch_index+1 == len(loader)
-                if step % a.validate_every == 0 or end_epoch or step == total_steps:
-                    last_validation = validate(step)
-                if step % a.checkpoint_every == 0 or end_epoch or step == total_steps:
-                    last_checkpoint = save(step, epoch+1 if end_epoch else epoch,
-                                           0 if end_epoch else batch_index+1)
-                if step >= total_steps:
-                    break
-            if step >= total_steps:
-                break
-        assert step == total_steps
-        event({'event':'training_schedule_complete', 'global_step':step,
+                del hidden, cpu_features, loss
+                if step % a.validate_every == 0 or step == run_steps:
+                    validate(step, full=False)
+                if step == run_steps:
+                    last_validation = validate(step, full=True)
+                if step % a.checkpoint_every == 0 or step == run_steps:
+                    last_checkpoint = save(step, 0, batch_index+1)
+            assert step == run_steps
+        finally:
+            if prefetch is not None:
+                prefetch.close()
+        event({'event':'training_schedule_complete', 'global_step':step, **plan,
+               'consumed_samples':step*plan['global_batch_size'],
                'mode':a.mode, 'checkpoint':str(last_checkpoint), 'validation':last_validation,
                'final_export_ready':False,
-               'note':'Full schedule completion is not a convergence or inference-parity claim.'})
+               'note':'Ouro-aligned step budget completion; not six-epoch traversal or a convergence claim.'})
+        succeeded = True
+
     finally:
         engine.close()
-        dist.destroy_process_group()
+        if succeeded:
+            dist.destroy_process_group()
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except BaseException:
+        import traceback, sys
+        traceback.print_exc(); sys.stderr.flush(); sys.stdout.flush()
+        # Let torchrun terminate peers; do not hang inside NCCL teardown.
+        os._exit(1)
