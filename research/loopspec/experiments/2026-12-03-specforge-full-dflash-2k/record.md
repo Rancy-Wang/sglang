@@ -136,3 +136,35 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 4. 成功标准：Round5全部标准不变；未通过生产加载、单卡与八卡恢复、greedy parity门禁时full模式拒绝启动；冒烟目录不能作为最终模型交付。
 5. 风险：Huginn head96 FlexAttention、全量数据模板、八卡内存及NFS保存吞吐；失败记录真实异常，不降低数据/目标深度/训练步数。
 6. 验证：本地AST/config/diff与针对逻辑深度范围检查，Git同步；A10 GPU0前后0MiB，Raven/Huginn独立smoke；CPU全量数据manifest审计；实际退出码与日志写入本记录。余下预算4轮含本轮。
+
+### Round6阶段证据（尚未宣布全部门禁通过）
+
+- 候选1a0592b6d3bc918d14b7d74433f8c6f2231e5956；本地全部任务Python AST、三配置5层/block16/tap范围、抽取真实逻辑层解析分支的Raven200/Huginn132/Ouro48/普通模型12检查、git diff --check均exit0。commit/push/A10 ff-only pull完成。
+- A10 2026-12-03T09:48:28Z现场八卡0MiB，无compute进程，可用RAM1.9TiB，swap7.9/8GiB已用，NFS4.1TiB空闲；端口快照已检查。全量CPU预处理父2965855、单卡smoke父2965856，完整命令在round6/{data,smoke}-launch.log。
+- Raven/Huginn单卡smoke各3 optimizer steps、L128、anchors上限512、block16、5层，分别exit0；两者训练I/O gate含embedding、head样本、全vocab head projection以及5tap均exact。Huginn head_dim96真实FlexAttention前向/反向/validation通过，未改head配置。单卡parent torch峰值约8.87GB/51.50GB，不含独立target子进程；不能将其当完整服务总显存。
+- 两者保存标准model.safetensors/config和rank-local optimizer/master/RNG；正常关闭自己的target进程，GPU0均0MiB。短训权重仅保留round6目录，绝不是最终DFlash交付。
+- Raven全量数据：source1420909，train1338895、val1328、heldout512、fixture_text2、insufficient_assistant_tokens80172，exit0。最低监督token32正是原SpecForge scripts/train_dflash.py:338的2*block_size规则。所有源行均分类，无样本上限；manifest已下载evidence/data-raven-v1-manifest.json。
+- Raven生产服务门禁父2974508，A10 GPU1，UUID GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f：原fixture SHA不变，L2048/B1/gen16/repeat1，AR与DFLASH服务均status=ok，greedy parity1/1请求、16token无分歧；DFLASH15cycles/225slots精确15槽每轮。只验证服务/算法路径，不计最终gen128/repeats2表。服务退出后GPU1=0MiB。
+- 八卡smoke父2981599，启动09:56:12Z八卡均0MiB、无GPU计算进程；Raven后Huginn、initial后resume，L3072、3steps、accumulation1、每步checkpoint，resume从step2继续到step3；全命令round6/eight-launch.log。正在执行，尚无八卡恢复一致性结论。
+- target_worker新增确定性head_probe全vocab投影诊断，仅diagnostic请求触发；无训练目标数值变化。
+
+### Round6后续结果与调度更新
+
+- 三模型全量数据预处理均exit0，每份都核对1420909行并排除512heldout+2fixture文本命中。Inkling train1341438/val1330/监督不足77627；Huginn完整manifest待纳入本地证据。
+- A10 Raven八卡initial L3072、512anchors、3steps、FSDP反向和checkpoint全部exit0。step3权重SHA256=4292c157e3f2b05a5ba2ef72d04e8f21acb38ff83d205de4e18b6b7fb07c6c87。此时并未证明resume。
+- launcher在进程退出的瞬间观察GPU1残留4MiB，按空闲检查安全exit90；随后复查8卡0MiB再启动resume父2991581。resume rank0 target在TCPStore端口25592报EADDRINUSE，退出1，其余rank被torchrun关闭。另发现native_target.close对已断socket二次flush抛BrokenPipe，需修复。未产出恢复step3，不宣称恢复一致。
+- A10后续GPU1/3被其他窗口进程2997516/2997885占用（非本任务parent/child），未终止或干扰；不能继续在A10整机8卡开训。
+- 用户明确补充“A12也可以使用。加速一下训练速度”，授权多节点并行安排。A12专属session37567、shell467877，socket/tmp/cm-loopspec-01a23b07-a12，经本窗口X5 socket。ssh -G核对ProxyCommand在ProxyJump=none之前，内层ProxyCommand=false。
+- A12 10:01:17Z：8×A100-SXM4-80GB均0MiB，无compute进程，RAM可用1.9TiB、swap426MiB已用、NFS4.1TiB空闲。现场确认/home(s)共享数据/模型/repo存在，SpecPython2.11.0+cu130、8CUDA设备、specforge.__file__对应指定仓库；SGLang干净loopspec-test@1a0592b6d3。后续选择两台整机并行，A10暂不可用，不跨机器拼接配对评测。
+
+## Round 7/10 — 修改前六项计划与开始
+
+1. 目的：修复八rank独立target的rendezvous冲突和异常清理，接通Inkling标准DFlash训练/推理门禁，并完善评测证据保存，以便在可用整机并行全训。
+2. 步骤：每个target使用/dev/shm独有FileStore rendezvous（已有SGLang override接口），清理断socket容错，Linux父进程退出时仅清理其target child；复测八卡resume。Inkling独立worker复用已验证原引擎，在内存加载原始norm后的embedding/unembed/softcap及五tap，明确tap5/17/23/41为对应逻辑visit的层输入、48为final norm输出；新增标准5层DFlash独立推理adapter并与SpecForge输出核对。评测保存两repeat完整流事件/output IDs、均值与range及真实timing来源；六epoch全训门禁保持。
+3. 范围：本任务native_target.py、target_worker.py、train_full_dflash.py、training_components.py、bench_dflash_2k.py、新Inkling worker/adapter/验证与导出辅助文件和记录；不修改原始Inkling引擎、模型、SpecForge dirty文件及正式分支。
+4. 成功标准：8rank可重复启动/恢复，恢复最终权重逐位一致；三个模型训练I/O/特征/梯度/推理门禁齐全后才各自开全量8卡训练；数据和步数标准不变，最终模型只在完整训练及验证后导出；所有数值差异与OOM明确留证据。
+5. 风险：共享NFS跨机代码变动、独立torch环境差异、Inkling softcap/padded vocab/tap约定、8卡资源被并发占用；按主机隔离日志和rendezvous，不触碰其他进程，记录代码SHA与同框架同卡配对。新的训练任务启动前复核现场。
+6. 验证：AST/配置及review→Git同步一次→A12/A11可用性确认；八卡Raven恢复与Huginn8卡前后快照；Inkling单句/短梯度及标准草稿forward对照；最终full启动需JSON门禁证据和完整data manifest。当前第7/10轮，不重置此前失败。
+
+- 加速调度：A11于10:04:16Z检查，8张卡全部被其他任务占用（包含其他用户进程），不符合整机要求，跳过并保持专属SSH会话；优先使用明确授权且已空闲的A12。A10/A11状态变化不触碰其他进程。
+- Round7先验证启动隔离修复以尽快释放Raven全量训练前置阻塞；Inkling新适配器/评测补齐仍属总任务未完成工作，后续代码候选继续累计轮数，不把未实施项目计为通过。

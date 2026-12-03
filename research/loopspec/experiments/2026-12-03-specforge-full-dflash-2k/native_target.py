@@ -17,6 +17,7 @@ from specforge.inference.target_engine.dflash_target_model import DFlashTargetEn
 
 class RavenDFlashTargetEngine(DFlashTargetEngine):
     backend = 'sglang_isolated'
+    worker_name = 'target_worker.py'
     feature_semantics = 'zero-based full-depth unrolled block output before extra stage/final norm'
 
     def __init__(self, model_path, target_python, gpu, log_path, repo, seed=0):
@@ -43,13 +44,15 @@ class RavenDFlashTargetEngine(DFlashTargetEngine):
         parent.settimeout(1800)
         env = dict(os.environ, CUDA_VISIBLE_DEVICES=self.gpu,
                    PYTHONPATH=str(self.repo/'python'), OMP_NUM_THREADS='4', PYTHONDONTWRITEBYTECODE='1')
+        # Independent TP=1 target processes must not race for the same TCP port.
+        env['SGLANG_DISTRIBUTED_INIT_METHOD_OVERRIDE'] = 'file://' + self.scratch.name + '/rendezvous'
         for key in list(env):
             if (key in {'RANK','LOCAL_RANK','WORLD_SIZE','LOCAL_WORLD_SIZE','MASTER_ADDR','MASTER_PORT','GROUP_RANK','ROLE_RANK','ROLE_WORLD_SIZE'}
                     or key.startswith('TORCHELASTIC_')):
                 env.pop(key)
         self.log_path.parent.mkdir(parents=True,exist_ok=True)
         self.log = self.log_path.open('w')
-        cmd = [self.target_python, '-u', str(Path(__file__).with_name('target_worker.py')),
+        cmd = [self.target_python, '-u', str(Path(__file__).with_name(self.worker_name)),
                '--fd',str(child.fileno()),'--directory',self.scratch.name,'--model',self.model_path,
                '--taps',*map(str,layer_ids)]
         self.proc = subprocess.Popen(cmd,env=env,cwd=self.repo,pass_fds=(child.fileno(),),
@@ -104,11 +107,19 @@ class RavenDFlashTargetEngine(DFlashTargetEngine):
                 try:self.proc.wait(timeout=15)
                 except subprocess.TimeoutExpired:self.proc.kill();self.proc.wait()
             finally:
-                if self.control:self.control.close()
+                if self.control:
+                    try:self.control.close()
+                    except (OSError, ValueError):pass
                 if hasattr(self,'socket'):self.socket.close()
                 if self.log:self.log.close()
                 if self.scratch:self.scratch.cleanup()
                 self.proc=None
+
+
+class InklingDFlashTargetEngine(RavenDFlashTargetEngine):
+    backend = 'inkling_standalone_isolated'
+    worker_name = 'inkling_target_worker.py'
+    feature_semantics = 'logical visit inputs at 5/17/23/41; final normalized output at 48'
 
 
 def verify_bridge():

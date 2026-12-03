@@ -12,6 +12,8 @@ import torch
 
 
 def main():
+    from worker_lifecycle import follow_parent_lifetime
+    follow_parent_lifetime()
     p = argparse.ArgumentParser()
     p.add_argument('--fd', type=int, required=True)
     p.add_argument('--directory', type=Path, required=True)
