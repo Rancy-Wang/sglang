@@ -1,0 +1,268 @@
+{
+  "format": "HF/SGLang DFlashDraftModel",
+  "training_budget_complete": true,
+  "full_dataset_traversal": false,
+  "budget_profile": "ouro-aligned-10k",
+  "global_step": 10000,
+  "max_steps": 10000,
+  "global_batch_size": 8,
+  "consumed_samples": 80000,
+  "completed_epochs": 0,
+  "source_coverage_fraction": 0.059750764623066034,
+  "budget_note": "Historical Ouro-aligned 10000 updates from the shuffled full source; not six-epoch traversal.",
+  "sglang_sha": "4c19ddd28fa08f697ab5db64320e3eabc04458d9",
+  "specforge_sha": "40d8feffdc7ef77a38278802301981897bb6f250",
+  "training_torch": "2.11.0+cu130",
+  "target_provenance": {
+    "ready": true,
+    "pid": 3237468,
+    "torch": "2.14.1+cu130",
+    "model": "/homes/ruoxi07/models/Raven-Llama-3.2",
+    "taps": [
+      1,
+      50,
+      99,
+      148,
+      197
+    ],
+    "source_sha": "4c19ddd28fa08f697ab5db64320e3eabc04458d9"
+  },
+  "saved_tensor_offload": "none",
+  "target_layer_ids": [
+    1,
+    50,
+    99,
+    148,
+    197
+  ],
+  "block_size": 16,
+  "num_hidden_layers": 5,
+  "mask_token_id": 128002,
+  "feature_semantics": "zero-based full-depth unrolled block OUTPUT before extra stage/final norm",
+  "target_depth": {
+    "R": 32,
+    "effective_layers": 200,
+    "recurrent_init_mode": "position"
+  },
+  "target_io_semantics": "checkpoint embedding times original embed_scale; original tied/untied raw head",
+  "training": {
+    "loss_type": "dflash",
+    "loss_decay_gamma": 7.0,
+    "num_anchors": 512,
+    "lr": 0.0006,
+    "warmup_ratio": 0.04,
+    "warmup_steps": 400,
+    "lr_scheduler": "cosine",
+    "total_steps": 10000,
+    "max_grad_norm": 1.0,
+    "dtype": "bfloat16",
+    "world_size": 8,
+    "producer_count": 0,
+    "topology": "colocated",
+    "fsdp_sharding": "SHARD_GRAD_OP",
+    "batch_size": 1,
+    "accumulation": 1
+  },
+  "source_dataset_sha256": "0aa633c56ccbe3262c33d4c864443bdf83eb405ecaf5b1bdd4eab573b9436771",
+  "dataset_manifest_sha256": "3cdbd263854c30a0f37ce885a3ec78797980f5f2ae04959f3f6eea1e196692c0",
+  "dataset_counts": {
+    "train": 1338895,
+    "insufficient_assistant_tokens": 80172,
+    "val": 1328,
+    "heldout": 512,
+    "fixture_text": 2
+  },
+  "fixture_hashes": {
+    "raven": {
+      "path": "/homes/ruoxi07/lcs-lcsh-20261202/e38/raven-reference-fixture.json",
+      "sha256": "0d0aa5c01f31e75a7eb9b3a452cbdc1a56cee82b2493a7434a9f7520931a2f23",
+      "sequences": 8
+    },
+    "huginn": {
+      "path": "/homes/ruoxi07/lcs-lcsh-20261202/e38/huginn-reference-fixture.json",
+      "sha256": "7965fb761fb145599d382e98f928be435a9ce87409db632df389d38af3e1f18a",
+      "sequences": 8
+    },
+    "inkling": {
+      "path": "/homes/ruoxi07/experiments/inkling2-lcs-20261203/results/bench_prompts_2k.json",
+      "sha256": "2fa4c9126e0c3791e25fa0a79717a63ca4c75ca59e63bc2ed2782fceb4e57c95",
+      "sequences": 4
+    },
+    "ouro": {
+      "path": "/homes/ruoxi07/lcs-lcsh-20261202/e38/ouro-reference-fixture.json",
+      "sha256": "47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40",
+      "sequences": 8
+    }
+  },
+  "last_validation": {
+    "time_utc": "2026-12-03T14:02:47.421168+00:00",
+    "event": "validation",
+    "global_step": 10000,
+    "loss_example_mean": 3.749813203037862,
+    "token_accuracy": 0.20254433025005372,
+    "examples": 1328,
+    "scope": "full",
+    "subset_seed": 20261203,
+    "position_correct": [
+      0.0,
+      215837.0,
+      164928.0,
+      127645.0,
+      101200.0,
+      81835.0,
+      68074.0,
+      58049.0,
+      50568.0,
+      45425.0,
+      41226.0,
+      38170.0,
+      35765.0,
+      33857.0,
+      32513.0,
+      31128.0
+    ],
+    "position_total": [
+      0.0,
+      372864.0,
+      372541.0,
+      372246.0,
+      371940.0,
+      371635.0,
+      371333.0,
+      371004.0,
+      370678.0,
+      370348.0,
+      370047.0,
+      369741.0,
+      369448.0,
+      369141.0,
+      368848.0,
+      368549.0
+    ],
+    "prefix_correct": [
+      0.0,
+      215837.0,
+      129110.0,
+      80933.0,
+      52114.0,
+      33705.0,
+      21777.0,
+      14234.0,
+      9451.0,
+      6377.0,
+      4460.0,
+      3203.0,
+      2405.0,
+      1859.0,
+      1504.0,
+      1153.0
+    ],
+    "semantics": "teacher-forced held-out token/prefix agreement; not decode accept rate"
+  },
+  "convergence_report": {
+    "converged": false,
+    "checks": {
+      "budget_complete": true,
+      "finite_loss_and_gradients": true,
+      "three_comparable_late_validations": true,
+      "late_relative_loss_spread_at_most_5pct": false,
+      "late_accuracy_spread_at_most_3pp": true,
+      "cosine_schedule_ended_at_zero": true
+    },
+    "global_step": 10000,
+    "criterion": "Fixed 256-example subset with fixed validation RNG: final three checks at 6000/8000/10000 have relative loss range <=5% and accuracy range <=3pp; all training loss/gradients finite; final full validation and zero LR required.",
+    "relative_loss_spread": 0.07237167242813984,
+    "accuracy_spread": 0.022393766326279457,
+    "late_validation": [
+      {
+        "step": 6000,
+        "loss": 3.9779813741333783,
+        "accuracy": 0.184126302578818
+      },
+      {
+        "step": 8000,
+        "loss": 3.758079193998128,
+        "accuracy": 0.20171929270029243
+      },
+      {
+        "step": 10000,
+        "loss": 3.7020496521145105,
+        "accuracy": 0.20652006890509747
+      }
+    ],
+    "final_full_validation": {
+      "time_utc": "2026-12-03T14:02:47.421168+00:00",
+      "event": "validation",
+      "global_step": 10000,
+      "loss_example_mean": 3.749813203037862,
+      "token_accuracy": 0.20254433025005372,
+      "examples": 1328,
+      "scope": "full",
+      "subset_seed": 20261203,
+      "position_correct": [
+        0.0,
+        215837.0,
+        164928.0,
+        127645.0,
+        101200.0,
+        81835.0,
+        68074.0,
+        58049.0,
+        50568.0,
+        45425.0,
+        41226.0,
+        38170.0,
+        35765.0,
+        33857.0,
+        32513.0,
+        31128.0
+      ],
+      "position_total": [
+        0.0,
+        372864.0,
+        372541.0,
+        372246.0,
+        371940.0,
+        371635.0,
+        371333.0,
+        371004.0,
+        370678.0,
+        370348.0,
+        370047.0,
+        369741.0,
+        369448.0,
+        369141.0,
+        368848.0,
+        368549.0
+      ],
+      "prefix_correct": [
+        0.0,
+        215837.0,
+        129110.0,
+        80933.0,
+        52114.0,
+        33705.0,
+        21777.0,
+        14234.0,
+        9451.0,
+        6377.0,
+        4460.0,
+        3203.0,
+        2405.0,
+        1859.0,
+        1504.0,
+        1153.0
+      ],
+      "semantics": "teacher-forced held-out token/prefix agreement; not decode accept rate"
+    },
+    "limitation": "Observed validation plateau under this explicit criterion, not a proof of globally optimal weights.",
+    "metrics_sha256": "fe3479969efbbeb9c24cd82df13e42b8dfec26aa55df81fc9690c1efdbee258b"
+  },
+  "training_log": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/ouro-aligned-raven-a10/metrics.jsonl",
+  "training_log_sha256": "fe3479969efbbeb9c24cd82df13e42b8dfec26aa55df81fc9690c1efdbee258b",
+  "checkpoint": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/ouro-aligned-raven-a10/checkpoint-00010000",
+  "artifact_sha256": {
+    "config.json": "062b9aa6af6404d489f9837811d691c22ff5a7e13d9f91ce9d0ed01aae941e0c",
+    "model.safetensors": "6b4418b67faf3a809f7771d8d299f368855e0a786d168b7e1fa6286a400eb10d"
+  }
+}

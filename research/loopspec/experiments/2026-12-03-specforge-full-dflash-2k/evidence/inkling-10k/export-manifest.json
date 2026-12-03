@@ -1,0 +1,278 @@
+{
+  "format": "HF/SGLang DFlashDraftModel",
+  "training_budget_complete": true,
+  "full_dataset_traversal": false,
+  "budget_profile": "ouro-aligned-10k",
+  "global_step": 10000,
+  "max_steps": 10000,
+  "global_batch_size": 6,
+  "consumed_samples": 60000,
+  "completed_epochs": 0,
+  "source_coverage_fraction": 0.044728120121839396,
+  "budget_note": "Historical Ouro-aligned 10000 updates from the shuffled full source; not six-epoch traversal.",
+  "sglang_sha": "4c19ddd28fa08f697ab5db64320e3eabc04458d9",
+  "specforge_sha": "40d8feffdc7ef77a38278802301981897bb6f250",
+  "training_torch": "2.11.0+cu130",
+  "target_provenance": {
+    "ready": true,
+    "pid": 3390905,
+    "model": "/homes/ruoxi07/models/Inkling-2-Mini",
+    "torch": "2.8.0+cu128",
+    "taps": [
+      5,
+      17,
+      23,
+      41,
+      48
+    ],
+    "io_checks": {
+      "embedding_exact": true,
+      "head_exact": true
+    },
+    "io_path": "/dev/shm/dflash-target-kcgtath8/target_io.pt",
+    "engine_path": "/homes/ruoxi07/experiments/inkling2-lcs-20261203/scripts/inkling2_standalone_engine.py",
+    "engine_sha256": "c22567b8765d6e91802471db54e118ca49d816a07f3af2f491d338f6742557c6",
+    "model_config_sha256": "a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2",
+    "feature_semantics": "visit INPUT at 5/17/23/41; final normalized OUTPUT at 48",
+    "topology": "disaggregated",
+    "producers": 5,
+    "transport": "BF16 local shared-memory files"
+  },
+  "saved_tensor_offload": "none",
+  "target_layer_ids": [
+    5,
+    17,
+    23,
+    41,
+    48
+  ],
+  "block_size": 16,
+  "num_hidden_layers": 5,
+  "mask_token_id": 200007,
+  "feature_semantics": "logical visit INPUT at 5/17/23/41; final normalized OUTPUT at 48",
+  "target_depth": {
+    "num_passes": 3,
+    "effective_layers": 48
+  },
+  "target_io_semantics": "original embed_norm folded into BF16 embedding; unpadded unembed 200058; FP32 softcap30",
+  "training": {
+    "loss_type": "dflash",
+    "loss_decay_gamma": 7.0,
+    "num_anchors": 512,
+    "lr": 0.0006,
+    "warmup_ratio": 0.04,
+    "warmup_steps": 400,
+    "lr_scheduler": "cosine",
+    "total_steps": 10000,
+    "max_grad_norm": 1.0,
+    "dtype": "bfloat16",
+    "world_size": 3,
+    "producer_count": 5,
+    "topology": "disaggregated",
+    "fsdp_sharding": "SHARD_GRAD_OP",
+    "batch_size": 2,
+    "accumulation": 1
+  },
+  "source_dataset_sha256": "0aa633c56ccbe3262c33d4c864443bdf83eb405ecaf5b1bdd4eab573b9436771",
+  "dataset_manifest_sha256": "1781d651c1a51ba47caf92f13b17138206abb413f2250a7d3ef29988a3538a0d",
+  "dataset_counts": {
+    "train": 1341438,
+    "insufficient_assistant_tokens": 77627,
+    "val": 1330,
+    "heldout": 512,
+    "fixture_text": 2
+  },
+  "fixture_hashes": {
+    "raven": {
+      "path": "/homes/ruoxi07/lcs-lcsh-20261202/e38/raven-reference-fixture.json",
+      "sha256": "0d0aa5c01f31e75a7eb9b3a452cbdc1a56cee82b2493a7434a9f7520931a2f23",
+      "sequences": 8
+    },
+    "huginn": {
+      "path": "/homes/ruoxi07/lcs-lcsh-20261202/e38/huginn-reference-fixture.json",
+      "sha256": "7965fb761fb145599d382e98f928be435a9ce87409db632df389d38af3e1f18a",
+      "sequences": 8
+    },
+    "inkling": {
+      "path": "/homes/ruoxi07/experiments/inkling2-lcs-20261203/results/bench_prompts_2k.json",
+      "sha256": "2fa4c9126e0c3791e25fa0a79717a63ca4c75ca59e63bc2ed2782fceb4e57c95",
+      "sequences": 4
+    },
+    "ouro": {
+      "path": "/homes/ruoxi07/lcs-lcsh-20261202/e38/ouro-reference-fixture.json",
+      "sha256": "47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40",
+      "sequences": 8
+    }
+  },
+  "last_validation": {
+    "time_utc": "2026-12-03T16:33:01.770595+00:00",
+    "event": "validation",
+    "global_step": 10000,
+    "loss_example_mean": 3.3056837149132465,
+    "token_accuracy": 0.24022590319825016,
+    "examples": 1330,
+    "scope": "full",
+    "subset_seed": 20261203,
+    "position_correct": [
+      0.0,
+      261690.0,
+      204973.0,
+      164210.0,
+      133030.0,
+      109303.0,
+      90875.0,
+      77150.0,
+      66737.0,
+      58651.0,
+      52946.0,
+      48306.0,
+      44789.0,
+      42405.0,
+      40394.0,
+      38773.0
+    ],
+    "position_total": [
+      0.0,
+      400000.0,
+      399709.0,
+      399414.0,
+      399120.0,
+      398858.0,
+      398587.0,
+      398305.0,
+      398012.0,
+      397732.0,
+      397461.0,
+      397185.0,
+      396903.0,
+      396622.0,
+      396355.0,
+      396084.0
+    ],
+    "prefix_correct": [
+      0.0,
+      261690.0,
+      169832.0,
+      112714.0,
+      75584.0,
+      50441.0,
+      33254.0,
+      21869.0,
+      14522.0,
+      9708.0,
+      6773.0,
+      4914.0,
+      3624.0,
+      2776.0,
+      2226.0,
+      1811.0
+    ],
+    "semantics": "teacher-forced held-out token/prefix agreement; not decode accept rate"
+  },
+  "convergence_report": {
+    "converged": false,
+    "checks": {
+      "budget_complete": true,
+      "finite_loss_and_gradients": true,
+      "three_comparable_late_validations": true,
+      "late_relative_loss_spread_at_most_5pct": false,
+      "late_accuracy_spread_at_most_3pp": true,
+      "cosine_schedule_ended_at_zero": true
+    },
+    "global_step": 10000,
+    "criterion": "Fixed 256-example subset with fixed validation RNG: final three checks at 6000/8000/10000 have relative loss range <=5% and accuracy range <=3pp; all training loss/gradients finite; final full validation and zero LR required.",
+    "relative_loss_spread": 0.08243271038348061,
+    "accuracy_spread": 0.026186232036516738,
+    "late_validation": [
+      {
+        "step": 6000,
+        "loss": 3.5678781694732606,
+        "accuracy": 0.21712101750401638
+      },
+      {
+        "step": 8000,
+        "loss": 3.3429866773076355,
+        "accuracy": 0.2373475114817454
+      },
+      {
+        "step": 10000,
+        "loss": 3.287647822406143,
+        "accuracy": 0.24330724954053312
+      }
+    ],
+    "final_full_validation": {
+      "time_utc": "2026-12-03T16:33:01.770595+00:00",
+      "event": "validation",
+      "global_step": 10000,
+      "loss_example_mean": 3.3056837149132465,
+      "token_accuracy": 0.24022590319825016,
+      "examples": 1330,
+      "scope": "full",
+      "subset_seed": 20261203,
+      "position_correct": [
+        0.0,
+        261690.0,
+        204973.0,
+        164210.0,
+        133030.0,
+        109303.0,
+        90875.0,
+        77150.0,
+        66737.0,
+        58651.0,
+        52946.0,
+        48306.0,
+        44789.0,
+        42405.0,
+        40394.0,
+        38773.0
+      ],
+      "position_total": [
+        0.0,
+        400000.0,
+        399709.0,
+        399414.0,
+        399120.0,
+        398858.0,
+        398587.0,
+        398305.0,
+        398012.0,
+        397732.0,
+        397461.0,
+        397185.0,
+        396903.0,
+        396622.0,
+        396355.0,
+        396084.0
+      ],
+      "prefix_correct": [
+        0.0,
+        261690.0,
+        169832.0,
+        112714.0,
+        75584.0,
+        50441.0,
+        33254.0,
+        21869.0,
+        14522.0,
+        9708.0,
+        6773.0,
+        4914.0,
+        3624.0,
+        2776.0,
+        2226.0,
+        1811.0
+      ],
+      "semantics": "teacher-forced held-out token/prefix agreement; not decode accept rate"
+    },
+    "limitation": "Observed validation plateau under this explicit criterion, not a proof of globally optimal weights.",
+    "metrics_sha256": "74e388fc35f3fee680172ec726287b02632b82ca7d7483cc0f5786b8a6195c6b"
+  },
+  "training_log": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/ouro-aligned-inkling-a10/metrics.jsonl",
+  "training_log_sha256": "74e388fc35f3fee680172ec726287b02632b82ca7d7483cc0f5786b8a6195c6b",
+  "checkpoint": "/homes/ruoxi07/experiments/loopspec/2026-12-03-specforge-full-dflash-2k/ouro-aligned-inkling-a10/checkpoint-00010000",
+  "artifact_sha256": {
+    "config.json": "5c766210d1c880fd3f0368a535526867e3b7501124a59920632c99e003682ac1",
+    "model.safetensors": "b84499d060abe04c0f07b3b265163910c9bfe7de3e231c99e1856cc105568cd9"
+  }
+}

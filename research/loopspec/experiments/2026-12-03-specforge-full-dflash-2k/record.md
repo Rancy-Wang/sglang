@@ -345,3 +345,11 @@ CPU只读诊断已确认Raven现有native config+原生HF模型meta构造成功�
 - 运行既定assess_convergence.py，无代码修改：converged=false，唯一未过项为最后6000/8000/10000固定子集loss相对范围7.237%>5%；accuracy范围2.239pp在3pp内。子集loss3.97798→3.75808→3.70205持续改善，但不能宣称预设平台判据已满足。按用户硬停10000预算保留此判断，不擅自追加训练或放宽阈值。
 - A10 relay14:03:07.693Z自动启动Inkling新完整训练；其before.json再次核实八卡0MiB，5producer+3trainer/global6、完整数据源、无CPU-offload/no-cache；14:03首次复核仍在加载，实际step另核实。A12 Huginn14:02:55Z为3408/10000，loss/grad有限，继续原运行。
 - 14:04:35Z Inkling已完成正式step18，consumed108，loss6.6790、grad_norm4.6752有限；最近三步0.816/0.721/0.621秒，仅启动短窗口，不当成稳定全程ETA。Raven→Inkling接力已实证，不需要另开整机或重复启动。
+
+### Inkling 10K完成、两模型导出与Ouro评测阻塞（2026-12-04 01:03+08）
+
+- Inkling16:29:05Z完成10000步、消费60000、LR0；16:33:01Z完成1330条全量验证，loss3.3056837149132465、teacher-forced accuracy0.24022590319825016；16:33:13Z最终checkpoint完成。全程训练loss/grad有限。既定平台判据converged=false，仅最后三次loss相对范围8.243%>5%；accuracy范围2.619pp通过。按硬预算停止，不加步数/不伪称充分收敛。
+- A10 relay正常完成Raven/Inkling导出，标准目录均可读且三文件SHA再次核验。Raven config062b9aa6af6404d489f9837811d691c22ff5a7e13d9f91ce9d0ed01aae941e0c、model6b4418b67faf3a809f7771d8d299f368855e0a786d168b7e1fa6286a400eb10d、manifest8a655bd8fcfea40ec21981e9b27f2fadab70ac1d843a7556f2f945a0b82c270d；Inkling config5c766210d1c880fd3f0368a535526867e3b7501124a59920632c99e003682ac1、modelb84499d060abe04c0f07b3b265163910c9bfe7de3e231c99e1856cc105568cd9、manifestee32b08516e8ffe0922000499b1cea2b353e4b4c44cb6429fc24e07c12b149f3。导出路径/homes/ruoxi07/models/Raven-Llama-3.2-DFlash及Inkling-2-Mini-DFlash。
+- 正式A10 GPU0评测已开始。Ouro AR五档成功，但DFLASH五档均在模型加载前被kv_cache_hook.py:handle_loopvq_compatibility拒绝：optimized profile的speculative_algorithm白名单遗漏DFLASH。完整错误ValueError: The optimized Ouro decode profile requires Triton with AR, LoopSpec or LCS-v2. 不是OOM；原失败cell完整保留final-a10-gpu0/ouro/dflash/L2048-B*/，不能将benchmark驱动exit0记作五档成功。
+- 已只读检查hook及Ouro实现；初步修复范围为仅允许标准BF16/Triton DFLASH经过optimized profile检查，原LoopVQ限制保留，并必须做GPU差分/完整正式评测。当前13/13预算用尽，已异步请求用户追加第14轮；尚未获授权，未修改源码或改变profile绕过检查。Raven/Inkling既定评测、Huginn训练继续，不重复请求或擅用新轮次。
+- 17:02:52Z Huginn9806/10000，loss/grad有限，仍未完成最后验证/导出。17:05Z Raven正式B1 DFLASH已完成两次汇总：whole_decode38.72799tok/s、accept_length2.645833、accept_rate11.38889%、parity_complete=true；其余挡位仍在运行，不能外推全矩阵。

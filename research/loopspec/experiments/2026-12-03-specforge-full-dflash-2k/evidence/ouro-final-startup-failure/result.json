@@ -1,0 +1,31 @@
+{
+  "model": "ouro",
+  "method": "dflash",
+  "L": 2048,
+  "B": 1,
+  "status": "error",
+  "error": "RuntimeError('Server exited 1')",
+  "repeats": [],
+  "framework": "sglang",
+  "provenance": {
+    "framework": "sglang",
+    "hostname": "a10.mit.edu",
+    "gpu_before": "0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, NVIDIA A100-SXM4-80GB, 0, 0\n",
+    "fixture_sha256": "47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40",
+    "reference_driver_sha256": "07433b0b615acc38781c9ce0972bb1270c8079b706eb5594c5d62e92f5493273",
+    "scheduler_timing_metrics_enabled": false,
+    "prefill_observability": "separate diagnostic pass enables scheduler timing; main throughput does not",
+    "draft_path": "/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash",
+    "draft_sha256": {
+      "config.json": "53f5bda531f90430a379a69a4ee68df1ffbe5e09ca96d00225bce6e3843d418d",
+      "model.safetensors": "d7757a0958fe3d62df63baf3451457df4f0f05f0a3f949cf9ca70e44cbf9067c",
+      "export-manifest.json": "04fe50b6147590126c9092c18d242ce4cc4f96e63f7a255603a44051e9f391da"
+    },
+    "draft_global_step": 10000,
+    "draft_global_step_fields": [
+      "metadata.global_step"
+    ]
+  },
+  "parity_all_repeats": [],
+  "parity_complete": false
+}
