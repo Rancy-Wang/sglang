@@ -82,7 +82,7 @@ def test_retry_self_pin_reports_capacity_without_discarding_match(compiler):
         keep = torch.ones(end, dtype=torch.bool)
         keep[:begin] = (state.canonical_rows >= 0) | (state.terminal_rows >= 0)
         plan = state.plan(window, keep)
-        peaks.append(len(state.slots) + end - begin + plan.extra_page_count)
+        peaks.append(state.live_slot_count + end - begin + plan.extra_page_count)
         advance = state.advance(
             window, plan, torch.arange(1000 + begin, 1000 + end),
             torch.arange(2000 + begin, 2000 + begin + plan.extra_page_count), expiry,
@@ -144,7 +144,7 @@ def test_future_reservation_with_incremental_terminal_publication(compiler, monk
             req.context_window_plan = window, plan
             progress = capacity.prefill_progress_reserve(req, end)
             current = length + plan.extra_page_count
-            if len(state.slots) + max(current, progress) + 1 < pool:
+            if state.live_slot_count + max(current, progress) + 1 < pool:
                 break
             length //= 2
         assert length, "An admitted request must retain singleton forward progress"
@@ -241,7 +241,7 @@ def test_continuation_capacity_includes_future_terminal_copies(compiler):
             keep[:start] = (state.canonical_rows >= 0) | (state.terminal_rows >= 0)
             plan = state.plan(window, keep)
             needed = length + plan.extra_page_count + 1 + int(end == n)
-            if len(state.slots) + needed < capacity:
+            if state.live_slot_count + needed < capacity:
                 break
             length //= 2
         if not length:
@@ -255,7 +255,7 @@ def test_continuation_capacity_includes_future_terminal_copies(compiler):
         state = state.drop_borrowed_raw(expiry[:end] <= end)
         start = end
 
-    assert (start, len(state.slots), needed) == (74, 108, 3)
+    assert (start, state.live_slot_count, needed) == (74, 108, 3)
     req = SimpleNamespace(
         context_prefill_started=True, context_state=state,
         context_admission_error=None,

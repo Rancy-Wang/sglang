@@ -851,6 +851,9 @@ class OccurrenceState:
 
         Private versions remain owned until the normal completion receipt frees
         them. The surviving raw coordinates never shift when a page disappears.
+        Unreferenced borrowed slot entries remain inert until the next advance()
+        compacts self.slots in its existing fused gather, avoiding any CUDA
+        host-to-device copy or gather launch during cache publication.
         """
         if (
             dropped.device.type != "cpu"
@@ -869,24 +872,24 @@ class OccurrenceState:
                 changed = True
         if not changed:
             return self
-        live = self.owned.numpy().copy()
-        live[canonical[canonical >= 0]] = True
-        live[terminal[terminal >= 0]] = True
-        retained = np.flatnonzero(live)
-        remap = np.full(len(live), -1, dtype=np.int64)
-        remap[retained] = np.arange(len(retained))
-        for rows in (canonical, terminal):
-            present = rows >= 0
-            rows[present] = remap[rows[present]]
-        indices = torch.from_numpy(retained).to(self.slots.device, non_blocking=True)
         return OccurrenceState(
-            self.slots[indices],
-            self.owned[retained],
+            self.slots,
+            self.owned,
             torch.from_numpy(canonical),
             torch.from_numpy(terminal),
             self.canonical_positions,
             self.exact_prefix_len,
         )
+
+    @property
+    def live_slot_count(self) -> int:
+        """CPU count of distinct live slot rows (owned or referenced)."""
+        live = self.owned.numpy().copy()
+        canonical = self.canonical_rows.numpy()
+        terminal = self.terminal_rows.numpy()
+        live[canonical[canonical >= 0]] = True
+        live[terminal[terminal >= 0]] = True
+        return int(live.sum())
 
 
     def private_slots(self):

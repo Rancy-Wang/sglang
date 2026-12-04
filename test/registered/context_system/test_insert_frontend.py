@@ -195,3 +195,136 @@ def test_insert_reposition_valid_owner_parity(context_modules):
     assert p_chain.layout.insert_spans.tolist() == [3, 4, 3, 4, 5, 4]
     assert [r for r in p_chain.layout.records.tolist() if r[0] == 2] == [[2, 4, -1]]
     assert len(reads) == 6
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="native SRT runtime requires Linux")
+def test_overlapping_insert_enforces_active_plus_generation_context_len():
+    from unittest.mock import Mock
+
+    import torch
+    from sglang.srt.environ import envs
+    from sglang.srt.managers.io_struct import GenerateReqInput
+    from sglang.srt.managers.scheduler import Scheduler
+    from sglang.srt.managers.tokenizer_manager import TokenizerManager
+    from sglang.srt.mem_cache.allocator.token import TokenToKVPoolAllocator
+    from sglang.srt.runtime_context import get_context, get_parallel
+
+    def make_layout(active: int, next_position: int, *, overlap: bool):
+        total = max(active, next_position)
+        birth = torch.arange(total, dtype=torch.int32)
+        if overlap and active > next_position:
+            birth = birth % max(1, next_position)
+        keep = torch.zeros(total, dtype=torch.bool)
+        keep[:active] = True
+        return SimpleNamespace(
+            birth_positions=birth,
+            transition_old_positions=torch.empty(0, dtype=torch.int32),
+            transition_new_positions=torch.empty(0, dtype=torch.int32),
+            positions=birth,
+            keep_mask=keep,
+            next_position=next_position,
+            insert_spans=torch.tensor([active], dtype=torch.int32) if overlap else torch.empty(0, dtype=torch.int32),
+        )
+
+    def make_tm(context_len: int, *, allow_auto_truncate: bool = False):
+        tm = TokenizerManager.__new__(TokenizerManager)
+        tm.context_len = context_len
+        tm.model_config = SimpleNamespace(context_len=context_len)
+        tm.server_args = SimpleNamespace(enable_custom_logit_processor=False)
+        tm.num_reserved_tokens = 0
+        tm.allow_auto_truncate = allow_auto_truncate
+        tm.validate_total_tokens = True
+        tm.is_generation = True
+        tm._validate_token_ids_logprob = Mock()
+        return tm
+
+    def make_sched(context_len: int, kv_capacity: int = 200000):
+        sched = Scheduler.__new__(Scheduler)
+        sched.model_config = SimpleNamespace(context_len=context_len)
+        sched.max_req_len = context_len - 1
+        sched.max_total_num_tokens = kv_capacity
+        sched.page_size = 1
+        sched.kv_shard_widening = 1
+        sched.max_new_tokens_limit = envs.SGLANG_MAX_NEW_TOKENS_LIMIT.get()
+        sched.sliding_window_size = None
+        sched.chunked_prefill_size = None
+        sched.token_to_kv_pool_allocator = TokenToKVPoolAllocator(
+            size=kv_capacity,
+            dtype=torch.int64,
+            device="cpu",
+            kvcache=None,
+            need_sort=False,
+        )
+        sched.token_to_kv_pool_allocator.page_size = 1
+        return sched
+
+    with get_context().override_server_args(
+        enable_return_hidden_states=False,
+        return_hidden_states_mode=None,
+        enable_custom_logit_processor=False,
+    ), get_parallel().override(attn_dcp_size=1):
+        # Overlapping Insert: active=65000, next_position=30000, context_len=65536 -> only 536 new tokens fit.
+        prog_overlap = SimpleNamespace(layout=make_layout(65000, 30000, overlap=True))
+        req_bad = GenerateReqInput(input_ids=[1], sampling_params={"max_new_tokens": 1000})
+        with pytest.raises(ValueError, match="maximum context length"):
+            make_tm(65536)._validate_one_request(req_bad, [1], context_program=prog_overlap)
+
+        req_trunc = GenerateReqInput(input_ids=[1], sampling_params={"max_new_tokens": 1000})
+        make_tm(65536, allow_auto_truncate=True)._validate_one_request(
+            req_trunc, [1], context_program=prog_overlap
+        )
+        assert req_trunc.sampling_params["max_new_tokens"] == 536
+
+        req_ok = GenerateReqInput(input_ids=[1], sampling_params={"max_new_tokens": 536})
+        make_tm(65536)._validate_one_request(req_ok, [1], context_program=prog_overlap)
+
+        sched = make_sched(65536)
+        for req_gen in (1000, None):
+            sreq = SimpleNamespace(
+                rid="overlap-budget",
+                origin_input_ids=[0] * 65000,
+                context_program=prog_overlap,
+                sampling_params=SimpleNamespace(max_new_tokens=req_gen, min_new_tokens=0),
+            )
+            sched.init_req_max_new_tokens(sreq)
+            assert sreq.sampling_params.max_new_tokens == 536
+
+        # Overlapping Insert exceeding context_len in active length (70000 >= 65536) fails upfront.
+        prog_huge = SimpleNamespace(layout=make_layout(70000, 30000, overlap=True))
+        for truncate in (False, True):
+            with pytest.raises(ValueError, match="longer than the model's context length"):
+                make_tm(65536, allow_auto_truncate=truncate)._validate_one_request(
+                    GenerateReqInput(input_ids=[1], sampling_params={"max_new_tokens": 16}),
+                    [1],
+                    context_program=prog_huge,
+                )
+        sreq_huge = SimpleNamespace(
+            rid="overlap-huge",
+            origin_input_ids=[0] * 70000,
+            context_program=prog_huge,
+            sampling_params=SimpleNamespace(max_new_tokens=16, min_new_tokens=0),
+        )
+        sched.init_req_max_new_tokens(sreq_huge)
+        assert sreq_huge.sampling_params.max_new_tokens == 0
+
+        # Non-overlapping Drop without Reposition (next_position > active) stays bounded by next_position.
+        prog_drop = SimpleNamespace(layout=make_layout(20000, 65000, overlap=False))
+        with pytest.raises(ValueError, match="maximum context length"):
+            make_tm(65536)._validate_one_request(
+                GenerateReqInput(input_ids=[1], sampling_params={"max_new_tokens": 1000}),
+                [1],
+                context_program=prog_drop,
+            )
+        make_tm(65536)._validate_one_request(
+            GenerateReqInput(input_ids=[1], sampling_params={"max_new_tokens": 536}),
+            [1],
+            context_program=prog_drop,
+        )
+        sreq_drop = SimpleNamespace(
+            rid="drop-budget",
+            origin_input_ids=[0] * 65000,
+            context_program=prog_drop,
+            sampling_params=SimpleNamespace(max_new_tokens=1000, min_new_tokens=0),
+        )
+        sched.init_req_max_new_tokens(sreq_drop)
+        assert sreq_drop.sampling_params.max_new_tokens == 536

@@ -1307,8 +1307,8 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
         if context_program is not None:
             from sglang.srt.context_system.request_storage import validate_positions
 
-            validate_positions(context_program, self.context_len)
-            input_token_num = context_program.layout.next_position
+            active = validate_positions(context_program, self.context_len)
+            input_token_num = max(context_program.layout.next_position, active)
         input_token_num += self.num_reserved_tokens
 
         # Validate input length

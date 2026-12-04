@@ -575,7 +575,9 @@ def test_sparse_recovery_reuses_gaps_with_independent_position_versions(
             assert page_positions[int(final[raw])] == int(layout.positions[raw])
 
 
-def test_drop_lease_prunes_borrowed_owners_without_freeing_private_versions(occurrence):
+def test_drop_lease_prunes_borrowed_owners_without_freeing_private_versions(
+    compiler, occurrence
+):
     slots = torch.arange(101, 113)
     state = occurrence.OccurrenceState.from_match(
         slots,
@@ -591,8 +593,26 @@ def test_drop_lease_prunes_borrowed_owners_without_freeing_private_versions(occu
     actual = state.drop_borrowed_raw(dropped)
     expected = slots.clone()
     expected[[2, 5, 7]] = -1
+    assert actual.slots is state.slots
+    assert actual.owned is state.owned
+    assert actual.live_slot_count == len(slots) - 3
     assert actual.terminal_slots().tolist() == expected.tolist()
     assert actual.private_slots().tolist() == [104]
-    assert actual.slots.tolist() == [int(s) for s in slots if s not in (103, 106, 108)]
     assert actual.drop_borrowed_raw(dropped) is actual
     assert state.terminal_slots().tolist() == slots.tolist()
+
+    # Follow-up advance compacts away the three unreferenced borrowed slots
+    # without retiring them as private pages.
+    drops = {12: [(2, 4), (5, 6), (7, 8)]}
+    layout = compiler(*args(list(range(13)), drops, []))
+    expiry = expiry_for(13, drops)
+    window = occurrence.compile_occurrence_window(
+        layout, expiry, layout.positions, query_start=12, query_end=13
+    )
+    plan = actual.plan(window, actual.prefill_terminal_keep(layout, 13))
+    step = actual.advance(
+        window, plan, torch.tensor([113]), torch.empty(0, dtype=torch.int64), expiry
+    )
+    assert len(step.state.slots) == step.state.live_slot_count == len(slots) - 3 + 1
+    assert step.retired_slots.numel() == 0
+    assert set(step.state.private_slots().tolist()) == {104, 113}

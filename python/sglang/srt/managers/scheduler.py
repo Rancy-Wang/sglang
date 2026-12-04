@@ -2516,10 +2516,11 @@ class Scheduler(
         input_len = len(req.origin_input_ids)
         position_limit = self.max_req_len - input_len - 1
         if getattr(req, "context_program", None) is not None:
-            position_limit = (
-                self.model_config.context_len - req.context_program.layout.next_position
-            )
             input_len = int(req.context_program.layout.keep_mask.count_nonzero())
+            position_limit = min(
+                self.model_config.context_len - req.context_program.layout.next_position,
+                self.model_config.context_len - input_len,
+            )
         max_new_tokens = (
             req.sampling_params.max_new_tokens
             if req.sampling_params.max_new_tokens is not None

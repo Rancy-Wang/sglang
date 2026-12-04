@@ -191,8 +191,13 @@ def handle_prefill_capacity_pressure(req, capacity, needed, tree_cache=None):
     if req.context_prefill_started:
         state = req.context_state
         source_lease = getattr(req, "context_source_lease", None)
+        live_count = (
+            state.live_slot_count
+            if state is not None and hasattr(state, "live_slot_count")
+            else (len(state.slots) if state is not None else 0)
+        )
         if state is not None and (
-            len(state.slots) + needed >= capacity or source_lease is not None
+            live_count + needed >= capacity or source_lease is not None
         ):
             # Rows are CPU ownership IDs, not GPU page numbers. Count aliases
             # once and exclude holes in a borrowed recovery gap. This is a
