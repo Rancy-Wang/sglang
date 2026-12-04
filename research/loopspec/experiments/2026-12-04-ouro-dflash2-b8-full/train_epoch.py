@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import random
 import signal
+import subprocess
 import time
 
 from common import ROOT, SPEC_SHA, TARGET, TokenCache, collate, make_draft, make_objective, require_environment, save, sha
@@ -112,12 +113,16 @@ def main():
     order = list(range(len(train)));random.Random(42).shuffle(order)
     a.output.mkdir(parents=True,exist_ok=True)
     record = dict(specforge_sha=SPEC_SHA, target=TARGET, topology=a.topology, world_size=world,
+        sglang_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=os.environ['D2_REPO'],text=True).strip(),
+        actual_specforge_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=os.environ['D2_SPEC'],text=True).strip(),
+        training_script_sha256=sha(Path(__file__)), rank_hosts=hosts,
         batch_size=a.batch_size, accumulation=a.accumulation, global_batch_size=world*a.batch_size*a.accumulation,
         dataset_epochs=1, train_rows=len(train), val_rows=len(val), total_steps=len(schedule),
         learning_rate=.0005, scheduler='constant', warmup_ratio=.05, anchors=512,
         weighting='exponential', gamma=7., token_loss='ce', selector_coefficient=1.,
         config_sha256=sha(Path(__file__).with_name('ouro-dflash2.json')),
         data_manifest_sha256=sha(a.data/'manifest.json'), smoke=bool(a.stop_after))
+    assert record['actual_specforge_sha'] == SPEC_SHA
     stop = [False]
     def on_signal(signum, frame): stop[0] = True
     signal.signal(signal.SIGTERM,on_signal);signal.signal(signal.SIGINT,on_signal)

@@ -59,3 +59,13 @@ Round4/10：
 4. 成功标准：CPU不同N/world/batch/accum无漏样本与重复计数；短训loss有限，恢复权重/step/游标一致，尾批正确；两种拓扑实测吞吐；SGLang能加载临时DFlash2；全部门禁（含双机IB）通过才允许正式一整epoch。
 5. 风险：FSDP聚合/空尾批梯度、动态shape编译、capture进程与NCCL隔离、预取恢复丢/重复数据、SGLang旧接口或greedy BF16差异；保留所有失败，不降低门禁。
 6. 验证：CPU合约、AST、diff审查/Git同步；现场资源检查后本机4+4与同置短训/保存恢复；网络解除后两机重复；临时导出同卡AR/DFlash2短decode；记录真实吞吐后决定正式batch，不先估计训练时长。
+
+### Round4结果与Round5/10六项计划
+
+Round4候选7f1c9190e：CPU全epoch/尾批/恢复游标契约与真实Ouro兼容hook的AR/LoopSpec/LCS/DFLASH白名单、BF16/Triton/LoopVQ负例通过。A10 split4+4短训step2/64samples通过，恢复权重tensor SHA9a7bedd6ad49e7ae666999c478c1fc5d09783fcb5c192e8d2eb4876dfd1e70df完全一致后继续到step8/256samples，16条smoke val loss10.6042585。排除恢复首步编译，5步平均13.5488samples/s。A10 colocated8短训step8/512samples通过，排除首步编译，7步平均18.3682samples/s；样本长度/步数有限，不能当作全epoch时间保证。两者均smoke=true/full_epoch=false。
+
+A12 GPU0导出服务已运行DFlash2 block8 target/draft CUDA graphs；首次因PATH无ninja失败，补基础venv/bin后同候选通过。使用既有2048fixture首prompt、gen16、greedy、ignore_eos，临时随机草稿与同卡AR输出16/16 token及length停止位置一致，evidence/r4-serving-parity.json。服务父PID1762716/1765867已精确关闭；两机16卡0MiB/无compute进程且本任务SHM无残留。不是最终128token×5B评测。所有临时导出仍在TASK_ROOT下，正式模型目录未创建。双机NCCL仍被A10→A12 TCP不通阻塞；sudo -n只读防火墙状态也需密码，没有改系统设置。
+
+Round5/10：目的补齐最终导出与新block8评测入口；步骤建立full_epoch/consumed_samples/末步全量val的严格导出门禁，调用官方converter并复制tokenizer/写manifest；以既有参考驱动的相同窗口统计新增独立DFlash2 wrapper，7候选槽校验与完整parity/provenance；持久化已验证的ninja PATH。范围新export_epoch.py、bench_dflash2_2k.py与env.sh，不修改已验证训练数学/旧目录。成功标准拒绝smoke/不完整epoch导出、block8命令与7槽计数CPU契约通过、临时B1短测驱动闭环；风险为报告口径/服务启动失败或真实KV容量不足，保留失败不能改矩阵掩盖。验证AST/CPU负例、Git diff/push/pull、同GPU原fixture短测；最终正式矩阵须等全训完成，当前不能填写正式速度或收敛结论。
+
+Round5范围补充（验证前）：train_epoch.py仅增加启动时SGLang/SpecForge实际commit、训练脚本SHA与hostname的provenance记录，未改数学或调度；导出使用训练时commit，另列导出时commit，避免后续文档提交混淆训练版本。

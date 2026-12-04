@@ -4,6 +4,7 @@ export D2_ROOT=/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-fu
 export D2_REPO=/homes/ruoxi07/repo/sglang-ouro-dflash2-01a23b07
 export D2_SPEC=/homes/ruoxi07/repo/SpecForge-dflash2
 export D2_PYTHON="$D2_ROOT/venv/bin/python"
+export PATH="$D2_ROOT/venv/bin:/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/venv/bin:$PATH"
 export TMPDIR="$D2_ROOT/tmp/$(hostname -s)"
 export TORCHINDUCTOR_CACHE_DIR="$D2_ROOT/inductor/$(hostname -s)"
 export TRITON_CACHE_DIR="$D2_ROOT/triton/$(hostname -s)"
