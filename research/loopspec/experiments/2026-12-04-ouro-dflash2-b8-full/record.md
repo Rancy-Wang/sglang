@@ -89,3 +89,9 @@ A10 GPU0运行bench_dflash2_2k.py，原fixture L2048、B1、gen16、repeats1、m
 4. 成功标准：完整893469训练样本/1232验证、global batch64、13961steps/epoch保持；协议无损无NFS特征；远程vs本地相同真实微批逐位相同；8–16步16卡训练loss有限、梯度更新、吞吐实测，checkpoint恢复tensor SHA相同；CPU证明尾批/多epoch恢复无遗漏重复计数。全部门禁通过才正式1epoch；epoch2+仅保留可续能力，不自行追加训练。
 5. 风险：IB TCP吞吐/长序列内存与背压、断连/超时导致分布式退出、capture进程残留、prefetch游标偏移、epoch扩展改变warmup、验证消耗RNG影响恢复一致性。通过一槽预取/界限检查/超时/退出握手与异常finally清理、epoch固定warmup和验证后checkpoint处理。
 6. 验证：本地AST/bash/diff、二进制随机比特/分片/坏长度/断流契约、有限调度与export多epoch负例；Git同步同SHA；两机现场GPU/内存/进程/端口/磁盘检查；先单rank远程逐位对比再16卡短训+恢复；以warm step真实samples/s与18.37单机基准比较并保留长度差异限制。正式在ouro-dflash2-train-a10/a12 tmux运行，日志和退出码位于新任务根，持续监控、最终val导出评测及释放核验。失败修源码进入下一轮，不重置计数。
+
+### Round6结果与Round7/10计划
+
+候选5dcf1de84：本地/远端CPU协议随机比特、畸形长度/shape/checksum/EOF、全epoch/多epoch游标和导出负例全部exit0；AST/bash/diff通过，已Git同步。两机16卡0MiB、所需29760–29767端口空闲、他人tmux保留。GPU远程逐位门禁尚未完成：A12客户端在listener未就绪时复用失败socket，出现ConnectionAbortedError errno103（logs/r6-remote-exact-a12.log与evidence/r6-remote-exact/a12/worker-rank0.log），不是特征数值失败。
+
+Round7/10六项：目的修复有界启动连接重试；步骤每次重试建立独立socket、关闭失败socket，处理ConnectionRefused/Aborted/Timeout但总deadline不延长；范围remote_capture.py worker连接建立代码；成功标准服务慢启动可连接且之后断连仍fail-closed，原BF16逐位/16卡恢复门禁不变；风险为永久网络失败被误当暂态，使用有限deadline和不重连运行中请求避免隐藏；验证CPU契约、AST/diff、Git同步后以新独立证据路径重跑远程exact及短训恢复，不改网络策略、不启动跨机NCCL。

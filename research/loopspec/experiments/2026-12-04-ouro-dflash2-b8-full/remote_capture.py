@@ -145,16 +145,19 @@ def worker(a):
     import torch
     from capture import Capture
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM); tune(sock, a.timeout)
+    sock = None
     capture = None
     try:
         deadline = time.monotonic() + a.timeout
         while True:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM); tune(sock, min(5, a.timeout))
             try:
                 sock.connect(('10.0.1.170', a.base_port + a.rank)); break
-            except (ConnectionRefusedError, TimeoutError):
+            except (ConnectionRefusedError, ConnectionAbortedError, TimeoutError):
+                sock.close()
                 if time.monotonic() >= deadline: raise
                 time.sleep(1)
+        sock.settimeout(a.timeout)
         capture = Capture(str(a.rank), a.output/f'capture-rank{a.rank}.log')
         hello = dict(identity(), rank=a.rank, token=a.token_file.read_text().strip(), target=capture.provenance)
         send_frame(sock, HELLO, 0, (0,0,0), json.dumps(hello).encode())
@@ -178,7 +181,7 @@ def worker(a):
             expected += 1
     finally:
         if capture is not None: capture.close()
-        sock.close()
+        if sock is not None:sock.close()
 
 
 def main():
