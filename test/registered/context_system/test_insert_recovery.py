@@ -35,6 +35,11 @@ def test_random_holes_against_read_graph(context_modules, nested, repos):
         assert actual == planned
         required = {i for i in (full | planned) if i < matched}
         assert set(result.required_prefix.nonzero().flatten().tolist()) == required
+        assert result.matched_length == matched
+        expected_reusable = resident & ~torch.tensor(
+            [i in planned for i in range(matched)], dtype=torch.bool
+        )
+        assert torch.equal(result.reusable_prefix, expected_reusable)
 
 
 def test_warm_summary_never_recomputes_retained_suffix(context_modules):
@@ -162,3 +167,168 @@ def test_window_candidate_can_reenter_after_later_keys_expire(context_modules):
     # W=3, first query@3 selects B,C,Q; next query@4 selects A,Q,Q.
     rows = list(index.prefix_reads(3, 20, 3))
     assert [(i, row.tolist()) for i, row in rows] == [(0, [1, 2]), (1, [0])]
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("repos", [False, True])
+def test_reverse_reader_intervals_are_future(context_modules, nested, repos, monkeypatch):
+    from types import SimpleNamespace
+
+    module = importlib.import_module(context_modules[2].__package__ + ".recovery")
+    for width in (1, 3, 5):
+        p = program(context_modules, nested=nested, repos=repos, width=width)
+        n = len(p.input_ids)
+        view = module._insert_window(p.layout, p.visible_until)
+        raw = view.occurrence_raw_tokens.numpy()
+        keys = view.segment_key_occurrences.numpy()
+        offsets = view.segment_key_offsets.numpy()
+        for a, b, x, y in zip(
+            view.segment_query_starts.numpy(),
+            view.segment_query_ends.numpy(),
+            offsets[:-1],
+            offsets[1:],
+        ):
+            a, b = int(a), int(b)
+            assert 0 <= a < b <= n
+            for occ_id in keys[x : y - (b - a)]:
+                source = int(raw[occ_id])
+                assert 0 <= source < a < b <= n
+            for source in range(a, b):
+                if source + 1 < b:
+                    assert 0 <= source < source + 1 < b <= n
+
+    if nested and repos:
+        p = program(context_modules, nested=True, repos=True, width=1)
+        n = len(p.input_ids)
+        matched = n - 1
+        resident = torch.zeros(matched, dtype=torch.bool)
+        real_window = module._insert_window(p.layout, p.visible_until)
+        bad_keys = real_window.segment_key_occurrences.clone()
+        target_seg = next(
+            idx
+            for idx in range(len(real_window.segment_query_starts))
+            if (
+                int(real_window.segment_key_offsets[idx + 1])
+                - int(real_window.segment_key_offsets[idx])
+            )
+            > (
+                int(real_window.segment_query_ends[idx])
+                - int(real_window.segment_query_starts[idx])
+            )
+        )
+        a_seg = int(real_window.segment_query_starts[target_seg])
+        x_seg = int(real_window.segment_key_offsets[target_seg])
+        # Inject an occurrence whose raw token equals segment query start a_seg.
+        bad_occ = int(
+            (real_window.occurrence_raw_tokens == a_seg).nonzero().flatten()[0]
+        )
+        bad_keys[x_seg] = bad_occ
+        broken = SimpleNamespace(
+            occurrence_raw_tokens=real_window.occurrence_raw_tokens,
+            occurrence_positions=real_window.occurrence_positions,
+            segment_key_occurrences=bad_keys,
+            segment_key_offsets=real_window.segment_key_offsets,
+            segment_query_starts=real_window.segment_query_starts,
+            segment_query_ends=real_window.segment_query_ends,
+        )
+        monkeypatch.setattr(module, "_insert_window", lambda *args, **kwargs: broken)
+        with pytest.raises(RuntimeError, match="strictly after its source"):
+            module._plan_insert_recovery(resident, p.visible_until, p.layout, None, None, None)
+
+
+def _oracle_insert_recovery(rows, matched, n, resident, rewind, incompatible, stored_positions):
+    planned = set(range(matched, n))
+    needed_sources = set()
+    hist_versions = {}
+    for q in range(n - 1, -1, -1):
+        if q < matched and q in needed_sources:
+            versions = hist_versions.get(q, set())
+            version_mismatch = (bool(rewind[q]) or bool(incompatible[q])) and any(
+                pos != int(stored_positions[q]) for pos in versions
+            )
+            if not bool(resident[q]) or version_mismatch:
+                planned.add(q)
+        if q in planned:
+            for raw_tok, pos in rows[q][:-1]:
+                needed_sources.add(raw_tok)
+                if q < matched:
+                    hist_versions.setdefault(raw_tok, set()).add(pos)
+    intervals = []
+    start = None
+    for idx in range(n):
+        if idx in planned:
+            if start is None:
+                start = idx
+        elif start is not None:
+            intervals.append((start, idx))
+            start = None
+    if start is not None:
+        intervals.append((start, n))
+    required = {i for i in needed_sources if i < matched}
+    reusable = [bool(resident[i]) and i not in planned for i in range(matched)]
+    return tuple(intervals), required, reusable
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("repos", [False, True])
+def test_recovery_closure_matches_independent_oracle(context_modules, nested, repos):
+    p = program(context_modules, nested=nested, repos=repos, width=4)
+    module = importlib.import_module(context_modules[2].__package__ + ".recovery")
+    rows = all_reads(context_modules, p)
+    n = len(p.input_ids)
+    rng = random.Random(20261203 + (1 if nested else 0) + (2 if repos else 0))
+
+    cases = [0, 1, 2, n // 2, n - 2, n - 1]
+    cases.extend(rng.randrange(n) for _ in range(40))
+    for step, matched in enumerate(cases):
+        if matched == 0:
+            resident = torch.zeros(0, dtype=torch.bool)
+            result = module._plan_insert_recovery(resident, p.visible_until, p.layout, None, None, None)
+            assert result.intervals == ((0, n),)
+            assert result.matched_length == 0
+            assert result.required_prefix.numel() == 0
+            assert result.reusable_prefix.numel() == 0
+            continue
+
+        resident = torch.tensor(
+            [rng.random() < 0.65 for _ in range(matched)], dtype=torch.bool
+        )
+        rewind = torch.tensor(
+            [rng.random() < 0.3 for _ in range(matched)], dtype=torch.bool
+        )
+        incompatible = torch.tensor(
+            [rng.random() < 0.25 for _ in range(matched)], dtype=torch.bool
+        )
+        mode = step % 4
+        if mode == 0:
+            source_positions = None
+            stored = p.layout.positions[:matched]
+        elif mode == 1:
+            source_positions = p.layout.birth_positions[:matched].clone()
+            stored = source_positions
+        elif mode == 2:
+            source_positions = p.layout.positions[:matched].clone()
+            stored = source_positions
+        else:
+            source_positions = torch.where(
+                torch.tensor([rng.random() < 0.5 for _ in range(matched)], dtype=torch.bool),
+                p.layout.birth_positions[:matched],
+                p.layout.positions[:matched],
+            )
+            stored = source_positions
+
+        expected_intervals, expected_req, expected_reusable = _oracle_insert_recovery(
+            rows, matched, n, resident, rewind, incompatible, stored
+        )
+        result = module._plan_insert_recovery(
+            resident,
+            p.visible_until,
+            p.layout,
+            rewind,
+            incompatible,
+            source_positions,
+        )
+        assert result.intervals == expected_intervals
+        assert result.matched_length == matched
+        assert set(result.required_prefix.nonzero().flatten().tolist()) == expected_req
+        assert result.reusable_prefix.tolist() == expected_reusable

@@ -118,3 +118,80 @@ def test_native_frontend_and_qwen_rejection(chat):
     config._resolved_model_arch = "Qwen3_5ForConditionalGeneration"
     with pytest.raises(ValueError, match="Insert|insert"):
         chat._process_messages(req, False)
+
+
+def test_insert_reposition_requires_owned_tokens(context_modules):
+    rules, _, planner = context_modules
+    # Non-Insert baseline rejects a zero-token reposition owner.
+    ordinary_ms = [{"role": "user", "content": str(i)} for i in range(3)]
+    ordinary_trace = SimpleNamespace(input_ids=[0, 1], owners=[0, 2])
+    with pytest.raises(ValueError, match="Cannot map reposition message ID 1"):
+        planner.compile_chat_program(ordinary_ms, ordinary_trace, None, [1], None)
+
+    # Insert must reject zero-token ordinary and negative reposition owners consistently.
+    ms = [
+        {"role": "user", "content": str(i), **({"index": i} if i < 0 else {})}
+        for i in (0, -1, 1, 2, 3)
+    ]
+    trace = SimpleNamespace(input_ids=[0, 100, 2, 3], owners=[0, 1, 3, 4])
+    with pytest.raises(ValueError, match="Cannot map reposition message ID 1"):
+        planner.compile_chat_program(ms, trace, None, [1], {3: -1})
+
+    neg_zero_ms = [
+        {"role": "user", "content": str(i), **({"index": i} if i < 0 else {})}
+        for i in (0, -1, 1, 2)
+    ]
+    neg_zero_trace = SimpleNamespace(input_ids=[0, 1, 2], owners=[0, 2, 3])
+    with pytest.raises(ValueError, match="Cannot map reposition message ID -1"):
+        planner.compile_chat_program(neg_zero_ms, neg_zero_trace, None, [-1], {2: -1})
+
+    # A valid token-owning message whose drop empties live tokens still fails at post-hook.
+    nonempty_ms = [
+        {"role": "user", "content": str(i), **({"index": i} if i < 0 else {})}
+        for i in (0, -1, 1, 2)
+    ]
+    nonempty_trace = SimpleNamespace(input_ids=[0, 100, 1, 2], owners=[0, 1, 2, 3])
+    drop = rules.parse_drop_rule(None, nonempty_ms, legacy_drop_message={1: [0, 1]})
+    with pytest.raises(ValueError, match="has no active tokens"):
+        planner.compile_chat_program(nonempty_ms, nonempty_trace, drop, [1], {2: -1})
+
+
+def test_insert_reposition_valid_owner_parity(context_modules):
+    from test_insert_ir import all_reads
+
+    rules, _, planner = context_modules
+    # Zero-token ordinary message 1 is allowed when not targeted by reposition.
+    ms = [
+        {"role": "user", "content": str(i), **({"index": i} if i < 0 else {})}
+        for i in (0, -1, 1, 2, 3)
+    ]
+    trace = SimpleNamespace(input_ids=[0, 100, 2, 3], owners=[0, 1, 3, 4])
+    p_neg = planner.compile_chat_program(ms, trace, None, [-1], {3: -1})
+    assert p_neg.layout.next_position == 4
+    assert any(rec[0] == 2 for rec in p_neg.layout.records.tolist())
+
+    # Ordinary, negative, and combined valid owners keep exact execution semantics.
+    full_trace = SimpleNamespace(input_ids=[0, 100, 1, 2, 3], owners=[0, 1, 2, 3, 4])
+    drop_1 = rules.parse_drop_rule(None, ms, legacy_drop_message={2: [1]})
+    p_drop_only = planner.compile_chat_program(ms, full_trace, drop_1, [], {3: -1})
+    p_ord = planner.compile_chat_program(ms, full_trace, drop_1, [2], {3: -1})
+    p_both = planner.compile_chat_program(ms, full_trace, drop_1, [2, -1], {3: -1})
+    assert [r for r in p_drop_only.layout.records.tolist() if r[0] == 2] == []
+    assert [r for r in p_ord.layout.records.tolist() if r[0] == 2] == [[2, 2, -1]]
+    assert [r for r in p_both.layout.records.tolist() if r[0] == 2] == [
+        [2, 2, -1],
+        [2, 3, -1],
+    ]
+    assert p_ord.layout.next_position == 3
+    assert p_both.layout.positions.tolist() == [0, 1, 2, 1, 3]
+
+    # Chained Insert still executes child (-2) before parent (-1) post-hook.
+    chained = messages(explicit=True)
+    chained_trace = SimpleNamespace(input_ids=list(range(6)), owners=list(range(6)))
+    p_chain = planner.compile_chat_program(
+        chained, chained_trace, None, [-1], {3: -1, -1: -2}
+    )
+    reads = all_reads(context_modules, p_chain)
+    assert p_chain.layout.insert_spans.tolist() == [3, 4, 3, 4, 5, 4]
+    assert [r for r in p_chain.layout.records.tolist() if r[0] == 2] == [[2, 4, -1]]
+    assert len(reads) == 6

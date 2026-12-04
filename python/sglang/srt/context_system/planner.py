@@ -608,6 +608,11 @@ def _compile_insert_program(raw_messages, provenance, drop_rule, reposition, ins
     repos = reposition or []
     if any(type(i) is not int or i not in owners for i in repos) or len(set(repos)) != len(repos):
         raise ValueError("reposition must contain unique existing message indices")
+    for raw_id in repos:
+        if not owner_ranges.get(owners[raw_id]):
+            raise ValueError(
+                f"Cannot map reposition message ID {raw_id} into the token stream."
+            )
     repo_set = set(repos)
 
     # Each negative message is born before following its child trigger. Children

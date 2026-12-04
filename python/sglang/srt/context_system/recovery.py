@@ -228,7 +228,18 @@ def _plan_insert_recovery(resident, expiry, layout, rewind, incompatible, source
     old_version_readers = [[] for _ in range(matched)]
     for a, b, x, y in zip(view.segment_query_starts.numpy(), view.segment_query_ends.numpy(), offsets[:-1], offsets[1:]):
         a, b = int(a), int(b)
-        for occurrence in keys[x:y-(b-a)]:
+        if not 0 <= a < b <= n:
+            raise RuntimeError(
+                f"Insert recovery segment ({a}, {b}) is out of bounds for length {n}."
+            )
+        prefix_occ = keys[x:y-(b-a)]
+        if len(prefix_occ):
+            prefix_sources = raw[prefix_occ]
+            if int(prefix_sources.min()) < 0 or int(prefix_sources.max()) >= a:
+                raise RuntimeError(
+                    f"Insert recovery prefix reader interval ({a}, {b}) is not strictly after its source."
+                )
+        for occurrence in prefix_occ:
             source = int(raw[occurrence])
             if source >= matched:
                 continue
@@ -241,24 +252,19 @@ def _plan_insert_recovery(resident, expiry, layout, rewind, incompatible, source
                 if source+1 < matched and birth[source] != stored_positions[source]:
                     old_version_readers[source].append((source+1, min(b, matched)))
 
-    # A Fenwick tree answers whether any selected query lies in a read interval.
-    tree = np.zeros(n+1, dtype=np.int32)
-    for i in range(1, n+1):
-        tree[i] = max(0, i-max(i-(i & -i), matched))
-
-    def total(end):
-        value = 0
-        while end:
-            value += int(tree[end])
-            end -= end & -end
-        return value
+    # Every reader interval (lo, hi) satisfies source < lo < hi <= n, so the
+    # reverse sweep already has final needed counts for [source + 1, n).
+    suffix_selected = [0] * (n + 1)
+    for idx in range(matched, n):
+        suffix_selected[idx] = n - idx
 
     def reads(ranges):
-        return any(total(b) != total(a) for a, b in ranges)
+        return any(suffix_selected[lo] != suffix_selected[hi] for lo, hi in ranges)
 
     needed = np.zeros(n, dtype=bool)
     needed[matched:] = True
     required = np.zeros(matched, dtype=bool)
+    selected_after = n - matched
     for source in range(matched-1, -1, -1):
         full_needed = reads(readers[source])
         required[source] = full_needed
@@ -271,10 +277,8 @@ def _plan_insert_recovery(resident, expiry, layout, rewind, incompatible, source
         full_missing = not present[source] or needs_old_version
         if full_needed and full_missing:
             needed[source] = required[source] = True
-            i = source+1
-            while i <= n:
-                tree[i] += 1
-                i += i & -i
+            selected_after += 1
+        suffix_selected[source] = selected_after
     return RecoveryPlan(tuple(mask_ranges(needed)), torch.from_numpy(required),
                         matched, torch.from_numpy(present & ~needed[:matched]))
 
