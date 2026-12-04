@@ -45,3 +45,17 @@ Round2/10：目的为修复canonical parser接口；步骤先审查parse/initial
 Round2候选b8dfda56c CPU结构/sglang converter字段契约通过(exit0)，evidence/r2-cpu/cpu.json。target门禁在模型加载前失败(exit1)：transformers5.19 apply_chat_template默认返回BatchEncoding，旧式torch.tensor([ids])不接受；只读探针确认input_ids为合法整数列表，mask16对应<empty_output>。尚未发生target GPU计算。Round3目的修复模板返回契约；范围preflight.py单处显式return_dict=False，不改变模板/token IDs；步骤修改、AST、Git同步、target前后向/导出复测；成功标准与六项总计划一致；风险仍是后续GPU路径接口/核兼容，不降低逐位数值门禁。
 
 NCCL Round1未通过：16rank均选择NET/IB mlx5_1，但卡在ncclCommInitRankConfig。A12监听10.0.1.172:46977，A10连接SYN-SENT且独立3s TCP探针exit124；A12→A10:29647正常。向用户询问集群端口约束，未改系统防火墙或sysctl。已精确TERM本任务torchrun父PID600065/1747545，确认16卡均回0MiB/无compute进程。环境阻塞与算法门禁分开。全量数据CPU构建PID604750继续，日志logs/full-data-build.log，输出datasets/ouro-full-8192；无GPU正式训练。
+
+### Round3通过与Round4/10六项计划
+
+候选0691c2564：首次target因新venv未解析基础venv的CUTLASS .pth而失败，基础环境import cutlass本身成功。只在新venv添加cutlass-base.pth指向现有nvidia_cutlass_dsl/dsl_packages；没有改训练行为/源码。复测evidence/r3-target-envfix/target.json通过(exit0)：R4五tap每层调用4次、hook/capture/SHM逐位一致、embedding/head逐位一致、capture不改logits；stock DFlash2 objective前后向finite，smoke loss11.654333；官方specforge export --converter sglang成功（尚未服务加载）。临时canonical与serving权重SHA见报告，不是已训练最终权重。全数据manifest完成：893469 train/1232 val，源1420909全部处理，demo及共享prompt排除464034、旧val2109、无user/assistant47584、监督不足12479、本次val共享prompt额外剔除2；三种prompt交集均0。
+
+网络补查在A12自建45秒临时listener 29648/46978，A10对10.0.1.172及18.25.7.80的四个连接均3秒超时；未更改防火墙。NCCL尚不满足双机门禁。
+
+Round4/10：
+1. 目的：在已通过的canonical目标/损失上接入可审计全epoch训练及恢复闭环，解除Ouro optimized+DFLASH服务入口限制。
+2. 步骤：使用上游FSDPTrainingBackend/DataParallelRunner及BF16Optimizer，不自定义数学loss；全局确定性shuffle并完整覆盖尾批，零监督dummy不计样本；本地capture异步单槽预取、同置/每机4+4两种映射；原子保存全模型与各rank optimizer/RNG/数据游标，恢复校验权重摘要；固定val及position ratios；正式模式强制门禁文件；增加必要DFLASH白名单后导出服务加载/greedy冒烟。
+3. 范围：本任务新增train_epoch.py及必要CPU覆盖契约，python/sglang/srt/arg_groups/kv_cache_hook.py最小白名单；旧任务与上游SpecForge均不动。
+4. 成功标准：CPU不同N/world/batch/accum无漏样本与重复计数；短训loss有限，恢复权重/step/游标一致，尾批正确；两种拓扑实测吞吐；SGLang能加载临时DFlash2；全部门禁（含双机IB）通过才允许正式一整epoch。
+5. 风险：FSDP聚合/空尾批梯度、动态shape编译、capture进程与NCCL隔离、预取恢复丢/重复数据、SGLang旧接口或greedy BF16差异；保留所有失败，不降低门禁。
+6. 验证：CPU合约、AST、diff审查/Git同步；现场资源检查后本机4+4与同置短训/保存恢复；网络解除后两机重复；临时导出同卡AR/DFlash2短decode；记录真实吞吐后决定正式batch，不先估计训练时长。

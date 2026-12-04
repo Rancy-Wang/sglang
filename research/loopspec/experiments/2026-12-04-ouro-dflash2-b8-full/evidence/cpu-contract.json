@@ -1,0 +1,397 @@
+{
+  "passed": true,
+  "serving_config": {
+    "hidden_size": 2048,
+    "vocab_size": 49152,
+    "draft_vocab_size": 49152,
+    "max_position_embeddings": 65536,
+    "initializer_range": 0.02,
+    "num_hidden_layers": 5,
+    "model_type": "qwen3",
+    "quantization_config": null,
+    "tie_word_embeddings": false,
+    "intermediate_size": 5632,
+    "hidden_act": "silu",
+    "rms_norm_eps": 1e-06,
+    "use_gemma_norm": false,
+    "num_attention_heads": 16,
+    "attention_bias": false,
+    "attention_dropout": 0.0,
+    "is_causal": false,
+    "layer_types": [
+      "sliding_attention",
+      "sliding_attention",
+      "sliding_attention",
+      "sliding_attention",
+      "sliding_attention"
+    ],
+    "sliding_window": 2048,
+    "use_sliding_window": true,
+    "max_window_layers": 5,
+    "rope_theta": 1000000,
+    "partial_rotary_factor": 1.0,
+    "rope_scaling": {
+      "rope_theta": 1000000,
+      "partial_rotary_factor": 1.0,
+      "rope_type": "default",
+      "use_fope": false
+    },
+    "rope_parameters": {
+      "rope_theta": 1000000,
+      "partial_rotary_factor": 1.0,
+      "rope_type": "default",
+      "use_fope": false
+    },
+    "rope_is_neox_style": true,
+    "is_neox_style": true,
+    "attention_sink_bias": false,
+    "pad_token_id": null,
+    "bos_token_id": null,
+    "eos_token_id": null,
+    "num_key_value_heads": 16,
+    "head_dim": 128,
+    "block_size": 8,
+    "num_target_layers": null,
+    "has_embed_tokens": false,
+    "dflash_config": {
+      "block_size": 8,
+      "target_layer_ids": [
+        1,
+        12,
+        23,
+        34,
+        45
+      ],
+      "num_target_layers": null,
+      "mask_token_id": 16,
+      "mask_token": "<|MASK|>",
+      "attention_mode": "gqa",
+      "conv_kernel_size": 2,
+      "conv_group_size": 16,
+      "selector_rank": 256,
+      "selector_top_k": 16,
+      "output_multiplier": 1.0,
+      "final_logit_softcapping": null,
+      "projector_type": null,
+      "attention_sink_bias": false,
+      "attention_value_scale": null
+    },
+    "architectures": [
+      "DFlash2DraftModel"
+    ]
+  },
+  "weights": {
+    "backbone.layers.0.attention_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.0.attention_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.0.mlp_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.0.mlp_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.0.self_attn.q_norm.weight": [
+      128
+    ],
+    "backbone.layers.0.self_attn.k_norm.weight": [
+      128
+    ],
+    "backbone.layers.0.self_attn.q_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.0.self_attn.k_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.0.self_attn.v_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.0.self_attn.o_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.0.mlp.gate_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.0.mlp.up_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.0.mlp.down_proj.weight": [
+      2048,
+      5632
+    ],
+    "backbone.layers.0.input_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.0.post_attention_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.1.attention_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.1.attention_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.1.mlp_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.1.mlp_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.1.self_attn.q_norm.weight": [
+      128
+    ],
+    "backbone.layers.1.self_attn.k_norm.weight": [
+      128
+    ],
+    "backbone.layers.1.self_attn.q_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.1.self_attn.k_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.1.self_attn.v_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.1.self_attn.o_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.1.mlp.gate_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.1.mlp.up_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.1.mlp.down_proj.weight": [
+      2048,
+      5632
+    ],
+    "backbone.layers.1.input_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.1.post_attention_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.2.attention_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.2.attention_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.2.mlp_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.2.mlp_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.2.self_attn.q_norm.weight": [
+      128
+    ],
+    "backbone.layers.2.self_attn.k_norm.weight": [
+      128
+    ],
+    "backbone.layers.2.self_attn.q_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.2.self_attn.k_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.2.self_attn.v_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.2.self_attn.o_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.2.mlp.gate_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.2.mlp.up_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.2.mlp.down_proj.weight": [
+      2048,
+      5632
+    ],
+    "backbone.layers.2.input_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.2.post_attention_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.3.attention_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.3.attention_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.3.mlp_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.3.mlp_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.3.self_attn.q_norm.weight": [
+      128
+    ],
+    "backbone.layers.3.self_attn.k_norm.weight": [
+      128
+    ],
+    "backbone.layers.3.self_attn.q_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.3.self_attn.k_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.3.self_attn.v_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.3.self_attn.o_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.3.mlp.gate_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.3.mlp.up_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.3.mlp.down_proj.weight": [
+      2048,
+      5632
+    ],
+    "backbone.layers.3.input_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.3.post_attention_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.4.attention_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.4.attention_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.4.mlp_conv.base_kernel": [
+      2,
+      2,
+      2048
+    ],
+    "backbone.layers.4.mlp_conv.kernel_projection.weight": [
+      512,
+      2048
+    ],
+    "backbone.layers.4.self_attn.q_norm.weight": [
+      128
+    ],
+    "backbone.layers.4.self_attn.k_norm.weight": [
+      128
+    ],
+    "backbone.layers.4.self_attn.q_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.4.self_attn.k_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.4.self_attn.v_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.4.self_attn.o_proj.weight": [
+      2048,
+      2048
+    ],
+    "backbone.layers.4.mlp.gate_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.4.mlp.up_proj.weight": [
+      5632,
+      2048
+    ],
+    "backbone.layers.4.mlp.down_proj.weight": [
+      2048,
+      5632
+    ],
+    "backbone.layers.4.input_layernorm.weight": [
+      2048
+    ],
+    "backbone.layers.4.post_attention_layernorm.weight": [
+      2048
+    ],
+    "backbone.final_norm.weight": [
+      2048
+    ],
+    "fusion.fc.weight": [
+      2048,
+      10240
+    ],
+    "fusion.hidden_norm.weight": [
+      2048
+    ],
+    "candidate_selector.predecessor_codebook": [
+      49152,
+      256
+    ],
+    "candidate_selector.successor_codebook": [
+      49152,
+      256
+    ],
+    "candidate_selector.hidden_projection.weight": [
+      256,
+      2048
+    ]
+  }
+}
