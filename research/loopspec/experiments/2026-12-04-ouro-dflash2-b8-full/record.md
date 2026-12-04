@@ -183,3 +183,19 @@ A10 GPU0–3出现新的/homes/ruitaol/loop/.venvs/tah2/bin/python compute PID13
 正式run full-epoch1-plan-a-wandb-02完成13961步/893469样本，epoch_cursor=1、full_epoch=true、smoke=false、stopped_by_signal=false，完整checkpoint step-0013961。末步全量1232条验证loss=3.0031070709228516、CE=2.3971574306488037、acc=0.47564980387687683；验证accepted_draft_tokens=2.8217720985412598仅为训练验证指标，不代替SGLang实测accept length。W&B状态finished，上传至13961，无告警。
 
 官方converter已正式导出/models/Ouro-2.6B-Thinking-DFlash2；独立重算config/model/manifest SHA，文件均可读，完整证据evidence/epoch1-export-verified.json。A12 capture exit0、专属tmux正常结束、八卡0MiB；/dev/shm下13个dflash-target目录时间均为12月3日，早于本独立任务，未删除。A10现有full shell继续自动评测，driver PID2292454，不重复发射；GPU0用于基线/后续DFlash2，余七卡0MiB。AR B1/B2/B4含独立prefill诊断已完成，B8/B16和DFlash2尚待本次矩阵推进；无最终速度或parity结论。代码预算仍10/10，本次只读验收与记录。
+
+
+### 2026-12-05 04:46 +08 首格正式DFlash2结果
+
+AR五个B已全部完成。DFlash2 B1完成两次重复及prefill独立诊断：whole_decode均值66.18846 tok/s、范围66.11773–66.25918；配对AR均值37.04639，速度比1.78664；两次各1/1请求128个输出token一致。gamma=127/23=5.521739；服务计数accepted_draft_tokens=111、nominal_slots=23×7=161，accept_rate=68.94410%。counter记录完整verify接受的draft、不含bonus；输出在gen_len处截断，故accepted+cycles可大于实际127个decode输出，不能由gamma反推accept_rate。对应源码batch_result_processor.py完整accept-run计数、tokenizer_manager.py分母verify_ct×(draft_tokens-1)，未修改代码。
+
+DFlash2 B2主测结果已落盘，但prefill诊断/最终合并尚未完成，暂不作为完成格。driver2292454与父shell仍运行，full.exit未生成，无已完成格失败；A10 GPU0为评测，余七卡与A12八卡均0MiB。根盘3.9GB、homes3.9TB。快照evidence/benchmark-progress-0446.json，继续现有自动流程。
+
+
+### 2026-12-05 05:01 +08 矩阵完成、parity失败与资源清理
+
+所有10个主测格及10个prefill诊断pass完成，A10 full.exit=0、A12 capture.exit=0；无OOM/KV容量失败。B1/2/4/8/16 DFlash2 whole_decode=66.1885/128.8252/134.3486/268.5355/436.4008 tok/s，对应配对速度比1.7866/1.7787/1.0635/1.3511/1.5583。严格parity匹配2/2、4/4、7/8、8/16、24/32，总45/62；B4/8/16不得作为无损验收通过。所有请求均128token和length停止。逐请求首次分歧与token值写入RESULTS及evidence/benchmark-final.json。AR两重复全部一致；DFlash2 B4自身重复request3在token69不同，不能在未取logits/KV证据前归因浮点或缓存。
+
+已完成只读审计和交付：完整CSV含各指标min–max/verify计数、逐请求parity、全部验证点CSV、覆盖1–13961步的100步均值训练曲线PNG/CSV、manifest/权重SHA及provenance。只生成记录/分析产物，不改训练/推理/测试源码。双机16GPU全部0MiB，无compute进程、无本任务进程、无相关IB或服务连接，两个专属tmux已退出；旧12月3日SHM目录保留不删。证据evidence/final-resource-audit.json。专属SSH连接保留。
+
+本任务预算10/10耗尽，严格正确性尚未达标。建议申请追加2轮：第11轮同prefix逐位logits/KV及动态batch/graph分歧诊断，第12轮按证据最小修复并重跑同口径矩阵；不得预先宣称根因或放宽native BF16/parity标准。用户批准前停止源码改动，也不自动新增epoch。

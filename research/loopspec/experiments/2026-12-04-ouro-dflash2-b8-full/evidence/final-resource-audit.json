@@ -1,0 +1,134 @@
+[
+  {
+    "host": "a10.mit.edu",
+    "gpu": "0, 0 MiB, GPU-28724466-676c-013c-747a-ae88ed3f11ec\n1, 0 MiB, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f\n2, 0 MiB, GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd\n3, 0 MiB, GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c\n4, 0 MiB, GPU-575dd5f1-b403-133c-30e6-0b044cde33d7\n5, 0 MiB, GPU-82009e07-07c1-3a6c-5613-df2e45f63980\n6, 0 MiB, GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6\n7, 0 MiB, GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113",
+    "compute": "",
+    "ports": "",
+    "tmux_exit": 1,
+    "task_processes": [],
+    "shm": [
+      {
+        "path": "/dev/shm/dflash-target-0ehylm88",
+        "mtime": 1796292976.9841535
+      },
+      {
+        "path": "/dev/shm/dflash-target-1lmgjtth",
+        "mtime": 1796292978.2361574
+      },
+      {
+        "path": "/dev/shm/dflash-target-q4kylxz_",
+        "mtime": 1796292977.118154
+      },
+      {
+        "path": "/dev/shm/dflash-target-i24ef4ku",
+        "mtime": 1796292977.0791538
+      },
+      {
+        "path": "/dev/shm/dflash-target-gg30taw0",
+        "mtime": 1796292977.4001548
+      },
+      {
+        "path": "/dev/shm/dflash-target-i79h8yo0",
+        "mtime": 1796292977.486155
+      },
+      {
+        "path": "/dev/shm/dflash-target-p5k9w9uf",
+        "mtime": 1796292977.0761538
+      },
+      {
+        "path": "/dev/shm/dflash-target-op31gwtp",
+        "mtime": 1796292976.8941534
+      },
+      {
+        "path": "/dev/shm/dflash-target-jan87tup",
+        "mtime": 1796291966.3009934
+      },
+      {
+        "path": "/dev/shm/dflash-target-a7abtnsj",
+        "mtime": 1796291966.2769935
+      },
+      {
+        "path": "/dev/shm/dflash-target-zf2iouv2",
+        "mtime": 1796291966.2649934
+      },
+      {
+        "path": "/dev/shm/dflash-target-auqp8c34",
+        "mtime": 1796291966.2589934
+      },
+      {
+        "path": "/dev/shm/dflash-target-13fp3vck",
+        "mtime": 1796291966.2559934
+      },
+      {
+        "path": "/dev/shm/dflash-target-f7g53h4u",
+        "mtime": 1796291966.2209933
+      },
+      {
+        "path": "/dev/shm/dflash-target-u8clfdjh",
+        "mtime": 1796291966.0919929
+      }
+    ]
+  },
+  {
+    "host": "a12.mit.edu",
+    "gpu": "0, 0 MiB, GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e\n1, 0 MiB, GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c\n2, 0 MiB, GPU-70859fd0-1839-71a2-2ad4-76f495f0d055\n3, 0 MiB, GPU-39c78864-d732-8bfa-43f0-8180d77e086c\n4, 0 MiB, GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6\n5, 0 MiB, GPU-77884f42-7b1e-cd9f-5040-d63776da5190\n6, 0 MiB, GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0\n7, 0 MiB, GPU-dd758a5b-7f25-6e0d-84cf-1f58b217f9cf",
+    "compute": "",
+    "ports": "",
+    "tmux_exit": 1,
+    "task_processes": [],
+    "shm": [
+      {
+        "path": "/dev/shm/dflash-target-myzjsbes",
+        "mtime": 1796297490.5956163
+      },
+      {
+        "path": "/dev/shm/dflash-target-7bjhtey1",
+        "mtime": 1796297491.2606137
+      },
+      {
+        "path": "/dev/shm/dflash-target-mfo1z28q",
+        "mtime": 1796297490.641616
+      },
+      {
+        "path": "/dev/shm/dflash-target-62e1sek0",
+        "mtime": 1796297490.8256154
+      },
+      {
+        "path": "/dev/shm/dflash-target-13pcfinn",
+        "mtime": 1796297490.7016158
+      },
+      {
+        "path": "/dev/shm/dflash-target-6ewz2pie",
+        "mtime": 1796297491.2996137
+      },
+      {
+        "path": "/dev/shm/dflash-target-ijsgfbsv",
+        "mtime": 1796297490.5606165
+      },
+      {
+        "path": "/dev/shm/dflash-target-5odnyvxr",
+        "mtime": 1796297490.7276158
+      },
+      {
+        "path": "/dev/shm/dflash-target-wij9k1ys",
+        "mtime": 1796296226.8184845
+      },
+      {
+        "path": "/dev/shm/dflash-target-mg2uwc61",
+        "mtime": 1796296225.0494914
+      },
+      {
+        "path": "/dev/shm/dflash-target-a3hdjpcu",
+        "mtime": 1796296225.2304907
+      },
+      {
+        "path": "/dev/shm/dflash-target-domwxz9z",
+        "mtime": 1796296224.7684925
+      },
+      {
+        "path": "/dev/shm/dflash-target-xbui5iy2",
+        "mtime": 1796292503.0040643
+      }
+    ]
+  }
+]

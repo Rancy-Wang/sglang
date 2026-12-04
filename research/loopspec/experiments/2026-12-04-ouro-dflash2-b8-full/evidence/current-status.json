@@ -1,5 +1,5 @@
 {
-  "status": "benchmarking",
+  "status": "evaluation_complete_parity_failed_budget_exhausted",
   "formal_resume_started": true,
   "formal_checkpoint": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a/step-0000021",
   "global_step": 13961,
@@ -10,7 +10,7 @@
   "round_budget": 10,
   "automation_id": "ouro-dflash2-a",
   "automation_interval_minutes": 15,
-  "blocked_by": null,
+  "blocked_by": "Further source diagnosis/fix requires budget beyond 10/10",
   "aborted_attempt": "full-epoch1-plan-a-wandb",
   "next_run_tag": null,
   "code_candidate": "76db8ea06",
@@ -18,8 +18,8 @@
   "wandb_run_id": "1c91c789",
   "current_run_tag": "full-epoch1-plan-a-wandb-02",
   "current_run_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02",
-  "snapshot_utc": "2026-12-04T20:33:35.409659+00:00",
-  "latest_loss": null,
+  "snapshot_utc": "2026-12-04T21:01:10.746187+00:00",
+  "latest_loss": 2.9452669620513916,
   "cloud_last_step": null,
   "tmux_sessions": {
     "a10": "ouro-dflash2-train-a10",
@@ -102,5 +102,11 @@
   },
   "capture_exit_code": 0,
   "a12_gpus_released": true,
-  "benchmark_status": "running: AR B1/B2/B4 including prefill diagnostics complete; matrix and parity pending"
+  "benchmark_status": "10 main cells and 10 diagnostic passes completed; strict parity B1/B2 pass; B4/B8/B16 fail",
+  "full_exit_code": 0,
+  "all_16_gpus_released": true,
+  "task_processes_exited": true,
+  "task_tmux_exited": true,
+  "parity_matched_requests": 45,
+  "parity_compared_requests": 62
 }

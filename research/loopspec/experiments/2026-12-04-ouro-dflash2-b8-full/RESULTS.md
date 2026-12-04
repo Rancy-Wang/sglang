@@ -1,21 +1,79 @@
-# Ouro DFlash2 block8：全量训练完成，评测进行中
+# Ouro DFlash2 block8：完整训练与2K评测结果
 
-**当前状态（2026-12-05 04:33 +08）：完整1 epoch已完成：13,961步、893,469训练样本，末步1,232条全量验证loss 3.003107、accuracy 47.56%。正式DFlash2导出已校验；A10完整2K配对评测正在运行，尚无最终矩阵结论。**
+**完整1 epoch训练、正式导出及全部10格评测已完成；严格greedy parity仅B=1/2通过，B=4/8/16失败。失败格的速度比仅为观测值，不能称为已验证无损加速。**
 
-本任务独立预算目前10/10（验证已通过）。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
+截至2026-12-05 05:01 +08：A10/A12退出码均0，16张GPU全部0MiB，两端专属tmux正常结束。无OOM/KV容量失败；进程成功退出不代表parity通过。代码预算10/10已用完，后续源码诊断/修复需用户追加预算。
 
-| 门禁 | 当前证据 |
-| --- | --- |
-| 完整数据源与去泄露 | 1,420,909行全部处理；893,469 train、1,232 val；与demo、既往val和本次val的user-prompt交集均0；fixture原SHA一致 |
-| Ouro特征 | 完整48物理层×4循环；最终循环taps [1,12,23,34,45]；hook/capture/SHM、embedding、head均逐位一致 |
-| DFlash2模型/导出 | 5层/block8/conv2/group16/selector256/top16/SWA2048；canonical前后向有限；官方sglang converter通过 |
-| 单机训练 | A10 split4+4与colocated8均跑到8步，有限loss、保存与验证通过；全部为smoke |
-| 断点恢复 | step2/64samples权重tensor SHA完全一致，继续到step8/256samples |
-| 服务闭环 | A12 GPU0，L2048/gen16/B1，临时随机DFlash2与同卡AR的16个token及停止位置一致；CUDA graph运行通过 |
-| 评测驱动冒烟 | A10 GPU0，L2048/gen16/B1/repeats1，AR与临时随机DFlash2均完成；1/1请求输出一致；15 cycles对应105候选槽 |
-| 双机IB/NCCL | 未通过。ping与A12→A10 rendezvous可用，但A10→A12已监听端口超时；未改系统网络策略 |
-| 正式训练与导出 | 完整1 epoch、末步全量验证、官方转换与独立SHA校验完成 |
-| B1/2/4/8/16×gen128矩阵 | 运行中；AR B1/B2/B4已完成，完整配对/parity待汇总 |
+## 配对矩阵
+
+A10 GPU0 / GPU-28724466-676c-013c-747a-ae88ed3f11ec，SGLang、native BF16、完整Ouro R4、L=2048、gen_len=128、warmup后repeats=2。数值为均值 [min, max]。
+
+| B | AR decode tok/s | DFlash2 decode tok/s | 观测速度比 | accept length | accept rate % | parity请求匹配 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 37.05 [37.03, 37.07] | 66.19 [66.12, 66.26] | 1.787× | 5.522 [5.522, 5.522] | 68.94 [68.94, 68.94] | 2/2 |
+| 2 | 72.42 [72.41, 72.44] | 128.83 [128.78, 128.87] | 1.779× | 5.644 [5.644, 5.644] | 69.21 [69.21, 69.21] | 4/4 |
+| 4 | 126.33 [126.29, 126.36] | 134.35 [134.11, 134.59] | 1.064×（未通过） | 3.878 [3.848, 3.908] | 42.70 [42.32, 43.08] | 7/8 |
+| 8 | 198.75 [198.66, 198.85] | 268.54 [268.28, 268.80] | 1.351×（未通过） | 4.032 [4.032, 4.032] | 45.58 [45.58, 45.58] | 8/16 |
+| 16 | 280.06 [279.70, 280.41] | 436.40 [436.28, 436.52] | 1.558×（未通过） | 3.848 [3.848, 3.848] | 42.21 [42.21, 42.21] | 24/32 |
+
+全部字段、范围、verify cycles、accepted drafts、候选槽及日志路径见[MATRIX_A10_GPU0.csv](MATRIX_A10_GPU0.csv)。每次重复各请求输出128个token、length停止；decode排除prefill首token，每请求计127个token。
+
+| B | 方法 | live-B tok/s | E2E tok/s | prefill s | decode s | E2E s |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | ar | 37.046 [37.026, 37.067] | 31.122 [31.105, 31.138] | 0.680 [0.680, 0.681] | 3.428 [3.426, 3.430] | 4.113 [4.111, 4.115] |
+| 1 | dflash2 | 66.188 [66.118, 66.259] | 49.172 [49.134, 49.210] | 0.680 [0.680, 0.681] | 1.919 [1.917, 1.921] | 2.603 [2.601, 2.605] |
+| 2 | ar | 72.146 [72.128, 72.163] | 52.519 [52.495, 52.543] | 1.361 [1.361, 1.361] | 3.507 [3.506, 3.508] | 4.874 [4.872, 4.877] |
+| 2 | dflash2 | 134.121 [134.088, 134.153] | 76.688 [76.665, 76.711] | 1.363 [1.362, 1.363] | 1.972 [1.971, 1.972] | 3.338 [3.337, 3.339] |
+| 4 | ar | 125.606 [125.567, 125.645] | 77.563 [77.560, 77.566] | 2.574 [2.573, 2.574] | 4.021 [4.020, 4.023] | 6.601 [6.601, 6.601] |
+| 4 | dflash2 | 188.334 [186.426, 190.242] | 80.443 [80.359, 80.527] | 2.579 [2.578, 2.579] | 3.781 [3.774, 3.788] | 6.365 [6.358, 6.371] |
+| 8 | ar | 197.428 [197.334, 197.522] | 99.986 [99.958, 100.014] | 5.124 [5.123, 5.124] | 5.112 [5.109, 5.114] | 10.241 [10.239, 10.244] |
+| 8 | dflash2 | 323.922 [323.913, 323.932] | 114.775 [114.724, 114.826] | 5.134 [5.132, 5.136] | 3.783 [3.780, 3.787] | 8.922 [8.918, 8.926] |
+| 16 | ar | 278.066 [277.709, 278.423] | 117.136 [117.062, 117.211] | 10.226 [10.225, 10.228] | 7.256 [7.246, 7.265] | 17.484 [17.473, 17.495] |
+| 16 | dflash2 | 545.564 [545.395, 545.733] | 137.404 [137.386, 137.421] | 10.243 [10.241, 10.245] | 4.656 [4.655, 4.658] | 14.905 [14.903, 14.907] |
+
+Prefill来自单独启用scheduler timing的诊断pass；主吞吐测试关闭该观测，保持参考口径。各格启动/退出GPU空闲检查见原始provenance/gpu-after；同一A10卡配对，没有跨机拼接。
+
+## 正确性与接受率边界
+
+- B1：2/2；B2：4/4。B4：rep0为4/4，rep1为3/4；request3首次分歧在0-based token69（AR 1644 / DFlash2 1032）。
+- B8：两次均4/8；request0/4在token26分歧（3 / 4），request3/7在token11分歧（260 / 623）。
+- B16：两次均12/16；request0/4/8/12在token26分歧（3 / 4）。所有输出长度与停止原因均一致，token内容不一致。
+- AR自身两次重复在所有B完全一致；DFlash2 B4自身重复在request3/token69不同，其余B的自身重复一致。不能仅凭此归因BF16舍入、KV缓存或验证错误，根因尚未定位。完整逐请求清单见evidence/benchmark-final.json与benchmark-audit.json。
+- accept_length=实际输出decode token数/verify cycles；accept_rate=100×服务端正确draft计数/(7×verify cycles)，不含bonus。服务计数包含末轮验证成功但因gen_len截断未输出的draft，因此不能用(gamma-1)/7替代接受率。B1为127/23=5.521739、111/(23×7)=68.9441%。
+- 未新增invariant调试变量、修改精度或缩小B/L/gen_len来掩盖分歧。后续建议同prefix对比AR单token与DFLASH验证logits、检查动态batch/CUDA graph及KV回滚；这些尚未执行。
+
+## 完整训练与导出
+
+完整PerfectBlend源经保守去泄露后893469 train/1232 val，所有训练样本完成1 epoch，GBS64、13961优化步；不是10K抽样预算或6 epoch。lr5e-4 constant、warmup698、CE+selector1.0、gamma7、anchors512、BF16/FlexAttention/SHARD_GRAD_OP；A12八Capture经IB TCP输送A10八Trainer。数据manifest SHA及完整配置在export验收证据。
+
+正式恢复段step22–13961账本elapsed=50120.262秒（13.92小时），有效17.80 samples/s；含验证/保存间隔，训练期间曾有他人共享GPU，不是16卡独占性能结论。完整曲线覆盖step1–13961，前21步来自原正式checkpoint历史。
+
+固定128条快检loss从step500的4.687917下降至step13500的2.920324；末步全量1232条loss3.003107、CE2.397157、acc47.56498%。快检和末步验证集合大小不同，不直接把二者差值判为退化；完成指定epoch不等于证明训练已达到最优。
+
+![训练与验证曲线](TRAINING_CURVE.png)
+
+曲线CSV：TRAINING_CURVE.csv（100步均值）、VALIDATION.csv（所有验证点）。完整每步263项含position指标保存在远端training.jsonl和[正式W&B](https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789)，run finished且上传13961。
+
+交付目录：/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2，5层DFlash2DraftModel/block8/conv2/group16/selector256/top16、mask16、taps[1,12,23,34,45]。原DFlash目录和原始target未改。
+
+| 文件 | SHA-256 |
+|---|---|
+| model.safetensors | 82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e |
+| config.json | defe0d97b7648b5c6440fa4e48816f2e391e86cfaeebfb6c2eadcc5759f35ba0 |
+| export-manifest.json | 538b357da9dd1e4f460d48dcf133563843b0b5965ca2089a3950d6a93833a412 |
+
+权重/config权限0644，manifest0664，均可读。独立SHA复算与tokenizer清单见evidence/epoch1-export-verified.json。
+
+## Provenance与资源
+
+- SpecForge：f13a31bf0f0209c0c06a7b8928b3d126ae879156；训练/评测SGLang：6429556f0c354d1af18c860ba1fde066fbdd8b08（代码候选76db8ea06）。记录提交与运行SHA分开。
+- Fixture：/homes/ruoxi07/lcs-lcsh-20261202/e38/ouro-reference-fixture.json；SHA47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40；无二次模板。
+- 数据manifest：7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399。完整原始数据源1420909行，去泄露计数与交集验证见evidence/data-manifest.json。
+- 远端任务根：/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full；正式run：checkpoints/full-epoch1-plan-a-wandb-02；完整断点step-0013961；日志logs/full-epoch1-plan-a-wandb-02-*；评测results/full-epoch1-plan-a-wandb-02。
+- 所有10个主测格和10个prefill诊断格status=ok；完整两端exit0；无OOM、KV容量失败或重试隐藏。parity失败格明确保留。
+- 16卡全部0MiB，专属tmux不存在，训练/捕获/评测进程结束，IB TCP已关闭；/dev/shm匹配目录均为12月3日旧任务残留，未越权删除。SSH专属ControlMaster保留。
+
+## 历史门禁与配方说明（以下保留阶段记录）
 
 ## 配方来源
 
