@@ -1,6 +1,6 @@
-# Ouro DFlash2 block8：训练前门禁进展
+# Ouro DFlash2 block8：全量训练完成，评测进行中
 
-**当前状态（2026-12-04 14:26 +08）：正式训练已在A10八卡Trainer+A12八卡Capture的独立tmux中恢复并连续运行，step40/13961，累计2560样本。W&B正式Run已建链；全epoch与最终2K评测尚未完成。**
+**当前状态（2026-12-05 04:33 +08）：完整1 epoch已完成：13,961步、893,469训练样本，末步1,232条全量验证loss 3.003107、accuracy 47.56%。正式DFlash2导出已校验；A10完整2K配对评测正在运行，尚无最终矩阵结论。**
 
 本任务独立预算目前10/10（验证已通过）。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
 
@@ -14,7 +14,8 @@
 | 服务闭环 | A12 GPU0，L2048/gen16/B1，临时随机DFlash2与同卡AR的16个token及停止位置一致；CUDA graph运行通过 |
 | 评测驱动冒烟 | A10 GPU0，L2048/gen16/B1/repeats1，AR与临时随机DFlash2均完成；1/1请求输出一致；15 cycles对应105候选槽 |
 | 双机IB/NCCL | 未通过。ping与A12→A10 rendezvous可用，但A10→A12已监听端口超时；未改系统网络策略 |
-| 正式训练、最终导出、B1/2/4/8/16×gen128矩阵 | 未运行；不以冒烟结果替代 |
+| 正式训练与导出 | 完整1 epoch、末步全量验证、官方转换与独立SHA校验完成 |
+| B1/2/4/8/16×gen128矩阵 | 运行中；AR B1/B2/B4已完成，完整配对/parity待汇总 |
 
 ## 配方来源
 
@@ -38,7 +39,7 @@ Inkling公开配置只用于确认DFlash2结构。已检索其[官方模型页](
 - 全数据缓存：`datasets/ouro-full-8192/`；训练短测与恢复：`checkpoints/r4-*`。
 - 网络日志：`logs/r1-nccl-a10.log`、`r1-nccl-a12.log`、`nccl-*.log`、`a12-port-probe.log`。
 - 独立代码：`/homes/ruoxi07/repo/sglang-ouro-dflash2-01a23b07`；SpecForge独立clone：`/homes/ruoxi07/repo/SpecForge-dflash2`。
-- 正式目标目录 `/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2` 尚未交付。临时smoke导出仅在 `evidence/r3-target-envfix/serving`。
+- 正式目标目录 `/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2` 已导出并校验，详见 `evidence/epoch1-export-verified.json`。临时smoke导出仅在 `evidence/r3-target-envfix/serving`。
 
 历史下一步（已被下方方案A替代，不再执行）：恢复A10/A12之间NCCL所需双向TCP bootstrap连通性→重跑真实双机IB collective与训练/恢复smoke→全部门禁通过后干净启动全数据1 epoch→最终全量val、导出和正式2K矩阵。不能只凭ping通过启动双机训练。
 
@@ -74,3 +75,10 @@ A12八卡Capture → A10八卡Trainer，跨机仅IB TCP；FSDP/NCCL仅在A10机�
 - 云端已读到续训后新步骤，本地JSONL为权威账本，界面可有短暂延迟。
 - 目标仍为1个完整epoch、893469训练样本、13961步与末步1232条全量验证；之后自动导出并在A10进行B1/2/4/8/16配对评测。15分钟续查已切换为运行中监控。
 - 发射时16卡0MiB；当前GPU正在用于训练，尚未执行最终释放。运行起点Git SHA为6429556f0c354d1af18c860ba1fde066fbdd8b08；详细证据见`evidence/formal-02-started.json`。
+
+
+## 完整epoch验收
+
+完整checkpoint为 `full-epoch1-plan-a-wandb-02/step-0013961`。全量验证loss 3.003107、CE loss 2.397157、accuracy 0.475650。W&B已完成并上传到step13961：[正式训练曲线](https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789)。训练验证accepted_draft_tokens不等同于服务端接受长度。
+
+权重SHA-256：`82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e`；config：`defe0d97b7648b5c6440fa4e48816f2e391e86cfaeebfb6c2eadcc5759f35ba0`。训练期间曾出现其他任务共享A10 GPU0–3，故不能将全程耗时表述为独占16卡性能；配对评测独立执行每格空闲检查。A12八卡已释放，A10评测尚在进行。上方启动/阻塞段落保留为历史记录，以本节和页首当前状态为准。

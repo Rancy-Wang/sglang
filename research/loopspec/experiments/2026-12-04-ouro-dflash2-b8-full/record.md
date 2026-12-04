@@ -171,3 +171,15 @@ A12当次tmux仅启动CPU连接等待者（尚未加载Capture/GPU）；已精�
 ### 2026-12-04 18:46 +08 争用解除快照
 
 首轮快照A10 GPU0–3总显存60–78GB；随后只读复查外部四个compute进程已经消失，八卡仅剩本任务rank853653–853660，显存恢复12247–13249MiB，训练继续到step4424/283136samples。未发送任何停止信号；只能确认复查时争用解除，不推断他人任务退出原因。最新完整断点step4000，W&B无告警。继续原训练与监控，不重启、不改代码。
+
+
+### 2026-12-04 19:01 +08 外部GPU占用再次出现
+
+A10 GPU0–3出现新的/homes/ruitaol/loop/.venvs/tah2/bin/python compute PID1318602–1318605，额外显存约37–39GiB/卡。此前18:46释放仅为当次快照，不能视作持续独占。本任务继续至step4656/297984samples，最新完整checkpoint4500，快检loss3.20251；IB/W&B正常无退出。未操作他人进程，继续监控并通知资源变化。
+
+
+### 2026-12-05 04:33 +08 完整epoch与正式导出完成
+
+正式run full-epoch1-plan-a-wandb-02完成13961步/893469样本，epoch_cursor=1、full_epoch=true、smoke=false、stopped_by_signal=false，完整checkpoint step-0013961。末步全量1232条验证loss=3.0031070709228516、CE=2.3971574306488037、acc=0.47564980387687683；验证accepted_draft_tokens=2.8217720985412598仅为训练验证指标，不代替SGLang实测accept length。W&B状态finished，上传至13961，无告警。
+
+官方converter已正式导出/models/Ouro-2.6B-Thinking-DFlash2；独立重算config/model/manifest SHA，文件均可读，完整证据evidence/epoch1-export-verified.json。A12 capture exit0、专属tmux正常结束、八卡0MiB；/dev/shm下13个dflash-target目录时间均为12月3日，早于本独立任务，未删除。A10现有full shell继续自动评测，driver PID2292454，不重复发射；GPU0用于基线/后续DFlash2，余七卡0MiB。AR B1/B2/B4含独立prefill诊断已完成，B8/B16和DFlash2尚待本次矩阵推进；无最终速度或parity结论。代码预算仍10/10，本次只读验收与记录。

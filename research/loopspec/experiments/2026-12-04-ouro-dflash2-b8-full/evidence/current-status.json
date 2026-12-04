@@ -1,9 +1,9 @@
 {
-  "status": "running",
+  "status": "benchmarking",
   "formal_resume_started": true,
   "formal_checkpoint": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a/step-0000021",
-  "global_step": 4424,
-  "consumed_samples": 283136,
+  "global_step": 13961,
+  "consumed_samples": 893469,
   "wandb_integration_verified": true,
   "formal_wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789",
   "rounds_used": 10,
@@ -18,7 +18,7 @@
   "wandb_run_id": "1c91c789",
   "current_run_tag": "full-epoch1-plan-a-wandb-02",
   "current_run_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02",
-  "snapshot_utc": "2026-12-04T10:46:30+00:00",
+  "snapshot_utc": "2026-12-04T20:33:35.409659+00:00",
   "latest_loss": null,
   "cloud_last_step": null,
   "tmux_sessions": {
@@ -29,8 +29,8 @@
     "a10": 853319,
     "a12": 1862746
   },
-  "wandb_last_uploaded_step": 4419,
-  "latest_complete_checkpoint": "step-0004000",
+  "wandb_last_uploaded_step": 13961,
+  "latest_complete_checkpoint": "step-0013961",
   "resource_contention": {
     "host": "A10",
     "gpu_indices": [
@@ -41,15 +41,66 @@
     ],
     "other_user": "ruitaol",
     "other_pids": [
-      1214638,
-      1214639,
-      1214640,
-      1214641
+      1318602,
+      1318603,
+      1318604,
+      1318605
     ],
     "other_program": "SFT_TaH.py",
-    "observed_utc": "2026-12-04T10:01:19+00:00",
+    "observed_utc": "2026-12-04T11:01:20+00:00",
     "action": "observed only; training continues; no other processes touched",
-    "resolved_observed_utc": "2026-12-04T10:46:30+00:00",
-    "status": "external compute processes no longer present at recheck"
-  }
+    "status": "historical; absent in later snapshots; benchmark checks GPU idle for each cell"
+  },
+  "training_complete": true,
+  "full_validation": {
+    "step": 13961,
+    "full": true,
+    "samples": 1232,
+    "metrics": {
+      "acc": {
+        "numerator": 1502905,
+        "denominator": 3159688,
+        "value": 0.47564980387687683
+      },
+      "accepted_draft_tokens": {
+        "numerator": 1288771,
+        "denominator": 456724,
+        "value": 2.8217720985412598
+      },
+      "ce_loss": {
+        "numerator": 5149345.5,
+        "denominator": 2148104.75,
+        "value": 2.3971574306488037
+      },
+      "loss": {
+        "numerator": 6450988.5,
+        "denominator": 2148104.75,
+        "value": 3.0031070709228516
+      }
+    }
+  },
+  "export_path": "/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2",
+  "export_verified_files": {
+    "config.json": {
+      "sha256": "defe0d97b7648b5c6440fa4e48816f2e391e86cfaeebfb6c2eadcc5759f35ba0",
+      "mode": "0o644",
+      "readable": true,
+      "size": 2093
+    },
+    "model.safetensors": {
+      "sha256": "82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e",
+      "mode": "0o644",
+      "readable": true,
+      "size": 628321360
+    },
+    "export-manifest.json": {
+      "sha256": "538b357da9dd1e4f460d48dcf133563843b0b5965ca2089a3950d6a93833a412",
+      "mode": "0o664",
+      "readable": true,
+      "size": 4848
+    }
+  },
+  "capture_exit_code": 0,
+  "a12_gpus_released": true,
+  "benchmark_status": "running: AR B1/B2/B4 including prefill diagnostics complete; matrix and parity pending"
 }

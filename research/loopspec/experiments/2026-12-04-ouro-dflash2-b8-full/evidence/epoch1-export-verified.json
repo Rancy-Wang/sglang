@@ -1,0 +1,185 @@
+{
+  "snapshot_utc": "2026-12-04T20:33:35.409659+00:00",
+  "outcome": {
+    "step": 13961,
+    "consumed_samples": 893469,
+    "full_epoch": true,
+    "epochs_completed": 1,
+    "epoch_cursor": 1,
+    "step_in_epoch": 0,
+    "stopped_by_signal": false,
+    "smoke": false
+  },
+  "wandb": {
+    "wandb_run_id": "1c91c789",
+    "wandb_project": "ouro-2.6b-thinking-dflash2",
+    "wandb_mode": "online",
+    "wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789",
+    "status": "finished",
+    "pid": 854885,
+    "wandb_last_uploaded_step": 13961,
+    "last_uploaded_step": 13961
+  },
+  "export_manifest": {
+    "budget_profile": "dflash2-full-epoch",
+    "full_epoch": true,
+    "epochs_completed": 1,
+    "global_step": 13961,
+    "consumed_samples": 893469,
+    "train_rows": 893469,
+    "global_batch_size": 64,
+    "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+    "sglang_sha": "6429556f0c354d1af18c860ba1fde066fbdd8b08",
+    "export_sglang_sha": "6429556f0c354d1af18c860ba1fde066fbdd8b08",
+    "target_model_path": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+    "target_layer_ids": [
+      1,
+      12,
+      23,
+      34,
+      45
+    ],
+    "total_ut_steps": 4,
+    "physical_layers": 48,
+    "feature_semantics": "final recurrence physical layer output before loop-end norm",
+    "final_validation": {
+      "step": 13961,
+      "full": true,
+      "samples": 1232,
+      "metrics": {
+        "acc": {
+          "numerator": 1502905,
+          "denominator": 3159688,
+          "value": 0.47564980387687683
+        },
+        "accepted_draft_tokens": {
+          "numerator": 1288771,
+          "denominator": 456724,
+          "value": 2.8217720985412598
+        },
+        "ce_loss": {
+          "numerator": 5149345.5,
+          "denominator": 2148104.75,
+          "value": 2.3971574306488037
+        },
+        "loss": {
+          "numerator": 6450988.5,
+          "denominator": 2148104.75,
+          "value": 3.0031070709228516
+        }
+      }
+    },
+    "recipe": {
+      "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+      "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+      "topology": "remote_capture",
+      "world_size": 8,
+      "sglang_sha": "6429556f0c354d1af18c860ba1fde066fbdd8b08",
+      "actual_specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+      "training_script_sha256": "d08871410aced861b93c8de6fa13ab6fea742b7797467c50d93a45f8c3345717",
+      "rank_hosts": [
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10"
+      ],
+      "batch_size": 2,
+      "accumulation": 4,
+      "global_batch_size": 64,
+      "dataset_epochs": 1,
+      "train_rows": 893469,
+      "val_rows": 1232,
+      "total_steps": 13961,
+      "steps_per_epoch": 13961,
+      "warmup_reference_steps": 13961,
+      "shuffle_seed": 42,
+      "learning_rate": 0.0005,
+      "scheduler": "constant",
+      "warmup_ratio": 0.05,
+      "anchors": 512,
+      "weighting": "exponential",
+      "gamma": 7,
+      "token_loss": "ce",
+      "selector_coefficient": 1,
+      "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+      "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+      "smoke": false,
+      "history_runs": [
+        "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a"
+      ],
+      "target_total_ut_steps": 4,
+      "target_layer_ids": [
+        1,
+        12,
+        23,
+        34,
+        45
+      ],
+      "block_size": 8,
+      "conv_kernel_size": 2,
+      "conv_group_size": 16,
+      "selector_rank": 256,
+      "selector_top_k": 16,
+      "capture_topology": "A12 8-Capture -> A10 8-Trainer",
+      "tmux_sessions": [
+        "ouro-dflash2-train-a10",
+        "ouro-dflash2-train-a12"
+      ],
+      "wandb_run_id": "1c91c789",
+      "wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789",
+      "wandb_project": "ouro-2.6b-thinking-dflash2",
+      "wandb_mode": "online",
+      "wandb_last_uploaded_step": 13960
+    },
+    "run_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02",
+    "checkpoint_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02/step-0013961",
+    "fixture_sha256": "47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40",
+    "export_command": [
+      "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python",
+      "-m",
+      "specforge.cli",
+      "export",
+      "--converter",
+      "sglang",
+      "--checkpoint",
+      "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02/step-0013961/canonical",
+      "--target-model",
+      "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+      "--output-dir",
+      "/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2"
+    ],
+    "artifacts": {
+      "tokenizer_config.json": "0d304de54d3f8e0c0573d678c0f1d80cc26e9d23dcb328405f0ec99c4293d04f",
+      "merges.txt": "0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510",
+      "model.safetensors": "82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e",
+      "vocab.json": "7b9de3f47796abf8d00ab96be299fea0dc9afdf1827f34e7e0b9fb44593efe5c",
+      "config.json": "defe0d97b7648b5c6440fa4e48816f2e391e86cfaeebfb6c2eadcc5759f35ba0",
+      "special_tokens_map.json": "688ac94df221b18a4d2d4579dfa3c4f0fd5ca3e394da46cd0a317fb5d57d4685",
+      "tokenizer.json": "fcb808fe5e7642f5299be28aea07fc7f6d4f4364c3ac5e408e15a772cbc8fa8d"
+    }
+  },
+  "verified_files": {
+    "config.json": {
+      "sha256": "defe0d97b7648b5c6440fa4e48816f2e391e86cfaeebfb6c2eadcc5759f35ba0",
+      "mode": "0o644",
+      "readable": true,
+      "size": 2093
+    },
+    "model.safetensors": {
+      "sha256": "82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e",
+      "mode": "0o644",
+      "readable": true,
+      "size": 628321360
+    },
+    "export-manifest.json": {
+      "sha256": "538b357da9dd1e4f460d48dcf133563843b0b5965ca2089a3950d6a93833a412",
+      "mode": "0o664",
+      "readable": true,
+      "size": 4848
+    }
+  }
+}
