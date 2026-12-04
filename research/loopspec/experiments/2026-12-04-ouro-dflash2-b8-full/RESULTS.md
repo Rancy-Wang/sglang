@@ -1,6 +1,6 @@
 # Ouro DFlash2 block8：训练前门禁进展
 
-**当前状态：方案A与W&B门禁全部通过，准备从正式step21断点续训1 epoch。旧NCCL阻塞已由A12主动连接A10的IB TCP解决。尚无完整训练后性能结果。**
+**当前状态（2026-12-04 14:07 +08）：方案A和W&B均已验证通过，正式续训被A10另一组AIME25评测占满8卡阻塞。原正式step21/1344样本断点保留，尚未生成正式W&B Run URL。资源释放后由每15分钟心跳自动恢复；尚无完整训练后结果。**
 
 本任务独立预算目前10/10（验证已通过）。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
 
@@ -61,3 +61,5 @@ A12八卡Capture → A10八卡Trainer，跨机仅IB TCP；FSDP/NCCL仅在A10机�
 ## W&B接入（Round8–10）
 
 正式旧段按新增W&B要求安全停在step21/1344样本，完整非smoke checkpoint保留。独立venv安装wandb0.31.3，真实API鉴权通过；全部缓存在本任务/homes根。GPU恢复smoke到step24，每步263项指标与val成功上传；同run恢复/旧step去重online验证通过。正式续训从原step21开始，输出full-epoch1-plan-a-wandb，前21步补录已有指标，step22起每步完整详细指标。云端可见性存在短暂延迟，本地training.jsonl为权威账本。完整1epoch尚未完成，不能用smoke结果代替收敛或正式推理速度。
+
+最新运行状态见`evidence/current-status.json`。A10占用属于guest/liuenxu/sglang-loopcache的run_aime25_8gpu.sh，未干预；本任务A12等待进程已清理，下一次发射使用新输出tag保留审计。

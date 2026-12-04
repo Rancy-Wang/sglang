@@ -141,3 +141,12 @@ Round10/10：目的保证续训不覆盖W&B已提交历史；步骤以公共API 
 NETRC=/homes/ruoxi07/.netrc只读凭证；HOME未改。所有W&B写路径在TASK_ROOT/wandb，WANDB_CONFIG_DIR使用该根/config而不写用户原配置目录，API base_url显式为https://api.wandb.ai。没有读取输出/提交.netrc内容或API key。正式project默认ouro-2.6b-thinking-dflash2，不硬编码entity；SDK返回的forge.coreweave.com/wandb URL原样保留。SDK网络由Rank0拥有的子进程处理，本地JSONL权威；异常仅类型告警；结束等待最多15秒，无法完成的指标保留本地outbox/SDK日志。
 
 本任务已用10/10轮且本轮门禁通过；后续只按已验证代码执行训练/评测与写报告。若必须改源码解除新阻塞，须先向用户申请追加，不进入第11轮。
+
+
+### 2026-12-04 14:07 +08 发射现场资源阻塞与自动续查
+
+W&B正式续训attempt full-epoch1-plan-a-wandb在A10启动前被空闲卡门禁拒绝：8卡显存74794/74794/74794/76396/76396/76416/76534/76534MiB。现场PID790054/790063/790065/790051/790050/790055/790049/790053对应另一组SGLang服务，父launch_server PID788218等、端口31000–31007、context_length40960，父脚本run_aime25_8gpu.sh，cwd=/homes/ruoxi07/guest/liuenxu/sglang-loopcache；没有终止/干预该任务。A10没有启动本任务Trainer，因此尚未生成正式W&B Run URL。
+
+A12当次tmux仅启动CPU连接等待者（尚未加载Capture/GPU）；已精确TERM本任务supervisor1846231，让8个客户端及监控退出。保留该attempt的失败/退出审计，不复用覆盖日志。下一次使用full-epoch1-plan-a-wandb-02（若冲突再选独立tag），从原正式step21 checkpoint续训，不从smoke重训或续训。
+
+本任务专用heartbeat已创建：id ouro-dflash2-a，ACTIVE，每15分钟续查资源/训练/云端指标/后续导出评测；原specforge-2k保持PAUSED。用户已明确授权自动恢复，待A10/A12现场16卡0MiB及进程/内存/端口/磁盘检查通过即可按已验证脚本启动，不需追加代码轮次。已向用户询问该评测释放时间；10/10代码预算只限制后续源码修改，不阻止现有候选执行。尚无正式导出或完整2K矩阵，不能将smoke Run链接充当正式Run。

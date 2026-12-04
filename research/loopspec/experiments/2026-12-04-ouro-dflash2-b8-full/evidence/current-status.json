@@ -1,0 +1,18 @@
+{
+  "status": "waiting_for_a10_resources",
+  "formal_resume_started": false,
+  "formal_checkpoint": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a/step-0000021",
+  "global_step": 21,
+  "consumed_samples": 1344,
+  "wandb_integration_verified": true,
+  "formal_wandb_url": null,
+  "rounds_used": 10,
+  "round_budget": 10,
+  "automation_id": "ouro-dflash2-a",
+  "automation_interval_minutes": 15,
+  "blocked_by": "A10 guest/liuenxu/sglang-loopcache run_aime25_8gpu.sh, eight SGLang services ports31000-31007",
+  "aborted_attempt": "full-epoch1-plan-a-wandb",
+  "next_run_tag": "full-epoch1-plan-a-wandb-02",
+  "code_candidate": "76db8ea06",
+  "formal_start_document_commit": "6a886418d"
+}
