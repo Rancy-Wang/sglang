@@ -1,0 +1,74 @@
+{
+  "passed": true,
+  "batches": [
+    {
+      "indices": [
+        0,
+        1
+      ],
+      "sample_ids": [
+        0,
+        1
+      ],
+      "shape": [
+        2,
+        851,
+        10240
+      ],
+      "lengths": [
+        851,
+        308
+      ],
+      "local_sha256": "071ff081568406b3e8acb2892edf4f9b750d05b0f347e6d9c23b85b0a498af0c",
+      "remote_sha256": "071ff081568406b3e8acb2892edf4f9b750d05b0f347e6d9c23b85b0a498af0c",
+      "exact": true
+    },
+    {
+      "indices": [
+        2
+      ],
+      "sample_ids": [
+        3
+      ],
+      "shape": [
+        1,
+        508,
+        10240
+      ],
+      "lengths": [
+        508
+      ],
+      "local_sha256": "a5b0ba277a0ea1dc9cfd77073e550335f1153afd06e8e6ba3276fbbafba8dd6d",
+      "remote_sha256": "a5b0ba277a0ea1dc9cfd77073e550335f1153afd06e8e6ba3276fbbafba8dd6d",
+      "exact": true
+    }
+  ],
+  "local": {
+    "host": "a10",
+    "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+    "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+    "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3"
+  },
+  "remote": {
+    "host": "a12",
+    "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+    "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+    "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+    "rank": 0,
+    "target": {
+      "ready": true,
+      "pid": 1813555,
+      "torch": "2.14.1+cu130",
+      "R": 4,
+      "physical_layers": 48,
+      "taps": [
+        1,
+        12,
+        23,
+        34,
+        45
+      ]
+    }
+  },
+  "transport": "A12-to-A10-IB-TCP"
+}

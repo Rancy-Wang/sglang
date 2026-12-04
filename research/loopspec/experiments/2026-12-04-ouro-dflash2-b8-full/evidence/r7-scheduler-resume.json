@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "warmup_steps": 698,
+  "epoch1_lr": 0.0005,
+  "restored_epoch3_lr": 0.0005,
+  "warmup_reference_steps": 13961
+}

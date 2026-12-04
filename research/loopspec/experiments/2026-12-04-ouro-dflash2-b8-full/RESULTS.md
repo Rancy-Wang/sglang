@@ -1,8 +1,8 @@
 # Ouro DFlash2 block8：训练前门禁进展
 
-**状态：正式训练尚未启动；阻塞为 A10 → A12 的 NCCL TCP bootstrap 连接超时。本文没有正式训练后性能结果。**
+**当前状态：方案A门禁全部通过，准备在双机tmux启动正式1 epoch。下方旧NCCL阻塞记录保留为历史，已按用户要求改用A12主动连接A10的IB TCP。尚无正式训练后性能结果。**
 
-本任务独立预算目前5/10。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
+本任务独立预算目前7/10。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
 
 | 门禁 | 当前证据 |
 | --- | --- |
@@ -40,6 +40,19 @@ Inkling公开配置只用于确认DFlash2结构。已检索其[官方模型页](
 - 独立代码：`/homes/ruoxi07/repo/sglang-ouro-dflash2-01a23b07`；SpecForge独立clone：`/homes/ruoxi07/repo/SpecForge-dflash2`。
 - 正式目标目录 `/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2` 尚未交付。临时smoke导出仅在 `evidence/r3-target-envfix/serving`。
 
-下一步：恢复A10/A12之间NCCL所需双向TCP bootstrap连通性→重跑真实双机IB collective与训练/恢复smoke→全部门禁通过后干净启动全数据1 epoch→最终全量val、导出和正式2K矩阵。不能只凭ping通过启动双机训练。
+历史下一步（已被下方方案A替代，不再执行）：恢复A10/A12之间NCCL所需双向TCP bootstrap连通性→重跑真实双机IB collective与训练/恢复smoke→全部门禁通过后干净启动全数据1 epoch→最终全量val、导出和正式2K矩阵。不能只凭ping通过启动双机训练。
 
-2026-12-04 12:49 +08最终资源复查：A10/A12共16张GPU均0MiB、无compute进程，本任务Python/NCCL进程及SHM缓冲已清理。证据见`evidence/a10-final-resource.txt`与`evidence/a12-final-resource.txt`。当前运行候选为`95b46097b9e3c9e35e45a11cd9759d0ab239587e`；未启动后台正式训练。
+2026-12-04 12:49 +08最终资源复查：A10/A12共16张GPU均0MiB、无compute进程，本任务Python/NCCL进程及SHM缓冲已清理。证据见`evidence/a10-final-resource.txt`与`evidence/a12-final-resource.txt`。当时运行候选为`95b46097b9e3c9e35e45a11cd9759d0ab239587e`；当时未启动后台正式训练。
+
+
+## 方案A（2026-12-04 13:43 +08）
+
+A12八卡Capture → A10八卡Trainer，跨机仅IB TCP；FSDP/NCCL仅在A10机内。逐位特征、16卡短训、完整断点恢复全部通过；前8步loss和权重SHA与原单机colocated完全一致。CPU协议、跨epoch游标、导出拒绝不完整epoch、constant LR恢复到第3epoch均通过。详见evidence/r7-*.json。
+
+| 短测区间 | 消费样本 | warm samples/s | 说明 |
+| --- | ---: | ---: | --- |
+| 原单机colocated step2–8 | 448 | 18.37 | 相同样本顺序基线 |
+| 方案A step2–8 | 448 | 19.78 | 同区间约+7.7%，前8步权重逐位一致 |
+| 方案A恢复后step10–16 | 448 | 17.48 | 样本长度不同，不直接计算相对前区间加速比 |
+
+正式任务仅1 epoch（893469样本、13961step），先不追加epoch2–3。纯训练短测线性外推12.5–14.2小时，尚不包含验证/保存/评测；正式长区间吞吐将用于更新ETA。输出checkpoints/full-epoch1-plan-a，双端tmux为ouro-dflash2-train-a10/a12。训练结束的shell闭环：全量1232val→严格正式导出→A10完整2K配对矩阵。旧模型与旧实验均保持原样。

@@ -95,3 +95,15 @@ A10 GPU0运行bench_dflash2_2k.py，原fixture L2048、B1、gen16、repeats1、m
 候选5dcf1de84：本地/远端CPU协议随机比特、畸形长度/shape/checksum/EOF、全epoch/多epoch游标和导出负例全部exit0；AST/bash/diff通过，已Git同步。两机16卡0MiB、所需29760–29767端口空闲、他人tmux保留。GPU远程逐位门禁尚未完成：A12客户端在listener未就绪时复用失败socket，出现ConnectionAbortedError errno103（logs/r6-remote-exact-a12.log与evidence/r6-remote-exact/a12/worker-rank0.log），不是特征数值失败。
 
 Round7/10六项：目的修复有界启动连接重试；步骤每次重试建立独立socket、关闭失败socket，处理ConnectionRefused/Aborted/Timeout但总deadline不延长；范围remote_capture.py worker连接建立代码；成功标准服务慢启动可连接且之后断连仍fail-closed，原BF16逐位/16卡恢复门禁不变；风险为永久网络失败被误当暂态，使用有限deadline和不重连运行中请求避免隐藏；验证CPU契约、AST/diff、Git同步后以新独立证据路径重跑远程exact及短训恢复，不改网络策略、不启动跨机NCCL。
+
+
+### Round7通过与正式发射（候选4e951b794b85ab57d3286eef386bed92eddb95e3）
+
+- TCP重新建立socket后远程exact门禁exit0：A10本地与A12远程真实3样本/2微批（含padding）五tap BF16 SHA和逐元素完全一致；feature SHA详见evidence/r7-remote-exact.json。两机无SHM残留，worker正常close/ACK退出。
+- 双机指定tmux（ouro-dflash2-train-a10/a12）短训r7-smoke，8step/512samples，双端exit0；step2–8稳态19.7833samples/s。与R4 colocated相同8步逐步loss完全相同，step8权重tensor SHA也完全相同：6f7b99972285bb600425bf119ec8858e63eede55682dc964258d83188bf2708c。同区间原18.3682samples/s，提升7.70%，仅限本短区间。
+- r7-resume从step8完整模型/optimizer/RNG恢复，tensor SHA核对完全相同，继续到16step/1024samples，梯度与loss有限、权重发生更新；双端exit0，step10–16稳态17.4797samples/s。该smoke用--epochs2验证允许增加总epoch且warmup_reference_steps仍13961；未运行正式epoch2。所有smoke均非正式导出来源。
+- 实际上游constant scheduler CPU状态保存恢复测试通过：首epoch698step warmup，epoch1末lr0.0005；恢复后继续到epoch3末仍0.0005。CPU调度覆盖epoch边界与最后不足64样本窗口；epoch边界未以全量GPU加训假冒测试。
+- 正式门禁改为用户方案A，旧two_node_ib=false保留历史；跨机NCCL不再是要求。target_exact/remote_capture_exact/remote_capture_16gpu/resume_exact/sglang_decode全部实测通过；门禁绑定protocol与training script SHA，未弱化feature/恢复/导出检查。
+- 2026-12-04 13:43:34+08现场两机16卡均0MiB，无compute任务、无本任务进程/SHM，29760–29767空闲；RAM各1.9TiB可用、A10根余4.1GB、共享homes余3.6TB。见r7-pre-full-a10/a12.txt。
+- 正式配置保持893469train/1232val，global_batch64，1epoch=13961step，698step warmup后constant5e-4。独立输出checkpoints/full-epoch1-plan-a；A10命令run_plan_a.sh full full-epoch1-plan-a；A12命令run_plan_a.sh capture full-epoch1-plan-a。不要从smoke续训。训练脚本末epoch全量val并保存完整断点，A10 shell随后执行export_epoch.py和B1/2/4/8/16,L2048,gen128,repeats2配对评测；本地报告/Git归档由本任务监控续办。所有stdout/stderr/退出码与30秒资源快照在logs/full-epoch1-plan-a-*。
+- 纯训练短测外推12.5–14.2小时，不含加载/验证/保存/评测且序列长度分布尚短；不能作固定完工承诺。无需更改配方以缩短耗时。当前预算7/10。

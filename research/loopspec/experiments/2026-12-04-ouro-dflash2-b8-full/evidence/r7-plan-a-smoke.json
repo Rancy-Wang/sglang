@@ -1,0 +1,585 @@
+{
+  "candidate": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+  "runs": {
+    "r7-smoke": {
+      "outcome": {
+        "step": 8,
+        "consumed_samples": 512,
+        "full_epoch": false,
+        "epochs_completed": 0,
+        "epoch_cursor": 0,
+        "step_in_epoch": 8,
+        "stopped_by_signal": false,
+        "smoke": true
+      },
+      "recipe": {
+        "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "topology": "remote_capture",
+        "world_size": 8,
+        "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+        "actual_specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "training_script_sha256": "69ed13f6e7f21cc078557e217a5182bc5a68a612475250876ea906139a173e54",
+        "rank_hosts": [
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10"
+        ],
+        "batch_size": 2,
+        "accumulation": 4,
+        "global_batch_size": 64,
+        "dataset_epochs": 1,
+        "train_rows": 893469,
+        "val_rows": 1232,
+        "total_steps": 13961,
+        "steps_per_epoch": 13961,
+        "warmup_reference_steps": 13961,
+        "shuffle_seed": 42,
+        "learning_rate": 0.0005,
+        "scheduler": "constant",
+        "warmup_ratio": 0.05,
+        "anchors": 512,
+        "weighting": "exponential",
+        "gamma": 7.0,
+        "token_loss": "ce",
+        "selector_coefficient": 1.0,
+        "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+        "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+        "smoke": true
+      },
+      "weight_tensor_sha256": "6f7b99972285bb600425bf119ec8858e63eede55682dc964258d83188bf2708c",
+      "exit_codes": {
+        "train": 0,
+        "capture": 0
+      },
+      "warm_samples_per_second": 19.783299514928938,
+      "timings": [
+        {
+          "step": 1,
+          "s": 14.018474862910807,
+          "loss": 12.521586418151855,
+          "grad_norm": 116.4713363647461,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 2,
+          "s": 2.54183186031878,
+          "loss": 12.672385215759277,
+          "grad_norm": 116.85873413085938,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 3,
+          "s": 3.0712613025680184,
+          "loss": 12.423888206481934,
+          "grad_norm": 115.83248138427734,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 4,
+          "s": 2.748602899722755,
+          "loss": 12.058484077453613,
+          "grad_norm": 114.1301040649414,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 5,
+          "s": 4.418647576123476,
+          "loss": 11.726683616638184,
+          "grad_norm": 101.67101287841797,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 6,
+          "s": 2.7023177882656455,
+          "loss": 10.729668617248535,
+          "grad_norm": 91.13660430908203,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 7,
+          "s": 2.9350343821570277,
+          "loss": 10.20688247680664,
+          "grad_norm": 85.93602752685547,
+          "cuda_reserved_bytes": 10217324544
+        },
+        {
+          "step": 8,
+          "s": 4.2276672488078475,
+          "loss": 9.657475471496582,
+          "grad_norm": 55.49894714355469,
+          "cuda_reserved_bytes": 10217324544
+        }
+      ],
+      "capture_peers": [
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 0,
+          "target": {
+            "ready": true,
+            "pid": 1816434,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 1,
+          "target": {
+            "ready": true,
+            "pid": 1816435,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 2,
+          "target": {
+            "ready": true,
+            "pid": 1816433,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 3,
+          "target": {
+            "ready": true,
+            "pid": 1816440,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 4,
+          "target": {
+            "ready": true,
+            "pid": 1816438,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 5,
+          "target": {
+            "ready": true,
+            "pid": 1816437,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 6,
+          "target": {
+            "ready": true,
+            "pid": 1816439,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 7,
+          "target": {
+            "ready": true,
+            "pid": 1816436,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        }
+      ]
+    },
+    "r7-resume": {
+      "outcome": {
+        "step": 16,
+        "consumed_samples": 1024,
+        "full_epoch": false,
+        "epochs_completed": 0,
+        "epoch_cursor": 0,
+        "step_in_epoch": 16,
+        "stopped_by_signal": false,
+        "smoke": true
+      },
+      "recipe": {
+        "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "topology": "remote_capture",
+        "world_size": 8,
+        "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+        "actual_specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "training_script_sha256": "69ed13f6e7f21cc078557e217a5182bc5a68a612475250876ea906139a173e54",
+        "rank_hosts": [
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10",
+          "a10"
+        ],
+        "batch_size": 2,
+        "accumulation": 4,
+        "global_batch_size": 64,
+        "dataset_epochs": 2,
+        "train_rows": 893469,
+        "val_rows": 1232,
+        "total_steps": 27922,
+        "steps_per_epoch": 13961,
+        "warmup_reference_steps": 13961,
+        "shuffle_seed": 42,
+        "learning_rate": 0.0005,
+        "scheduler": "constant",
+        "warmup_ratio": 0.05,
+        "anchors": 512,
+        "weighting": "exponential",
+        "gamma": 7.0,
+        "token_loss": "ce",
+        "selector_coefficient": 1.0,
+        "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+        "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+        "smoke": true
+      },
+      "weight_tensor_sha256": "95f9297e19c1a308a3749fb4e06c578c204f0a8c62ce3156159b000f48b213f3",
+      "exit_codes": {
+        "train": 0,
+        "capture": 0
+      },
+      "warm_samples_per_second": 17.47970706381374,
+      "timings": [
+        {
+          "step": 9,
+          "s": 30.04418796952814,
+          "loss": 9.72225570678711,
+          "grad_norm": 73.04080963134766,
+          "cuda_reserved_bytes": 9523167232
+        },
+        {
+          "step": 10,
+          "s": 3.070612103678286,
+          "loss": 9.990078926086426,
+          "grad_norm": 63.879493713378906,
+          "cuda_reserved_bytes": 9523167232
+        },
+        {
+          "step": 11,
+          "s": 3.6731753516942263,
+          "loss": 11.407723426818848,
+          "grad_norm": 82.00059509277344,
+          "cuda_reserved_bytes": 10330570752
+        },
+        {
+          "step": 12,
+          "s": 7.4171651331707835,
+          "loss": 11.174607276916504,
+          "grad_norm": 78.39916229248047,
+          "cuda_reserved_bytes": 10330570752
+        },
+        {
+          "step": 13,
+          "s": 3.310622800141573,
+          "loss": 10.991461753845215,
+          "grad_norm": 68.1952896118164,
+          "cuda_reserved_bytes": 10330570752
+        },
+        {
+          "step": 14,
+          "s": 3.749446675181389,
+          "loss": 9.931882858276367,
+          "grad_norm": 62.796775817871094,
+          "cuda_reserved_bytes": 10330570752
+        },
+        {
+          "step": 15,
+          "s": 2.468915465287864,
+          "loss": 9.269065856933594,
+          "grad_norm": 54.57007598876953,
+          "cuda_reserved_bytes": 10330570752
+        },
+        {
+          "step": 16,
+          "s": 1.9397826008498669,
+          "loss": 8.71359634399414,
+          "grad_norm": 24.073442459106445,
+          "cuda_reserved_bytes": 10330570752
+        }
+      ],
+      "capture_peers": [
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 0,
+          "target": {
+            "ready": true,
+            "pid": 1820957,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 1,
+          "target": {
+            "ready": true,
+            "pid": 1820964,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 2,
+          "target": {
+            "ready": true,
+            "pid": 1820963,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 3,
+          "target": {
+            "ready": true,
+            "pid": 1820959,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 4,
+          "target": {
+            "ready": true,
+            "pid": 1820960,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 5,
+          "target": {
+            "ready": true,
+            "pid": 1820958,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 6,
+          "target": {
+            "ready": true,
+            "pid": 1820962,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        },
+        {
+          "host": "a12",
+          "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
+          "capture_sha256": "d1d86585072ffc411035652bb24a79b8d8ef90504d275692372882694fb10360",
+          "sglang_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
+          "rank": 7,
+          "target": {
+            "ready": true,
+            "pid": 1820961,
+            "torch": "2.14.1+cu130",
+            "R": 4,
+            "physical_layers": 48,
+            "taps": [
+              1,
+              12,
+              23,
+              34,
+              45
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "resume": {
+    "passed": true,
+    "step": 8,
+    "consumed_samples": 512,
+    "weight_tensor_sha256": "6f7b99972285bb600425bf119ec8858e63eede55682dc964258d83188bf2708c",
+    "source": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/r7-smoke/step-0000008"
+  },
+  "colocated_step8_weights_exact": true
+}
