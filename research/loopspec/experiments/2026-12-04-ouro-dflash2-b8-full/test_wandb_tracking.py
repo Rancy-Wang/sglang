@@ -10,7 +10,7 @@ p.add({'step':1,'metrics':{'train/loss':2.}})
 p.add({'step':1,'metrics':{'val/loss':3.}})
 p.add({'step':2,'metrics':{'train/loss':1.}});p.emit()
 assert r.rows==[(1,{'train/loss':2.,'val/loss':3.}),(2,{'train/loss':1.})]
-r=Run(step=3);p=PendingStep(r);p.add({'step':1,'metrics':{}});p.add({'step':2,'metrics':{}});assert p.step is None
+r=Run(step=0);p=PendingStep(r,remote_last=2);p.add({'step':1,'metrics':{}});p.add({'step':2,'metrics':{}});assert p.step is None
 p.add({'step':3,'metrics':{'train/loss':.5}});r.fail=True
 try:p.emit()
 except ConnectionError:pass

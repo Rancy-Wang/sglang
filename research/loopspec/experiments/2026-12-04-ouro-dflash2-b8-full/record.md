@@ -124,3 +124,9 @@ Round8本地CPU合并同step train/val、恢复去重、模拟log异常保留pen
 鉴权检查的字典.get假设触发AttributeError；只读SDK检查确认Api.viewer返回User对象，default_entity有效，Settings(init_timeout=10,save_code=False,disable_git=True)有效。没有401/无效token证据；任何输出均未包含凭证内容。
 
 Round9/10六项：目的适配W&B0.31 User返回并完善非致命指标上传；步骤auth以viewer对象和默认entity有效性校验，不访问api_keys；上传失败seek回本条event而非跳过，恢复config允许值更新；按用户每步详细指标要求启用online时collect_detailed_metrics=True（只增加观测计算，损失/anchors/LR不变）。范围wandb_tracking.py、train_epoch.py对应项及本任务检查；成功标准鉴权exit0、独立online smoke建链及同run恢复、每步train/selector/recall和val同step存在；风险为详细指标增加GPU耗时或SDK延迟，重新测短训吞吐且网络独立进程不阻塞GPU；验证CPU契约、实际SDK鉴权/online smoke、正式step21 checkpoint短步GPU恢复验证（smoke隔离不用于正式续训），之后从原正式step21恢复。当前不启动正式GPU直到鉴权和新接线验证通过。
+
+### Round9验证发现与Round10/10六项计划
+
+鉴权exit0且确认wandb来自独立venv；online SDK smoke的两次init同run id，train/val同step合并成功。检查命令硬编码wandb.ai URL解析曾IndexError，SDK实际返回forge.coreweave.com/wandb；通过Api.default_entity/project/id只读查询已解除该检查问题。深入负例发现SDK恢复后run.step未反映云端已提交step，重复step1哨兵loss999覆盖了原值，不能将去重标为通过。只影响独立monitor-smoke项目；正式W&B run尚未创建。r9 GPU恢复smoke仍在独立输出验证数值与新指标接线。
+
+Round10/10：目的保证续训不覆盖W&B已提交历史；步骤以公共API run.lastHistoryStep取得云端高水位，合并SDK本地和checkpoint高水位；每次成功提交持久化wandb_last_uploaded_step，失败仍保留本地outbox且仅发送进程重试；范围wandb_tracking.py与其CPU契约，训练数学与协议不改；成功标准新online smoke重复旧步哨兵不能覆盖原train/loss且最新step/val仍可见，同run id/URL不变；风险为云端高水位读取失败，由发送子进程重试不阻塞GPU；验证CPU假SDK本地step0/云端step3负例、真实API读回1/2/3原值、既有GPU恢复smoke结果检查后更新门禁并恢复原正式step21。若该轮还需改源码，按预算停止并申请追加，不越权第11轮。

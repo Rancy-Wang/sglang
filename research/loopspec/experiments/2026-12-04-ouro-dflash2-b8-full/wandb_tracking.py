@@ -39,12 +39,13 @@ def val_metrics(report):
 
 class PendingStep:
     """Merge train + val at the same native W&B step; skip committed replay."""
-    def __init__(self, run):
-        self.run=run;self.last=int(run.step)-1;self.step=None;self.data={}
+    def __init__(self, run, remote_last=-1, on_commit=None):
+        self.run=run;self.last=max(int(run.step)-1,remote_last);self.step=None;self.data={};self.on_commit=on_commit
     def emit(self):
         if self.step is not None:
             self.run.log(self.data,step=self.step)
             self.last=self.step;self.step=None;self.data={}
+            if self.on_commit:self.on_commit(self.last)
     def add(self, event):
         step=event['step']
         if step <= self.last:return
@@ -62,7 +63,8 @@ class Tracker:
         self.warning=self.directory/'warnings.jsonl';self.outbox=self.directory/'events.jsonl'
         previous=previous or {}
         self.metadata={'wandb_run_id':previous.get('wandb_run_id') or secrets.token_hex(4),
-                       'wandb_url':previous.get('wandb_url'), 'wandb_project':project,'wandb_mode':mode}
+                       'wandb_url':previous.get('wandb_url'), 'wandb_project':project,'wandb_mode':mode,
+                       'wandb_last_uploaded_step':previous.get('wandb_last_uploaded_step',-1)}
         self.state=self.directory/'state.json'
         save(self.directory/'identity.json',self.metadata)
         if mode=='disabled':return
@@ -143,7 +145,21 @@ def worker(directory):
         metadata={k:config[k] for k in ('wandb_run_id','wandb_project','wandb_mode')}
         metadata.update(wandb_url=run.url,status='online',pid=os.getpid())
         save(directory/'state.json',metadata)
-        pending=PendingStep(run)
+        while True:
+            try:
+                public=wandb.Api(timeout=10).run(f'{run.entity}/{run.project}/{run.id}')
+                remote_last=public.lastHistoryStep
+                remote_last=-1 if remote_last is None else int(remote_last)
+                break
+            except Exception as error:
+                warn(warning,'resume_watermark',error)
+                if (directory/'finish').exists():return
+                time.sleep(2)
+        def committed(step):
+            metadata['wandb_last_uploaded_step']=step
+            save(directory/'state.json',metadata)
+        pending=PendingStep(run,max(remote_last,config.get('wandb_last_uploaded_step',-1)),committed)
+        committed(pending.last)
         with (directory/'events.jsonl').open() as f:
             while True:
                 start=f.tell();line=f.readline()
@@ -156,7 +172,7 @@ def worker(directory):
                     except Exception as error:warn(warning,'final_log',error)
                     break
                 else:f.seek(start);time.sleep(.2)
-        metadata.update(status='finished',last_uploaded_step=pending.last)
+        metadata.update(status='finished',last_uploaded_step=pending.last,wandb_last_uploaded_step=pending.last)
         save(directory/'state.json',metadata)
     finally:
         if run is not None:
