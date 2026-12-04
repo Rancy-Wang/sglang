@@ -1,8 +1,8 @@
 # Ouro DFlash2 block8：训练前门禁进展
 
-**当前状态：方案A门禁全部通过，准备在双机tmux启动正式1 epoch。下方旧NCCL阻塞记录保留为历史，已按用户要求改用A12主动连接A10的IB TCP。尚无正式训练后性能结果。**
+**当前状态：方案A与W&B门禁全部通过，准备从正式step21断点续训1 epoch。旧NCCL阻塞已由A12主动连接A10的IB TCP解决。尚无完整训练后性能结果。**
 
-本任务独立预算目前7/10。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
+本任务独立预算目前10/10（验证已通过）。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
 
 | 门禁 | 当前证据 |
 | --- | --- |
@@ -56,3 +56,8 @@ A12八卡Capture → A10八卡Trainer，跨机仅IB TCP；FSDP/NCCL仅在A10机�
 | 方案A恢复后step10–16 | 448 | 17.48 | 样本长度不同，不直接计算相对前区间加速比 |
 
 正式任务仅1 epoch（893469样本、13961step），先不追加epoch2–3。纯训练短测线性外推12.5–14.2小时，尚不包含验证/保存/评测；正式长区间吞吐将用于更新ETA。输出checkpoints/full-epoch1-plan-a，双端tmux为ouro-dflash2-train-a10/a12。训练结束的shell闭环：全量1232val→严格正式导出→A10完整2K配对矩阵。旧模型与旧实验均保持原样。
+
+
+## W&B接入（Round8–10）
+
+正式旧段按新增W&B要求安全停在step21/1344样本，完整非smoke checkpoint保留。独立venv安装wandb0.31.3，真实API鉴权通过；全部缓存在本任务/homes根。GPU恢复smoke到step24，每步263项指标与val成功上传；同run恢复/旧step去重online验证通过。正式续训从原step21开始，输出full-epoch1-plan-a-wandb，前21步补录已有指标，step22起每步完整详细指标。云端可见性存在短暂延迟，本地training.jsonl为权威账本。完整1epoch尚未完成，不能用smoke结果代替收敛或正式推理速度。

@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "same_run_resume": true,
+  "duplicate_old_step_preserved": true,
+  "read_after_visibility_delay": true,
+  "wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-dflash2-monitor-smoke/runs/901a741b",
+  "run_id": "901a741b",
+  "rows": [
+    {
+      "_timestamp": 1796364046.1434822,
+      "_step": 1,
+      "_runtime": 2.455,
+      "val/loss": 3,
+      "train/loss": 2
+    },
+    {
+      "_step": 2,
+      "_runtime": 2.463,
+      "train/loss": 1,
+      "_timestamp": 1796364046.292992
+    },
+    {
+      "_step": 3,
+      "_runtime": 2.834,
+      "val/loss": 0.6,
+      "train/loss": 0.5,
+      "_timestamp": 1796364054.2113528
+    }
+  ]
+}

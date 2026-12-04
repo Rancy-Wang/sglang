@@ -1,0 +1,98 @@
+{
+  "passed": true,
+  "cloud_steps": 24,
+  "final_step": 24,
+  "cloud_final_loss": 8.496673583984375,
+  "cloud_final_val_loss": 8.548683166503906,
+  "checkpoint": {
+    "step": 24,
+    "consumed_samples": 1536,
+    "recipe": {
+      "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+      "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+      "topology": "remote_capture",
+      "world_size": 8,
+      "sglang_sha": "f94ce237e49b702d28cbd0c027bcc971527667c1",
+      "actual_specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+      "training_script_sha256": "d08871410aced861b93c8de6fa13ab6fea742b7797467c50d93a45f8c3345717",
+      "rank_hosts": [
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10",
+        "a10"
+      ],
+      "batch_size": 2,
+      "accumulation": 4,
+      "global_batch_size": 64,
+      "dataset_epochs": 1,
+      "train_rows": 893469,
+      "val_rows": 1232,
+      "total_steps": 13961,
+      "steps_per_epoch": 13961,
+      "warmup_reference_steps": 13961,
+      "shuffle_seed": 42,
+      "learning_rate": 0.0005,
+      "scheduler": "constant",
+      "warmup_ratio": 0.05,
+      "anchors": 512,
+      "weighting": "exponential",
+      "gamma": 7.0,
+      "token_loss": "ce",
+      "selector_coefficient": 1.0,
+      "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+      "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+      "smoke": true,
+      "history_runs": [
+        "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a"
+      ],
+      "target_total_ut_steps": 4,
+      "target_layer_ids": [
+        1,
+        12,
+        23,
+        34,
+        45
+      ],
+      "block_size": 8,
+      "conv_kernel_size": 2,
+      "conv_group_size": 16,
+      "selector_rank": 256,
+      "selector_top_k": 16,
+      "capture_topology": "A12 8-Capture -> A10 8-Trainer",
+      "tmux_sessions": [
+        "ouro-dflash2-train-a10",
+        "ouro-dflash2-train-a12"
+      ],
+      "wandb_run_id": "4638db83",
+      "wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-dflash2-monitor-smoke/runs/4638db83",
+      "wandb_project": "ouro-dflash2-monitor-smoke",
+      "wandb_mode": "online"
+    },
+    "epoch_cursor": 0,
+    "step_in_epoch": 24,
+    "model_file_sha256": "def7c4c6e8744f28e8ba689bfd4de448a84b6e2ac7516e63e2e9594ec18ac793",
+    "weight_tensor_sha256": "cc31edf99a1ddd60347d21790a6e68688b0edddd4eb52c8ec3c2633ae068b2ed"
+  },
+  "resume": {
+    "passed": true,
+    "step": 21,
+    "consumed_samples": 1344,
+    "weight_tensor_sha256": "c2f4afdc33481d4607f738c895782c5dec58e60db79b4419eae2d667c10c0604",
+    "source": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a/step-0000021"
+  },
+  "outcome": {
+    "step": 24,
+    "consumed_samples": 1536,
+    "full_epoch": false,
+    "epochs_completed": 0,
+    "epoch_cursor": 0,
+    "step_in_epoch": 24,
+    "stopped_by_signal": false,
+    "smoke": true
+  },
+  "last_step_metric_count": 263
+}

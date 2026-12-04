@@ -130,3 +130,14 @@ Round9/10六项：目的适配W&B0.31 User返回并完善非致命指标上传�
 鉴权exit0且确认wandb来自独立venv；online SDK smoke的两次init同run id，train/val同step合并成功。检查命令硬编码wandb.ai URL解析曾IndexError，SDK实际返回forge.coreweave.com/wandb；通过Api.default_entity/project/id只读查询已解除该检查问题。深入负例发现SDK恢复后run.step未反映云端已提交step，重复step1哨兵loss999覆盖了原值，不能将去重标为通过。只影响独立monitor-smoke项目；正式W&B run尚未创建。r9 GPU恢复smoke仍在独立输出验证数值与新指标接线。
 
 Round10/10：目的保证续训不覆盖W&B已提交历史；步骤以公共API run.lastHistoryStep取得云端高水位，合并SDK本地和checkpoint高水位；每次成功提交持久化wandb_last_uploaded_step，失败仍保留本地outbox且仅发送进程重试；范围wandb_tracking.py与其CPU契约，训练数学与协议不改；成功标准新online smoke重复旧步哨兵不能覆盖原train/loss且最新step/val仍可见，同run id/URL不变；风险为云端高水位读取失败，由发送子进程重试不阻塞GPU；验证CPU假SDK本地step0/云端step3负例、真实API读回1/2/3原值、既有GPU恢复smoke结果检查后更新门禁并恢复原正式step21。若该轮还需改源码，按预算停止并申请追加，不越权第11轮。
+
+
+### Round10验收通过与正式W&B续训准备
+
+76db8ea06（Round9 GPU训练接线为f94ce237e，Round10仅改上传去重）：CPU合约exit0；r10 SDK online两次init同id，旧step1哨兵999未覆盖train/loss2，steps1/2/3与同step val均在云端读回。首次立即查询未见最新提交导致辅助断言失败，稍后只读复查原断言全部通过，属于远端可见性延迟，未改测试阈值或源码。r9 GPU从正式step21恢复到24，模型SHA恢复完全一致，step22–24 loss8.63045/8.32771/8.49667、每步263项指标；quick16 val loss8.54868，双端exit0，云端成功补录1–21并读回1–24。证据r9-wandb-auth.json/r9-wandb-gpu.json/r10-wandb-sdk.json；SDK smoke始终在ouro-dflash2-monitor-smoke项目，与正式Run隔离。
+
+正式续训使用原非smoke checkpoint：checkpoints/full-epoch1-plan-a/step-0000021，输出新目录checkpoints/full-epoch1-plan-a-wandb；保持1epoch/13961steps/893469样本与698warmup。禁止从r9 smoke权重续训。Rank0元数据记录wandb_run_id/url并在checkpoint recipe持久化；history_runs回放前21步已有指标，step22起每步完整263项指标。旧段前21步只对当时实际采集的指标补录，不虚构未采集的详细项。
+
+NETRC=/homes/ruoxi07/.netrc只读凭证；HOME未改。所有W&B写路径在TASK_ROOT/wandb，WANDB_CONFIG_DIR使用该根/config而不写用户原配置目录，API base_url显式为https://api.wandb.ai。没有读取输出/提交.netrc内容或API key。正式project默认ouro-2.6b-thinking-dflash2，不硬编码entity；SDK返回的forge.coreweave.com/wandb URL原样保留。SDK网络由Rank0拥有的子进程处理，本地JSONL权威；异常仅类型告警；结束等待最多15秒，无法完成的指标保留本地outbox/SDK日志。
+
+本任务已用10/10轮且本轮门禁通过；后续只按已验证代码执行训练/评测与写报告。若必须改源码解除新阻塞，须先向用户申请追加，不进入第11轮。

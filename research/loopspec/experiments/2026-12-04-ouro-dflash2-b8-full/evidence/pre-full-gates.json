@@ -15,14 +15,23 @@
   "remote_capture_exact": true,
   "remote_capture_16gpu": true,
   "protocol_sha256": "83a96e1cc281e2f66c797a6e21ec672a883a2fc72b57145861004335b37d21ac",
-  "training_script_sha256": "69ed13f6e7f21cc078557e217a5182bc5a68a612475250876ea906139a173e54",
+  "training_script_sha256": "d08871410aced861b93c8de6fa13ab6fea742b7797467c50d93a45f8c3345717",
   "candidate_sha": "4e951b794b85ab57d3286eef386bed92eddb95e3",
   "evidence": [
     "r7-remote-exact.json",
     "r7-plan-a-smoke.json",
     "r7-scheduler-resume.json",
     "r7-pre-full-a10.txt",
-    "r7-pre-full-a12.txt"
+    "r7-pre-full-a12.txt",
+    "r9-wandb-auth.json",
+    "r9-wandb-gpu.json",
+    "r10-wandb-sdk.json"
   ],
-  "cross_node_nccl_required": false
+  "cross_node_nccl_required": false,
+  "wandb_script_sha256": "b6123046c6b46d140e6f0e0c10bafd030b677fb243b816e099f241dd76d87850",
+  "wandb_authenticated": true,
+  "wandb_gpu_metrics": true,
+  "wandb_same_run_resume": true,
+  "wandb_duplicate_old_step_preserved": true,
+  "logging_candidate_sha": "76db8ea06"
 }

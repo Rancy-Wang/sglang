@@ -1,0 +1,6 @@
+{
+  "authenticated": true,
+  "default_entity_present": true,
+  "wandb_version": "0.31.3",
+  "module_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/lib/python3.12/site-packages/wandb/__init__.py"
+}
