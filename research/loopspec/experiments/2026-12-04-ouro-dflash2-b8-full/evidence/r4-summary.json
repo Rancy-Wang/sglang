@@ -1,0 +1,268 @@
+{
+  "task": "2026-12-04-ouro-dflash2-b8-full",
+  "host": "a10",
+  "runs": {
+    "r4-split-smoke": {
+      "recipe": {
+        "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "topology": "split",
+        "world_size": 4,
+        "batch_size": 2,
+        "accumulation": 4,
+        "global_batch_size": 32,
+        "dataset_epochs": 1,
+        "train_rows": 893469,
+        "val_rows": 1232,
+        "total_steps": 27921,
+        "learning_rate": 0.0005,
+        "scheduler": "constant",
+        "warmup_ratio": 0.05,
+        "anchors": 512,
+        "weighting": "exponential",
+        "gamma": 7.0,
+        "token_loss": "ce",
+        "selector_coefficient": 1.0,
+        "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+        "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+        "smoke": true
+      },
+      "outcome": {
+        "step": 2,
+        "consumed_samples": 64,
+        "full_epoch": false,
+        "stopped_by_signal": false,
+        "smoke": true
+      },
+      "timings": [
+        {
+          "step": 1,
+          "step_seconds": 37.407015047967434,
+          "loss": 12.623198509216309,
+          "consumed_samples": 32
+        },
+        {
+          "step": 2,
+          "step_seconds": 2.1437971983104944,
+          "loss": 12.425630569458008,
+          "consumed_samples": 64
+        }
+      ],
+      "remote_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/r4-split-smoke"
+    },
+    "r4-split-resume": {
+      "recipe": {
+        "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "topology": "split",
+        "world_size": 4,
+        "batch_size": 2,
+        "accumulation": 4,
+        "global_batch_size": 32,
+        "dataset_epochs": 1,
+        "train_rows": 893469,
+        "val_rows": 1232,
+        "total_steps": 27921,
+        "learning_rate": 0.0005,
+        "scheduler": "constant",
+        "warmup_ratio": 0.05,
+        "anchors": 512,
+        "weighting": "exponential",
+        "gamma": 7.0,
+        "token_loss": "ce",
+        "selector_coefficient": 1.0,
+        "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+        "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+        "smoke": true
+      },
+      "outcome": {
+        "step": 8,
+        "consumed_samples": 256,
+        "full_epoch": false,
+        "stopped_by_signal": false,
+        "smoke": true
+      },
+      "timings": [
+        {
+          "step": 3,
+          "step_seconds": 33.697882482782006,
+          "loss": 12.835567474365234,
+          "consumed_samples": 96
+        },
+        {
+          "step": 4,
+          "step_seconds": 2.9377133836969733,
+          "loss": 12.193793296813965,
+          "consumed_samples": 128
+        },
+        {
+          "step": 5,
+          "step_seconds": 2.587572194635868,
+          "loss": 12.455354690551758,
+          "consumed_samples": 160
+        },
+        {
+          "step": 6,
+          "step_seconds": 1.7442489238455892,
+          "loss": 11.869612693786621,
+          "consumed_samples": 192
+        },
+        {
+          "step": 7,
+          "step_seconds": 2.7653368981555104,
+          "loss": 11.669198989868164,
+          "consumed_samples": 224
+        },
+        {
+          "step": 8,
+          "step_seconds": 1.7743168342858553,
+          "loss": 10.99166202545166,
+          "consumed_samples": 256
+        }
+      ],
+      "remote_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/r4-split-resume"
+    },
+    "r4-colocated-smoke": {
+      "recipe": {
+        "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+        "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+        "topology": "colocated",
+        "world_size": 8,
+        "batch_size": 2,
+        "accumulation": 4,
+        "global_batch_size": 64,
+        "dataset_epochs": 1,
+        "train_rows": 893469,
+        "val_rows": 1232,
+        "total_steps": 13961,
+        "learning_rate": 0.0005,
+        "scheduler": "constant",
+        "warmup_ratio": 0.05,
+        "anchors": 512,
+        "weighting": "exponential",
+        "gamma": 7.0,
+        "token_loss": "ce",
+        "selector_coefficient": 1.0,
+        "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+        "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+        "smoke": true
+      },
+      "outcome": {
+        "step": 8,
+        "consumed_samples": 512,
+        "full_epoch": false,
+        "stopped_by_signal": false,
+        "smoke": true
+      },
+      "timings": [
+        {
+          "step": 1,
+          "step_seconds": 29.268332535400987,
+          "loss": 12.521586418151855,
+          "consumed_samples": 64
+        },
+        {
+          "step": 2,
+          "step_seconds": 2.692351625300944,
+          "loss": 12.672385215759277,
+          "consumed_samples": 128
+        },
+        {
+          "step": 3,
+          "step_seconds": 3.14335102122277,
+          "loss": 12.423888206481934,
+          "consumed_samples": 192
+        },
+        {
+          "step": 4,
+          "step_seconds": 3.035111696459353,
+          "loss": 12.058484077453613,
+          "consumed_samples": 256
+        },
+        {
+          "step": 5,
+          "step_seconds": 5.017822463996708,
+          "loss": 11.726683616638184,
+          "consumed_samples": 320
+        },
+        {
+          "step": 6,
+          "step_seconds": 3.1246267473325133,
+          "loss": 10.729668617248535,
+          "consumed_samples": 384
+        },
+        {
+          "step": 7,
+          "step_seconds": 3.2813053112477064,
+          "loss": 10.20688247680664,
+          "consumed_samples": 448
+        },
+        {
+          "step": 8,
+          "step_seconds": 4.095427718944848,
+          "loss": 9.657475471496582,
+          "consumed_samples": 512
+        }
+      ],
+      "remote_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/r4-colocated-smoke"
+    }
+  },
+  "resume": {
+    "passed": true,
+    "step": 2,
+    "consumed_samples": 64,
+    "weight_tensor_sha256": "9a7bedd6ad49e7ae666999c478c1fc5d09783fcb5c192e8d2eb4876dfd1e70df",
+    "source": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/r4-split-smoke/step-0000002"
+  },
+  "parity": {
+    "passed": true,
+    "ar": [
+      260,
+      2028,
+      282,
+      511,
+      15328,
+      13021,
+      3814,
+      24,
+      278,
+      2986,
+      216,
+      41,
+      3814,
+      25,
+      314,
+      3814
+    ],
+    "dflash2": [
+      260,
+      2028,
+      282,
+      511,
+      15328,
+      13021,
+      3814,
+      24,
+      278,
+      2986,
+      216,
+      41,
+      3814,
+      25,
+      314,
+      3814
+    ],
+    "ar_finish": {
+      "type": "length",
+      "length": 16
+    },
+    "dflash2_finish": {
+      "type": "length",
+      "length": 16
+    },
+    "host": "a12",
+    "gpu_index": 0,
+    "L": 2048,
+    "gen_len": 16
+  }
+}

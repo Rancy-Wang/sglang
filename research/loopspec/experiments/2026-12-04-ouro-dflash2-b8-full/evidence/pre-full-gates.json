@@ -1,0 +1,14 @@
+{
+  "target_exact": true,
+  "sglang_decode": true,
+  "single_node_resume_exact": true,
+  "single_node_topology_comparison": true,
+  "two_node_ib": false,
+  "resume_exact": false,
+  "topology_comparison": false,
+  "full_training_started": false,
+  "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+  "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+  "blocker": "A10 to A12 TCP bootstrap connections time out on both IB and Ethernet; two-node training/resume gates not run",
+  "single_node_evidence": "r4-summary.json"
+}

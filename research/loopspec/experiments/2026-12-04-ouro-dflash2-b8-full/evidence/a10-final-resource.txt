@@ -1,0 +1,15 @@
+Fri Dec  4 04:49:38 UTC 2026
+0, GPU-28724466-676c-013c-747a-ae88ed3f11ec, 0 MiB, 0 %
+1, GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f, 0 MiB, 0 %
+2, GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd, 0 MiB, 0 %
+3, GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c, 0 MiB, 0 %
+4, GPU-575dd5f1-b403-133c-30e6-0b044cde33d7, 0 MiB, 0 %
+5, GPU-82009e07-07c1-3a6c-5613-df2e45f63980, 0 MiB, 0 %
+6, GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6, 0 MiB, 0 %
+7, GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113, 0 MiB, 0 %
+               total        used        free      shared  buff/cache   available
+Mem:           2.0Ti        54Gi        59Gi       2.2Gi       1.9Ti       1.9Ti
+Swap:          8.0Gi       8.0Gi          0B
+Filesystem                  Size  Used Avail Use% Mounted on
+/dev/md1p2                  1.8T  1.7T  4.1G 100% /
+s1-ib:/data_raid5/NFS/home   70T   63T  3.6T  95% /homes

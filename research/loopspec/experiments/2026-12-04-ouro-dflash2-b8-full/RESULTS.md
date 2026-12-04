@@ -1,0 +1,45 @@
+# Ouro DFlash2 block8：训练前门禁进展
+
+**状态：正式训练尚未启动；阻塞为 A10 → A12 的 NCCL TCP bootstrap 连接超时。本文没有正式训练后性能结果。**
+
+本任务独立预算目前5/10。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
+
+| 门禁 | 当前证据 |
+| --- | --- |
+| 完整数据源与去泄露 | 1,420,909行全部处理；893,469 train、1,232 val；与demo、既往val和本次val的user-prompt交集均0；fixture原SHA一致 |
+| Ouro特征 | 完整48物理层×4循环；最终循环taps [1,12,23,34,45]；hook/capture/SHM、embedding、head均逐位一致 |
+| DFlash2模型/导出 | 5层/block8/conv2/group16/selector256/top16/SWA2048；canonical前后向有限；官方sglang converter通过 |
+| 单机训练 | A10 split4+4与colocated8均跑到8步，有限loss、保存与验证通过；全部为smoke |
+| 断点恢复 | step2/64samples权重tensor SHA完全一致，继续到step8/256samples |
+| 服务闭环 | A12 GPU0，L2048/gen16/B1，临时随机DFlash2与同卡AR的16个token及停止位置一致；CUDA graph运行通过 |
+| 评测驱动冒烟 | A10 GPU0，L2048/gen16/B1/repeats1，AR与临时随机DFlash2均完成；1/1请求输出一致；15 cycles对应105候选槽 |
+| 双机IB/NCCL | 未通过。ping与A12→A10 rendezvous可用，但A10→A12已监听端口超时；未改系统网络策略 |
+| 正式训练、最终导出、B1/2/4/8/16×gen128矩阵 | 未运行；不以冒烟结果替代 |
+
+## 配方来源
+
+Inkling公开配置只用于确认DFlash2结构。已检索其[官方模型页](https://huggingface.co/incoai/Inkling-2-Mini-DFlash2)、[DFlash仓库](https://github.com/z-lab/dflash)和[发布博客](https://inco.ai/blog/dflash2/)，未找到Inkling专用完整训练YAML、lr/epoch/样本预算；不声称复现其原训练配方。
+
+训练配方取固定SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156` 的 `qwen3.8-27b-dflash2-4server-dp4.yaml`：完整1 epoch、CE+selector、gamma7、lr5e-4、constant+warmup0.05、max_length8192、BF16、FlexAttention、SHARD_GRAD_OP、anchors512。数据按用户指定的完整PerfectBlend源去泄露，未经目标模型重新生成，因此不等同于官方Qwen3.8的on-policy数据。Ouro几何、R4与五tap保留；不挪用Inkling专属softcap或四tap。
+
+## 单机拓扑冒烟（不作为全量耗时保证）
+
+| A10八卡拓扑 | Global batch | 计时区间 | 排除首次编译后的samples/s |
+| --- | ---: | --- | ---: |
+| 4 Capture + 4 Trainer | 32 | 恢复后的step4–8，160样本 | 13.55 |
+| 8个Target/Trainer同置rank | 64 | step2–8，448样本 | 18.37 |
+
+样本长度和覆盖区间不同，短测只支持优先试验同置拓扑，不证明全epoch最优。两组共同覆盖的源shuffle序号128–255可由原始step时间单独比较；正式双机吞吐仍需实测。首次编译、加载、验证与checkpoint耗时不在上述warm step吞吐内。
+
+## 证据与路径
+
+- 本地小型审计：`evidence/data-manifest.json`、`cpu-contract.json`、`target-gate.json`、`r4-summary.json`、`r5-driver-summary.json`、`pre-full-gates.json`。
+- 远端根：`/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/`。
+- 全数据缓存：`datasets/ouro-full-8192/`；训练短测与恢复：`checkpoints/r4-*`。
+- 网络日志：`logs/r1-nccl-a10.log`、`r1-nccl-a12.log`、`nccl-*.log`、`a12-port-probe.log`。
+- 独立代码：`/homes/ruoxi07/repo/sglang-ouro-dflash2-01a23b07`；SpecForge独立clone：`/homes/ruoxi07/repo/SpecForge-dflash2`。
+- 正式目标目录 `/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2` 尚未交付。临时smoke导出仅在 `evidence/r3-target-envfix/serving`。
+
+下一步：恢复A10/A12之间NCCL所需双向TCP bootstrap连通性→重跑真实双机IB collective与训练/恢复smoke→全部门禁通过后干净启动全数据1 epoch→最终全量val、导出和正式2K矩阵。不能只凭ping通过启动双机训练。
+
+2026-12-04 12:49 +08最终资源复查：A10/A12共16张GPU均0MiB、无compute进程，本任务Python/NCCL进程及SHM缓冲已清理。证据见`evidence/a10-final-resource.txt`与`evidence/a12-final-resource.txt`。当前运行候选为`95b46097b9e3c9e35e45a11cd9759d0ab239587e`；未启动后台正式训练。

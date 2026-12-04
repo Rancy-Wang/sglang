@@ -69,3 +69,14 @@ A12 GPU0导出服务已运行DFlash2 block8 target/draft CUDA graphs；首次因
 Round5/10：目的补齐最终导出与新block8评测入口；步骤建立full_epoch/consumed_samples/末步全量val的严格导出门禁，调用官方converter并复制tokenizer/写manifest；以既有参考驱动的相同窗口统计新增独立DFlash2 wrapper，7候选槽校验与完整parity/provenance；持久化已验证的ninja PATH。范围新export_epoch.py、bench_dflash2_2k.py与env.sh，不修改已验证训练数学/旧目录。成功标准拒绝smoke/不完整epoch导出、block8命令与7槽计数CPU契约通过、临时B1短测驱动闭环；风险为报告口径/服务启动失败或真实KV容量不足，保留失败不能改矩阵掩盖。验证AST/CPU负例、Git diff/push/pull、同GPU原fixture短测；最终正式矩阵须等全训完成，当前不能填写正式速度或收敛结论。
 
 Round5范围补充（验证前）：train_epoch.py仅增加启动时SGLang/SpecForge实际commit、训练脚本SHA与hostname的provenance记录，未改数学或调度；导出使用训练时commit，另列导出时commit，避免后续文档提交混淆训练版本。
+
+
+### Round5结果与当前阻塞（2026-12-04 12:49 +08）
+
+候选95b46097b9e3c9e35e45a11cd9759d0ab239587e已审核、提交、推送并同步独立远端checkout。AST、bash -n、git diff --check通过；导出CPU契约接受完整epoch并拒绝smoke、样本覆盖不足、step不符、非全量val和非有限loss等7个负例；block8命令与每轮7槽计数契约通过。正式启动门禁CPU测试确认two_node_ib=false时在GPU初始化前拒绝，不绕过双机验证。
+
+A10 GPU0运行bench_dflash2_2k.py，原fixture L2048、B1、gen16、repeats1、methods ar dflash2，临时随机草稿路径evidence/r3-target-envfix/serving，完整驱动exit0。AR和DFlash2均status=ok，1/1请求的16个token与停止位置相同；15个verify cycles对应105候选槽，accepted_draft_tokens=0，符合未训练随机草稿性质。此短测仅验证服务/指标闭环，不代表训练质量或正式速度。命令参数及provenance见evidence/r5-driver-summary.json；远端日志logs/r5-driver-smoke.log，原始输出evidence/r5-driver-smoke/。
+
+04:49:38Z/04:49:41Z现场资源检查：A10/A12各8卡全部0MiB、无compute进程，无本任务train_epoch/preflight/capture/评测服务进程，无/dev/shm/ouro-dflash2-01a23b07-*残留；证据evidence/a10-final-resource.txt和a12-final-resource.txt。/homes余3.6TB，A10根分区余4.1GB，任务缓存均在独立/homes根下；保留专属SSH长连接。
+
+当前完成Round5/10，正式训练尚未启动，未生成最终导出与正式2K矩阵。evidence/pre-full-gates.json保留two_node_ib/resume_exact/topology_comparison=false：单机通过不冒充双机通过。待集群提供双向TCP端口可达性/策略信息后，先用现有候选重跑双机IB collective、拓扑及保存恢复；通过后才启动完整893469样本1 epoch。不把网络问题算作算法失败，不修改全局防火墙或绕过用户门禁。旧任务记录与导出保持原样。
