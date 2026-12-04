@@ -1,6 +1,6 @@
 # Ouro DFlash2 block8：训练前门禁进展
 
-**当前状态（2026-12-04 14:07 +08）：方案A和W&B均已验证通过，正式续训被A10另一组AIME25评测占满8卡阻塞。原正式step21/1344样本断点保留，尚未生成正式W&B Run URL。资源释放后由每15分钟心跳自动恢复；尚无完整训练后结果。**
+**当前状态（2026-12-04 14:26 +08）：正式训练已在A10八卡Trainer+A12八卡Capture的独立tmux中恢复并连续运行，step40/13961，累计2560样本。W&B正式Run已建链；全epoch与最终2K评测尚未完成。**
 
 本任务独立预算目前10/10（验证已通过）。旧specforge-2k自动化已暂停；旧DFlash导出、旧实验记录、底座权重均未修改。
 
@@ -63,3 +63,14 @@ A12八卡Capture → A10八卡Trainer，跨机仅IB TCP；FSDP/NCCL仅在A10机�
 正式旧段按新增W&B要求安全停在step21/1344样本，完整非smoke checkpoint保留。独立venv安装wandb0.31.3，真实API鉴权通过；全部缓存在本任务/homes根。GPU恢复smoke到step24，每步263项指标与val成功上传；同run恢复/旧step去重online验证通过。正式续训从原step21开始，输出full-epoch1-plan-a-wandb，前21步补录已有指标，step22起每步完整详细指标。云端可见性存在短暂延迟，本地training.jsonl为权威账本。完整1epoch尚未完成，不能用smoke结果代替收敛或正式推理速度。
 
 最新运行状态见`evidence/current-status.json`。A10占用属于guest/liuenxu/sglang-loopcache的run_aime25_8gpu.sh，未干预；本任务A12等待进程已清理，下一次发射使用新输出tag保留审计。
+
+
+## 正式运行（2026-12-04 14:26 +08）
+
+[W&B正式训练曲线](https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789)
+
+- 运行目录：`ROOT/checkpoints/full-epoch1-plan-a-wandb-02`，ROOT为上述远端任务根；双机专属tmux保持运行。
+- 从正式step21完整断点恢复，权重SHA一致；已连续新增19步到step40，loss约7.95，每步263项指标。单个早期loss不能代表收敛。
+- 云端已读到续训后新步骤，本地JSONL为权威账本，界面可有短暂延迟。
+- 目标仍为1个完整epoch、893469训练样本、13961步与末步1232条全量验证；之后自动导出并在A10进行B1/2/4/8/16配对评测。15分钟续查已切换为运行中监控。
+- 发射时16卡0MiB；当前GPU正在用于训练，尚未执行最终释放。运行起点Git SHA为6429556f0c354d1af18c860ba1fde066fbdd8b08；详细证据见`evidence/formal-02-started.json`。

@@ -1,0 +1,147 @@
+{
+  "timestamp_utc": "2026-12-04T06:26:15.645503+00:00",
+  "run_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02",
+  "recipe": {
+    "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+    "target": "/homes/ruoxi07/models/Ouro-2.6B-Thinking",
+    "topology": "remote_capture",
+    "world_size": 8,
+    "sglang_sha": "6429556f0c354d1af18c860ba1fde066fbdd8b08",
+    "actual_specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
+    "training_script_sha256": "d08871410aced861b93c8de6fa13ab6fea742b7797467c50d93a45f8c3345717",
+    "rank_hosts": [
+      "a10",
+      "a10",
+      "a10",
+      "a10",
+      "a10",
+      "a10",
+      "a10",
+      "a10"
+    ],
+    "batch_size": 2,
+    "accumulation": 4,
+    "global_batch_size": 64,
+    "dataset_epochs": 1,
+    "train_rows": 893469,
+    "val_rows": 1232,
+    "total_steps": 13961,
+    "steps_per_epoch": 13961,
+    "warmup_reference_steps": 13961,
+    "shuffle_seed": 42,
+    "learning_rate": 0.0005,
+    "scheduler": "constant",
+    "warmup_ratio": 0.05,
+    "anchors": 512,
+    "weighting": "exponential",
+    "gamma": 7.0,
+    "token_loss": "ce",
+    "selector_coefficient": 1.0,
+    "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
+    "data_manifest_sha256": "7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399",
+    "smoke": false,
+    "history_runs": [
+      "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a"
+    ],
+    "target_total_ut_steps": 4,
+    "target_layer_ids": [
+      1,
+      12,
+      23,
+      34,
+      45
+    ],
+    "block_size": 8,
+    "conv_kernel_size": 2,
+    "conv_group_size": 16,
+    "selector_rank": 256,
+    "selector_top_k": 16,
+    "capture_topology": "A12 8-Capture -> A10 8-Trainer",
+    "tmux_sessions": [
+      "ouro-dflash2-train-a10",
+      "ouro-dflash2-train-a12"
+    ],
+    "wandb_run_id": "1c91c789",
+    "wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789",
+    "wandb_project": "ouro-2.6b-thinking-dflash2",
+    "wandb_mode": "online",
+    "wandb_last_uploaded_step": -1
+  },
+  "resume": {
+    "passed": true,
+    "step": 21,
+    "consumed_samples": 1344,
+    "weight_tensor_sha256": "c2f4afdc33481d4607f738c895782c5dec58e60db79b4419eae2d667c10c0604",
+    "source": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a/step-0000021"
+  },
+  "wandb": {
+    "wandb_run_id": "1c91c789",
+    "wandb_project": "ouro-2.6b-thinking-dflash2",
+    "wandb_mode": "online",
+    "wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789",
+    "status": "online",
+    "pid": 854885,
+    "wandb_last_uploaded_step": 39
+  },
+  "cloud_last_step": 33,
+  "recent_steps": [
+    {
+      "step": 33,
+      "loss": 8.049239158630371,
+      "consumed_samples": 2112,
+      "seconds": 2.7706728065386415,
+      "metric_count": 263
+    },
+    {
+      "step": 34,
+      "loss": 8.116025924682617,
+      "consumed_samples": 2176,
+      "seconds": 2.472653239965439,
+      "metric_count": 263
+    },
+    {
+      "step": 35,
+      "loss": 7.939573764801025,
+      "consumed_samples": 2240,
+      "seconds": 3.022923108190298,
+      "metric_count": 263
+    },
+    {
+      "step": 36,
+      "loss": 7.889919757843018,
+      "consumed_samples": 2304,
+      "seconds": 3.0518229734152555,
+      "metric_count": 263
+    },
+    {
+      "step": 37,
+      "loss": 7.749157428741455,
+      "consumed_samples": 2368,
+      "seconds": 2.8308894569054246,
+      "metric_count": 263
+    },
+    {
+      "step": 38,
+      "loss": 8.015745162963867,
+      "consumed_samples": 2432,
+      "seconds": 2.9277438716962934,
+      "metric_count": 263
+    },
+    {
+      "step": 39,
+      "loss": 8.035183906555176,
+      "consumed_samples": 2496,
+      "seconds": 3.295668446458876,
+      "metric_count": 263
+    },
+    {
+      "step": 40,
+      "loss": 7.953537464141846,
+      "consumed_samples": 2560,
+      "seconds": 3.479876659810543,
+      "metric_count": 263
+    }
+  ],
+  "new_steps": 19,
+  "exit_files": []
+}

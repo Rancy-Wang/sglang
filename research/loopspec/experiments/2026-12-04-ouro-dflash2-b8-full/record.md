@@ -150,3 +150,14 @@ W&B正式续训attempt full-epoch1-plan-a-wandb在A10启动前被空闲卡门禁
 A12当次tmux仅启动CPU连接等待者（尚未加载Capture/GPU）；已精确TERM本任务supervisor1846231，让8个客户端及监控退出。保留该attempt的失败/退出审计，不复用覆盖日志。下一次使用full-epoch1-plan-a-wandb-02（若冲突再选独立tag），从原正式step21 checkpoint续训，不从smoke重训或续训。
 
 本任务专用heartbeat已创建：id ouro-dflash2-a，ACTIVE，每15分钟续查资源/训练/云端指标/后续导出评测；原specforge-2k保持PAUSED。用户已明确授权自动恢复，待A10/A12现场16卡0MiB及进程/内存/端口/磁盘检查通过即可按已验证脚本启动，不需追加代码轮次。已向用户询问该评测释放时间；10/10代码预算只限制后续源码修改，不阻止现有候选执行。尚无正式导出或完整2K矩阵，不能将smoke Run链接充当正式Run。
+
+
+### 2026-12-04 14:26 +08 正式续训已稳定运行
+
+用户确认A10已清理后，14:22–14:23现场复查两机16卡全部0MiB/0%、无compute进程、29760–29767空闲，RAM各1.9TiB available，A10根4.1GB、homes4.1TB可用；未触碰仍存在的他人aime25_8gpu等tmux。专属三条ControlMaster均存活，继续复用。两端仓库干净且HEAD=6429556f0c354d1af18c860ba1fde066fbdd8b08；门禁protocol/train脚本SHA一致，独立venv W&B重新鉴权exit0。证据formal-02-preflight-a10/a12.txt。
+
+新正式run=checkpoints/full-epoch1-plan-a-wandb-02；A10 tmux ouro-dflash2-train-a10 shell PID853319执行run_plan_a.sh full full-epoch1-plan-a-wandb-02 --resume ROOT/checkpoints/full-epoch1-plan-a/step-0000021；A12 tmux ouro-dflash2-train-a12 shell PID1862746执行run_plan_a.sh capture full-epoch1-plan-a-wandb-02。模型/optimizer/RNG从原正式step21/1344样本恢复，权重tensor SHA c2f4afdc33481d4607f738c895782c5dec58e60db79b4419eae2d667c10c0604完全一致。没有重置步数/LR，也未采用smoke权重。
+
+14:26快照：连续新增19步，已经step40/13961、consumed2560、loss7.95353746，每步263项指标，未产生exit文件。A10八Trainer卡9377–11449MiB，A12八Capture卡18859–19049MiB，8条10.0.1.172→10.0.1.170 TCP连接均ESTAB。W&B本地状态online，云端API已读回step33，上传状态到39，显示存在短暂延迟且不阻塞GPU；本地账本权威。snapshot/provenance见evidence/formal-02-started.json。
+
+正式Run URL：https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789 （id1c91c789，正式project ouro-2.6b-thinking-dflash2）。Run id/URL已写recipe与状态并将在checkpoint中持久化。heartbeat ouro-dflash2-a已更新为“运行中监控”，保留15分钟频率，禁止按旧阻塞记录重复发射；后续监控最新日志/显存/IB/磁盘、完成全量val后由现有shell自动导出并跑完整2K矩阵。当前未完成全epoch，不能宣称已收敛或已有最终评测结果。此次仅执行已验证候选和更新文档，代码预算仍10/10。
