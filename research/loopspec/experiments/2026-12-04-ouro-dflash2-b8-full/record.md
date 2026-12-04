@@ -1,0 +1,33 @@
+# Ouro-2.6B-Thinking DFlash2 block8 全量训练
+
+独立task-id：2026-12-04-ouro-dflash2-b8-full。用户明确授权新10轮预算，与旧2026-12-03-specforge-full-dflash-2k（13/13）分开。旧任务记录/导出不修改，旧specforge-2k心跳已PAUSED。当前只读调研阶段，尚未启动Round1候选验证或正式训练。
+
+## 六项计划
+
+1. **目的**：使用上游SpecForge DFlash2完整epoch配方，在A10+A12的16张A100上对Ouro Thinking完整R4 target训练独立5层block8 draft，并导出标准DFlash2DraftModel，完成同卡SGLang AR配对2K评测。
+2. **步骤**：克隆并锁定干净SpecForge-dflash2；核对官方模型/selector/conv/loss/epoch/export与现有SGLang字段；审计完整perfectblend源、Thinking模板及所有已知heldout/val/demo/fixture排除；新增最小独立适配/训练入口；对齐5-tap/embedding/head；比较双机同置与每机4capture+4trainer的IB FSDP smoke；验证保存恢复与官方converter导出/SGLang短decode；全部门禁通过后按全源完整epoch训练、验证与监控；最终导出独立目录和B1/2/4/8/16配对评测，清理本任务进程和SHM，归档推送。
+3. **范围**：本任务目录的配置、数据审计、target适配、训练/分离队列/监控/导出/评测入口及必要测试；必要最小SGLang Ouro/DFLASH兼容性修复（kv_cache_hook.py等，改前进一步限定）；上游新clone原则上只读，适配层在本任务内版本化，必要patch也必须本地Git记录。禁止修改旧SpecForge脏目录、旧实验记录/导出、底座权重、官方loopspec/和正式loopspec分支。
+4. **成功标准**：官方DFlash2结构与loss/调度可逐项溯源；全量过滤集每个官方epoch覆盖，训练样本ID与去泄露账本可核验，不以10K抽样替代；R4、taps[1,12,23,34,45]、embedding/head严格数值门禁通过；双机NCCL实际走IB且无泄漏；恢复step/权重一致；官方sglang converter产物能加载并短decode；最终输出全部B格点指标、greedy逐请求token/停止位置、失败与同卡AR速度比，不隐藏分歧或声称未经证明收敛。
+5. **风险**：上游API与SGLang导出键差异、selector训练损失或卷积布局不一致、循环tap norm位置、Thinking模板/样本重复泄漏、完整epoch成本、双机FSDP/NCCL死锁、SHM残留、NFS缓存竞争与checkpoint占盘、native BF16 greedy分歧。A10根盘只余4.1GB，所有缓存/tmp/log/checkpoint强制定向新TASK_ROOT；仅瞬态有界队列用本机/dev/shm并精确归属清理。
+6. **验证计划**：本地AST/CPU结构与数据契约→Git diff审查/loopspec-test commit/push→远端固定候选SHA与导入路径→现场16GPU/内存/端口/磁盘检查→target数值检查→双机IB collective与拓扑短训吞吐→checkpoint恢复SHA/step→官方export与SGLang AR/DFlash2短测→全部通过后完整epoch训练。每轮记录命令、退出码、日志、结论；失败后改源码再验证计入下一轮，10/10未通过须停码申请预算。评测使用既有fixture SHA47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40，L2048/gen128/greedy/B1,2,4,8,16/native BF16/TP1/warmup后repeats2，同GPU同环境配对，不跨机拼接。
+
+## 调研与资源
+
+- 本地sglang起始HEAD=8a994693f，branch=loopspec-test；origin=git@github.com:Rancy-Wang/sglang.git。已有其他任务未跟踪证据保留。SGLang已存在DFlash2DraftModel/CandidateSelector，不能假定已完成Ouro训练端接线。
+- 上游git ls-remote HEAD实测f13a31bf0f0209c0c06a7b8928b3d126ae879156。新本地clone：/Users/x.puppet/Desktop/Undergraduate/Project/LoopSpec/SpecForge-dflash2；新远端clone：/homes/ruoxi07/repo/SpecForge-dflash2。
+- TASK_ROOT=/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full。缓存TMPDIR、TORCHINDUCTOR_CACHE_DIR、TRITON_CACHE_DIR、HF_HOME、HF_DATASETS_CACHE和日志/checkpoint必须位于此根下；不设置到/tmp或旧任务。
+- 2026-12-04T04:06:46Z A10+A12各8卡均0MiB/0%、无compute进程，RAM各约1.9TiB available；A10 /余4.1GB、/dataset125GB，A12 /338GB、/dataset256GB；共享/homes余3.6TB。A10 swap8GB已满，仅记录、不动他人进程。后续每次GPU启动需重新检查。
+- IB接口ibp169s0f1：A10 10.0.1.170/24，A12 10.0.1.172/24；尚未完成本任务NCCL验证。端口列表已读取，独立端口开跑前再查。
+- 专属ControlMaster /tmp/cm-loopspec-01a23b07-{x5,a10,a12}检查存活（pid57437/57497/59396），复用已有X5跳板，不触碰其他会话socket。首次资源命令exit2来自两个尚不存在的新目标目录ls，nvidia-smi/free/df/ip/ss均成功；不把整个命令exit2误认GPU失败。
+
+## 配方选择与Round 1/10
+
+- 干净上游两端均f13a31bf0f0209c0c06a7b8928b3d126ae879156，无Ouro训练原生adapter；模型/损失/导出采用其canonical APIs，不沿用旧SpecForge OnlineDFlashModel。
+- 官方qwen3.6-27b-dflash2训练yaml为num_epochs60000/max_steps100000，实际step封顶，不是完整epoch配方。选同SHA较新的qwen3.8-27b-dflash2-4server-dp4.yaml作为完整epoch基准：num_epochs1、无max_steps、CE+selector coefficient1、exponential gamma7、lr5e-4、constant scheduler/warmup0.05、clip1、anchors512、batch2/accum4（拓扑smoke后确定全局batch）、SHARD_GRAD_OP、FlexAttention、seed42；max_length8192。模型几何按Ouro调整，5层/block8/conv2/group16/selector256/top16与两份上游preset及Inkling-DFlash2一致。上游online默认drop尾部完整optimizer window；本任务必须处理最后不足一批的样本并记录真实覆盖，不遗漏尾部。
+- Ouro checkpoint物理48层且total_ut_steps4，完整192次layer调用；目标feature为最终recurrence物理tap[1,12,23,34,45]输出、loop-end norm之前。训练target将调用独立SGLang TP1 capture进程，用逐层hook（每层4次）与SGLang capture接口、SpecForge输入传输交叉核验，避免HF/serving不同attention舍入造成训练特征漂移。Embedding/head按原键读取、逐位比较，无target权重修改。
+- 已验证基础SGLang venv具torch2.14.1+cu130、transformers5.19.0、triton3.8.0，canonical initialize_draft/objective可导入；缺liger-kernel，将使用本任务独立system-site-packages venv只补该依赖，不改变旧环境。A10→A12 IB ping0.272ms，尚非NCCL门禁。
+- Round1范围：新任务env.sh、ouro-dflash2.json、prepare_data.py、common.py、capture_worker.py、capture.py、preflight.py及CPU契约。先建立完整数据去泄露/词元缓存（保守排除整个demo175K及旧确定性val hash规则，再以prompt分组隔离本次val）、目标capture/embedding/head数值门禁、canonical模型/导出契约与16卡IB collective。训练循环与拓扑吞吐将在下一候选接入这些已验证组件；这不是正式全训。未修改SGLang运行时，Ouro optimized兼容修复留到端到端服务门禁候选。
+
+### Inkling DFlash2 参考核验（用户补充）
+
+读取 /homes/ruoxi07/models/Inkling-2-Mini-DFlash2/config.json 与 README.md；这是 incoai/Inkling-2-Mini-DFlash2 的公开模型，没有 export-manifest.json，也未提供训练 YAML。确认可参考结构为5层/block8/conv2/group16/selector256/top16/sliding_window2048，与上游Qwen3.8 preset一致。Ouro保持hidden2048/intermediate5632/heads16/KV16/head_dim128/rope1e6/vocab49152/原定5 taps，不移植Inkling四tap、softcap30或mask200056。模型卡仅给H200+FA4的采样评测，不能替代本任务A100 BF16 greedy评测或证明训练lr/epoch。训练参数仍溯源SpecForge完整epoch配置。来源：https://huggingface.co/incoai/Inkling-2-Mini-DFlash2 。

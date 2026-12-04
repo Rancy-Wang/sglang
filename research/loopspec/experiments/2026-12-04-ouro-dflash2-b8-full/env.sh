@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Source from a login shell on A10/A12. No cache touches the root filesystem.
+export D2_ROOT=/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full
+export D2_REPO=/homes/ruoxi07/repo/sglang-ouro-dflash2-01a23b07
+export D2_SPEC=/homes/ruoxi07/repo/SpecForge-dflash2
+export D2_PYTHON="$D2_ROOT/venv/bin/python"
+export TMPDIR="$D2_ROOT/tmp/$(hostname -s)"
+export TORCHINDUCTOR_CACHE_DIR="$D2_ROOT/inductor/$(hostname -s)"
+export TRITON_CACHE_DIR="$D2_ROOT/triton/$(hostname -s)"
+export HF_HOME="$D2_ROOT/hf"
+export HF_DATASETS_CACHE="$D2_ROOT/datasets"
+export XDG_CACHE_HOME="$D2_ROOT/xdg"
+export CUDA_CACHE_PATH="$D2_ROOT/cuda-cache/$(hostname -s)"
+export PIP_CACHE_DIR="$D2_ROOT/pip"
+export PYTHONPYCACHEPREFIX="$D2_ROOT/pycache"
+export PYTHONDONTWRITEBYTECODE=1
+export TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
+export CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13
+export LD_LIBRARY_PATH=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:$CUDA_HOME/lib:${LD_LIBRARY_PATH:-}
+export PYTHONPATH="$D2_SPEC:$D2_REPO/python"
+export NCCL_SOCKET_IFNAME=ibp169s0f1 NCCL_IB_HCA=mlx5_0,mlx5_1 NCCL_IB_DISABLE=0
+export GLOO_SOCKET_IFNAME=ibp169s0f1 NCCL_DEBUG=INFO
+export NCCL_DEBUG_FILE="$D2_ROOT/logs/nccl-%h-%p.log"
+unset PYTORCH_NO_CUDA_MEMORY_CACHING
+mkdir -p "$TMPDIR" "$TORCHINDUCTOR_CACHE_DIR" "$TRITON_CACHE_DIR" "$HF_HOME" "$HF_DATASETS_CACHE" "$XDG_CACHE_HOME" "$CUDA_CACHE_PATH" "$PIP_CACHE_DIR" "$D2_ROOT/logs" "$D2_ROOT/checkpoints" "$D2_ROOT/evidence"
