@@ -32,7 +32,7 @@ def main():
         from capture import Capture
         from specforge.checkpoint.draft_dir import save_draft
         tok=AutoTokenizer.from_pretrained(TARGET,trust_remote_code=True)
-        ids=tok.apply_chat_template([{'role':'user','content':'Compute 2 + 2 and explain briefly.'}],tokenize=True,enable_thinking=True,add_generation_prompt=True)
+        ids=tok.apply_chat_template([{'role':'user','content':'Compute 2 + 2 and explain briefly.'}],tokenize=True,enable_thinking=True,add_generation_prompt=True,return_dict=False)
         batch={'input_ids':torch.tensor([ids]),'attention_mask':torch.ones(1,len(ids),dtype=torch.long),'loss_mask':torch.ones(1,len(ids))}
         capture=Capture(a.gpu,a.output/'capture.log',max_length=8192)
         try:

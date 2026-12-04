@@ -39,3 +39,9 @@ Round1候选cd5213a4b已diff审核、提交并推送loopspec-test，独立远端
 Round2/10：目的为修复canonical parser接口；步骤先审查parse/initialize/objective/export签名，给两个parse调用显式target_config=None（JSON已经完整解析目标几何，initialize仍独立validate_target），再运行CPU结构和单句target/导出门禁。范围common.py/preflight.py两处参数。成功标准CPU转换无误、单句五tap/embedding/head逐位门禁及原生objective前后向/export通过；风险为后续GPU运行暴露新API或kernel差异；验证沿用上述Round1门禁、同环境同固定模型，任何再次修改继续计轮。不启动正式训练直至全部门禁完成。
 
 网上补充核查：https://inco.ai/blog/dflash2/ 、https://github.com/z-lab/dflash 、https://github.com/z-lab/dflash/issues/174 。截至本次检查未找到Inkling专用训练YAML或公开原始lr/epoch/数据预算；#174仍Open请求训练代码。搜索中的社区recipe多数为推理部署，不用其替代训练证据。SpecForge提供Inkling DSpark配置，但DSpark不是DFlash2，不能挪用为本任务配方。
+
+### Round2结果与Round3/10计划
+
+Round2候选b8dfda56c CPU结构/sglang converter字段契约通过(exit0)，evidence/r2-cpu/cpu.json。target门禁在模型加载前失败(exit1)：transformers5.19 apply_chat_template默认返回BatchEncoding，旧式torch.tensor([ids])不接受；只读探针确认input_ids为合法整数列表，mask16对应<empty_output>。尚未发生target GPU计算。Round3目的修复模板返回契约；范围preflight.py单处显式return_dict=False，不改变模板/token IDs；步骤修改、AST、Git同步、target前后向/导出复测；成功标准与六项总计划一致；风险仍是后续GPU路径接口/核兼容，不降低逐位数值门禁。
+
+NCCL Round1未通过：16rank均选择NET/IB mlx5_1，但卡在ncclCommInitRankConfig。A12监听10.0.1.172:46977，A10连接SYN-SENT且独立3s TCP探针exit124；A12→A10:29647正常。向用户询问集群端口约束，未改系统防火墙或sysctl。已精确TERM本任务torchrun父PID600065/1747545，确认16卡均回0MiB/无compute进程。环境阻塞与算法门禁分开。全量数据CPU构建PID604750继续，日志logs/full-data-build.log，输出datasets/ouro-full-8192；无GPU正式训练。
