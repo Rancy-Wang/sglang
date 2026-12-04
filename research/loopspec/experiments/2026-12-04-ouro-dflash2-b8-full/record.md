@@ -31,3 +31,11 @@
 ### Inkling DFlash2 参考核验（用户补充）
 
 读取 /homes/ruoxi07/models/Inkling-2-Mini-DFlash2/config.json 与 README.md；这是 incoai/Inkling-2-Mini-DFlash2 的公开模型，没有 export-manifest.json，也未提供训练 YAML。确认可参考结构为5层/block8/conv2/group16/selector256/top16/sliding_window2048，与上游Qwen3.8 preset一致。Ouro保持hidden2048/intermediate5632/heads16/KV16/head_dim128/rope1e6/vocab49152/原定5 taps，不移植Inkling四tap、softcap30或mask200056。模型卡仅给H200+FA4的采样评测，不能替代本任务A100 BF16 greedy评测或证明训练lr/epoch。训练参数仍溯源SpecForge完整epoch配置。来源：https://huggingface.co/incoai/Inkling-2-Mini-DFlash2 。
+
+### Round1验证与Round2/10计划
+
+Round1候选cd5213a4b已diff审核、提交并推送loopspec-test，独立远端checkout同步同SHA。AST/JSON/bash -n/git diff --check通过。独立venv的system-site-packages不继承父venv，首次CPU运行torch导入失败(exit1)；仅在新venv追加sglang-base.pth指向已验证基础venv的site-packages，未改旧环境。复测CPU因parse_draft缺少必需target_config关键字失败(exit1)，证据TASK_ROOT/logs/r1-cpu.log。NCCL检查以同一候选在A10 PID600065、A12 PID1747545运行，尚未确认结果。GPU启动前两机16卡再次全部0MiB/0%、无compute任务，29647端口空闲。
+
+Round2/10：目的为修复canonical parser接口；步骤先审查parse/initialize/objective/export签名，给两个parse调用显式target_config=None（JSON已经完整解析目标几何，initialize仍独立validate_target），再运行CPU结构和单句target/导出门禁。范围common.py/preflight.py两处参数。成功标准CPU转换无误、单句五tap/embedding/head逐位门禁及原生objective前后向/export通过；风险为后续GPU运行暴露新API或kernel差异；验证沿用上述Round1门禁、同环境同固定模型，任何再次修改继续计轮。不启动正式训练直至全部门禁完成。
+
+网上补充核查：https://inco.ai/blog/dflash2/ 、https://github.com/z-lab/dflash 、https://github.com/z-lab/dflash/issues/174 。截至本次检查未找到Inkling专用训练YAML或公开原始lr/epoch/数据预算；#174仍Open请求训练代码。搜索中的社区recipe多数为推理部署，不用其替代训练证据。SpecForge提供Inkling DSpark配置，但DSpark不是DFlash2，不能挪用为本任务配方。

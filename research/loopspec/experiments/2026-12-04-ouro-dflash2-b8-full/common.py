@@ -69,7 +69,7 @@ def make_draft(device='cpu', dtype=None, backend='eager'):
     from specforge.config.draft.codec import parse_draft
     from specforge.loading import initialize_draft
     from specforge.checkpoint.target import TargetWeights
-    config = parse_draft(json.loads(Path(__file__).with_name('ouro-dflash2.json').read_text()))
+    config = parse_draft(json.loads(Path(__file__).with_name('ouro-dflash2.json').read_text()), target_config=None)
     return initialize_draft(config, target=TargetWeights(TARGET, keys={
         'embed_tokens': 'model.embed_tokens.weight', 'lm_head': 'lm_head.weight'}),
         device=device, dtype=dtype or torch.bfloat16, backend=backend)

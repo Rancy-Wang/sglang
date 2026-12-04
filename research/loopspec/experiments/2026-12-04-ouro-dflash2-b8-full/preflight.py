@@ -17,7 +17,7 @@ def main():
         from specforge.config.draft.codec import parse_draft
         from specforge.modeling import build_draft_model
         from specforge.checkpoint.formats.sglang.converters import dflash2
-        config=parse_draft(json.loads(Path(__file__).with_name('ouro-dflash2.json').read_text()))
+        config=parse_draft(json.loads(Path(__file__).with_name('ouro-dflash2.json').read_text()),target_config=None)
         model=build_draft_model(config,device='meta',dtype=torch.bfloat16)
         converted=dflash2(config)
         assert converted['architectures']==['DFlash2DraftModel']
