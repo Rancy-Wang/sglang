@@ -2,8 +2,8 @@
   "status": "running",
   "formal_resume_started": true,
   "formal_checkpoint": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a/step-0000021",
-  "global_step": 40,
-  "consumed_samples": 2560,
+  "global_step": 4424,
+  "consumed_samples": 283136,
   "wandb_integration_verified": true,
   "formal_wandb_url": "https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789",
   "rounds_used": 10,
@@ -18,9 +18,9 @@
   "wandb_run_id": "1c91c789",
   "current_run_tag": "full-epoch1-plan-a-wandb-02",
   "current_run_path": "/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/checkpoints/full-epoch1-plan-a-wandb-02",
-  "snapshot_utc": "2026-12-04T06:26:15.645503+00:00",
-  "latest_loss": 7.953537464141846,
-  "cloud_last_step": 33,
+  "snapshot_utc": "2026-12-04T10:46:30+00:00",
+  "latest_loss": null,
+  "cloud_last_step": null,
   "tmux_sessions": {
     "a10": "ouro-dflash2-train-a10",
     "a12": "ouro-dflash2-train-a12"
@@ -28,5 +28,28 @@
   "tmux_shell_pids": {
     "a10": 853319,
     "a12": 1862746
+  },
+  "wandb_last_uploaded_step": 4419,
+  "latest_complete_checkpoint": "step-0004000",
+  "resource_contention": {
+    "host": "A10",
+    "gpu_indices": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "other_user": "ruitaol",
+    "other_pids": [
+      1214638,
+      1214639,
+      1214640,
+      1214641
+    ],
+    "other_program": "SFT_TaH.py",
+    "observed_utc": "2026-12-04T10:01:19+00:00",
+    "action": "observed only; training continues; no other processes touched",
+    "resolved_observed_utc": "2026-12-04T10:46:30+00:00",
+    "status": "external compute processes no longer present at recheck"
   }
 }

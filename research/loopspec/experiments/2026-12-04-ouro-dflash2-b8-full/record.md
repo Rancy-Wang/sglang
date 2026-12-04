@@ -161,3 +161,13 @@ A12当次tmux仅启动CPU连接等待者（尚未加载Capture/GPU）；已精�
 14:26快照：连续新增19步，已经step40/13961、consumed2560、loss7.95353746，每步263项指标，未产生exit文件。A10八Trainer卡9377–11449MiB，A12八Capture卡18859–19049MiB，8条10.0.1.172→10.0.1.170 TCP连接均ESTAB。W&B本地状态online，云端API已读回step33，上传状态到39，显示存在短暂延迟且不阻塞GPU；本地账本权威。snapshot/provenance见evidence/formal-02-started.json。
 
 正式Run URL：https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/1c91c789 （id1c91c789，正式project ouro-2.6b-thinking-dflash2）。Run id/URL已写recipe与状态并将在checkpoint中持久化。heartbeat ouro-dflash2-a已更新为“运行中监控”，保留15分钟频率，禁止按旧阻塞记录重复发射；后续监控最新日志/显存/IB/磁盘、完成全量val后由现有shell自动导出并跑完整2K矩阵。当前未完成全epoch，不能宣称已收敛或已有最终评测结果。此次仅执行已验证候选和更新文档，代码预算仍10/10。
+
+
+### 2026-12-04 18:01 +08 资源变化（只读巡检）
+
+正式训练step3682/13961，235648样本，loss2.88774；step3500完整断点及128条快检已完成，val loss3.28960。W&B上传至3681，无告警/退出，八条IB连接正常。A10 GPU0–3新增用户ruitaol的SFT_TaH.py训练进程1214638–1214641（父1214399），额外约33–40GiB显存/卡；本任务各rank仍约12–13GiB。A10目前不再独占整机，后续吞吐/ETA可能受争用影响，不能把此区间用于独占性能结论。未终止/修改他人任务，也未重启本任务。A10根盘余4.0GB，homes约4.0TB；保持监控并通知用户协调资源。代码预算仍10/10，无源码改动。
+
+
+### 2026-12-04 18:46 +08 争用解除快照
+
+首轮快照A10 GPU0–3总显存60–78GB；随后只读复查外部四个compute进程已经消失，八卡仅剩本任务rank853653–853660，显存恢复12247–13249MiB，训练继续到step4424/283136samples。未发送任何停止信号；只能确认复查时争用解除，不推断他人任务退出原因。最新完整断点step4000，W&B无告警。继续原训练与监控，不重启、不改代码。
