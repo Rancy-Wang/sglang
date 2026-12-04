@@ -64,6 +64,9 @@ def main():
     p.add_argument('--data', type=Path, default=ROOT/'datasets/ouro-full-8192')
     p.add_argument('--output', type=Path)
     p.add_argument('--topology', choices=['colocated','split','remote_capture'], default='split')
+    p.add_argument('--wandb-project', default='ouro-2.6b-thinking-dflash2')
+    p.add_argument('--wandb-name', default='ouro-2.6b-thinking-dflash2-b8-full-a10-a12')
+    p.add_argument('--wandb-mode', choices=['online','disabled'], default='disabled')
     p.add_argument('--epochs', type=int, default=1)
     p.add_argument('--capture-base-port', type=int, default=29760)
     p.add_argument('--capture-token-file', type=Path)
@@ -142,7 +145,7 @@ def main():
     stop = [False]
     def on_signal(signum, frame): stop[0] = True
     signal.signal(signal.SIGTERM,on_signal);signal.signal(signal.SIGINT,on_signal)
-    capture = None; backend = None; pool = None
+    capture = None; backend = None; pool = None; tracker = None; resume_info = {}
     step = 0; consumed = 0
     stopping = torch.tensor(0, device='cuda')
     try:
@@ -159,7 +162,7 @@ def main():
         runner = DataParallelRunner(wrapped,backend,spec)
         torch.manual_seed(42 + rank)
         if a.resume:
-            info = json.loads((a.resume/'complete.json').read_text())
+            info = json.loads((a.resume/'complete.json').read_text()); resume_info = info
             for key in ('world_size','global_batch_size','steps_per_epoch','warmup_reference_steps','config_sha256','data_manifest_sha256'):
                 assert info['recipe'][key] == record[key], key
             assert sha(a.resume/'model.pt') == info['model_file_sha256']
@@ -180,7 +183,18 @@ def main():
                 save(a.output/'resume-check.json',dict(passed=True,step=step,consumed_samples=consumed,
                     weight_tensor_sha256=digest,source=str(a.resume)))
             del restored
-        if rank == 0:save(a.output/'recipe.json',record)
+        if rank == 0:
+            from wandb_tracking import Tracker, train_metrics, val_metrics
+            previous=resume_info.get('recipe',{})
+            history=list(previous.get('history_runs',[]))
+            if a.resume:history.append(str(a.resume.parent))
+            record.update(history_runs=list(dict.fromkeys(history)),target_total_ut_steps=4,
+                target_layer_ids=[1,12,23,34,45],block_size=8,conv_kernel_size=2,conv_group_size=16,
+                selector_rank=256,selector_top_k=16,capture_topology='A12 8-Capture -> A10 8-Trainer',
+                tmux_sessions=['ouro-dflash2-train-a10','ouro-dflash2-train-a12'])
+            tracker=Tracker(a.output,record,a.wandb_project,a.wandb_name,a.wandb_mode,previous)
+            record.update(tracker.refresh());save(a.output/'recipe.json',record)
+            tracker.replay(record['history_runs'],step,len(train))
         if a.topology == 'remote_capture':
             from remote_capture import RemoteCapture
             assert set(hosts) == {'a10'} and a.capture_token_file and a.batch_size <= 2
@@ -218,6 +232,7 @@ def main():
                     replica = make_draft('cpu')
                     replica.load_state_dict(objective.draft_state(model),strict=True)
                     save_draft(replica,destination/'canonical');del replica
+                if tracker:record.update(tracker.refresh());save(a.output/'recipe.json',record)
                 info = dict(step=step,consumed_samples=consumed,recipe=record,
                     epoch_cursor=step//steps_per_epoch,step_in_epoch=step%steps_per_epoch,
                     model_file_sha256=sha(destination/'model.pt'),weight_tensor_sha256=digest)
@@ -243,7 +258,10 @@ def main():
                 dist.all_reduce(value)
                 report[key] = dict(numerator=value[0].cpu().tolist(),denominator=value[1].cpu().tolist(),
                     value=(value[0]/value[1].clamp_min(1)).cpu().tolist())
-            if rank == 0:save(a.output/f'validation-step-{step}.json',dict(step=step,full=count==len(val),samples=count,metrics=report))
+            if rank == 0:
+                validation=dict(step=step,full=count==len(val),samples=count,metrics=report)
+                save(a.output/f'validation-step-{step}.json',validation)
+                if tracker:tracker.event(step,val_metrics(validation))
 
         timer = time.perf_counter(); start_consumed = consumed
         while step < total_steps:
@@ -260,7 +278,7 @@ def main():
                 for j,micro in enumerate(window):
                     batch = future.result();future=submit_next()
                     pending = runner.forward_backward(batch,StepContext(global_step=step,total_steps=total_steps,
-                        accumulation_steps=len(window),collect_detailed_metrics=(step%10==0)),is_boundary=j==len(window)-1)
+                        accumulation_steps=len(window),collect_detailed_metrics=(a.wandb_mode=='online' or step%10==0)),is_boundary=j==len(window)-1)
                 metrics = runner.apply_step(pending)
                 values=metrics.materialize()
                 assert math.isfinite(values['loss']) and math.isfinite(values['grad_norm']), values
@@ -276,6 +294,7 @@ def main():
                         cuda_allocated_bytes=torch.cuda.memory_allocated(),cuda_reserved_bytes=torch.cuda.memory_reserved())
                     with (a.output/'training.jsonl').open('a') as f:f.write(json.dumps(row)+'\n')
                     print(json.dumps(row),flush=True)
+                    if tracker:tracker.event(step,train_metrics(row,len(train)))
                 stopping=torch.tensor(int(stop[0]),device='cuda');dist.all_reduce(stopping,op=dist.ReduceOp.MAX)
                 epoch_end = step % steps_per_epoch == 0
                 final = step == total_steps
@@ -295,6 +314,7 @@ def main():
                 epochs_completed=step//steps_per_epoch,epoch_cursor=step//steps_per_epoch,step_in_epoch=step%steps_per_epoch,
                 stopped_by_signal=bool(stopping),smoke=bool(a.stop_after)))
     finally:
+        if tracker is not None:tracker.close()
         if pool is not None:pool.shutdown(wait=True,cancel_futures=True)
         if capture is not None:capture.close()
         if backend is not None:backend.close()

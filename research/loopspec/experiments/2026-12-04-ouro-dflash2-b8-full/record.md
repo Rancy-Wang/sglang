@@ -107,3 +107,20 @@ Round7/10六项：目的修复有界启动连接重试；步骤每次重试建�
 - 2026-12-04 13:43:34+08现场两机16卡均0MiB，无compute任务、无本任务进程/SHM，29760–29767空闲；RAM各1.9TiB可用、A10根余4.1GB、共享homes余3.6TB。见r7-pre-full-a10/a12.txt。
 - 正式配置保持893469train/1232val，global_batch64，1epoch=13961step，698step warmup后constant5e-4。独立输出checkpoints/full-epoch1-plan-a；A10命令run_plan_a.sh full full-epoch1-plan-a；A12命令run_plan_a.sh capture full-epoch1-plan-a。不要从smoke续训。训练脚本末epoch全量val并保存完整断点，A10 shell随后执行export_epoch.py和B1/2/4/8/16,L2048,gen128,repeats2配对评测；本地报告/Git归档由本任务监控续办。所有stdout/stderr/退出码与30秒资源快照在logs/full-epoch1-plan-a-*。
 - 纯训练短测外推12.5–14.2小时，不含加载/验证/保存/评测且序列长度分布尚短；不能作固定完工承诺。无需更改配方以缩短耗时。当前预算7/10。
+
+## Round8/10：W&B监控接入六项计划（用户追加）
+
+1. 目的：在不改变方案A数学/数据/LR的前提下，将用户W&B账户接入正式训练与恢复曲线。本任务已经完成并提交Round7，不能并入已结束的Round6；使用剩余Round8，不重置计数。
+2. 步骤：安全步边界停止刚启动的本任务正式训练并保留完整checkpoint；只在独立venv安装wandb；不输出密钥地调用Api.viewer验证鉴权（401/无效鉴权停止上线）；Rank0通过独立日志发送子进程异步上传本地权威账本，run id/url在运行/断点持久化，恢复同run并补录旧段已消费步骤；仅正式online、smoke默认disabled。网络错误只写经过脱敏的异常类型告警，不中断GPU。
+3. 范围：env.sh新增NETRC与W&B配置/写入路径；新增wandb_tracking.py，train_epoch.py参数/Rank0指标/元数据与checkpoint接线，run_plan_a.sh正式参数；CPU契约与W&B鉴权/online smoke；记录run URL。不得读取输出.netrc内容，不硬编码entity、不改旧venv。
+4. 成功标准：所有W&B写缓存位于任务/homes根；只有A10 rank0建run；全部train/val指标与step对应、本地账本不依赖网络；run id断点恢复相同；真实API鉴权与smoke建链通过，随后正式曲线可见并记录URL。计划内短暂停训从正式checkpoint续接，不重训/丢失已消费样本。
+5. 风险：W&B同步阻塞、凭证泄漏、重复run/恢复step回退、验证与训练同step日志丢弃。使用独立受控发送进程、持久化JSONL、run id固定/去重游标、合并同step train+val发送、只记录异常类型和明确状态，未授权上传模型/数据内容；只上传数值指标和必要配置。
+6. 验证：本地AST/CPU假SDK故障与step/val合并/恢复契约；独立venv安装路径核实、Api.viewer不打印secret；online单独smoke project/name/tag并测resume同id；GPU原checkpoint恢复短测/正式前门禁绑定新脚本SHA。正式稳定后提供run URL并建立本任务心跳；旧specforge-2k保持暂停。修改/测试失败按下一轮计数。
+
+### Round8结果与Round9/10计划
+
+Round8本地CPU合并同step train/val、恢复去重、模拟log异常保留pending、指标映射、AST/bash/既有remote契约均通过。仅任务venv安装wandb0.31.3和其缺失依赖cwevals0.0.1b3，旧基础venv未修改。正式段full-epoch1-plan-a按用户新增W&B要求在step21/1344samples安全保存，outcome stopped_by_signal=true/smoke=false；Capture exit0，旧full shell继续触发严格导出门禁而exit1（预期拒绝不完整epoch，无正式导出），不是数值训练失败。
+
+鉴权检查的字典.get假设触发AttributeError；只读SDK检查确认Api.viewer返回User对象，default_entity有效，Settings(init_timeout=10,save_code=False,disable_git=True)有效。没有401/无效token证据；任何输出均未包含凭证内容。
+
+Round9/10六项：目的适配W&B0.31 User返回并完善非致命指标上传；步骤auth以viewer对象和默认entity有效性校验，不访问api_keys；上传失败seek回本条event而非跳过，恢复config允许值更新；按用户每步详细指标要求启用online时collect_detailed_metrics=True（只增加观测计算，损失/anchors/LR不变）。范围wandb_tracking.py、train_epoch.py对应项及本任务检查；成功标准鉴权exit0、独立online smoke建链及同run恢复、每步train/selector/recall和val同step存在；风险为详细指标增加GPU耗时或SDK延迟，重新测短训吞吐且网络独立进程不阻塞GPU；验证CPU契约、实际SDK鉴权/online smoke、正式step21 checkpoint短步GPU恢复验证（smoke隔离不用于正式续训），之后从原正式step21恢复。当前不启动正式GPU直到鉴权和新接线验证通过。

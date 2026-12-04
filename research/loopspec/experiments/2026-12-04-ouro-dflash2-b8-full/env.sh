@@ -24,3 +24,13 @@ export GLOO_SOCKET_IFNAME=ibp169s0f1 NCCL_DEBUG=INFO
 export NCCL_DEBUG_FILE="$D2_ROOT/logs/nccl-%h-%p.log"
 unset PYTORCH_NO_CUDA_MEMORY_CACHING
 mkdir -p "$TMPDIR" "$TORCHINDUCTOR_CACHE_DIR" "$TRITON_CACHE_DIR" "$HF_HOME" "$HF_DATASETS_CACHE" "$XDG_CACHE_HOME" "$CUDA_CACHE_PATH" "$PIP_CACHE_DIR" "$D2_ROOT/logs" "$D2_ROOT/checkpoints" "$D2_ROOT/evidence"
+# Read existing credentials without copying or echoing them. All SDK writes stay here.
+export NETRC=/homes/ruoxi07/.netrc
+export WANDB_BASE_URL=https://api.wandb.ai
+export WANDB_DIR="$D2_ROOT/wandb/runs"
+export WANDB_CACHE_DIR="$D2_ROOT/wandb/cache"
+export WANDB_DATA_DIR="$D2_ROOT/wandb/data"
+export WANDB_ARTIFACT_DIR="$D2_ROOT/wandb/artifacts"
+export WANDB_CONFIG_DIR="$D2_ROOT/wandb/config"
+export WANDB_SILENT=true WANDB_DISABLE_CODE=true
+mkdir -p "$WANDB_DIR" "$WANDB_CACHE_DIR" "$WANDB_DATA_DIR" "$WANDB_ARTIFACT_DIR" "$WANDB_CONFIG_DIR"

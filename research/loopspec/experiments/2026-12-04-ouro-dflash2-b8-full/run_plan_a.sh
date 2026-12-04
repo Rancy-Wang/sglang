@@ -35,7 +35,7 @@ if [[ "$role" == capture ]]; then
 elif [[ "$role" == train || "$role" == full ]]; then
   [[ $(hostname -s) == a10 ]]
   args=()
-  if [[ "$role" == full ]]; then args+=(--formal-gates "$D2_ROOT/evidence/plan-a-full-gates.json"); fi
+  if [[ "$role" == full ]]; then args+=(--formal-gates "$D2_ROOT/evidence/plan-a-full-gates.json" --wandb-mode online --wandb-name ouro-2.6b-thinking-dflash2-b8-full-a10-a12); fi
   "$D2_PYTHON" -u -m torch.distributed.run --standalone --nproc_per_node 8 "$D2_SCRIPT_DIR/train_epoch.py" \
     --topology remote_capture --batch-size 2 --accumulation 4 --epochs 1 --output "$run_dir" \
     --capture-token-file "$token_file" "${args[@]}" "$@" 2>&1 | tee "$log"
