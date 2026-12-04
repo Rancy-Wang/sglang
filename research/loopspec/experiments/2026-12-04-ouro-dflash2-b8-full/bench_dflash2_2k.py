@@ -127,7 +127,7 @@ def run_cell(args, prompts, method, batch):
             ('config.json','model.safetensors','export-manifest.json') if (args.draft_model/name).exists()}
         if args.gen_len==128 and args.repeats==2:
             manifest = json.loads((args.draft_model/'export-manifest.json').read_text())
-            assert manifest['full_epoch'] and manifest['consumed_samples'] == manifest['train_rows']
+            assert manifest['full_epoch'] and manifest['consumed_samples'] == manifest['train_rows']*manifest.get('epochs_completed',1)
             assert manifest['final_validation']['full']
             provenance['draft_global_step'] = manifest['global_step']
             provenance['budget_profile'] = manifest['budget_profile']

@@ -80,3 +80,12 @@ A10 GPU0运行bench_dflash2_2k.py，原fixture L2048、B1、gen16、repeats1、m
 04:49:38Z/04:49:41Z现场资源检查：A10/A12各8卡全部0MiB、无compute进程，无本任务train_epoch/preflight/capture/评测服务进程，无/dev/shm/ouro-dflash2-01a23b07-*残留；证据evidence/a10-final-resource.txt和a12-final-resource.txt。/homes余3.6TB，A10根分区余4.1GB，任务缓存均在独立/homes根下；保留专属SSH长连接。
 
 当前完成Round5/10，正式训练尚未启动，未生成最终导出与正式2K矩阵。evidence/pre-full-gates.json保留two_node_ib/resume_exact/topology_comparison=false：单机通过不冒充双机通过。待集群提供双向TCP端口可达性/策略信息后，先用现有候选重跑双机IB collective、拓扑及保存恢复；通过后才启动完整893469样本1 epoch。不把网络问题算作算法失败，不修改全局防火墙或绕过用户门禁。旧任务记录与导出保持原样。
+
+## 方案A：Round6/10 六项计划（用户2026-12-04追加执行指令）
+
+1. 目的：以A12八卡capture主动连接A10八卡trainer的IB TCP流式特征替代跨机NCCL；FSDP只在A10 NVLink内运行，完成同一完整epoch配方。接受用户现场网络事实，不再探测ufw矩阵，不改ufw、不做SSH转发。
+2. 步骤：新增有长度上限、序号、SHA256、raw uint16 BF16 payload的二进制协议与主动客户端；A10每rank监听10.0.1.170，A12读取真实token微批并用既有完整R4 capture执行；最多一批异步预取，明确超时/关闭握手/子进程生命周期。扩展训练游标为epoch+global step，seed42+epoch，首epoch固定warmup步数，完整optimizer/RNG保存；正式门禁改为remote_capture逐位+16卡训练恢复实测。双机专属tmux与日志退出码、周期资源监控、训后导出/完整评测闭环。
+3. 范围：新增remote_capture.py、协议CPU测试/remote gate、tmux运行与监控脚本；修改train_epoch.py、export_epoch.py及必要bench多epoch校验；更新本任务evidence/pre-full-gates.json和记录。上游SpecForge、旧任务、底座模型和正式loopspec分支不改。
+4. 成功标准：完整893469训练样本/1232验证、global batch64、13961steps/epoch保持；协议无损无NFS特征；远程vs本地相同真实微批逐位相同；8–16步16卡训练loss有限、梯度更新、吞吐实测，checkpoint恢复tensor SHA相同；CPU证明尾批/多epoch恢复无遗漏重复计数。全部门禁通过才正式1epoch；epoch2+仅保留可续能力，不自行追加训练。
+5. 风险：IB TCP吞吐/长序列内存与背压、断连/超时导致分布式退出、capture进程残留、prefetch游标偏移、epoch扩展改变warmup、验证消耗RNG影响恢复一致性。通过一槽预取/界限检查/超时/退出握手与异常finally清理、epoch固定warmup和验证后checkpoint处理。
+6. 验证：本地AST/bash/diff、二进制随机比特/分片/坏长度/断流契约、有限调度与export多epoch负例；Git同步同SHA；两机现场GPU/内存/进程/端口/磁盘检查；先单rank远程逐位对比再16卡短训+恢复；以warm step真实samples/s与18.37单机基准比较并保留长度差异限制。正式在ouro-dflash2-train-a10/a12 tmux运行，日志和退出码位于新任务根，持续监控、最终val导出评测及释放核验。失败修源码进入下一轮，不重置计数。

@@ -9,6 +9,9 @@
   "full_training_started": false,
   "specforge_sha": "f13a31bf0f0209c0c06a7b8928b3d126ae879156",
   "config_sha256": "3d794a9a544a048c301b814bb0d76cca1bd7abdd3bc985582ea7bd409e8363af",
-  "blocker": "A10 to A12 TCP bootstrap connections time out on both IB and Ethernet; two-node training/resume gates not run",
-  "single_node_evidence": "r4-summary.json"
+  "blocker": "Plan A remote capture gates pending; cross-node NCCL retired by user instruction",
+  "single_node_evidence": "r4-summary.json",
+  "transport": "A12-to-A10-IB-TCP",
+  "remote_capture_exact": false,
+  "remote_capture_16gpu": false
 }

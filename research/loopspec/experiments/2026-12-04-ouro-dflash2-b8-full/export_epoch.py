@@ -12,16 +12,23 @@ from common import ROOT, TARGET, TAPS, SPEC_SHA, FIXTURE_SHA, require_environmen
 def validate_completion(outcome, recipe, checkpoint, validation):
     if outcome.get('smoke') or not outcome.get('full_epoch'):
         raise ValueError('Only a completed formal full epoch can be exported')
-    if outcome['consumed_samples'] != recipe['train_rows']:
+    epochs = recipe['dataset_epochs']
+    if epochs < 1 or outcome.get('epochs_completed') != epochs or outcome.get('step_in_epoch') != 0:
+        raise ValueError('Incomplete epoch cursor')
+    if recipe['total_steps'] != recipe['steps_per_epoch'] * epochs:
+        raise ValueError('Invalid epoch schedule')
+    if outcome['consumed_samples'] != recipe['train_rows'] * epochs:
         raise ValueError('Training source coverage is incomplete')
     if not outcome['step'] == checkpoint['step'] == recipe['total_steps']:
         raise ValueError('Final optimizer step mismatch')
-    if checkpoint['consumed_samples'] != recipe['train_rows']:
+    if checkpoint['consumed_samples'] != recipe['train_rows'] * epochs:
         raise ValueError('Checkpoint source coverage is incomplete')
     if not validation['full'] or validation['samples'] != recipe['val_rows'] or validation['step'] != outcome['step']:
         raise ValueError('Final full validation is required')
     if checkpoint['recipe'] != recipe:
         raise ValueError('Checkpoint recipe mismatch')
+    if checkpoint.get('epoch_cursor') != epochs or checkpoint.get('step_in_epoch') != 0:
+        raise ValueError('Checkpoint epoch cursor mismatch')
     loss = validation['metrics']['loss']
     if not math.isfinite(loss['value']) or not loss['denominator'] > 0:
         raise ValueError('Final validation loss must be finite and observed')
@@ -54,7 +61,7 @@ def main():
     assert (a.output/'tokenizer_config.json').exists()
     for f in a.output.iterdir():
         if f.is_file():f.chmod(0o644)
-    manifest=dict(budget_profile='dflash2-full-epoch',full_epoch=True,epochs_completed=1,
+    manifest=dict(budget_profile='dflash2-full-epoch',full_epoch=True,epochs_completed=outcome['epochs_completed'],
         global_step=outcome['step'],consumed_samples=outcome['consumed_samples'],train_rows=recipe['train_rows'],
         global_batch_size=recipe['global_batch_size'],specforge_sha=SPEC_SHA,
         sglang_sha=recipe['sglang_sha'],

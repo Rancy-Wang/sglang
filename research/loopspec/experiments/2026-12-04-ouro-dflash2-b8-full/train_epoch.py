@@ -63,7 +63,10 @@ def main():
     p.add_argument('--cpu-contract', action='store_true')
     p.add_argument('--data', type=Path, default=ROOT/'datasets/ouro-full-8192')
     p.add_argument('--output', type=Path)
-    p.add_argument('--topology', choices=['colocated','split'], default='split')
+    p.add_argument('--topology', choices=['colocated','split','remote_capture'], default='split')
+    p.add_argument('--epochs', type=int, default=1)
+    p.add_argument('--capture-base-port', type=int, default=29760)
+    p.add_argument('--capture-token-file', type=Path)
     p.add_argument('--batch-size', type=int, default=2)
     p.add_argument('--accumulation', type=int, default=4)
     p.add_argument('--stop-after', type=int, help='Smoke only: absolute optimizer step; never truncates the LR horizon')
@@ -76,13 +79,17 @@ def main():
         cpu_contract(); return
     require_environment()
     assert a.output and a.output.is_relative_to(ROOT)
-    assert a.batch_size > 0 and a.accumulation > 0 and a.save_interval > 0
+    assert a.epochs > 0 and a.batch_size > 0 and a.accumulation > 0 and a.save_interval > 0
     if not a.stop_after:
         if not a.formal_gates:
             raise ValueError('Formal training requires all pre-full gates')
         gates = json.loads(a.formal_gates.read_text())
-        for key in ('target_exact','two_node_ib','topology_comparison','resume_exact','sglang_decode'):
+        assert a.topology == 'remote_capture'
+        for key in ('target_exact','remote_capture_exact','remote_capture_16gpu','resume_exact','sglang_decode'):
             assert gates.get(key) is True, (key,gates.get(key))
+        assert gates['transport'] == 'A12-to-A10-IB-TCP'
+        assert gates['protocol_sha256'] == sha(Path(__file__).with_name('remote_capture.py'))
+        assert gates['training_script_sha256'] == sha(Path(__file__))
         assert gates['specforge_sha'] == SPEC_SHA
         assert gates['config_sha256'] == sha(Path(__file__).with_name('ouro-dflash2.json'))
     import torch
@@ -104,30 +111,40 @@ def main():
     hosts = [None] * world
     dist.all_gather_object(hosts, __import__('socket').gethostname().split('.')[0])
     if not a.stop_after:
-        assert set(hosts) == {'a10','a12'} and world in (8,16), hosts
+        assert set(hosts) == {'a10'} and world == 8 and a.batch_size == 2 and a.accumulation == 4, hosts
     capture_gpu = str(local) if a.topology == 'split' else visible[local]
     if a.topology == 'split':
         assert visible == ['4','5','6','7'], visible
     train, val = TokenCache(a.data), TokenCache(a.data,'val')
     schedule = windows(len(train),world,a.batch_size,a.accumulation)
-    order = list(range(len(train)));random.Random(42).shuffle(order)
+    steps_per_epoch = len(schedule)
+    total_steps = steps_per_epoch * a.epochs
+    def epoch_order(epoch):
+        order = list(range(len(train))); random.Random(42 + epoch).shuffle(order)
+        return order
     a.output.mkdir(parents=True,exist_ok=True)
+    assert not (a.output/'recipe.json').exists(), 'Use a new output directory for every launch/resume'
     record = dict(specforge_sha=SPEC_SHA, target=TARGET, topology=a.topology, world_size=world,
         sglang_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=os.environ['D2_REPO'],text=True).strip(),
         actual_specforge_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=os.environ['D2_SPEC'],text=True).strip(),
         training_script_sha256=sha(Path(__file__)), rank_hosts=hosts,
         batch_size=a.batch_size, accumulation=a.accumulation, global_batch_size=world*a.batch_size*a.accumulation,
-        dataset_epochs=1, train_rows=len(train), val_rows=len(val), total_steps=len(schedule),
+        dataset_epochs=a.epochs, train_rows=len(train), val_rows=len(val), total_steps=total_steps,
+        steps_per_epoch=steps_per_epoch, warmup_reference_steps=steps_per_epoch, shuffle_seed=42,
         learning_rate=.0005, scheduler='constant', warmup_ratio=.05, anchors=512,
         weighting='exponential', gamma=7., token_loss='ce', selector_coefficient=1.,
         config_sha256=sha(Path(__file__).with_name('ouro-dflash2.json')),
         data_manifest_sha256=sha(a.data/'manifest.json'), smoke=bool(a.stop_after))
     assert record['actual_specforge_sha'] == SPEC_SHA
+    if not a.stop_after:
+        assert record['data_manifest_sha256'] == '7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399'
+        assert len(train) == 893469 and len(val) == 1232 and steps_per_epoch == 13961
     stop = [False]
     def on_signal(signum, frame): stop[0] = True
     signal.signal(signal.SIGTERM,on_signal);signal.signal(signal.SIGINT,on_signal)
     capture = None; backend = None; pool = None
     step = 0; consumed = 0
+    stopping = torch.tensor(0, device='cuda')
     try:
         torch.manual_seed(42)
         draft = make_draft('cuda',backend='flex_attention')
@@ -143,7 +160,7 @@ def main():
         torch.manual_seed(42 + rank)
         if a.resume:
             info = json.loads((a.resume/'complete.json').read_text())
-            for key in ('world_size','global_batch_size','total_steps','config_sha256','data_manifest_sha256'):
+            for key in ('world_size','global_batch_size','steps_per_epoch','warmup_reference_steps','config_sha256','data_manifest_sha256'):
                 assert info['recipe'][key] == record[key], key
             assert sha(a.resume/'model.pt') == info['model_file_sha256']
             model = torch.load(a.resume/'model.pt',map_location='cpu',weights_only=False)
@@ -151,7 +168,11 @@ def main():
             backend.load_state_dict(dict(model=model,**local_state))
             del model, local_state
             step,consumed = info['step'],info['consumed_samples']
-            assert a.stop_after is None or a.stop_after > step
+            assert step < total_steps and (a.stop_after is None or a.stop_after > step)
+            expected_consumed = (step // steps_per_epoch)*len(train) + min((step % steps_per_epoch)*world*a.batch_size*a.accumulation,len(train))
+            assert consumed == expected_consumed
+            assert info['epoch_cursor'] == step // steps_per_epoch and info['step_in_epoch'] == step % steps_per_epoch
+            assert not info['recipe']['smoke'] or a.stop_after, 'A smoke checkpoint cannot seed formal training'
             restored = backend._module_state_dict()
             if rank == 0:
                 digest = state_hash(restored)
@@ -160,7 +181,13 @@ def main():
                     weight_tensor_sha256=digest,source=str(a.resume)))
             del restored
         if rank == 0:save(a.output/'recipe.json',record)
-        capture = Capture(capture_gpu,a.output/f'capture-rank{rank}.log')
+        if a.topology == 'remote_capture':
+            from remote_capture import RemoteCapture
+            assert set(hosts) == {'a10'} and a.capture_token_file and a.batch_size <= 2
+            capture = RemoteCapture(rank,a.capture_base_port,a.capture_token_file)
+        else:
+            capture = Capture(capture_gpu,a.output/f'capture-rank{rank}.log')
+        save(a.output/f'capture-provenance-rank{rank}.json',capture.provenance)
         pool = ThreadPoolExecutor(max_workers=1)
 
         def make_batch(dataset, indices):
@@ -192,6 +219,7 @@ def main():
                     replica.load_state_dict(objective.draft_state(model),strict=True)
                     save_draft(replica,destination/'canonical');del replica
                 info = dict(step=step,consumed_samples=consumed,recipe=record,
+                    epoch_cursor=step//steps_per_epoch,step_in_epoch=step%steps_per_epoch,
                     model_file_sha256=sha(destination/'model.pt'),weight_tensor_sha256=digest)
             dist.barrier()
             if rank == 0:save(destination/'complete.json',info)
@@ -205,7 +233,7 @@ def main():
                 for micro in range(math.ceil(count/(world*a.batch_size))):
                     indices = local_slice(list(range(count)),micro,rank,world,a.batch_size)
                     b = make_batch(val,indices)
-                    result = runner.evaluate(b,StepContext(global_step=step,total_steps=len(schedule)))
+                    result = runner.evaluate(b,StepContext(global_step=step,total_steps=total_steps))
                     metrics = dict(result.ratios,loss=(result.numerator,result.denominator))
                     for key,pair in metrics.items():
                         pair = torch.stack([v.detach().float() for v in pair])
@@ -217,41 +245,54 @@ def main():
                     value=(value[0]/value[1].clamp_min(1)).cpu().tolist())
             if rank == 0:save(a.output/f'validation-step-{step}.json',dict(step=step,full=count==len(val),samples=count,metrics=report))
 
-        micros = [m for window in schedule[step:] for m in window]
-        iterator = iter(micros)
-        def submit_next():
-            m = next(iterator,None)
-            return None if m is None else pool.submit(make_batch,train,local_slice(order,m,rank,world,a.batch_size))
-        future = submit_next(); timer = time.perf_counter(); start_consumed = consumed
-        while step < len(schedule):
-            window = schedule[step];began=time.perf_counter()
-            for j,micro in enumerate(window):
-                batch = future.result();future=submit_next()
-                pending = runner.forward_backward(batch,StepContext(global_step=step,total_steps=len(schedule),
-                    accumulation_steps=len(window),collect_detailed_metrics=(step%10==0)),is_boundary=j==len(window)-1)
-            metrics = runner.apply_step(pending)
-            step += 1
-            consumed = min((window[-1]+1)*world*a.batch_size,len(train))
-            if rank == 0:
-                elapsed=time.perf_counter()-timer; rate=(consumed-start_consumed)/elapsed
-                row=dict(step=step,total_steps=len(schedule),consumed_samples=consumed,step_seconds=time.perf_counter()-began,
-                    elapsed_seconds=elapsed,samples_per_second=rate,eta_seconds=(len(train)-consumed)/rate,
-                    learning_rate=metrics.learning_rate,
-                    metrics=metrics.materialize())
-                with (a.output/'training.jsonl').open('a') as f:f.write(json.dumps(row)+'\n')
-                print(json.dumps(row),flush=True)
-            stopping=torch.tensor(int(stop[0]),device='cuda');dist.all_reduce(stopping,op=dist.ReduceOp.MAX)
-            final=step==len(schedule)
-            smoke_end=bool(a.stop_after and step>=a.stop_after)
-            if final or smoke_end or bool(stopping) or step%a.save_interval==0:
-                # Drain the one prefetched batch before validation/checkpoint;
-                # it is read-only and re-created after resume from the cursor.
-                if future is not None:future.result()
-                checkpoint()
-                validate(len(val) if final else a.quick_val)
-            if final or smoke_end or bool(stopping):break
+        timer = time.perf_counter(); start_consumed = consumed
+        while step < total_steps:
+            epoch = step // steps_per_epoch
+            order = epoch_order(epoch)
+            micros = [m for window in schedule[step % steps_per_epoch:] for m in window]
+            iterator = iter(micros)
+            def submit_next():
+                m = next(iterator,None)
+                return None if m is None else pool.submit(make_batch,train,local_slice(order,m,rank,world,a.batch_size))
+            future = submit_next()
+            while step < (epoch+1)*steps_per_epoch:
+                window = schedule[step % steps_per_epoch];began=time.perf_counter()
+                for j,micro in enumerate(window):
+                    batch = future.result();future=submit_next()
+                    pending = runner.forward_backward(batch,StepContext(global_step=step,total_steps=total_steps,
+                        accumulation_steps=len(window),collect_detailed_metrics=(step%10==0)),is_boundary=j==len(window)-1)
+                metrics = runner.apply_step(pending)
+                values=metrics.materialize()
+                assert math.isfinite(values['loss']) and math.isfinite(values['grad_norm']), values
+                step += 1
+                consumed = epoch*len(train) + min((window[-1]+1)*world*a.batch_size,len(train))
+                if rank == 0:
+                    elapsed=time.perf_counter()-timer; rate=(consumed-start_consumed)/elapsed
+                    row=dict(step=step,total_steps=total_steps,epoch_cursor=step//steps_per_epoch,
+                        step_in_epoch=step%steps_per_epoch,consumed_samples=consumed,step_seconds=time.perf_counter()-began,
+                        elapsed_seconds=elapsed,samples_per_second=rate,eta_seconds=(a.epochs*len(train)-consumed)/rate,
+                        learning_rate=metrics.learning_rate, metrics=values,
+                        capture_bytes_received=getattr(capture,'bytes_received',None),
+                        cuda_allocated_bytes=torch.cuda.memory_allocated(),cuda_reserved_bytes=torch.cuda.memory_reserved())
+                    with (a.output/'training.jsonl').open('a') as f:f.write(json.dumps(row)+'\n')
+                    print(json.dumps(row),flush=True)
+                stopping=torch.tensor(int(stop[0]),device='cuda');dist.all_reduce(stopping,op=dist.ReduceOp.MAX)
+                epoch_end = step % steps_per_epoch == 0
+                final = step == total_steps
+                smoke_end = bool(a.stop_after and step>=a.stop_after)
+                if epoch_end or smoke_end or bool(stopping) or step%a.save_interval==0:
+                    # Prefetch is read-only and drained before synchronous validation.
+                    if future is not None:future.result()
+                    # Validation must not advance the training RNG (resume invariant).
+                    rng = backend._rng_state()
+                    try:validate(len(val) if epoch_end else a.quick_val)
+                    finally:backend._set_rng_state(rng)
+                    checkpoint()
+                if epoch_end or smoke_end or bool(stopping):break
+            if smoke_end or bool(stopping):break
         if rank == 0:
-            save(a.output/'outcome.json',dict(step=step,consumed_samples=consumed,full_epoch=step==len(schedule),
+            save(a.output/'outcome.json',dict(step=step,consumed_samples=consumed,full_epoch=step==total_steps,
+                epochs_completed=step//steps_per_epoch,epoch_cursor=step//steps_per_epoch,step_in_epoch=step%steps_per_epoch,
                 stopped_by_signal=bool(stopping),smoke=bool(a.stop_after)))
     finally:
         if pool is not None:pool.shutdown(wait=True,cancel_futures=True)
