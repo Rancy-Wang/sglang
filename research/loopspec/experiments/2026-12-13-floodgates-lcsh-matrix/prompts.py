@@ -9,7 +9,7 @@ ROOT = Path(os.environ["ROOT"])
 DATA = ROOT / "assets/datasets"
 HUB = Path.home() / "experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hub"
 MODELS = ["Ouro-2.6B-Thinking", "Ouro-1.4B-Thinking", "Huginn-3.5B", "Raven-Llama-3.2"]
-STOPS = dict(zip(MODELS, ([2], [2], [65505, 65508], [65505, 128001])))
+STOPS = dict(zip(MODELS, ([2], [2], [65505, 65508], [128001, 128008])))
 DATASETS = {
     "GSM8K": (
         HUB
@@ -105,7 +105,19 @@ def tokenizer(name):
     ):
         raise ValueError((name, tok.eos_token_id))
     c = json.loads((model_path(name) / "config.json").read_text())
-    if c["eos_token_id"] not in STOPS[name] or (
+    raw_eos = c["eos_token_id"]
+    if name == MODELS[-1]:
+        # The checkpoint's old config points at an ordinary vocabulary entry.
+        # Native SGLang applies patch_recurrent_tokenizer and an extra EOM.
+        if raw_eos != 65505 or tok.convert_ids_to_tokens([raw_eos, *STOPS[name]]) != [
+            "Ġcreek",
+            "<|end_of_text|>",
+            "<|eom_id|>",
+        ]:
+            raise ValueError("Raven tokenizer/config conflict changed")
+    elif raw_eos not in STOPS[name]:
+        raise ValueError("Unexpected source EOS")
+    if (
         c["total_ut_steps"] != 4
         if name.startswith("Ouro")
         else c["mean_recurrence"] != 32
@@ -172,6 +184,10 @@ def build():
                 template=t.chat_template,
                 template_sha256=digest((t.chat_template or "").encode()),
                 stop_ids=STOPS[model],
+                config_eos=json.loads((model_path(model) / "config.json").read_text())[
+                    "eos_token_id"
+                ],
+                tokenizer_eos=t.eos_token_id,
             ),
         )
         for name in DATASETS:

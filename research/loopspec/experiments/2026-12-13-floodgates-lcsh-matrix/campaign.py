@@ -135,11 +135,12 @@ def bind(folder, specification, env, uuid):
     folder.mkdir(parents=True, exist_ok=True)
     contract = dict(**specification, uuid=uuid, host=HOST, env=env)
     meta = folder / "binding.json"
-    if meta.exists():
+    try:
+        with meta.open("x") as f:
+            json.dump(contract, f, allow_nan=False)
+    except FileExistsError:
         if read(meta) != contract:
             raise ValueError("Cannot move, reconfigure, or repin a paired group")
-    else:
-        save(meta, contract)
     paths = []
     for actual, cases in split(specification).items():
         sub = folder / ("full" if actual == specification["batch"] else "tail")

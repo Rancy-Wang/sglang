@@ -3,6 +3,8 @@
 import argparse
 from contextlib import contextmanager
 import os
+import json
+import fcntl
 from pathlib import Path
 import subprocess
 import sys
@@ -51,6 +53,22 @@ def pair_valid(states, tick, now):
     )
 
 
+def mailbox(base, host, state=None):
+    # Stable inodes avoid NFS caching ENOENT on a fresh per-tick path.
+    # Close-to-open plus locking cover this read/write transaction.
+    with (base / f"last-{host}").open("a+b") as f:
+        fcntl.flock(f, fcntl.LOCK_EX if state is not None else fcntl.LOCK_SH)
+        f.seek(0)
+        if state is not None:
+            f.truncate()
+            f.write(json.dumps(state, allow_nan=False).encode())
+            f.flush()
+            os.fsync(f.fileno())
+            return state
+        data = f.read()
+        return json.loads(data) if data else None
+
+
 def paired(base, tick):
     if HOST not in PAIR:
         raise RuntimeError("A12/A13 only")
@@ -62,19 +80,20 @@ def paired(base, tick):
         if (p / "config.json").is_file() and any(p.glob("*.safetensors"))
     ]
     save(here / f"{tick}-{HOST}.json", state)
-    paths = [here / f"{tick}-{h}.json" for h in PAIR]
+    mailbox(base, HOST, state)
+    peer = next(h for h in PAIR if h != HOST)
     while time.time() < tick * PERIOD + 6:
-        if all(p.exists() for p in paths):
-            states = list(map(read, paths))
-            if pair_valid(states, tick, time.time()):
-                print(
-                    tick,
-                    [(s["host"], s["idle"]) for s in states],
-                    state["dflash2"],
-                    flush=True,
-                )
-                return state
-            break
+        other = mailbox(base, peer)
+        states = [state, other]
+        if other and pair_valid(states, tick, time.time()):
+            save(here / f"{tick}-{HOST}-paired.json", states)
+            print(
+                tick,
+                [(s["host"], s["idle"]) for s in states],
+                state["dflash2"],
+                flush=True,
+            )
+            return state
         time.sleep(0.15)
     print("Skipped unmatched or stale snapshots", tick, flush=True)
     return None
@@ -154,11 +173,9 @@ def watch(args):
             raise RuntimeError("No paired controller")
         base = ROOT / ("main" if main else "stage1") / args.sha
         env = read(base / ("watch-" + HOST) / "env.json")
-        paths = [
-            base / "polls" / str(args.tick // 360) / f"{args.tick}-{h}.json"
-            for h in PAIR
-        ]
-        pair = list(map(read, paths))
+        pair = read(
+            base / "polls" / str(args.tick // 360) / f"{args.tick}-{HOST}-paired.json"
+        )
         if not pair_valid(pair, args.tick, time.time()) or not any(
             s["host"] == HOST and args.worker in s["idle"] for s in pair
         ):
@@ -201,6 +218,26 @@ def watch(args):
             raise RuntimeError("No dry-run worker")
         launch(base, env, plan, args.worker)
         return
+    if args.retry:
+        if args.mode not in ("main", "stage1") or args.retry not in {
+            key(s) for s in plan
+        }:
+            raise ValueError("Unknown group")
+        folder = base / args.retry
+        with lease(base / "locks" / args.retry) as owner:
+            if not owner or (folder / "result.json").exists():
+                raise RuntimeError("Already running or complete")
+            binding = read(folder / "binding.json")
+            failure = read(folder / "failed.json")
+            if (binding["host"], binding["env"], failure["host"], failure["uuid"]) != (
+                HOST,
+                env,
+                HOST,
+                binding["uuid"],
+            ):
+                raise RuntimeError("Retry on the original host and UUID only")
+            (folder / "failed.json").rename(folder / f"failure-{time.time_ns()}.json")
+        return
     children = {}
     if args.mode == "dry":
         base = ROOT / "dry" / env["sha"]
@@ -208,7 +245,7 @@ def watch(args):
         if not acquired:
             raise RuntimeError("Existing watcher, do not replace")
         save(base / ("watch-" + HOST) / "env.json", env)
-        rounds = 0
+        rounds = matched = 0
         while not args.cycles or rounds < args.cycles:
             if (base / "pause").exists() or completed(base, plan):
                 break
@@ -218,6 +255,7 @@ def watch(args):
             time.sleep(max(0.0, tick * PERIOD - time.time() + 0.1))
             rounds += 1
             state = paired(base, tick)
+            matched += int(state is not None)
             if not state or args.mode == "dry":
                 continue
             for gpu, proc in list(children.items()):
@@ -249,6 +287,9 @@ def watch(args):
                 print("dispatch", tick, gpu, proc.pid, flush=True)
         for gpu, proc in children.items():
             print("worker exit", gpu, proc.pid, proc.wait(), flush=True)
+        print("matched", matched, "of", rounds, flush=True)
+        if args.mode == "dry" and matched < max(1, rounds - 1):
+            raise RuntimeError("Too few matched dual-host snapshots")
         if args.mode != "dry":
             result = aggregate(env, main)
             print(
@@ -265,6 +306,7 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=["dry", "audit", "stage1", "main"])
     parser.add_argument("--cycles", type=int, default=0)
     parser.add_argument("--worker")
+    parser.add_argument("--retry")
     parser.add_argument("--tick", type=int)
     parser.add_argument("--sha")
     watch(parser.parse_args())

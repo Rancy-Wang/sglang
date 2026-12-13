@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("ROOT", tempfile.gettempdir())
 os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
 from campaign import MODELS, jobs, key, bind, split, read
-from dispatch import lease, pair_valid, eligible
+from dispatch import lease, pair_valid, eligible, mailbox
 from report import distribution, reduce_rows, require_gate, table
 from prompts import save
 
@@ -69,6 +69,15 @@ class Queue(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=8) as pool:
                 self.assertEqual(sum(pool.map(race, range(8))), 1)
             self.assertFalse(path.exists())
+
+    def test_mailbox(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = Path(root)
+            self.assertIsNone(mailbox(p, "a13"))
+            mailbox(p, "a13", {"host": "a13", "time": 101.2})
+            self.assertEqual(mailbox(p, "a13")["host"], "a13")
+            mailbox(p, "a13", {"t": 2})
+            self.assertEqual(mailbox(p, "a13"), {"t": 2})
 
     def test_pair(self):
         states = [dict(host=h, gpus=list(range(8)), time=101.2) for h in ("a12", "a13")]

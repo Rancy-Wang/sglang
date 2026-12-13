@@ -106,3 +106,15 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 沿用上轮六项标准与风险。补回 campaign.py 的 pathlib.Path 导入，复测全部契约、真实输入、双机轮询，仍无权提前开始主表。
 
 - 本地 ruff F,E9 / compileall / python3 test_dispatch.py -v 7 测 / uv run --offline --no-project --with torch --with safetensors python test_bench.py -v 3 测（官方留到远端）/ git diff --check 全部 0。含并发 8 路仅一人获锁、拒绝跨卡、尾批保留、陈旧快照、统计、门禁和 120 组 660 行（两种 Floodgates 分列）检查。16:20:35 UTC A12、A13 各八卡均有计算进程。尚无实测。
+
+- 1C 3/10 和 Stage 2 2/10，e46cdd0acbbec0b465b2e6be8127ea2c801b9924，提交、push、远端 pull --ff-only、导入均 exit 0。A10 PID 2541784，ROOT/logs/1c-3-cpu.{log,exit} 运行 test_dispatch.py -v、test_bench.py --official -v、prompts.py、dispatch.py audit exit 0。7 + 4 项通过，四模型七集 36,416 条首轮输入及 2K 读回。门禁关闭。A12 PID 3293254、A13 PID 2520754，dispatch.py dry --cycles 4 --sha e46cdd0acbbec0b465b2e6be8127ea2c801b9924，ROOT/logs/pair-dry-2-a1{2,3}.{log,exit}，各 exit 0 但双侧可见性验收失败。A13 首先启动，三个共同 tick（179717893–895）两边写入相差 0.23–0.33 秒，A12 看到 3 轮，A13 看到 0 轮。NFS4 新文件不存在缓存与现象相符。无合格卡，未派发。
+
+## 1C 第 4/10 轮与 Stage 2 第 3/10 轮（修改前）
+
+沿用上一轮六项计划。目标为解决 NFS 新文件可见性和防重跑，范围 dispatch.py、campaign.py 与 test_dispatch.py。先打开固定文件，以 flock 读写同步的最新快照，再验证时间戳，另留两端的 16 卡原始快照。绑定记录必须排他创建，异常记录保留到显式同卡重试。测试并发文件锁、过期和不完整快照与同 UUID 续跑；A12、A13 干跑两端都要观察到共同轮次，否则不投入使用。无主表 GPU 运行。
+
+- 1C 4/10 与 Stage 2 3/10 本地 ruff / compileall / test_dispatch.py -v (8 tests) / git diff --check exit 0，远端 NFS 测试待同步。A10 PID 2547068，ROOT/logs/1a-1-all-targets.{log,exit} exit 0，$PY 用 OuroMin、RavenMin(device="meta") 对四套实际 target 的 safetensors 执行 strict load，分别 531/267/76/88 个 state 条目和 R4/4/32/32。无 GPU。A10 PID 2548119，ROOT/logs/1b-2-service-cpu.{log,exit}，$PY 调用原生 get_config、get_tokenizer、patch_recurrent_tokenizer、lcs_info、lcs_worker 并比对同句 encode exit 0。16:24:57 UTC 四机无合格卡。
+
+## 1C 第 5/10 轮（修改前）
+
+沿用原六项计划，修正 prompts.py 的 Raven 停止契约并与上述调度候选共同同步。实际服务 patch_recurrent_tokenizer 用 tokenizer EOS 128001 覆盖旧配置 65505，附加停止符为 128008。tokenizers.Tokenizer.from_file 读原词表实证 65505 是普通词 Ġcreek，128001 和 128008 分别是 <|end_of_text|> 和 <|eom_id|>。继续用配置并集会误停。记录原配置值，统一原生停止集，逐项核对词表、重建并读回所有 prompt，严禁改模型目录。
