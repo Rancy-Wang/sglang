@@ -3,8 +3,8 @@
 ## 身份与预算
 
 - 任务 ID / 用户请求：`2026-12-13-ouro-1.4b-dflash2-b8-full` — 用同样的 SpecForge DFlash2（`block_size=8`）全量训练模式，只在 A10 上占满 8 张 GPU 训练出 `Ouro-1.4B-Thinking` 的 DFlash2 模型。
-- 状态：进行中（Phase 1 无卡准备与第 1/10 轮实现中；现场复查 A10 当前被 `ruitaol` 的 `verl_rita` 任务占用）
-- 代码基线 SHA、参考 LoopSpec SHA：上游 SGLang `v0.5.22` (`baa9befa381511cd4d56f83980951e5a45fffc6d`)；任务起始 `HEAD=185f46a0cc32217fbe1b52052f25c53aea4838bb`；参考 SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156`
+- 状态：阻塞（Phase 1 无卡准备与全部 CPU/分词器/W&B 鉴权门禁已通过；Phase 2 GPU 门禁与 8 卡正式训练等待 A10 释放）
+- 代码基线 SHA、参考 LoopSpec SHA：上游 SGLang `v0.5.22` (`baa9befa381511cd4d56f83980951e5a45fffc6d`)；任务起始 `HEAD=185f46a0cc32217fbe1b52052f25c53aea4838bb`；当前实现提交 `0d3beff579221f339e130d2f52ed006e69e35f07`；参考 SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156`
 - 分支：`loopspec-test`
 - 已用轮次：`1/10`
 - 用户新增预算或正式分支批准：无（仅使用 `loopspec-test`）
@@ -41,7 +41,27 @@
 - 修改前证据与假设：已核对 HF `ByteDance/Ouro-1.4B-Thinking` `config.json`（24 物理层、`total_ut_steps=4`、hidden=2048、intermediate=5632、16 heads、head_dim=128、vocab=49152）与 `tokenizer.json`（SHA-256 `fcb808fe5e7642f5299be28aea07fc7f6d4f4364c3ac5e408e15a772cbc8fa8d` 与 `Ouro-2.6B-Thinking` 一致）；A10 当前 8 卡由 `ruitaol` 占用（PID 2352309、1023549），先完成无卡准备、模型下载及 CPU/鉴权验证，视 A10 空闲情况决定是否进入 Phase 2 GPU 门禁。
 - 具体修改：新建 `research/loopspec/experiments/2026-12-13-ouro-1.4b-dflash2-b8-full/` 全套配置与训练/验证/导出脚本。
 - 所选实验机、账户、跳转方式、跳过高优先级机器的原因：按用户明确要求仅使用 `A10`（`ruoxi07@a10.mit.edu`，经 `X5` ControlMaster 跳转）。
-- 远端仓库、模型、环境与日志绝对路径：待记录。
-- 本地提交 SHA / origin SHA / 所选实验机 SHA：待记录。
-- 验证结论：进行中
-- 下一步：完成本地 CPU 测试并推送到 `loopspec-test`，随后同步 A10、下载 `Ouro-1.4B-Thinking` 并执行无卡门禁与实时 GPU 状态检查。
+- 远端仓库、模型、环境与日志绝对路径：
+  - 仓库：`/homes/ruoxi07/repo/sglang-ouro14b-dflash2`
+  - 参考 SpecForge：`/homes/ruoxi07/repo/SpecForge-dflash2` (`f13a31bf0f0209c0c06a7b8928b3d126ae879156`)
+  - Target 模型：`/homes/ruoxi07/models/Ouro-1.4B-Thinking`（已下载并核验 `num_hidden_layers=24`、`total_ut_steps=4`、`hidden_size=2048`、`tokenizer.json` SHA-256 `fcb808fe5e7642f5299be28aea07fc7f6d4f4364c3ac5e408e15a772cbc8fa8d`）
+  - 复用去泄露数据集（只读）：`/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/datasets/ouro-full-8192/`（`893,469` train / `1,232` val，manifest SHA-256 `7dda36715b42792f8255c2fb85073e63bbecf93f2b7bbfa81aedd5b1c472f399`）
+  - 隔离 venv：`/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python`（PyTorch `2.14.1+cu130`、`wandb 0.31.3`）
+  - 任务根与日志：`/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/`
+  - 计划正式导出路径：`/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2`（尚未创建）
+- 本地提交 SHA / origin SHA / 所选实验机 SHA：Phase 1 代码提交 `0d3beff579221f339e130d2f52ed006e69e35f07`（已同步至 `origin/loopspec-test` 与 A10 `/homes/ruoxi07/repo/sglang-ouro14b-dflash2`）
+- 模型、配置/hash、recurrence、dtype、seed、sampling、backend：`Ouro-1.4B-Thinking`，`total_ut_steps=4`，`num_hidden_layers=24`，5-tap `[1, 6, 11, 16, 21]`，`block_size=8`，`conv_kernel_size=2`，`conv_group_size=16`，`selector_rank=256`，`selector_top_k=16`，`sliding_window=2048`，`mask_token_id=16`，BF16，`FlexAttention`，`SHARD_GRAD_OP`，`lr=5e-4` constant + `warmup_ratio=0.05`
+- GPU UUID/占用、Python executable、包路径和版本、环境或镜像：
+  - `sglang.__file__=/homes/ruoxi07/repo/sglang-ouro14b-dflash2/python/sglang/__init__.py`
+  - `specforge.__file__=/homes/ruoxi07/repo/SpecForge-dflash2/specforge/__init__.py`
+  - 现场 A10（2026-12-13 23:54 +08）全 8 卡被 `ruitaol` 的 `/homes/ruitaol/miniconda3/envs/verl_rita/bin/python3.10`（PID `2352309` 占 GPU0–3 约 22–24 GiB / 84%–100%，PID `1023549` 占 GPU4–7 约 40.7–41.5 GiB / 16%–17%）占用，遵守规则未干扰他人任务。
+- 命令与退出码：
+  - 本地 `python3 test_contract.py && python3 -m py_compile *.py && bash -n env.sh run_a10_8gpu.sh` -> exit `0`
+  - A10 `snapshot_download("ByteDance/Ouro-1.4B-Thinking")` -> exit `0`
+  - A10 `preflight.py cpu --output "$D2_ROOT/evidence/r1-cpu"` -> exit `0`（`thinking_prompt_ids_exact=true`, `mask_token_16="<empty_output>"`）
+  - A10 `train_epoch.py --cpu-contract` 与 `test_contract.py` -> exit `0`
+  - A10 `wandb_tracking.py --auth "$D2_ROOT/evidence/r1-wandb-auth.json"` -> exit `0`（`authenticated=true`, `default_entity_present=true`, `wandb 0.31.3`）
+- 日志及输出路径：A10 `/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/evidence/r1-cpu/cpu.json`、`r1-wandb-auth.json`
+- 正确性（token ID、首个差异、cache/rollback、sampling）：无卡 CPU 契约与分词器/chat template/prompt IDs 逐位一致通过；GPU `target`/`serving`/8 卡 `colocated` smoke 与正式训练未运行（受限于 A10 占用）。
+- 验证结论：阻塞（基础设施资源占用：Phase 1 无卡门禁全部通过；Phase 2 GPU 门禁未运行）
+- 下一步：等待 A10 全部 8 张 GPU 释放至 `0 MiB`（或经用户授权由自动轮询等待空闲）后，按计划顺序运行 `preflight.py target`、`preflight.py serving`、8 卡 `colocated` smoke/resume 门禁，随后在 `tmux` 会话 `ouro-1.4b-dflash2-train-a10` 中启动完整 1 epoch 训练并导出 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2`。
