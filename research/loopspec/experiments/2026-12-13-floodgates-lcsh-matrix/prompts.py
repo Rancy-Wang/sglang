@@ -85,11 +85,21 @@ def source(name):
 
 
 def tokenizer(name):
-    from transformers import AutoTokenizer
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
-    tok = AutoTokenizer.from_pretrained(
-        model_path(name), local_files_only=True, trust_remote_code=True
-    )
+    if name == MODELS[-1]:
+        # AutoConfig in the released remote model assumes transformers 4.x.
+        # Load the checkpoint-declared fast tokenizer directly.
+        meta = json.loads((model_path(name) / "tokenizer_config.json").read_text())
+        if meta["tokenizer_class"] != "PreTrainedTokenizerFast":
+            raise ValueError("Unexpected tokenizer")
+        tok = PreTrainedTokenizerFast.from_pretrained(
+            model_path(name), local_files_only=True
+        )
+    else:
+        tok = AutoTokenizer.from_pretrained(
+            model_path(name), local_files_only=True, trust_remote_code=True
+        )
     if tok.eos_token_id not in STOPS[name] or bool(tok.chat_template) != (
         name != MODELS[-1]
     ):

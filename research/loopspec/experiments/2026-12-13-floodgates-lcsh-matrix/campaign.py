@@ -1,0 +1,220 @@
+"""Immutable job and pairing definitions shared by smoke, alignment and main."""
+
+import json
+from pathlib import Path
+import time
+import sys
+import subprocess
+
+from prompts import DATASETS, MODELS, ROOT, STOPS, digest, save
+from safety import HOST, fast_env, inventory
+
+HERE = Path(__file__).resolve().parent
+BATCHES = (1, 2, 4, 8, 16)
+SCALED = ("AIME25", "HumanEval")
+MODES = ("greedy", "sampling")
+
+
+def methods(model):
+    result = ["ar", "loopspec", "lcs", "fg-fixed", "fg-cost"]
+    if model == MODELS[0]:
+        result += ["dflash2", "lcsh-dflash2"]
+    return result
+
+
+def key(spec):
+    return "__".join(
+        [
+            spec["stage"],
+            spec["model"],
+            "-".join(spec["datasets"]),
+            str(spec["batch"]),
+            MODES[int(spec["sampling"])],
+        ]
+    )
+
+
+def spec(stage, model, datasets, b, mode):
+    m = methods(model)
+    reps, limit = 1, 128
+    if stage == "smoke":
+        m.insert(1, "fg-plain")
+        if model == MODELS[0] and mode == "greedy":
+            m.insert(2, "window")
+        limit = 24
+    elif stage == "align":
+        m = [
+            "ar",
+            "fg-plain",
+            "ref-fixed",
+            "fg-fixed",
+            "ref-cost",
+            "fg-cost",
+            "lcs",
+            "lcsh-dflash2",
+        ]
+        reps = 3
+    elif stage == "law":
+        reps, limit = 128, 8
+        if model == MODELS[0]:
+            m += ["ref-fixed", "ref-cost"]
+    elif stage != "main":
+        raise ValueError(stage)
+    return dict(
+        stage=stage,
+        model=model,
+        datasets=list(datasets),
+        batch=b,
+        sampling=mode == "sampling",
+        methods=m,
+        repeats=reps,
+        limit=limit,
+    )
+
+
+def jobs(main=False):
+    if main:
+        return [
+            spec("main", model, [ds], b, mode)
+            for model in MODELS
+            for ds in DATASETS
+            for b in (BATCHES if ds in SCALED else (1,))
+            for mode in MODES
+        ]
+    smoke = [spec("smoke", m, DATASETS, 1, mode) for m in MODELS for mode in MODES]
+    law = [spec("law", m, ["GSM8K"], 1, "sampling") for m in MODELS]
+    align = [
+        spec("align", MODELS[0], ["2K", *SCALED], b, mode)
+        for b in BATCHES
+        for mode in MODES
+    ]
+    return smoke + law + align
+
+
+def read(file):
+    return json.loads(file.read_bytes())
+
+
+def inputs(model, ds):
+    folder = ROOT / "inputs" / model
+    if read(folder / "contract.json")["stop_ids"] != STOPS[model]:
+        raise ValueError("Stop conditions changed")
+    rows = read(folder / (ds + ".json"))["rows"]
+    if ds == "2K":
+        if len(rows) != 1 or len(rows[0]["input_ids"]) != 2048:
+            raise ValueError("Wrong 2K fixture")
+    elif len(rows) != DATASETS[ds][2]:
+        raise ValueError("Expected full source split")
+    return rows
+
+
+def split(specification):
+    # A remainder is processed on its own real graph at the original UUID.
+    # It contributes to coverage, never to the full-B timing denominator.
+    cohorts = {}
+    model = specification["model"]
+    b = specification["batch"]
+    for ds in specification["datasets"]:
+        rows = inputs(model, ds)
+        if specification["stage"] != "main":
+            rows = rows[:b] if ds != "2K" else rows * b
+        for offset in range(0, len(rows), b):
+            chosen = rows[offset : offset + b]
+            cohorts.setdefault(len(chosen), []).append(
+                dict(
+                    dataset=ds,
+                    start=offset,
+                    stops=[] if ds == "2K" else STOPS[model],
+                    rows=chosen,
+                )
+            )
+    return cohorts
+
+
+def bind(folder, specification, env, uuid):
+    folder.mkdir(parents=True, exist_ok=True)
+    contract = dict(**specification, uuid=uuid, host=HOST, env=env)
+    meta = folder / "binding.json"
+    if meta.exists():
+        if read(meta) != contract:
+            raise ValueError("Cannot move, reconfigure, or repin a paired group")
+    else:
+        save(meta, contract)
+    paths = []
+    for actual, cases in split(specification).items():
+        sub = folder / ("full" if actual == specification["batch"] else "tail")
+        tmp = (json.dumps(cases, ensure_ascii=False, allow_nan=False) + "\n").encode()
+        job = {
+            **contract,
+            "batch": actual,
+            "requested_batch": specification["batch"],
+            "input_sha256": digest(tmp),
+        }
+        if (sub / "job.json").exists():
+            if (
+                job != read(sub / "job.json")
+                or digest((sub / "cases.json").read_bytes()) != job["input_sha256"]
+            ):
+                raise ValueError("Persisted group changed")
+        else:
+            save(sub / "cases.json", cases)
+            save(sub / "job.json", job)
+        paths.append(sub)
+    return paths
+
+
+def run(folder, specification, env, uuid):
+    paths = bind(folder, specification, env, uuid)
+    for sub in paths:
+        for method in specification["methods"]:
+            directory = sub / method
+            if (directory / "done.json").exists():
+                continue
+            for _ in range(60):
+                if uuid in inventory()["idle"]:
+                    break
+                time.sleep(2)
+            else:
+                raise RuntimeError(
+                    "Assigned UUID still occupied, no other GPU may replace it"
+                )
+            directory.mkdir(exist_ok=True)
+            stamp = str(time.time_ns())
+            log = directory / (stamp + ".log")
+            with log.open("x") as f:
+                cmd = [sys.executable, str(HERE / "bench.py"), str(sub), method]
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=ROOT,
+                    env=fast_env(uuid),
+                    stdout=f,
+                    stderr=subprocess.STDOUT,
+                )
+                launch = dict(
+                    pid=proc.pid,
+                    cmd=cmd,
+                    log=str(log),
+                    uuid=uuid,
+                    host=HOST,
+                    start=time.time(),
+                )
+                save(directory / (stamp + ".launch.json"), launch)
+                code = proc.wait()
+                save(
+                    directory / (stamp + ".exit.json"),
+                    dict(**launch, exit=code, end=time.time()),
+                )
+            if code or not (directory / "done.json").exists():
+                raise RuntimeError((key(specification), method, code, str(log)))
+            if method == "fg-plain" and not specification["sampling"]:
+                from report import differences
+
+                bad = differences(sub, method)
+                if bad:
+                    save(sub / "ar-differences.json", bad)
+                    raise RuntimeError(
+                        "AR and independent full-depth oracle differ. Inspect identical prefixes before continuing"
+                    )
+    from report import summarize
+
+    return summarize(folder, env)

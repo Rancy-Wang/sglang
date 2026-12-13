@@ -83,3 +83,26 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。compileall、合成日志和宽度边界测试、已有 test_hybrid，GPU 冒烟时核对计数，无新增 device 同步。
 
 - 1B 2/10 与 1C 1/10 本地候选。新增 prompts.py / reference.py / bench.py / safety.py / test_bench.py。python3 -m compileall -q、uvx --offline ruff check --isolated --select F,E9、uv run --offline --no-project --with torch --with safetensors python test_bench.py -v 和 test_hybrid.py、git diff --check 均 0。合成计数、不同 TTFT/EOS 活跃窗口、GPU 占用判定三测通过，官方算子只在远端实测。服务端从各请求 forward_entry 至 prefill_finished 记 prefill，缺失为 null，TTFT 单列。whole 从最晚首流事件算至最后完成并扣去起点已产出 token，unaligned 从最早首流算至最后完成取全部 decode tokens，live 从最晚首流算至第一行完成。离线引擎以 prefill 同步结束为起点。16:12:50 UTC 全卡复查无合格卡。
+
+- 本地/远端/分支 SHA 4c92446d1b5f5618b652d9abb7aae669c9e56be0，commit / push / git pull --ff-only / import 检查均 0，A10 PID 2526503，ROOT/logs/1c-1-cpu.{log,exit}，禁用 CUDA。test_bench.py --official -v 4 测通过，含真实官方 probs_cand 和 verify 变宽、bonus、首拒绝。test_hybrid.py --checkpoint 实权重复测通过。prompts.py 正在执行。官方仓库 status --porcelain 空。当前 1A 1/10、1B 2/10、1C 1/10 均尚无 GPU 验收。1.4B-DFlash2 仍缺失。
+
+## 1C 第 2/10 轮与 Stage 2 第 1/10 轮（修改前，仅开发和干跑）
+
+1. 目的。防止未经验证进入主表。确保同机同 UUID 并避免重复，保留原始与对齐口径。
+2. 步骤。Stage 1 先四模型完整深度 AR 与独立 plain、短样本、统计与 2K 对齐。按组绑定、哈希输入，顺序启动方法。双机读取同轮新鲜快照，锁组和 GPU 后重查，Stage 2 仅在验收有完整证据时开放。
+3. 范围。本目录 bench.py、prompts.py、safety.py、reference.py、dispatch.py、report.py、test_dispatch.py。代码和测试统一版本，GPU 原始数据不进 Git。
+4. 标准。120 个主表组各绑定主机、UUID、SHA、评测环境、输入、模式。按数据集保留全部样本，不足整批者同 UUID 实测单列，不能归为满 B。阶段 1 成绩须齐全、首差和 sampling 统计须复核、性能达标；任何缺项、混卡和旧快照一律阻断。
+5. 风险。NFS 锁冲突、失联、异常退出、共享分支更新、DFlash2 训练检查点未完成、跨引擎计时差、短序列提前停止。不可自动重分配已绑定 UUID，不能自行消除未知进程。
+6. 验证。本地单测分组、锁、门禁、防重跑、指标、时间窗和故障恢复。远端 A12、A13 仅 CPU 同步轮询演练并核对全量 prompt 文件，实际硬件合规后从 1C 验证开始。Stage 2 本轮未授权越过验收。
+
+1C 1/10 远端整串 exit 1。两套 Ouro 和 Huginn 全部 21 个输入文件已生成；Thinking 2K 正好 2048 tokens。Raven-Llama-3.2 的 AutoTokenizer 自动执行旧 RavenConfig 在新版 transformers 下因缺 max_position_embeddings 报错。1C 2/10 将按 tokenizer_config.json 直接使用同 checkpoint 声明的 PreTrainedTokenizerFast 读取 tokenizer.json，SGLang 使用已注册的 native RavenConfig，不改 checkpoint，不换模板。
+
+共用任务定义和绑定放在 campaign.py。1C 设 8 个冒烟组、4 个独立 Sampling 统计组（同题 128 次，长度上限 8，前 1、2、3、5、8 位与长度做 1999 次置换检验，p<0.001 提醒复查）、10 个三次配对组（2K、AIME25、HumanEval 每档都测）。固定宽度接受率差异超过 5 个百分点需复查。B1 原生固定宽度与另列 B1 Cost 扩展均保留。Stage 2 计划两个 Floodgates 策略各列，不拼接性能。
+
+- 1C 2/10 和 Stage 2 1/10，未提交候选。uvx --offline ruff format --isolated exit 0，ruff check --select F,E9 exit 1，campaign.py 的 HERE 缺 pathlib.Path 导入。其余串联测试尚未执行，未同步至远端。
+
+## 1C 第 3/10 轮、Stage 2 第 2/10 轮（修改前）
+
+沿用上轮六项标准与风险。补回 campaign.py 的 pathlib.Path 导入，复测全部契约、真实输入、双机轮询，仍无权提前开始主表。
+
+- 本地 ruff F,E9 / compileall / python3 test_dispatch.py -v 7 测 / uv run --offline --no-project --with torch --with safetensors python test_bench.py -v 3 测（官方留到远端）/ git diff --check 全部 0。含并发 8 路仅一人获锁、拒绝跨卡、尾批保留、陈旧快照、统计、门禁和 120 组 660 行（两种 Floodgates 分列）检查。16:20:35 UTC A12、A13 各八卡均有计算进程。尚无实测。

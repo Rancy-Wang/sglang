@@ -198,6 +198,8 @@ def service_command(model, method, port, batch, context):
         draft_checkpoint=None,
     )
     cmd = previous.build_command(config, method, batch)
+    if model == MODELS[-1]:
+        cmd.remove("--trust-remote-code")
     if method == "dflash2":
         cmd += [
             "--speculative-algorithm",
@@ -217,7 +219,7 @@ def server(directory, job, method, context):
         port = sock.getsockname()[1]
     cmd = service_command(job["model"], method, port, job["batch"], context)
     url = f"http://127.0.0.1:{port}"
-    path = directory / "server.log"
+    path = directory / f"server-{time.time_ns()}.log"
     with path.open("w") as log:
         proc = subprocess.Popen(
             cmd, cwd=REPO, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
@@ -351,10 +353,15 @@ def measure(job_dir, method):
     directory = job_dir / method
     directory.mkdir(exist_ok=True)
     if job["stage"] == "main":
-        from dispatch import require_gate
+        from report import require_gate
 
         require_gate(job["env"])
-    cases = json.loads((job_dir / "cases.json").read_text())
+    from prompts import digest
+
+    payload = (job_dir / "cases.json").read_bytes()
+    if digest(payload) != job["input_sha256"]:
+        raise ValueError("Input contract changed")
+    cases = json.loads(payload)
     max_len = max(len(row["input_ids"]) for case in cases for row in case["rows"])
     # MT-Bench needs additional room for the AR answer and second question.
     if any(c["dataset"] == "MT-Bench" for c in cases):

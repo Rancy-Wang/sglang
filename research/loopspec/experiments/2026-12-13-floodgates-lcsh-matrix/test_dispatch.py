@@ -1,0 +1,160 @@
+"""No GPU access or job launch. Test scheduling and paired accounting."""
+
+import os
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+os.environ.setdefault("ROOT", tempfile.gettempdir())
+os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
+from campaign import MODELS, jobs, key, bind, split, read
+from dispatch import lease, pair_valid, eligible
+from report import distribution, reduce_rows, require_gate, table
+from prompts import save
+
+
+class Queue(unittest.TestCase):
+    def test_grid(self):
+        plan = jobs(True)
+        self.assertEqual(len(set(map(key, plan))), 120)
+        self.assertEqual(len(plan), 120)
+        self.assertEqual(sum(len(j["methods"]) for j in plan), 660)
+        self.assertEqual(len(jobs()), 22)
+        for j in plan:
+            self.assertEqual(j["methods"][0], "ar")
+            self.assertEqual("lcsh-dflash2" in j["methods"], j["model"] == MODELS[0])
+        sizes = [
+            x["batch"]
+            for x in plan
+            if x["model"] == MODELS[0]
+            and x["datasets"] == ["AIME25"]
+            and not x["sampling"]
+        ]
+        self.assertEqual(sizes, [1, 2, 4, 8, 16])
+
+    def test_tail_binding(self):
+        j = next(
+            j for j in jobs(True) if j["datasets"] == ["AIME25"] and j["batch"] == 16
+        )
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("campaign.inputs", return_value=list(range(30))),
+        ):
+            folder = Path(root)
+            self.assertEqual(list(split(j)), [16, 14])
+            paths = bind(folder, j, {}, "GPU-a")
+            self.assertEqual(paths, bind(folder, j, {}, "GPU-a"))
+            self.assertEqual([read(s / "job.json")["batch"] for s in paths], [16, 14])
+            with self.assertRaises(ValueError):
+                bind(folder, j, {}, "GPU-b")
+            with self.assertRaises(ValueError):
+                bind(folder, j, {"sha": "different"}, "GPU-a")
+            (paths[1] / "cases.json").write_text("[]")
+            with self.assertRaises(ValueError):
+                bind(folder, j, {}, "GPU-a")
+
+    def test_contention(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "queue"
+            barrier = threading.Barrier(8)
+
+            def race(i):
+                with lease(path) as acquired:
+                    barrier.wait(timeout=8)
+                    return acquired
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                self.assertEqual(sum(pool.map(race, range(8))), 1)
+            self.assertFalse(path.exists())
+
+    def test_pair(self):
+        states = [dict(host=h, gpus=list(range(8)), time=101.2) for h in ("a12", "a13")]
+        self.assertTrue(pair_valid(states, 10, 102.0))
+        self.assertFalse(pair_valid(states[:1], 10, 102.0))
+        self.assertFalse(pair_valid(states, 10, 108.0))
+        self.assertFalse(pair_valid(states, 11, 102.0))
+        states[0]["gpus"].pop()
+        self.assertFalse(pair_valid(states, 10, 102.0))
+
+    def test_gate(self):
+        with tempfile.TemporaryDirectory() as root, patch("report.ROOT", Path(root)):
+            env = {"sha": "test"}
+            with self.assertRaises(FileNotFoundError):
+                require_gate(env)
+            save(
+                Path(root) / "stage1/test/reviewed.json",
+                dict(env=env, issues=[], evidence={}),
+            )
+            with self.assertRaises(RuntimeError):
+                require_gate(env)
+            self.assertTrue(eligible(Path(root), jobs()[0], "GPU-a"))
+            self.assertFalse(eligible(Path(root), jobs()[1], "GPU-a"))
+            self.assertFalse(eligible(Path(root), jobs()[-1], "GPU-a"))
+            save(Path(root) / key(jobs()[0]) / "result.json", dict(issues=[]))
+            self.assertFalse(eligible(Path(root), jobs()[0], "GPU-a"))
+            self.assertTrue(eligible(Path(root), jobs()[1], "GPU-a"))
+
+    def test_statistics(self):
+        a = [[1, 2]] * 128
+        self.assertEqual(min(distribution(a, a).values()), 1.0)
+        self.assertLess(distribution(a, [[1, 0]] * 128)["token1_p"], 0.001)
+
+    def test_aggregate(self):
+        x = dict(
+            prompt_tokens=3,
+            output_tokens=4,
+            decode_tokens=3,
+            whole_decode_tokens=3,
+            live_B_tokens=3,
+            prefill_s=0.1,
+            decode_s=0.2,
+            unaligned_decode_s=0.2,
+            live_B_seconds=0.2,
+            e2e_s=0.3,
+            accepted_draft_tokens=1,
+            verified_draft_tokens=2,
+            active_row_cycles=2,
+            verify_cycles=None,
+        )
+        y = {
+            **x,
+            "decode_s": 0.4,
+            "accepted_draft_tokens": 0,
+            "verified_draft_tokens": 1,
+        }
+        result = reduce_rows([x, y])
+        self.assertAlmostEqual(result["whole_decode_tok_s"], 10)
+        self.assertAlmostEqual(result["emit_per_row"], 1.5)
+        self.assertEqual(result["accept_length"], result["emit_per_row"])
+        self.assertIsNone(result["verify_cycles"])
+        self.assertAlmostEqual(result["accept_rate"], 1 / 3)
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("campaign.inputs", return_value=[{"input_ids": [4, 5, 6]}]),
+        ):
+            j = {**jobs(True)[0], "methods": ["ar"]}
+            folder = Path(root)
+            sub = bind(folder, j, {"sha": "test"}, "GPU-a")[0]
+            meta = read(folder / "binding.json")
+            save(sub / "ar/done.json", dict(ok=True))
+            save(
+                sub / "ar/0-0-0.json",
+                dict(
+                    **x,
+                    host=meta["host"],
+                    uuid="GPU-b",
+                    dataset=j["datasets"][0],
+                    method="ar",
+                    output_ids=[[1, 2, 3, 4]],
+                    clock="http-stream",
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "drift"):
+                table(sub, meta)
+
+
+if __name__ == "__main__":
+    unittest.main()
