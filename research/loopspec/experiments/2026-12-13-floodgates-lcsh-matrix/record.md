@@ -1,0 +1,50 @@
+# Floodgates、LCSH-DFlash2 与四模型配对评测
+
+## 身份与预算
+
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。1A 1/10 进行中，1B、1C、2 各 0/10。测试脚本和运行配置随所属候选计轮。
+
+## Stage 0 实查（2026-12-13 UTC）
+
+- ssh -G 核实 X5 ruoxi@x5.mit.edu 与 A10–13 ruoxi07@a{10..13}.mit.edu。首个 X5 banner timeout 255，超过 30 秒后检查现存保活 ControlMaster cm-loopspec-21d5-X5，PID 41729。独立 PTY 62993 / x5 shell 3884300。只经该 socket 的 -W 通道建立保活 A10 71042/2466580、A11 12790/2563505、A12 76017/3260907、A13 60631/2375516，目标 socket ~/.ssh/ls-01a26ffa-A{10..13}，均核实 ssh 来源为 X5。快照不保证持续在线。
+- 15:47:55 GPU UUID/显存/利用率和 compute-apps、free、ps、ss、df 全查。四台各 8×A100-SXM4-80GB。A10、A11、A12 全有进程，A13 七卡有进程，6 卡 GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906 无进程但 11 MiB，全部跳过。四机 available RAM 各约 1.7 TiB，swap 使用 8/8/1.4/8 GiB，A10 根分区仅余 4.2G。X5 唯一可见 GPU 0 有进程，且未见官方仓库及匹配 DFlash2。
+- 现场确认四机 /homes 为同一 s1-ib:/data_raid5/NFS/home，余 11T。/homes/ruoxi07/repo/sglang 是 ddtree 398fc2c72，严禁切换。独立 git clone --single-branch --branch loopspec-test --filter=blob:none --depth 1 https://github.com/Rancy-Wang/sglang.git 到 /homes/ruoxi07/repo/sglang-fg-01a26ffa。只在此 pull --ff-only。日志 ROOT=/homes/ruoxi07/experiments/loopspec/2026-12-13-floodgates-lcsh-matrix。PY=/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python，元数据 torch 2.14.1+cu130、triton 3.8.0、transformers 5.19.0、sglang 0.5.22、flashinfer-python 0.7.1、pyarrow 26.0.0。运行前另核实源码映射。
+- M=/homes/ruoxi07/models，F=/homes/ruoxi07/repo/floodgates-official/runs。通过只读 git、config、tokenizer_config、generation_config、权重及 args.json 核对。NFS 原无 Ouro-1.4B-Thinking 及对应 drafter，官方 download_checkpoints.sh 明列其 Thinking 版本。A12 后台 PID 3263048 用 huggingface_hub.cli.hf download 固定版本补齐到 ROOT/assets，logs/models.{log,exit}，exit 0。未覆盖仓库或模型。DFlash2 仅见 M/Ouro-2.6B-Thinking-DFlash2，权重 SHA256 82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e，5 层，taps [1,12,23,34,45]，mask=16，block=8，window=2048，conv=2/16，selector=256/16。旧 DFlash 不替代。
+
+|模型目录|完整深度、模板和停止|Floodgates 目录和 drafter.pt SHA256|
+|---|---|---|
+|M/Ouro-2.6B-Thinking|48×4，Thinking，EOS 2|F/floodgates-Ouro-2.6B-Thinking e6ce91650949c9ebe5641b9e822fa03c3f4bce370f85ccbc1e80ffd6f48cd850|
+|ROOT/assets/Ouro-1.4B-Thinking|24×4，Thinking，EOS 2|ROOT/assets/floodgates/floodgates-Ouro-1.4B-Thinking 022a44ac787d48c329c2e3623e96cb37edb5167491e3a42c49c19fe1bf971d59|
+|M/Huginn-3.5B|R32，Huginn template，65505/65508|F/floodgates-huginn-0125 f63e83940f33a955a6607bb912d88db5e7264e6d1c8b3c1de81103617840f035|
+|M/Raven-Llama-3.2|R32，无模板，原始 completion。config EOS 65505 与 tokenizer 128001 不同，显式记录并配对停止集合|F/floodgates-Recurrent-Llama-3.2-train-recurrence-32 d5577ffd10b773811c47f8874d2edec4874e9c58d95330ad6a9d6287439f2c6c|
+
+ByteDance/Ouro-1.4B-Thinking@3aaa2224253a92ca45cf2e3d427c360e1ef9c93d model SHA256 6730581fd366f6d1689728c61637520228385cdfc17c0b24f19aa840b00565fb，MisakiTaro0414/floodgates@da3c33bd03573f846e53186e7c37e9ef6c438229。两款 Thinking 模板 SHA256 e3578d45da91b4a0515c7654f13ee92380bf835b04c30135543de3dddb817cfc，显式 enable_thinking=True、add_generation_prompt=True，确认 <think>。两款 Ouro 是 LoopFlowDrafter k8 rank64 no_noise/no_state。另两款是 RavenSelfDrafter k12 rank64 shift=true iters=1。
+
+H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hub，D=ROOT/assets/datasets。后三个 parquet 和 MT-Bench 按固定源补齐，A10 PID 2472101，logs/datasets.{log,exit} exit 0。A10 pyarrow/json 全量逐行读回，exit 0。统一零样本，绝不放入参考解。MT-Bench 两轮以相同首轮 AR 历史构造第二轮。
+
+|集合|文件|样本|输入字段|
+|---|---|---:|---|
+|GSM8K|H/datasets--openai--gsm8k/snapshots/740312add88f781978c0658806c59bc2815b9866/main/test-00000-of-00001.parquet|1319|question|
+|MATH-500|H/datasets--HuggingFaceH4--MATH-500/snapshots/6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be/test.jsonl|500|problem|
+|AIME25|/homes/ruoxi07/.cache/huggingface/hub/datasets--math-ai--aime25/snapshots/563bb8404243c5f09de6ec262f2db674fe5bce9b/test.jsonl|30|problem|
+|HumanEval|D/humaneval/openai_humaneval/test-00000-of-00001.parquet (openai/openai_humaneval 7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544)|164|prompt|
+|MBPP|D/mbpp/full/test-00000-of-00001.parquet (google-research-datasets/mbpp 4bb6404fdc6cacfda99d4ac4205087b89d32030c)|500|text|
+|BBH|D/bbh/*/test-00000-of-00001.parquet (lukaemon/bbh 982bb89fd79532a8ac676a61fc42eb1aeec63f99)|6511|27 子任务 input|
+|MT-Bench|D/mt-bench.jsonl (lm-sys/FastChat 587d5cfa1609a43d192cedb8441cac3c17db105d fastchat/llm_judge/data/mt_bench/question.jsonl)|80|turns|
+
+## 修改前六项计划
+
+1. 目的。SGLang 内实现原生 Floodgates 推理和 LCSH-DFlash2 图路径，保留完整深度 target，建立有证据门禁的同 UUID 评测。禁止改变官方实现、LCS、正式分支及训练任务。
+2. 步骤。1A 移植授权的单 pass 草拟与融合核、Fixed/Cost 和 ragged verifier，添加设备端精确 sampling、分阶段计时与对照。1B 接入 DFlash2 的卷积、滑窗及已知头部条件选择器，复核现有 AR/LoopSpec/DFLASH/LCS。1C 四模型七集合双模式短样本与 2K 对照，未达到标准先诊断。2 仅通过后运行完整组，原子账本持久绑定机器、UUID、配置及输入，双机同步轮询和二次确认后派工。
+3. 范围。python/sglang/srt/speculative/floodgates/、lcs_utils.py、lcs_info.py、必要的 worker/arg_groups/attention 和 kernels/ops/attention/lcs_v2.py，本目录的验证、评测、调度与报告文件。参考代码按上游 Apache-2.0 保留归属并标出修改。
+4. 标准。Greedy 核对 token/stop，首差须有相同前缀 BF16 near-tie 证据，未解释差异不通过。Sampling T1 p0.7，检验接受、残差、零质量、拒绝后缀和输出统计，不能要求逐 seed 一致。暂定 Floodgates 每档配对中位 tok/s ≥ 对照 95%，ms/cycle ≤ 105%，核查 emit/row 和 draft/verify ms。LCSH 需相对同卡 LCS 提高吞吐、emit/row。官方 engine_sample.py 仅支持 B1，engine_batch.py 仅 greedy。独立标示扩展参考，禁止把非原生数据标为官方实测。
+5. 风险。Raven 初态必须与 SGLang 位置和 token 绑定一致，避免把官方默认不同初态当作舍入。只读已物化前缀，区分循环、层、请求和位置。拒绝后的 KV 不能被读取。Cost 不可依实际抽签决定是否纳入 proposal。Huginn 高 B 容量、JIT/图首次开销、截断与活跃行分母需分别核对。
+6. 验证。每候选本地 python3 -m compileall、契约测试、git diff --check 和逐项审阅，提交 push origin HEAD:refs/heads/loopspec-test，远端 git pull --ff-only origin loopspec-test，核查 SHA 与导入。按 A10>A11>A12>A13>X5，逐次确认 GPU/进程/内存/swap/端口，不使用任何已有占用。BF16 TP1 快速模式，禁用 DET 和 invariant-linear。先 full-depth AR，再贪心和采样差分、回滚、7 集冒烟，再 2048 输入及代表样本 B=1/2/4/8/16 各预热后至少 3 次配对，保留范围及中位数，慢项用 CUDA Event、Triton profile 分解。2K 诊断固定输出 128，主表默认上限 128 含首 token 并遵循 EOS，保存模板、完整 prompt IDs、停止条件、原始输出于远端。主表只用 A12/A13，检查两机所有卡，≤4MiB、0%、无 compute-apps 才可派发。
+
+## 1A 第 1/10 轮（修改前）
+
+假设与范围。复用官方融合核与 CUDA Graph，重组推理所需的张量和调度，实现独立于参考仓库的 SGLang 离线批量 runner。绑定模型和权重，公开固定及成本调度、greedy 及 sampling，单独保留对照和采样统计测试。文件限 speculative/floodgates/ 和任务内测试、评测。初始状态未测试。
+
+- 本地第一候选落地为 SGLang 内部离线接口 FloodgatesRunner，独立于服务 scheduler。新模块来自已核实官方 git 同一 SHA 的本地只读快照，推理子集保留 Apache-2.0 标识。独立的完整 depth KV、真实 N 行打包的 target，图外按活跃行统计。draft_ms、verify_ms 为同卡图回放校准中位数与按实际 bucket 次数的加权平均，ms_per_cycle 为主循环墙钟。参考对照、GPU 差分和性能尚未执行。
+- git clone exit 0，初始远端 HEAD 0d3beff57。并行训练任务提交 0d3beff57、891304eff 已在同一分支推进，只涉及独立目录。没有触碰该任务。15:57 UTC 四机复查仍无空卡，15:58 X5 也在用且磁盘只余 24G。A10 空 CUDA_VISIBLE_DEVICES 读权重头部和导入核对 exit 0，缺 compat 路径会警告驱动版本，执行环境将沿用已装用户态 CUDA 13 compat。
+- 本地 uvx --offline ruff check --isolated --select F,E9、python3 -m compileall -q、uv run --offline --no-project --with torch --with safetensors python test_floodgates.py -v 均 exit 0。torch 2.15.0 CPU 五测通过（6 万次采样、残差/bonus、平局/零质量、ragged、EOS 截断、权重错配）。不能视作 GPU 通过。

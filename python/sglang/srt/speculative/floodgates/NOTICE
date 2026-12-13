@@ -1,0 +1,5 @@
+Contains inference code adapted from https://github.com/MisakiTaro0414/floodgates
+revision 351b77a66f18b7e0bd1eee1c651e49345e34fe04, Apache-2.0 (see repository LICENSE).
+Modified for SGLang. Model adapters retain only inference paths. The batch
+stacks return logits to a common graph runner with separate request state,
+position-keyed Raven targets, packed sampling and explicit row accounting.
