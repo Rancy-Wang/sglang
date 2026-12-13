@@ -1,12 +1,61 @@
-# 四模型对齐进度
+# Floodgates 与 LCSH-DFlash2 验收进度
 
-Stage 0 数据和权重清单见 [record.md](record.md)。四个 target 均找到匹配的 Floodgates drafter。未启动 Stage 2。空白表示未测，不计为零。
+2026-12-14 北京时间，运行代码 8579b81e5，分支 loopspec-test。**GPU 验收待测，主表关闭。** 未用历史数字补缺。A12、A13 正在监控 Stage 1 的合格空卡。
 
-|模型|AR、LoopSpec、LCS|Floodgates|Pure DFlash2、LCSH-DFlash2|
+## 已核实资产
+
+|模型|完整 target|原生停止 ID|Floodgates 匹配权重|DFlash2|
+|---|---|---|---|---|
+|Ouro-2.6B-Thinking|48 层 × 4|2|LoopFlow，k=8|2.6B 权重已核验|
+|Ouro-1.4B-Thinking|24 层 × 4|2|LoopFlow，k=8|pending DFlash2 training|
+|Huginn-3.5B|R32|65505、65508|RavenSelf，k=12，shift|不在范围|
+|Raven-Llama-3.2|R32|128001、128008|RavenSelf，k=12，shift|不在范围|
+
+四个 target 的真实权重文件经 meta 严格加载。Raven 的原配置 EOS 65505 映射到普通词，按 SGLang 真实 tokenizer 和附加停止条件配对。Thinking checkpoint 使用各自的模板并启用 thinking。完整路径、版本和 SHA 见 [record.md](record.md)。
+
+|数据集|每模型首轮数|测量 B|2.6B / 1.4B 最长输入|Huginn 最长输入|Raven 最长输入|
+|---|---:|---|---:|---:|---:|
+|GSM8K|1319|1|210|194|186|
+|MATH-500|500|1|935|1009|757|
+|AIME25|30|1、2、4、8、16|861|987|800|
+|HumanEval|164|1、2、4、8、16|417|434|392|
+|MBPP|500|1|73|66|48|
+|BBH|6511|1|590|586|550|
+|MT-Bench|80|1|394|377|350|
+
+[输入审计 CSV](input-audit.csv) 为 28 个文件的行数、首轮最大 token 长度和 SHA256。共 36,416 条首轮输入。MT-Bench 的第二轮等待各组 AR 首轮历史，所有方法共用。单独构造了保留 Thinking 后缀的 2048 token 输入。
+
+## 已执行检查
+
+|项目|证据|结果|
+|---|---|---|
+|Floodgates 原生离线引擎|CPU 采样、拒绝残差、ragged、停止、权重防错 6 测，含 6 万次采样与 2 万次并列边界测试|通过，CUDA 未测|
+|SGLang AR 同分布检查|5、257、49152、65536、128256 个词的概率向量，覆盖并列和随机 BF16 logits|CPU 逐元素相等，待 GPU 实际生成检验|
+|批量 Sampling 参考|固定官方 SHA 的 probs_cand 和 verify，包含零宽、部分宽度、全接受与拒绝|CPU 通过，批量引擎未测|
+|LCSH-DFlash2|实权重 10 个卷积、16 路条件选择器、已知头和残差|CPU 通过，CUDA 滑窗边界未测|
+|SGLang 服务|四模型配置与 tokenizer，70 个启动参数组合|解析通过，服务推理未测|
+|双机调度|8 项调度测试及两机 4 个共同 tick|干跑通过，未发生真实领卡|
+
+## GPU 门禁
+
+|对照|Greedy|Sampling|状态|
 |---|---|---|---|
-|Ouro-2.6B-Thinking|未测|待验证|待验证|
-|Ouro-1.4B-Thinking|未测|待验证|pending DFlash2 training|
-|Huginn-3.5B|未测|待验证|不在范围|
-|Raven-Llama-3.2|未测|待验证|不在范围|
+|四模型七集 AR、LoopSpec、LCS、Floodgates Fixed/Cost|未测|未测|8 个冒烟组待验证|
+|2.6B Pure DFlash2、LCSH-DFlash2|未测|未测|随冒烟组测，滑窗边界须通过|
+|四模型同题输出分布|不适用|未测|4 个组，每方法 128 次|
+|2.6B Fixed 对官方|B1/2/4/8/16|B1 原生，B2/4/8/16 扩展|未测|
+|2.6B Cost 对官方|B1/2/4/8/16|B1/2/4/8/16 扩展|未测|
+|2.6B LCSH 对同卡 LCS|B1/2/4/8/16|B1/2/4/8/16|未测|
 
-4×(5+2×5)×2 = 120 个同机同 UUID 组。AIME25 和 HumanEval 测五档 B，其余测 B1。Greedy T=0、k=1，Sampling T=1、p=0.7。verify_cycles 是批次验证调用数，active_row_cycles 是各轮实际活跃行之和。accept_length = emit_per_row = 实际 decode 输出数 / active_row_cycles，排除 prefill 首 token，含补采或 bonus，按 EOS 和长度截断。accepted_draft_tokens 另记验证器原始接受数，accept_rate 的分母是实际送验的 draft 槽位。整批吞吐使用整批全部有效 decode 输出和完成全批的时间，满 B 吞吐单独保留全部 B 行仍活跃期间的分子和分母。未暴露的计数不得反推。
+SGLang 目标分布按 PyTorch AR 的排序前缀保留 token。官方的 top-p 保留边界处全部并列项，SGLang Floodgates 仅草稿 q 沿用这一规则，接受和残差使用 AR 的目标 p。输出统计必须区分这项差异。
+
+扩展参考在只读官方 BatchEngine 外接官方 sampling_ops，单列为 official-batch+sampling_ops。原生 B1 Sampling 用 OuroSampleEngine。预热后三次配对测量覆盖 2K、AIME25 和 HumanEval，2K 输出固定 128 个 token。验收暂按每档中位吞吐 ≥ 对照 95%、ms/cycle ≤ 对照 105%，另核对接受长度、接受率、draft_ms 和 verify_ms。LCSH 需比同卡 LCS 同时改善吞吐和有效接受长度。Greedy 首差必须核查相同前缀的 BF16 near-tie，未经解释不通过。Sampling 对比输出分布及接受与残差，不要求同 seed 序列一致。
+
+## 主表口径
+
+[120 组状态 CSV](matrix-status.csv) 是计划账本。实际完成 0/120，未生成主表实测 CSV。两种 Floodgates 调度分列，共 660 个模型、数据集、B、模式与方法的组合。尾批保留并按实际行数单列。每组的 AR 及全部方法绑定同机、同物理 UUID、同提交、同一输入及环境。常规 BF16，Greedy T=0、k=1，Sampling T=1、p=0.7。正式测量计划每次生成最多 128 个 token，计入 prefill 首 token，遇 EOS 停止。
+
+- accept_length = emit_per_row = decode_tokens / active_row_cycles。输出按 EOS 与预算截断，排除 prefill 首 token，包含 correction 或 bonus。accepted_draft_tokens 另记原始接受数，accept_rate 分母为送验草稿数。LoopSpec 使用 worker 的 tested，LCS 使用实际宽度，DFlash2 使用每次 7 个提议槽。AR 的接受率留空。
+- verify_cycles 是整批验证次数。active_row_cycles 是每轮实际活跃行数之和。服务端未暴露全局批次数时留空。prefill、decode、E2E 秒数和 token 数分别保留。
+- whole_decode_tok_s 从所有请求收到首个输出到最后完成，扣除窗口开始时已产出的 token。unaligned_decode_tok_s 从最早首 token 到最后完成，使用全部 decode 输出。live_B_tok_s 在所有 B 行仍活跃的窗口计数，结束于第一行完成。离线引擎以 prefill 完成为统一起点。
+- SGLang Floodgates 为原生离线图执行器，其他 SGLang 基线通过本机流式服务。报告保留 clock 列，跨接口的服务开销需一并说明。Floodgates 与官方效率门禁只比较离线引擎。draft_ms、verify_ms 为图回放校准与实际 bucket 加权诊断，ms_per_cycle 为 decode 实时时间除以循环数。

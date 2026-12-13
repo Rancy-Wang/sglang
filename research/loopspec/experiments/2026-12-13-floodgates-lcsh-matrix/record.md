@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 1/10、1B 2/10、1C 5/10、2 3/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 2/10、1B 3/10、1C 5/10、2 3/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -121,7 +121,7 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 1C 4/10、5/10 与 Stage 2 3/10 共用提交 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e。ruff、compileall、test_dispatch.py 8 项、git diff --check、commit、push、pull --ff-only 与三端 SHA 核查均 0。A10 PID 2552421，ROOT/logs/1c-5-cpu.{log,exit}，依次用 $PY 执行 test_dispatch.py -v、test_bench.py --official -v、prompts.py 和 dispatch.py audit exit 0。8+4 测通过。36,416 个首轮 prompt、2K 2048、22 个验收组、120 个主表组，门禁关闭。按实际日志 28 个输入文件哈希汇总到 input-audit.csv。A11 PID 2597743，ROOT/logs/1c-5-parser.{log,exit}，ServerArgs.add_cli_args + parse_args(service_command(...)[3:]) 共 70 个模型、方法和 B 组合 exit 0，仅解析参数。
 - A12 PID 3299714，A13 PID 2535137，$PY $D/dispatch.py dry --cycles 5 --sha 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e，ROOT/logs/pair-dry-3-a1{2,3}.{log,exit} 各 0。共同 tick 179717921–924 均成功，A13 在 920、A12 在 925 缺少对端时各拒绝一轮。16:27:29 UTC 四台 A 系列共 32 卡无合格空卡。X5 16:21:22 仍有计算进程。用户 1.4B 训练任务目录已出现，未发现完成的 DFlash2 导出，禁止替换。
-- Stage 1 实际监控已启动，使用上述已测试 SHA，A12 shell PID 3301127、A13 shell PID 2544265。$PY $D/dispatch.py stage1 --cycles 2160 --sha 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e。ROOT/logs/stage1-watch-1-a12.log 与 ROOT/logs/stage1-watch-1-a13.log，各自退出时才写 .exit。第一共同 tick 179717929（16:28:10 UTC）。每 10 秒双端查询、约 6 小时派工窗口，监控退出前等待在途组。锁、绑定、命令、PID、预检、逐波次结果在 ROOT/stage1/<sha>/。不触碰任何非空卡，未通过完整验收不会启动主表。监控运行时不更新其 NFS checkout。只涉及文字和汇总表的后续提交留在本地和 origin，避免切换在测 SHA。
+- 第一批 Stage 1 监控（已正常停止）使用上述已测试 SHA，A12 shell PID 3301127、A13 shell PID 2544265。$PY $D/dispatch.py stage1 --cycles 2160 --sha 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e。ROOT/logs/stage1-watch-1-a12.log 与 ROOT/logs/stage1-watch-1-a13.log，各自退出时才写 .exit。第一共同 tick 179717929（16:28:10 UTC）。每 10 秒双端查询、约 6 小时派工窗口，监控退出前等待在途组。锁、绑定、命令、PID、预检、逐波次结果在 ROOT/stage1/<sha>/。不触碰任何非空卡，未通过完整验收不会启动主表。监控运行时不更新其 NFS checkout。只涉及文字和汇总表的后续提交留在本地和 origin，避免切换在测 SHA。
 - 当前阶段对齐结果见 RESULTS.md。matrix-status.csv 为 120 组计划状态，不含实测速率。仅脚本、CPU 验证和监控通过，性能比较和 CUDA 验收尚待空卡。本轮实际测量有日志和 exit 才能更新为通过。
 
 ## 1A 第 2/10 轮、1B 第 3/10 轮（修改前）
@@ -135,3 +135,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。本地合成、远端 SGLang 真实 sampler、官方算子、原有 CPU 回归；GPU 实验继续按原计划。未做效率等价声明。
 
 - 1A 2/10 与 1B 3/10 本地 ruff、compileall、uv run --offline --no-project --with torch --with safetensors python test_floodgates.py -v、git diff --check 均 exit 0。6 项通过，新增 20,000 次并列边界下接受、残差和 bonus 测试。旧版两个 stage1-watch-1 监控通过本任务的 pause 标记正常退出，均 matched 31 of 31，exit 0，0 个组认领，确认无在途任务后才允许更新专用 checkout。
+
+- 1A 2/10 和 1B 3/10 代码 8579b81e5bcf11cee404acd4fad12190ec0c0a02，commit、push、专用 checkout pull --ff-only、导入和三端 SHA 核对 0。A10 PID 2569343，ROOT/logs/1a2-1b3-cpu.{log,exit}，test_top_p.py + test_floodgates.py -v + test_bench.py --official -v + test_dispatch.py -v + TORCH_COMPILE_DISABLE=1 test_hybrid.py --checkpoint /homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2 + dispatch.py audit 全串 exit 0。测试后端选择模拟为 PyTorch，调用实际 sampler 的 return_filtered_probs 与实际各方法的 target 筛选函数，8×5 并列及 16×(257、49152、65536、128256) BF16 随机 logits 的归一化目标概率 atol=rtol=0 全通过。合成 6+4+8 测、真实 10 个卷积和 selector、全量输入及门禁检查通过。尚无端到端 GPU 证明。
+- 2K 样本 ROOT/inputs/Ouro-2.6B-Thinking/2K.json 的 SHA256 为 e9479de86d5698255cb7c374fc8046c7289fb89d3b79e1954b0b28166bc4269d，模板保留 assistant 和 <think> 后缀。Huginn 模板 SHA256 212f717bf4150380050b542a623aae7bb00d91207c071595984eb42124d17556。各模型 contract.json 同步记录原始 EOS 与生效集合。
+
+## 活动监控和复查入口
+
+北京时间 2026-12-14 00:34:58 开始第二批 Stage 1 监控。A12 shell PID 3307906、Python PID 3307907，A13 shell PID 2580290、Python PID 2580291。两个原有 X5 跳转会话中分别执行 $PY $D/dispatch.py stage1 --cycles 2160 --sha 8579b81e5bcf11cee404acd4fad12190ec0c0a02。第一共同 tick 179717973（00:35:30）。A12 的前一轮因 A13 未上线跳过。每 10 秒查询两台共 16 张卡、compute-apps 和新的 DFlash2 导出目录。约 6 小时窗口，监控离开前等待已派发的当前组。每次实验前确认 checkout 和 sglang.__file__、主机、UUID、GPU 占用、free、swap、ps、ss、df。未分配时不建立 CUDA 上下文。无正式主表派工。
+
+- 监控日志为 ROOT/logs/stage1-watch-2-a12.log 和 ROOT/logs/stage1-watch-2-a13.log，退出后查看同名 .exit。ROOT/stage1/8579b81e5bcf11cee404acd4fad12190ec0c0a02 下的 polls 保留两侧原始快照及同轮配对；每组 binding.json、full/job.json、full/cases.json、逐方法启动和返回记录、逐波次 JSON、summary.csv、result.json 与异常 failed.json 全在远端。每个方法跑完写入 done.json。失败先检查日志，再用同主机 dispatch.py stage1 --retry 加原组名解除失败状态，已完成行和设备绑定不能替换。
+- 远端环境沿用既有用户目录。REPO=/homes/ruoxi07/repo/sglang-fg-01a26ffa，D=research/loopspec/experiments/2026-12-13-floodgates-lcsh-matrix，ENV0=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment。PYTHONPATH=$REPO/python，CUDA_HOME=$ENV0/cuda13/nvidia/cu13，LD_LIBRARY_PATH=$ENV0/compat:$CUDA_HOME/lib。PY、ROOT 见 Stage 0，均导出。OMP_NUM_THREADS=4，PYTHONDONTWRITEBYTECODE=1，TOKENIZERS_PARALLELISM=false，HF_HOME=$ROOT/hf，TMPDIR=$ROOT/tmp，TRITON_CACHE_DIR、CUDA_CACHE_PATH、TORCHINDUCTOR_CACHE_DIR 分别在 ROOT/triton、ROOT/cuda、ROOT/inductor 下按 hostname 隔离。监控 CUDA_VISIBLE_DEVICES 为空，子进程由 fast_env 只开放已认领 UUID。
+- 完成后由 report.py --check 逐项读取原始证据。所有未解释 greedy 差异、失败门禁和缺项一律阻止放行。复核完成使用同一份证据的 --reviewed-digest，随后才可两机并行 dispatch.py main。不因日志空白、时间经过或训练目录出现而通过门禁。仍然只用 loopspec-test。
