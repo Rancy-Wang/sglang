@@ -1,0 +1,47 @@
+# Ouro-1.4B-Thinking DFlash2 block8 单机 A10 全量训练
+
+## 身份与预算
+
+- 任务 ID / 用户请求：`2026-12-13-ouro-1.4b-dflash2-b8-full` — 用同样的 SpecForge DFlash2（`block_size=8`）全量训练模式，只在 A10 上占满 8 张 GPU 训练出 `Ouro-1.4B-Thinking` 的 DFlash2 模型。
+- 状态：进行中（Phase 1 无卡准备与第 1/10 轮实现中；现场复查 A10 当前被 `ruitaol` 的 `verl_rita` 任务占用）
+- 代码基线 SHA、参考 LoopSpec SHA：上游 SGLang `v0.5.22` (`baa9befa381511cd4d56f83980951e5a45fffc6d`)；任务起始 `HEAD=185f46a0cc32217fbe1b52052f25c53aea4838bb`；参考 SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156`
+- 分支：`loopspec-test`
+- 已用轮次：`1/10`
+- 用户新增预算或正式分支批准：无（仅使用 `loopspec-test`）
+
+## 修改前计划
+
+1. **修改目的**：沿用 `2026-12-04-ouro-dflash2-b8-full` 验证通过的 SpecForge `DFlash2`（`block_size=8`、5 层 GQA + 分组因果卷积 + rank-256/top-16 `CandidateSelector`）单 epoch 配方，只在单台 `A10`（8×A100-80GB，`colocated` FSDP，单机本地 NCCL）占满 8 张 GPU 上，为完整 `total_ut_steps=4`（24 物理层）的 `Ouro-1.4B-Thinking` 训练并导出独立可用的 `DFlash2DraftModel`。
+2. **修改步骤**：
+   - 核实 `ByteDance/Ouro-1.4B-Thinking` 配置与分词器（已确认 `num_hidden_layers=24`、`total_ut_steps=4`、`hidden_size=2048`、`intermediate_size=5632`、`num_attention_heads=16`、`num_key_value_heads=16`、`head_dim=128`、`vocab_size=49152`、`tie_word_embeddings=false`，由 `build_target_layer_ids(24, 5)` 计算 5-tap 为 `[1, 6, 11, 16, 21]`；且 `tokenizer.json` SHA-256 `fcb808fe5e7642f5299be28aea07fc7f6d4f4364c3ac5e408e15a772cbc8fa8d` 与 `chat_template` 与 `Ouro-2.6B-Thinking` 完全一致）；
+   - 新建独立目录 `research/loopspec/experiments/2026-12-13-ouro-1.4b-dflash2-b8-full/`：`ouro-1.4b-dflash2.json`、`env.sh`、`common.py`、`capture_worker.py`、`capture.py`、`wandb_tracking.py`、`preflight.py`、`train_epoch.py`、`export_epoch.py`、`run_a10_8gpu.sh`、`test_contract.py`；
+   - 本地跑通 CPU 契约与语法测试，审核 diff 并提交推送到 `loopspec-test`；
+   - 在 `A10`（无 GPU 阶段）同步独立 checkout `/homes/ruoxi07/repo/sglang-ouro14b-dflash2`、下载 `/homes/ruoxi07/models/Ouro-1.4B-Thinking`（所有缓存定向 `/homes` 任务根目录，远离仅有 `4.2G` 空闲的 `A10 /`）、运行 `preflight.py cpu` 与非明文 W&B 鉴权检查；
+   - 待 `A10` 全部 8 张 A100 空闲（`0 MiB`，绝不中断他人任务）后，依次完成 `target` 5-tap/embedding/lm_head 逐位门禁、`serving` SGLang greedy 对齐、8 卡 `colocated` 短训与断点恢复 SHA 门禁，随后在 `tmux` 会话 `ouro-1.4b-dflash2-train-a10` 中启动全量 1 epoch 训练（893,469 条去泄露训练样本，13,961 步，`GBS=64`，接入 Rank-0 W&B 项目 `ouro-1.4b-thinking-dflash2`），完成后严格导出至 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2`。
+3. **修改范围**：仅新增 `research/loopspec/experiments/2026-12-13-ouro-1.4b-dflash2-b8-full/` 目录及远端任务目录 `/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/`、模型目录 `/homes/ruoxi07/models/Ouro-1.4B-Thinking` 与 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2`。**明确非目标**：不修改 `sglang/python/` 核心源码、不修改 `/homes/ruoxi07/repo/SpecForge-dflash2`、不修改既有 `2026-12-04-ouro-dflash2-b8-full` 实验记录或已导出模型、不触碰正式分支 `loopspec` 与官方只读 `loopspec/`。
+4. **预期效果**：
+   - `Ouro-1.4B-Thinking` 分词器、`chat_template` 与 `mask_token_id=16` 逐位匹配复用缓存 `ouro-full-8192`（893,469 train / 1,232 val）；
+   - `total_ut_steps=4`（24 层 × 4 循环 = 96 层调用）末尾循环 5-tap `[1, 6, 11, 16, 21]`、embedding 与 lm_head 与 SGLang `OuroForCausalLM` 逐位一致；
+   - 8 卡 `colocated` 短训与 `--resume` 权重张量 SHA-256 完全一致；
+   - 完成完整 1 epoch（13,961 步、893,469 条样本）与末步 1,232 条全量验证后，正式导出 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2` 并通过 SGLang `DFlash2DraftModel` `L=2048, gen_len=16` greedy parity 验证。
+5. **风险**：
+   - `A10` 当前被 `ruitaol` 的 `verl_rita` 任务占用全部 8 张 A100（GPU0–3 约 22–24 GiB，GPU4–7 约 42–44 GiB），在全部释放前不得强行占卡或终止他人任务；
+   - `A10` 根分区 `/` 仅余 `4.2G`，若任何缓存/临时目录漏配将写满根盘（已在 `env.sh` 与 `require_environment()` 强制拦截，仅 `/dev/shm` 用于瞬态 mmap 且自动清理）；
+   - `Ouro-1.4B-Thinking` 为 off-policy PerfectBlend 语料，不将 1 epoch 收敛等价为 on-policy 最优；
+   - 多卡 `colocated` 下单机 Target Capture 与 Trainer 同卡共存显存需在 `mem_fraction_static=0.30` 下经由 8 卡 smoke 实测确认不 OOM。
+6. **验证计划**：
+   - 本地检查：`python3 test_contract.py`、`python3 -m py_compile`、`bash -n env.sh run_a10_8gpu.sh`、`git diff --check`；
+   - A10 无卡检查：`preflight.py cpu`（结构、SGLang converter、tokenizer/template/prompt_ids 一致性）与 `wandb_tracking.py --auth`；
+   - A10 8 卡全闲后门禁：`preflight.py target --gpu 0`、`preflight.py serving --gpu 0`（L2048/gen16/greedy 对照 AR）、`torchrun --nproc_per_node 8 train_epoch.py --topology colocated --stop-after 2` 及 `--resume ... --stop-after 8`；
+   - 全量正式训练与导出：在 `tmux` 会话 `ouro-1.4b-dflash2-train-a10` 运行完整 1 epoch（`steps_per_epoch=13961`、`GBS=64`、W&B `online`），完成后执行 `export_epoch.py` 并在同卡跑正式导出 SGLang greedy 冒烟验证。
+
+## 候选记录
+
+- 轮次：1/10
+- 修改前证据与假设：已核对 HF `ByteDance/Ouro-1.4B-Thinking` `config.json`（24 物理层、`total_ut_steps=4`、hidden=2048、intermediate=5632、16 heads、head_dim=128、vocab=49152）与 `tokenizer.json`（SHA-256 `fcb808fe5e7642f5299be28aea07fc7f6d4f4364c3ac5e408e15a772cbc8fa8d` 与 `Ouro-2.6B-Thinking` 一致）；A10 当前 8 卡由 `ruitaol` 占用（PID 2352309、1023549），先完成无卡准备、模型下载及 CPU/鉴权验证，视 A10 空闲情况决定是否进入 Phase 2 GPU 门禁。
+- 具体修改：新建 `research/loopspec/experiments/2026-12-13-ouro-1.4b-dflash2-b8-full/` 全套配置与训练/验证/导出脚本。
+- 所选实验机、账户、跳转方式、跳过高优先级机器的原因：按用户明确要求仅使用 `A10`（`ruoxi07@a10.mit.edu`，经 `X5` ControlMaster 跳转）。
+- 远端仓库、模型、环境与日志绝对路径：待记录。
+- 本地提交 SHA / origin SHA / 所选实验机 SHA：待记录。
+- 验证结论：进行中
+- 下一步：完成本地 CPU 测试并推送到 `loopspec-test`，随后同步 A10、下载 `Ouro-1.4B-Thinking` 并执行无卡门禁与实时 GPU 状态检查。
