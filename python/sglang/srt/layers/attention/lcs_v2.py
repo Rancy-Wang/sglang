@@ -21,7 +21,10 @@ class PagedMQAttention:
     """Graph-owned scratch; Q/Out views may have non-contiguous row strides."""
 
     def __init__(self, batch, rows, heads, dim, max_length, device, sm_count=108,
-                 verify_splits=None):
+                 verify_splits=None, sliding_window=0):
+        self.sliding_window = sliding_window
+        if sliding_window and (sliding_window < rows or verify_splits is not None):
+            raise ValueError("DFlash2 window must cover the bidirectional tail")
         if rows not in (1, 4, 5, 8, 9) or dim not in (64, 128):
             raise ValueError("LCS requires MQ1/4/5/8/9 and head dimension 64/128")
         self.splits = pick_splits(batch, heads, max_length, sm_count)
@@ -77,4 +80,5 @@ class PagedMQAttention:
             self.splits,
             depths=depths,
             bank_ids=bank_ids,
+            sliding_window=self.sliding_window,
         )

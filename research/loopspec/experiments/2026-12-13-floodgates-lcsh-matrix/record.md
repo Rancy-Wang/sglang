@@ -48,3 +48,16 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 本地第一候选落地为 SGLang 内部离线接口 FloodgatesRunner，独立于服务 scheduler。新模块来自已核实官方 git 同一 SHA 的本地只读快照，推理子集保留 Apache-2.0 标识。独立的完整 depth KV、真实 N 行打包的 target，图外按活跃行统计。draft_ms、verify_ms 为同卡图回放校准中位数与按实际 bucket 次数的加权平均，ms_per_cycle 为主循环墙钟。参考对照、GPU 差分和性能尚未执行。
 - git clone exit 0，初始远端 HEAD 0d3beff57。并行训练任务提交 0d3beff57、891304eff 已在同一分支推进，只涉及独立目录。没有触碰该任务。15:57 UTC 四机复查仍无空卡，15:58 X5 也在用且磁盘只余 24G。A10 空 CUDA_VISIBLE_DEVICES 读权重头部和导入核对 exit 0，缺 compat 路径会警告驱动版本，执行环境将沿用已装用户态 CUDA 13 compat。
 - 本地 uvx --offline ruff check --isolated --select F,E9、python3 -m compileall -q、uv run --offline --no-project --with torch --with safetensors python test_floodgates.py -v 均 exit 0。torch 2.15.0 CPU 五测通过（6 万次采样、残差/bonus、平局/零质量、ragged、EOS 截断、权重错配）。不能视作 GPU 通过。
+
+- 1A 第 1/10 轮代码 3274d32894c4a3b4500fac7b578c66af1725827e，本地、origin、A10 独立副本三端一致，git diff --cached --check / push / pull --ff-only 均 0。A10 PID 2495121，CUDA_VISIBLE_DEVICES="" PYTHONPATH=$REPO/python，sglang.__file__=$REPO/python/sglang/__init__.py，$PY test_floodgates.py -v && $PY check_assets.py exit 0，ROOT/logs/1a-1-cpu.{log,exit}。实际 meta 严格加载 1.4/2.6/Huginn/Raven 分别 343/679/69/117 份 drafter 张量，target 只核对索引和 embedding。下一步待硬件上的完整验证及参考配对。官方多批次 sampling 暂以扩展参考单列，不声称原生支持。
+
+## 1B 第 1/10 轮（修改前）
+
+1. 目的。旧 HybridDraft 固定实例化 DFlashDraftModel，HybridTailGraph 手写子层跳过 DFlash2 卷积和 selector，读全长 prefix。接通已有 DFlash2DraftModel。
+2. 步骤。识别配置及严格分片加载，绑定 target LM head。复用原生卷积 prepare/finish、CandidateSelector 及真实 q。按 LCS 已知头限制前驱，保留该段原始 q。prefix 每个 query 按 L+slot-position < 2048 取 KV，临时头和双向噪声槽仍走原合并逻辑。
+3. 范围。srt/arg_groups/fields/spec.py、srt/speculative/{lcs_utils,lcs_info}.py、srt/layers/attention/lcs_v2.py、kernels/ops/attention/lcs_v2.py、本目录测试。
+4. 标准。头部 token 不在候选集中时保持真实前驱，greedy 和 sampling 逐槽检查，原提议概率不被覆盖，越过 2048 边界的旧 KV 不影响结果，旧版和 DSpark 默认参数兼容。GPU 吞吐及接受门禁同上。
+5. 风险。半精度、mask 异形、dummy 行、Triton 特化、残差与位置、checkpoint 缺片、代码绑定共享权重。
+6. 验证。本地 compileall、CPU 分布和前驱测试、diff。远端无卡导入及真实 selector、卷积和 checkpoint 检查，空卡时做真实滑窗差分和双模式服务验收。GPU 阻塞时不开始主表。
+
+- 1B 第 1/10 轮候选按计划落地。命令 python3 -m compileall -q、uvx --offline ruff check --isolated --select F,E9 以及 uv run --no-project --offline --with torch --with safetensors python test_hybrid.py、git diff --check 均 0。已测 CPU 合成已知头、条件分布、首拒绝和残差，真实权重与 CUDA 待测。16:02:52 UTC A10/A11/A12 仍无空卡，A13 空进程的 GPU5/6 仍为 9/11 MiB，不认领。

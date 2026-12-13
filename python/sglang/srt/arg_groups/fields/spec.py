@@ -43,7 +43,7 @@ class Spec(msgspec.Struct):
         Optional[str], "LCSH single checkpoint; Ouro uses --speculative-draft-model-path for architecture, R32 checkpoints include their own config."
     ] = None
     lcs_draft_variant: A[
-        Literal["dflash", "dspark"], "LCSH tail head: ordinary DFlash or checkpoint GatedMarkov DSpark."
+        Literal["dflash", "dflash2", "dspark"], "LCSH tail head. DFlash auto-detects DFlash2, dflash2 requires a selector checkpoint."
     ] = "dflash"
     lcs_decoupled_layers: A[
         Optional[int], "LCS draft-only KV0 layers; default Ouro=2, Raven/Huginn=0."

@@ -314,6 +314,48 @@ class SharedPagedTailAttention:
         return self.output.flatten(0, 1).flatten(1)
 
 
+def selector_tail(model, readout, tokens, head_width, uniforms, temperature, proposals):
+    """Walk a DFlash2 lattice conditioned on the realized LCS head.
+
+    A known token need not be in the top K. Replicating it across all K
+    predecessor states forces the next edge to use that token regardless of
+    the selector's path through known slots. Their original q stays intact.
+    """
+    batch, slots, hidden = readout.shape
+    ids, unary = model.compute_candidates(readout.reshape(-1, hidden))
+    ids = ids.view(batch, slots, -1)
+    known = torch.arange(1, slots + 1, device=tokens.device)[None] < head_width[:, None]
+    lattice_ids = torch.where(known[..., None], tokens[:, 1:, None], ids)
+    selector = model.candidate_selector
+    scores = selector.build_lattice(
+        candidate_ids=lattice_ids, unary_logits=unary.view_as(ids),
+        hidden_states=readout, anchor_token_ids=tokens[:, 0],
+    )
+    predicted, q = selector.sample_path(
+        candidate_ids=lattice_ids, scores=scores, uniforms=uniforms,
+        temperatures=temperature.clamp_min(1e-5), greedy_mask=temperature == 0,
+    )
+    if proposals is not None:
+        # DFlash2 samples from its K-way conditional. Top-p is applied to
+        # target p by the verifier, never a second time to the residual.
+        tail_q = torch.zeros_like(proposals).scatter_(-1, ids, q)
+        proposals = torch.where(known[..., None], proposals, tail_q)
+    return torch.cat((tokens[:, :1], predicted), dim=1), proposals
+
+
+def validate_dflash2_config(config, target):
+    draft = config.dflash_config
+    if (config.hidden_size != target.hidden_size or config.vocab_size != target.vocab_size
+            or draft.get("block_size") != 8 or config.is_causal
+            or not draft.get("selector_rank") or not draft.get("selector_top_k")
+            or not draft.get("conv_kernel_size") or not draft.get("conv_group_size")
+            or config.sliding_window != 2048
+            or list(config.layer_types) != ["sliding_attention"] * config.num_hidden_layers
+            or not draft["target_layer_ids"]
+            or not all(0 <= i < target.num_hidden_layers for i in draft["target_layer_ids"])):
+        raise ValueError("Incompatible LCSH DFlash2 target, block, selector, convolution or attention")
+
+
 class HybridDraft:
     """One draft checkpoint, shared native DFlash layers and optional DSpark head.
 
@@ -327,7 +369,7 @@ class HybridDraft:
         from pathlib import Path
         from safetensors.torch import load_file
         from transformers import Qwen3Config
-        from sglang.srt.models.dflash import DFlashDraftModel
+        from sglang.srt.models.dflash import DFlash2DraftModel, DFlashDraftModel
         from sglang.srt.models.dspark import GatedMarkovHead
         from sglang.srt.runtime_context import get_spec
 
@@ -343,6 +385,8 @@ class HybridDraft:
         markov = None
         extras = {}
         self.use_qk_norm = True
+        self.dflash2 = False
+        self.sliding_window = 0
         if self.r32:
             if bundle is None or "cfg" not in bundle:
                 raise ValueError("R32 LCSH requires its trained R32 checkpoint")
@@ -371,15 +415,24 @@ class HybridDraft:
                         pieces.insert(2, "mlp")
                     state[".".join(pieces)] = value
         else:
-            config = Qwen3Config(**json.loads((root / "config.json").read_text()))
+            raw_config = json.loads((root / "config.json").read_text())
+            config = Qwen3Config(**raw_config)
+            self.dflash2 = raw_config.get("architectures") == ["DFlash2DraftModel"]
+            if self.dflash2:
+                if bundle is not None or cfg.lcs_draft_variant == "dspark":
+                    raise ValueError("DFlash2 requires its own complete export without legacy adapters")
+                validate_dflash2_config(config, target.config)
+                self.sliding_window = int(config.sliding_window)
             if bundle is not None:
                 if bundle.get("fusion") is not None or bundle.get("tied_markov") is not None:
                     raise ValueError("LCSH requires ordinary DFlash or GatedMarkov checkpoint, not MultiUT/tied adapters")
                 state, markov = bundle["draft_model"], bundle.get("dspark_markov")
             else:
                 state = load_file(str(root / "model.safetensors"), device="cpu")
+        if cfg.lcs_draft_variant == "dflash2" and not self.dflash2:
+            raise ValueError("LCSH dflash2 requires a DFlash2DraftModel checkpoint")
         with torch.device(device):
-            self.model = DFlashDraftModel(config)
+            self.model = DFlash2DraftModel(config) if self.dflash2 else DFlashDraftModel(config)
             if self.r32:
                 self.model.fc = torch.nn.Linear(5 * self.target_hidden_size, config.hidden_size, bias=False)
                 if not self.use_qk_norm:
@@ -396,6 +449,19 @@ class HybridDraft:
             for rope, table in rope_tables:
                 rope.cos_sin_cache = table
         expected = set(dict(self.model.named_parameters()))
+        if self.dflash2:
+            # A set of fused names alone cannot detect an absent K or V shard.
+            required = set()
+            for name in expected:
+                if ".qkv_proj." in name:
+                    required.update(name.replace(".qkv_proj.", f".{part}_proj.") for part in "qkv")
+                elif ".gate_up_proj." in name:
+                    required.update(name.replace(".gate_up_proj.", f".{part}_proj.") for part in ("gate", "up"))
+                else:
+                    required.add(name)
+            actual = {name.removeprefix("model.") for name in state}
+            if actual != required or len(actual) != len(state):
+                raise ValueError(f"Invalid DFlash2 shards: missing={required-actual}, unexpected={actual-required}")
         mapped = set()
         for key in state:
             key = key.removeprefix("model.")
@@ -407,6 +473,10 @@ class HybridDraft:
             raise ValueError(f"Incomplete LCSH draft weights: missing={expected-mapped}, unexpected={mapped-expected}")
         self.model.load_weights(state.items())
         self.model.requires_grad_(False)
+        if self.dflash2:
+            self.model.set_block_size(8)
+            # Only bind the target head after checking and loading draft weights.
+            self.model.lm_head = target.lm_head
         self.markov = None
         if cfg.lcs_draft_variant == "dspark":
             if markov is None:
@@ -442,7 +512,7 @@ class HybridDraft:
         aux.dflash_draft_cell_size_per_token = len(self.model.layers) * self.heads * self.dim * 4
         self.weight_load_seconds = time.perf_counter() - started
         self.source = str(checkpoint or root)
-        self.variant = cfg.lcs_draft_variant
+        self.variant = "dflash2" if self.dflash2 else cfg.lcs_draft_variant
 
     def allocate_context(self, worker):
         capacity = worker.model_runner.token_to_kv_pool.logical_size

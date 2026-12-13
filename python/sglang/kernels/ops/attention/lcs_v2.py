@@ -230,6 +230,7 @@ def _bf16_paged_mq_stage1(
     S: tl.constexpr,
     SCALE: tl.constexpr,
     MAP_S: tl.constexpr,
+    WINDOW: tl.constexpr = 0,
     BM: tl.constexpr = 16,
     BN: tl.constexpr = 32,
 ):
@@ -237,8 +238,11 @@ def _bf16_paged_mq_stage1(
     row = tl.load(Rows + b).to(tl.int64)
     map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     length = tl.load(L_ptr + b)
-    chunk = tl.cdiv(tl.cdiv(length, BN), S) * BN
-    start, end = s * chunk, tl.minimum((s + 1) * chunk, length)
+    # Only hybrid draft attention has a window. The first query is at
+    # position length, each subsequent slot advances the left edge by one.
+    left = tl.maximum(0, length - WINDOW + 1) if WINDOW else 0
+    chunk = tl.cdiv(tl.cdiv(length - left, BN), S) * BN
+    start, end = left + s * chunk, tl.minimum(left + (s + 1) * chunk, length)
     r, d, n = tl.arange(0, BM), tl.arange(0, D), tl.arange(0, BN)
     q = tl.load(
         Q + b * QB + r[:, None] * QQ + h * QH + d[None, :], r[:, None] < Q_ROWS, 0
@@ -253,9 +257,12 @@ def _bf16_paged_mq_stage1(
         k = tl.load(K + slot[:, None] * KN + (h // (H // KVH)) * KH + d[None, :], pos[:, None] < end, 0)
         v = tl.load(V + slot[:, None] * KN + (h // (H // KVH)) * KH + d[None, :], pos[:, None] < end, 0)
         scores = tl.dot(q, tl.trans(k))
-        scores = tl.where(pos[None, :] < end, scores * SCALE, -1.0e30)
+        visible = pos[None, :] < end
+        if WINDOW:
+            visible = visible & (length + r[:, None] - pos[None, :] < WINDOW)
+        scores = tl.where(visible, scores * SCALE, -1.0e30)
         nm = tl.maximum(m, tl.max(scores, 1))
-        p = tl.where(pos[None, :] < end, tl.exp(scores - nm[:, None]), 0.0)
+        p = tl.where(visible, tl.exp(scores - nm[:, None]), 0.0)
         alpha = tl.exp(m - nm)
         acc = acc * alpha[:, None] + tl.dot(p.to(v.dtype), v)
         den = den * alpha + tl.sum(p, 1)
@@ -356,6 +363,7 @@ def paged_mq_bf16(
     splits,
     depths=None,
     bank_ids=None,
+    sliding_window=0,
 ):
     b, qr, h, d = q.shape
     width = vk.shape[-3]
@@ -386,6 +394,7 @@ def paged_mq_bf16(
         splits,
         d**-0.5,
         depth_map.stride(0) if depths is not None else 0,
+        WINDOW=sliding_window,
         BN=64,
         num_warps=4,
         num_stages=3,

@@ -22,7 +22,7 @@ from sglang.srt.model_executor.forward_context import ForwardContext, forward_co
 from sglang.srt.runtime_context import get_parallel
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
-from .lcs_utils import GraphTiming, draw, probabilities, reject_sample, verify_block
+from .lcs_utils import GraphTiming, draw, probabilities, reject_sample, selector_tail, verify_block
 
 
 @dataclass
@@ -1077,7 +1077,8 @@ class HybridTailGraph:
         self.columns = torch.arange(self.width, device=self.device)
         self.table = worker.req_to_token_pool.req_to_token
         heads, dim = self.hybrid.heads, self.hybrid.dim
-        self.attention = PagedMQAttention(batch, self.width, self.hybrid.query_heads, dim, self.table.shape[1], self.device)
+        self.attention = PagedMQAttention(batch, self.width, self.hybrid.query_heads, dim, self.table.shape[1], self.device,
+                                         sliding_window=self.hybrid.sliding_window)
         shape = (batch, self.width, heads, dim)
         self.noise_k, self.noise_v = [
             torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(2)]
@@ -1121,6 +1122,8 @@ class HybridTailGraph:
                 residual, hidden = hidden, layer.input_layernorm(hidden)
             else:
                 hidden, residual = layer.input_layernorm(hidden, residual)
+            if layer.attention_conv is not None:
+                hidden, attention_kernel = layer.attention_conv.prepare(hidden)
             attn = layer.self_attn
             qkv = attn.qkv_proj(hidden)[0]
             if hybrid.use_qk_norm:
@@ -1142,11 +1145,26 @@ class HybridTailGraph:
                 hybrid.identity_map, lengths, self.noise_k, self.noise_v, self.head_k,
                 self.head_v, tail_mask, self.output)
             hidden = attn.o_proj(self.output.flatten(0, 1).flatten(1))[0]
+            if layer.attention_conv is not None:
+                hidden = layer.attention_conv.finish(hidden, attention_kernel)
             hidden, residual = layer.post_attention_layernorm(hidden, residual)
+            if layer.mlp_conv is not None:
+                hidden, mlp_kernel = layer.mlp_conv.prepare(hidden)
             hidden = layer.mlp(hidden)
+            if layer.mlp_conv is not None:
+                hidden = layer.mlp_conv.finish(hidden, mlp_kernel)
         hidden, _ = hybrid.model.norm(hidden, residual)
         hidden = hidden.view(batch, width, -1)
         readout = hidden[:, 1:]
+        if hybrid.dflash2:
+            with self.profile("dflash2_selector"):
+                proposals = None if self.greedy else self.bank.proposals[self.bank_ids]
+                tokens, proposals = selector_tail(
+                    hybrid.model, readout, tokens, head_width, self.uniforms,
+                    self.bank.temperature[self.bank_ids, 0, 0], proposals,
+                )
+            self._publish(tokens, head_width, proposals)
+            return
         if hybrid.head_out is not None:
             readout = torch.nn.functional.linear(readout, hybrid.head_out)
         logits = torch.matmul(readout, self.runner.model.lm_head.weight.T)
@@ -1165,7 +1183,10 @@ class HybridTailGraph:
                 proposals[:, column] = torch.where((column + 1 >= head_width)[:, None], law, proposals[:, column])
             previous = torch.where(column + 1 < head_width, tokens[:, column + 1], predicted)
             tokens[:, column + 1] = previous
+        self._publish(tokens, head_width, proposals)
+
+    def _publish(self, tokens, head_width, proposals):
         self.bank.tokens.index_copy_(0, self.bank_ids, tokens)
-        self.bank.width.index_copy_(0, self.bank_ids, torch.full_like(head_width, width))
+        self.bank.width.index_copy_(0, self.bank_ids, torch.full_like(head_width, self.width))
         if proposals is not None:
             self.bank.proposals.index_copy_(0, self.bank_ids, proposals)
