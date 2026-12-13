@@ -43,7 +43,7 @@ class LCSWorker(BaseSpecWorker):
         self.policy = model_policy(self.model_runner.model.config)
         self.hybrid = HybridDraft(self) if get_spec().speculative_algorithm == "LCSH" else None
         self.block_width, self.stages = (8 if self.hybrid else self.policy.block_width), self.policy.stages
-        self.output_columns = self.block_width + 2 + int(self.hybrid is not None)
+        self.output_columns = self.block_width + 4 + int(self.hybrid is not None)
         self.tail_graphs = {}
         self.speculative_num_draft_tokens = self.block_width
         self.recurrent_decode_steps = self.policy.loops_per_stage
@@ -410,6 +410,8 @@ class LCSWorker(BaseSpecWorker):
             context.length += n
             context.cycles += 1
             context.generated += n
+            context.accepted_drafts += int(host_output[-2 * width + index])
+            context.verified_drafts += int(host_output[-width + index])
             context.req.kv.kv_allocated_len = context.length
         outputs = []
         offset = 0
@@ -462,8 +464,9 @@ class LCSWorker(BaseSpecWorker):
             if self.hybrid:
                 logger.info('LCSH rid=%s variant=%s tail_calls=%d completed_cycles=%d',
                             rid, self.hybrid.variant, context.tail_calls, context.cycles)
-            logger.info('LCS-v2 rid=%s cycles=%d emitted=%d gamma=%.6f',rid,context.cycles,
-                        context.generated,context.generated/max(1,context.cycles))
+            logger.info('LCS-v2 rid=%s cycles=%d emitted=%d gamma=%.6f accepted=%d verified=%d',
+                        rid, context.cycles, context.generated, context.generated/max(1,context.cycles),
+                        context.accepted_drafts, context.verified_drafts)
 
     def forward_batch_generation(self,batch,on_publish=None,pp_proxy_tensors=None):
         if batch.forward_mode.is_extend():

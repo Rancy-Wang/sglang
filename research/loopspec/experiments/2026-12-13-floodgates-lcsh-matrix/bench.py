@@ -1,0 +1,429 @@
+"""One method per child process. The caller binds the paired group to one UUID."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+import uuid
+
+from prompts import MODELS, model_path, render, save, tokenizer
+from safety import HOST, REPO, preflight
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "2026-12-03-lcs-opt-and-6method-2k"))
+import bench_sglang_4methods as previous
+
+
+def params(sampling, limit, stops):
+    return dict(
+        temperature=1.0 if sampling else 0.0,
+        top_k=-1 if sampling else 1,
+        top_p=0.7 if sampling else 1.0,
+        max_new_tokens=limit,
+        stop_token_ids=sorted(stops),
+        ignore_eos=not stops,
+        no_stop_trim=True,
+    )
+
+
+def stream(url, ids, options):
+    rid = uuid.uuid4().hex
+    start = time.perf_counter()
+    events = []
+    out = []
+    final = None
+    with previous.http(
+        url,
+        "/generate",
+        dict(rid=rid, input_ids=ids, stream=True, sampling_params=options),
+    ) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            raw = line[5:].strip()
+            if raw == b"[DONE]":
+                break
+            obj = json.loads(raw)
+            if "error" in obj:
+                raise RuntimeError(obj)
+            final = obj["meta_info"]
+            n = final["completion_tokens"]
+            cur = obj.get("output_ids") or []
+            out = cur if len(cur) == n else out + cur
+            if n != len(out):
+                raise ValueError((rid, len(out), n))
+            if n:
+                events.append((time.perf_counter(), n))
+    if (
+        not events
+        or not final
+        or not final.get("finish_reason")
+        or final["finish_reason"]["type"] not in ("stop", "length")
+        or final.get("num_retractions", 0)
+    ):
+        raise RuntimeError((rid, final))
+    return dict(rid=rid, sent=start, output_ids=out, events=events, meta=final)
+
+
+def counts(method, rows, logs):
+    decoded = sum(len(r["output_ids"]) - 1 for r in rows)
+    if method == "ar":
+        return decoded, 0, 0
+    cycles = accepted = tested = 0
+    for row in rows:
+        if len(row["output_ids"]) == 1:
+            continue
+        rid = re.escape(row["rid"])
+        if method == "loopspec":
+            m = re.search(
+                rf"LoopSpec rid={rid} cycles=(\d+) reused=\d+ restarts=\d+ accepted=\[(\d+), (\d+)\] rejected=\d+ proposed=\[\d+, \d+\] tested=\[(\d+), (\d+)\]",
+                logs,
+            )
+            if not m:
+                raise LookupError(row["rid"])
+            c, a, b, u, v = map(int, m.groups())
+            acc, slots = a + b, u + v
+        elif method in ("lcs", "lcsh-dflash2"):
+            m = re.search(
+                rf"LCS-v2 rid={rid} cycles=(\d+) emitted=(\d+) gamma=[\d.]+ accepted=(\d+) verified=(\d+)",
+                logs,
+            )
+            if not m:
+                raise LookupError(row["rid"])
+            c, emitted, acc, slots = map(int, m.groups())
+            if emitted != len(row["output_ids"]) - 1:
+                raise ValueError((row["rid"], emitted, len(row["output_ids"])))
+        elif method == "dflash2":
+            meta = row["meta"]
+            c, acc, slots = [
+                meta[k]
+                for k in (
+                    "spec_verify_ct",
+                    "spec_num_correct_drafts",
+                    "spec_num_proposed_drafts",
+                )
+            ]
+            if slots != 7 * c:
+                raise ValueError("Unexpected DFlash width")
+        else:
+            raise ValueError(method)
+        if not 0 <= acc <= slots or c <= 0:
+            raise ValueError((c, acc, slots))
+        cycles += c
+        accepted += acc
+        tested += slots
+    return cycles, accepted, tested
+
+
+def http_metrics(rows, batch, method, stats, stops):
+    firsts = [r["events"][0][0] for r in rows]
+    lasts = [r["events"][-1][0] for r in rows]
+    begin = min(r["sent"] for r in rows)
+    start, end = max(firsts), max(lasts)
+
+    def at(t):
+        return sum(max((n for s, n in r["events"] if s <= t), default=0) for r in rows)
+
+    outs = [r["output_ids"] for r in rows]
+    total = sum(map(len, outs))
+    decoded = total - len(rows)
+    t = end - start
+    live = max(0.0, min(lasts) - start) if len(rows) == batch else 0.0
+    whole = total - at(start)
+    tokens = at(min(lasts)) - at(start) if live else 0
+    forward = [r["meta"].get("forward_entry_time") for r in rows]
+    prefill = [r["meta"].get("prefill_finished_time") for r in rows]
+    scheduler = max(prefill) - min(forward) if all(forward + prefill) else None
+    n, acc, verified = stats
+    return dict(
+        output_ids=outs,
+        stop_reasons=["stop" if o[-1] in stops else "length" for o in outs],
+        prefill_s=scheduler,
+        prefill_source="scheduler" if scheduler is not None else "unavailable",
+        ttft_s=start - begin,
+        decode_s=t,
+        e2e_s=end - begin,
+        prompt_tokens=sum(r["meta"]["prompt_tokens"] for r in rows),
+        output_tokens=total,
+        decode_tokens=decoded,
+        whole_decode_tokens=whole,
+        whole_decode_tok_s=whole / t if t else None,
+        unaligned_decode_s=end - min(firsts),
+        live_B_seconds=live,
+        live_B_tokens=tokens,
+        live_B_tok_s=tokens / live if live else None,
+        verify_cycles=None,
+        active_row_cycles=n,
+        accepted_draft_tokens=acc,
+        verified_draft_tokens=verified,
+        accept_rate=acc / verified if verified else None,
+        accept_length=decoded / n if n else None,
+        emit_per_row=decoded / n if n else None,
+        ms_per_cycle=1000 * t / n if len(rows) == 1 and n else None,
+        raw=rows,
+        clock="http-stream",
+        counter_source="scheduler"
+        if method == "dflash2"
+        else "worker"
+        if method != "ar"
+        else "decode",
+    )
+
+
+def service_command(model, method, port, batch, context):
+    draft = Path.home() / "models" / (model + "-DFlash2")
+    if method in ("dflash2", "lcsh-dflash2") and (
+        model != MODELS[0] or not (draft / "config.json").exists()
+    ):
+        raise RuntimeError("Pending DFlash2 training or missing checkpoint")
+    config = SimpleNamespace(
+        python=sys.executable,
+        model=model_path(model),
+        port=port,
+        context_length=context,
+        memory_fraction=0.88,
+        chunked_prefill_size=4096,
+        model_kind="ouro" if model.startswith("Ouro") else "raven",
+        init_mode="position",
+        loopspec_depths=None,
+        draft_model=draft,
+        draft_checkpoint=None,
+    )
+    cmd = previous.build_command(config, method, batch)
+    if method == "dflash2":
+        cmd += [
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            str(draft),
+            "--speculative-dflash-block-size",
+            "8",
+        ]
+    return cmd + ["--enable-metrics"]
+
+
+@contextmanager
+def server(directory, job, method, context):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    cmd = service_command(job["model"], method, port, job["batch"], context)
+    url = f"http://127.0.0.1:{port}"
+    path = directory / "server.log"
+    with path.open("w") as log:
+        proc = subprocess.Popen(
+            cmd, cwd=REPO, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+        )
+    try:
+        save(
+            directory / "launch.json",
+            dict(command=cmd, pid=proc.pid, host=HOST, uuid=job["uuid"]),
+        )
+        deadline = time.monotonic() + 1200
+        while True:
+            if proc.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError(("Server failed", proc.returncode, path))
+            if "The server is fired up and ready to roll!" in path.read_text(
+                errors="replace"
+            ):
+                with previous.http(url, "/get_server_info", timeout=30) as response:
+                    save(directory / "info.json", json.load(response))
+                break
+            time.sleep(1)
+        with path.open(errors="replace") as logs:
+
+            def run(ids, limit, stops):
+                opts = params(job["sampling"], limit, stops)
+                with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+                    rows = list(pool.map(lambda x: stream(url, x, opts), ids))
+                text = logs.read()
+                for attempt in range(101):
+                    try:
+                        stats = counts(method, rows, text)
+                        break
+                    except LookupError:
+                        if attempt == 100:
+                            raise
+                        time.sleep(0.02)
+                        text += logs.read()
+                return http_metrics(rows, job["batch"], method, stats, stops)
+
+            yield run
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=90)
+            except subprocess.TimeoutExpired:
+                if proc.poll() is None and os.getpgid(proc.pid) == proc.pid:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=30)
+
+
+@contextmanager
+def engine(directory, job, method, length, capacity):
+    if not method.startswith(("fg-", "ref-")):
+        with server(directory, job, method, capacity) as run:
+            yield run
+        return
+    import torch
+    from check_assets import paths
+    from sglang.srt.speculative.floodgates.runner import FloodgatesRunner
+    from reference import Reference
+
+    if torch.cuda.device_count() != 1 or str(
+        torch.cuda.get_device_properties(0).uuid
+    ).lower().removeprefix("gpu-") != job["uuid"].lower().removeprefix("gpu-"):
+        raise RuntimeError("CUDA UUID mismatch")
+    target, draft = paths(job["model"])
+    kind, mode = method.split("-")
+    b = job["batch"]
+    torch.manual_seed(0)
+    with torch.no_grad():
+        if kind == "ref":
+            ref = Reference(target, draft, b, length, capacity, job["sampling"], mode)
+        else:
+            fg = FloodgatesRunner(
+                target,
+                draft,
+                batch=b,
+                capacity=capacity,
+                sampling=job["sampling"],
+                seed=0,
+            )
+            fg.prepare(mode, length)
+
+        def run(ids, limit, stops):
+            if len(ids) != b:
+                raise ValueError("Unexpected partial cohort")
+            if kind == "ref":
+                result = ref.generate(ids, limit, stops)
+            else:
+                result = fg.generate(ids, mode, max_new_tokens=limit, stop_ids=stops)
+            result["clock"] = "engine"
+            return result
+
+        yield run
+
+
+def validate(result, ids, stops, limit):
+    outs = result["output_ids"]
+    if (
+        len(outs) != len(ids)
+        or sum(map(len, ids)) != result["prompt_tokens"]
+        or sum(map(len, outs)) != result["output_tokens"]
+    ):
+        raise ValueError("Input or output length changed")
+    for out in outs:
+        if (
+            not out
+            or len(out) > limit
+            or stops.intersection(out[:-1])
+            or (len(out) < limit and out[-1] not in stops)
+        ):
+            raise ValueError(("Stop mismatch", out[-4:], len(out), limit))
+    result.setdefault("whole_decode_tokens", result["decode_tokens"])
+    result.setdefault("unaligned_decode_s", result["decode_s"])
+    dt = result["unaligned_decode_s"]
+    result["unaligned_decode_tok_s"] = result["decode_tokens"] / dt if dt else None
+    if result["decode_tokens"] and (not result["active_row_cycles"] or not dt):
+        raise ValueError("Missing decode counters")
+    if not 0 <= result["accepted_draft_tokens"] <= result["verified_draft_tokens"]:
+        raise ValueError("Inconsistent draft counts")
+
+
+def measure(job_dir, method):
+    job = json.loads((job_dir / "job.json").read_text())
+    if (
+        job["host"] != HOST
+        or job["uuid"] != os.environ["CUDA_VISIBLE_DEVICES"]
+        or method not in job["methods"]
+    ):
+        raise RuntimeError("Mismatched method or lease")
+    directory = job_dir / method
+    directory.mkdir(exist_ok=True)
+    if job["stage"] == "main":
+        from dispatch import require_gate
+
+        require_gate(job["env"])
+    cases = json.loads((job_dir / "cases.json").read_text())
+    max_len = max(len(row["input_ids"]) for case in cases for row in case["rows"])
+    # MT-Bench needs additional room for the AR answer and second question.
+    if any(c["dataset"] == "MT-Bench" for c in cases):
+        max_len = max(max_len, 2048)
+    cap = max(512, ((max_len + job["limit"] + 127) // 64) * 64)
+    if job["model"] == MODELS[2] and cap > 4096:
+        raise RuntimeError("Huginn context overflow")
+    preflight(directory, job["uuid"], job["env"])
+    if method == "window":
+        subprocess.run(
+            [
+                sys.executable,
+                str(HERE / "test_hybrid.py"),
+                "--cuda",
+                "--checkpoint",
+                str(Path.home() / "models" / (MODELS[0] + "-DFlash2")),
+            ],
+            check=True,
+        )
+        save(directory / "done.json", dict(ok=True))
+        return
+    batch = job["batch"]
+    with engine(directory, job, method, max_len, cap) as run:
+        warm = [r["input_ids"] for r in cases[0]["rows"]]
+        run(warm, min(32, job["limit"]), set())
+        if any(c["dataset"] == "MT-Bench" for c in cases) and method == "ar":
+            tok = tokenizer(job["model"])
+        for i, case in enumerate(cases):
+            stops = set(case["stops"])
+            for turn in range(1 + int(case["dataset"] == "MT-Bench")):
+                rows = case["rows"]
+                if turn:
+                    path = job_dir / f"history-{i}.json"
+                    if method == "ar" and not path.exists():
+                        first = json.loads((directory / f"{i}-0-0.json").read_text())[
+                            "output_ids"
+                        ]
+                        save(
+                            path,
+                            [
+                                render(tok, job["model"], r["turns"], out)
+                                for r, out in zip(rows, first, strict=True)
+                            ],
+                        )
+                    rows = json.loads(path.read_text())
+                ids = [r["input_ids"] for r in rows]
+                if len(ids) != batch or max(map(len, ids)) + job["limit"] + 16 > cap:
+                    raise ValueError("No truncation or padding permitted")
+                for rep in range(job["repeats"]):
+                    dst = directory / f"{i}-{turn}-{rep}.json"
+                    if dst.exists():
+                        continue
+                    r = run(ids, job["limit"], stops)
+                    validate(r, ids, stops, job["limit"])
+                    save(
+                        dst,
+                        dict(
+                            **r,
+                            method=method,
+                            dataset=case["dataset"],
+                            index=i,
+                            turn=turn,
+                            rep=rep,
+                            uuid=job["uuid"],
+                            host=HOST,
+                        ),
+                    )
+    save(directory / "done.json", dict(ok=True))
+
+
+if __name__ == "__main__":
+    measure(Path(sys.argv[1]), sys.argv[2])

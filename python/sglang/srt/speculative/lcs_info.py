@@ -37,6 +37,8 @@ class Context:
     private_slots: object = None
     head_width: int = 1
     tail_calls: int = 0
+    accepted_drafts: int = 0
+    verified_drafts: int = 0
 
 
 class RequestBank:
@@ -523,6 +525,10 @@ class CycleGraph:
                 & (rejected == self.pivot)
                 & (self.chain[:, 0] == correction)
             )
+        # Preserve the verifier's raw prefix, excluding its correction/bonus.
+        # The published prefix below can be shorter, e.g. at an accepted EOS.
+        raw_accepted = count - 1
+        raw_verified = self.width - 1
         # Exact stop/length clipping BEFORE publishing any KV slots.
         eos = self.bank.eos[self.bank_ids]
         stop = (output[:, :, None] == eos[:, None, :]).any(-1)
@@ -624,7 +630,10 @@ class CycleGraph:
         self.output, self.counts = output, count
         self.correction = correction
         # One owned copy suffices for IDs, lengths and acceptance counts.
-        self.packed = torch.cat((output.flatten(), self.new_lengths, count, next_width)) if hybrid is not None else torch.cat((output.flatten(), self.new_lengths, count))
+        columns = (output.flatten(), self.new_lengths, count)
+        if hybrid is not None:
+            columns += (next_width,)
+        self.packed = torch.cat((*columns, raw_accepted, raw_verified))
         # Relay the last actually emitted token, including an EOS/length clip.
         bonus = self.last(output, (count - 1).clamp_min(0))
         self.relay = torch.stack((bonus, self.new_lengths))

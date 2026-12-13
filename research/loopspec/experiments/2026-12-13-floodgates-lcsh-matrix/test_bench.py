@@ -1,0 +1,122 @@
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("ROOT", tempfile.gettempdir())
+os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
+from bench import counts, http_metrics, params, validate
+from reference import check_reference, official_rows, clip
+from safety import inventory
+
+
+class Contract(unittest.TestCase):
+    def test_counts(self):
+        rows = [
+            dict(
+                rid="X",
+                output_ids=[0, 1, 2, 3],
+                meta=dict(
+                    spec_verify_ct=2,
+                    spec_num_correct_drafts=1,
+                    spec_num_proposed_drafts=14,
+                ),
+            )
+        ]
+        self.assertEqual(counts("ar", rows, ""), (3, 0, 0))
+        self.assertEqual(
+            counts(
+                "lcs",
+                rows,
+                "LCS-v2 rid=X cycles=2 emitted=3 gamma=1.500000 accepted=2 verified=3",
+            ),
+            (2, 2, 3),
+        )
+        self.assertEqual(
+            counts(
+                "loopspec",
+                rows,
+                "LoopSpec rid=X cycles=4 reused=1 restarts=0 accepted=[2, 1] rejected=1 proposed=[5, 1] tested=[4, 1]",
+            ),
+            (4, 3, 5),
+        )
+        self.assertEqual(counts("dflash2", rows, ""), (2, 1, 14))
+        with self.assertRaises(ValueError):
+            counts(
+                "lcsh-dflash2",
+                rows,
+                "LCS-v2 rid=X cycles=2 emitted=3 gamma=1.5 accepted=2 verified=1",
+            )
+
+    def test_windows(self):
+        rows = [
+            dict(
+                events=[(1.0, 1), (2.0, 2), (4.0, 3)],
+                sent=0,
+                output_ids=[3, 4, 2],
+                meta=dict(prompt_tokens=2),
+            ),
+            dict(
+                events=[(3.0, 1), (3.5, 2), (5.0, 3), (6.0, 4)],
+                sent=0,
+                output_ids=[3, 4, 5, 6],
+                meta=dict(prompt_tokens=1),
+            ),
+        ]
+        r = http_metrics(rows, 2, "ar", (5, 0, 0), {2})
+        validate(r, [[4, 5], [6]], {2}, 4)
+        self.assertEqual(r["whole_decode_tokens"], 4)
+        self.assertEqual(r["live_B_tokens"], 2)
+        self.assertEqual(r["live_B_seconds"], 1)
+        self.assertEqual(r["decode_tokens"], 5)
+        self.assertEqual(r["accept_length"], 1.0)
+        self.assertEqual(r["unaligned_decode_tok_s"], 1.0)
+        self.assertIsNone(r["prefill_s"])
+        self.assertEqual(clip([1, 2, 3], {2}, 8), [1, 2])
+        self.assertEqual(params(True, 128, {2})["top_p"], 0.7)
+        self.assertEqual(params(False, 128, set())["top_k"], 1)
+
+    def test_idle(self):
+        g = "0, GPU-0, 0, 0\n1, GPU-1, 4, 0\n2, GPU-2, 9, 0\n3, GPU-3, 0, 1"
+        with (
+            patch("safety.HOST", "test"),
+            patch("safety.command", side_effect=[g, "GPU-0, 16, 0"]),
+        ):
+            self.assertEqual(inventory()["idle"], ["GPU-1"])
+
+    @unittest.skipUnless(
+        "--official" in sys.argv or os.environ.get("CHECK_REFERENCE"),
+        "only on the pinned remote",
+    )
+    def test_official(self):
+        import torch
+
+        ops = check_reference()
+        # Width 0 and short rows force a p-only bonus. Last row rejects
+        # at slot 0. Verify that no next row can leak past its prefix.
+        d = torch.zeros((5, 3), dtype=torch.long)
+        q = torch.nn.functional.one_hot(d, 3).float()
+        p = torch.nn.functional.one_hot(
+            torch.tensor(
+                [[1, 0, 0, 0], [0, 2, 0, 0], [0, 0, 1, 0], [0, 0, 0, 2], [1, 0, 0, 0]]
+            ),
+            3,
+        ).float()
+        n, y = official_rows(
+            ops, p, d, q, torch.tensor([0, 1, 2, 3, 3]), torch.full((5, 3), 0.4)
+        )
+        self.assertEqual(n.tolist(), [0, 1, 2, 3, 0])
+        self.assertEqual(y.tolist(), [1, 2, 1, 2, 1])
+        from sglang.srt.speculative.floodgates.sampling import nucleus
+
+        logits = torch.randn(64, 512).bfloat16()
+        torch.testing.assert_close(
+            nucleus(logits), ops.probs_cand(logits, 1.0, 0.7, 0)[0]
+        )
+        self.assertEqual(check_reference().__file__, ops.__file__)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[x for x in sys.argv if x != "--official"])

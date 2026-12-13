@@ -61,3 +61,25 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。本地 compileall、CPU 分布和前驱测试、diff。远端无卡导入及真实 selector、卷积和 checkpoint 检查，空卡时做真实滑窗差分和双模式服务验收。GPU 阻塞时不开始主表。
 
 - 1B 第 1/10 轮候选按计划落地。命令 python3 -m compileall -q、uvx --offline ruff check --isolated --select F,E9 以及 uv run --no-project --offline --with torch --with safetensors python test_hybrid.py、git diff --check 均 0。已测 CPU 合成已知头、条件分布、首拒绝和残差，真实权重与 CUDA 待测。16:02:52 UTC A10/A11/A12 仍无空卡，A13 空进程的 GPU5/6 仍为 9/11 MiB，不认领。
+
+- 1B 首轮代码 273664ee8ce25ec3be0ebad46e4f06bb02ad7b08，本地、origin 与 A10 一致。push / pull --ff-only / 核对导入均 0。A10 PID 2502594，CUDA_VISIBLE_DEVICES="" TORCH_COMPILE_DISABLE=1 $PY $D/test_hybrid.py --checkpoint /homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2，ROOT/logs/1b-1-cpu.{log,exit} exit 0。实权重十个卷积和 16 路条件选择器通过，transformers 提示 use_fope 未识别。CPU 参考禁用编译，GPU 不继承该设置。尚未执行 test_hybrid.py --cuda 或吞吐验收。
+
+## 1C 第 1/10 轮（修改前）
+
+1. 目的。统一 SGLang 服务、原生离线 Floodgates 和官方对照的输入、停止和指标。
+2. 步骤。冻结模板与 prompt IDs，先验证 full-depth AR，再跑同 UUID 的各方法、参考、短样本和 2K 对齐。用户已明确 B1 Sampling 用原生，B2/4/8/16 在只读官方批引擎外接官方采样算子，作为扩展参考单列，通过方可进主表。
+3. 范围。本目录 prompts.py、reference.py、bench.py、验收和测试脚本。无官方源码更改。
+4. 标准。四模型七集两模式全覆盖，交叉核对原始计数和截断，正确性与性能按总计划逐项配对，缺一项不放行。
+5. 风险。按波次和逐行计数不同，服务排队和 HTTP 传输、EOS 和 bonus 截断、扩展参考分布与代价、异步图的计时边界可能影响公平性。分列条件、诊断与实测。
+6. 验证。本地静态和合成测试，远端 CPU 全集模板、官方采样与打包边界检查。GPU 预检、AR 首差、CUDA 滑窗、短样本、回滚、统计、一卡多次预热后配对，未通过前禁止正式主表。16:07 UTC 复查四机均无合格卡。
+
+## 1B 第 2/10 轮（修改前，与 1C 首轮共同验收）
+
+1. 目的。tokenizer_manager 的 spec_num_proposed_drafts 是名义上限，且实际输出已做 EOS 截断，需要 LCS/LCSH 原始计数。
+2. 步骤。增加裁剪前 count-1 和实际 width-1 两列，沿用原有单次 readback，按完成 phase 的请求累计到结束日志。保持原始 meta 以交叉核对。
+3. 范围。lcs_info.py Context、finish 和 lcs_worker.py output_columns、publish 与结束日志。1C bench 三种服务统计来源分别解析。
+4. 标准。0 ≤ 接受数 ≤ 实际送验数，保留验证次数、实际输出和名义容量。handoff 是最后的 correction，单独于可延长块的 slots，不作为独立草稿计数。
+5. 风险。dummy 行、phase 和末尾 EOS 截断，原回传 layout 变更。新列只追加在尾部，不能改变输出和释放语义。
+6. 验证。compileall、合成日志和宽度边界测试、已有 test_hybrid，GPU 冒烟时核对计数，无新增 device 同步。
+
+- 1B 2/10 与 1C 1/10 本地候选。新增 prompts.py / reference.py / bench.py / safety.py / test_bench.py。python3 -m compileall -q、uvx --offline ruff check --isolated --select F,E9、uv run --offline --no-project --with torch --with safetensors python test_bench.py -v 和 test_hybrid.py、git diff --check 均 0。合成计数、不同 TTFT/EOS 活跃窗口、GPU 占用判定三测通过，官方算子只在远端实测。服务端从各请求 forward_entry 至 prefill_finished 记 prefill，缺失为 null，TTFT 单列。whole 从最晚首流事件算至最后完成并扣去起点已产出 token，unaligned 从最早首流算至最后完成取全部 decode tokens，live 从最晚首流算至第一行完成。离线引擎以 prefill 同步结束为起点。16:12:50 UTC 全卡复查无合格卡。
