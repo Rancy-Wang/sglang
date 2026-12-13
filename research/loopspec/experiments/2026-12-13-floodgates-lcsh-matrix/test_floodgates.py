@@ -15,7 +15,7 @@ sys.path.insert(
 )
 from floodgates.checkpoint import validate
 from floodgates.runner import FloodgatesRunner
-from floodgates.sampling import allocation, draw, nucleus, pack, verify
+from floodgates.sampling import allocation, draw, nucleus, pack, target_nucleus, verify
 
 
 class SamplerTest(unittest.TestCase):
@@ -89,6 +89,27 @@ class SamplerTest(unittest.TestCase):
         )
         self.assertEqual(n.tolist(), [1, 0])
         self.assertEqual(extra.tolist(), [1, 2])
+
+    def test_ar_tied_cutoff_residual(self):
+        count = 20000
+        logits = torch.zeros(2 * count, 5)
+        p = target_nucleus(logits[:1])[0]
+        self.assertEqual(p.tolist(), [0.25, 0.25, 0.25, 0.25, 0.0])
+        q = nucleus(logits[:count])[:, None, :]
+        d = draw(q)
+        n, last = verify(
+            logits,
+            torch.arange(2 * count).view(-1, 2),
+            torch.ones(count, dtype=torch.long),
+            d,
+            q,
+        )
+        self.assertTrue(torch.equal(n.bool(), d[:, 0] != 4))
+        self.assertFalse((last == 4).any())
+        out = torch.where(n.bool(), d[:, 0], last)
+        torch.testing.assert_close(
+            out.bincount(minlength=5) / count, p, atol=0.012, rtol=0
+        )
 
     def test_refuse_wrong_target(self):
         with tempfile.TemporaryDirectory() as t:

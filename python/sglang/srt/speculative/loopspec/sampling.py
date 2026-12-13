@@ -45,6 +45,18 @@ def processed_logits(logits, contexts, lanes):
     return values
 
 
+def _torch_nucleus_only(params, vocab):
+    if not all(p.top_k >= vocab and not p.min_p and p.top_p < 1 for p in params):
+        return False
+    from sglang.srt.runtime_context import get_exec
+
+    try:
+        return get_exec().kernel.sampling_backend == "pytorch"
+    except ValueError:
+        # The standalone reference has no published server context.
+        return False
+
+
 def batch_probabilities(values, params):
     """Scalar probabilities() semantics, including its joint support cutoff."""
     temperature, top_k, top_p, min_p = torch.tensor(
@@ -52,6 +64,10 @@ def batch_probabilities(values, params):
         device=values.device, dtype=torch.float32,
     ).unbind(1)
     probs = (values.float() / temperature[:, None]).softmax(-1)
+    if _torch_nucleus_only(params, probs.shape[-1]):
+        from sglang.srt.layers.sampler import top_p_normalize_probs_torch
+
+        return top_p_normalize_probs_torch(probs, top_p)
     ordered = probs.sort(descending=True).values
     k_index = (top_k.long() - 1).clamp(0, probs.shape[1] - 1)
     cutoff = torch.where(top_k < probs.shape[1], ordered.gather(1, k_index[:, None])[:, 0], 0.0)
@@ -195,6 +211,8 @@ def probabilities(logits, params, output_ids, stop_ids):
         logits[list(stop_ids)] = -torch.inf
     if params.top_k == 1 or params.temperature == 0:
         return torch.nn.functional.one_hot(logits.argmax(), logits.numel()).float()
+    if _torch_nucleus_only([params], logits.numel()):
+        return batch_probabilities(logits[None], [params])[0]
     probs = (logits / params.temperature).softmax(-1)
     sorted_probs = probs.sort(descending=True).values
     cutoff = torch.zeros((), device=probs.device)

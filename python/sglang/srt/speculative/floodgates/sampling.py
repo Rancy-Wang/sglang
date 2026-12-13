@@ -4,15 +4,30 @@ import torch
 
 
 def nucleus(logits, top_p=0.7):
-    """Use the full vocabulary and retain ties at the LoopSpec cutoff."""
+    """Official draft q, retaining every token tied at the cutoff."""
     probs = logits.float().softmax(-1)
     if top_p == 1:
         return probs
     ordered = probs.sort(dim=-1, descending=True).values
-    rank = (ordered.cumsum(-1) < top_p).sum(-1, keepdim=True)
-    cutoff = ordered.gather(-1, rank.clamp_max(probs.shape[-1] - 1))
+    rank = ((ordered.cumsum(-1) - ordered) < top_p).sum(-1, keepdim=True)
+    cutoff = ordered.gather(-1, rank - 1)
     kept = probs.masked_fill(probs < cutoff, 0)
     return kept / kept.sum(-1, keepdim=True)
+
+
+def target_nucleus(logits, top_p=0.7):
+    """Match the SGLang PyTorch AR backend, including ties and equality.
+
+    Its sorted-prefix support may cut through a group of equally likely
+    tokens. Keeping all the ties here would change p, even with perfect q.
+    """
+    probs = logits.float().softmax(-1)
+    if top_p == 1:
+        return probs
+    ordered, ids = probs.sort(dim=-1, descending=True)
+    ordered.masked_fill_(ordered.cumsum(-1) - ordered > top_p, 0)
+    ordered.div_(ordered.sum(-1, keepdim=True))
+    return torch.zeros_like(probs).scatter_(-1, ids, ordered)
 
 
 def draw(probs):
@@ -70,7 +85,7 @@ def verify(logits, indices, widths, drafts, proposals=None, uniforms=None):
         n = accept.long().cumprod(1).sum(1)
         return n, pred.gather(1, n[:, None]).squeeze(1)
 
-    p = nucleus(logits)
+    p = target_nucleus(logits)
     pd = p[indices[:, :-1], drafts]
     qd = proposals.gather(-1, drafts.unsqueeze(-1)).squeeze(-1)
     if uniforms is None:

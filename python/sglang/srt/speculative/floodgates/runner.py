@@ -11,7 +11,7 @@ from time import perf_counter
 import torch
 
 from .checkpoint import load_stack
-from .sampling import allocation, draw, nucleus, pack, verify
+from .sampling import allocation, draw, nucleus, pack, target_nucleus, verify
 
 
 class FloodgatesRunner:
@@ -69,7 +69,7 @@ class FloodgatesRunner:
         # With zero budget every row samples only its target bonus.
         if plain or budget == 0:
             n = torch.zeros_like(s.Lc)
-            last = draw(nucleus(logits)) if self.sampling else logits.argmax(-1)
+            last = draw(target_nucleus(logits)) if self.sampling else logits.argmax(-1)
         else:
             n, last = verify(logits, indices, widths, self.tokens, self.q)
         self.result[:, 0].copy_(n)
@@ -165,7 +165,9 @@ class FloodgatesRunner:
         start = perf_counter()
         self.active.fill_(True)
         logits = self.s.prefill(prompts)
-        self.s.y.copy_(draw(nucleus(logits)) if self.sampling else logits.argmax(-1))
+        self.s.y.copy_(
+            draw(target_nucleus(logits)) if self.sampling else logits.argmax(-1)
+        )
         outputs = [[t] for t in self.s.y.tolist()]
         active = [row[0] not in stops and max_new_tokens > 1 for row in outputs]
         if not all(active):

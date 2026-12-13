@@ -18,7 +18,7 @@ from sglang.srt.layers.sampler import (
 )
 from sglang.srt.managers.schedule_batch import Req
 from sglang.srt.model_executor.runner_utils.pool import borrow_graph_pool
-from sglang.srt.runtime_context import get_spec
+from sglang.srt.runtime_context import get_exec, get_spec
 from sglang.srt.speculative.spec_utils import sample_simulated_acc_len
 from sglang.srt.utils import is_cuda, is_hip, is_musa, is_npu
 
@@ -1149,6 +1149,18 @@ def build_speculative_verify_target_probs(
         sampling_info.temperatures, draft_token_num, dim=0
     )
     scaled_logits = next_token_logits / expanded_temperature
+    if need_top_p and not need_top_k:
+        try:
+            torch_backend = get_exec().kernel.sampling_backend == "pytorch"
+        except ValueError:
+            torch_backend = False  # offline helpers have no server context
+        if torch_backend:
+            # Pure top-p must match the AR backend at ties, even when
+            # FlashInfer happens to be installed on this host.
+            top_ps = sampling_info.top_ps.repeat_interleave(draft_token_num, dim=0)
+            return top_p_normalize_probs_torch(
+                scaled_logits.float().softmax(-1), top_ps
+            ).view(bs, draft_token_num, -1)
     sparse_topk_applied = False
 
     if use_sparse_topk and need_top_k:

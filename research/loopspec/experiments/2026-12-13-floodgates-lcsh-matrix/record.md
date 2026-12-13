@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。1A 1/10 进行中，1B、1C、2 各 0/10。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 1/10、1B 2/10、1C 5/10、2 3/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -16,7 +16,7 @@
 |M/Ouro-2.6B-Thinking|48×4，Thinking，EOS 2|F/floodgates-Ouro-2.6B-Thinking e6ce91650949c9ebe5641b9e822fa03c3f4bce370f85ccbc1e80ffd6f48cd850|
 |ROOT/assets/Ouro-1.4B-Thinking|24×4，Thinking，EOS 2|ROOT/assets/floodgates/floodgates-Ouro-1.4B-Thinking 022a44ac787d48c329c2e3623e96cb37edb5167491e3a42c49c19fe1bf971d59|
 |M/Huginn-3.5B|R32，Huginn template，65505/65508|F/floodgates-huginn-0125 f63e83940f33a955a6607bb912d88db5e7264e6d1c8b3c1de81103617840f035|
-|M/Raven-Llama-3.2|R32，无模板，原始 completion。config EOS 65505 与 tokenizer 128001 不同，显式记录并配对停止集合|F/floodgates-Recurrent-Llama-3.2-train-recurrence-32 d5577ffd10b773811c47f8874d2edec4874e9c58d95330ad6a9d6287439f2c6c|
+|M/Raven-Llama-3.2|R32，无模板，原始 completion。config EOS 65505 是普通词，按服务实查配对 128001 和 128008，见 1C 5/10|F/floodgates-Recurrent-Llama-3.2-train-recurrence-32 d5577ffd10b773811c47f8874d2edec4874e9c58d95330ad6a9d6287439f2c6c|
 
 ByteDance/Ouro-1.4B-Thinking@3aaa2224253a92ca45cf2e3d427c360e1ef9c93d model SHA256 6730581fd366f6d1689728c61637520228385cdfc17c0b24f19aa840b00565fb，MisakiTaro0414/floodgates@da3c33bd03573f846e53186e7c37e9ef6c438229。两款 Thinking 模板 SHA256 e3578d45da91b4a0515c7654f13ee92380bf835b04c30135543de3dddb817cfc，显式 enable_thinking=True、add_generation_prompt=True，确认 <think>。两款 Ouro 是 LoopFlowDrafter k8 rank64 no_noise/no_state。另两款是 RavenSelfDrafter k12 rank64 shift=true iters=1。
 
@@ -118,3 +118,20 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 ## 1C 第 5/10 轮（修改前）
 
 沿用原六项计划，修正 prompts.py 的 Raven 停止契约并与上述调度候选共同同步。实际服务 patch_recurrent_tokenizer 用 tokenizer EOS 128001 覆盖旧配置 65505，附加停止符为 128008。tokenizers.Tokenizer.from_file 读原词表实证 65505 是普通词 Ġcreek，128001 和 128008 分别是 <|end_of_text|> 和 <|eom_id|>。继续用配置并集会误停。记录原配置值，统一原生停止集，逐项核对词表、重建并读回所有 prompt，严禁改模型目录。
+
+- 1C 4/10、5/10 与 Stage 2 3/10 共用提交 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e。ruff、compileall、test_dispatch.py 8 项、git diff --check、commit、push、pull --ff-only 与三端 SHA 核查均 0。A10 PID 2552421，ROOT/logs/1c-5-cpu.{log,exit}，依次用 $PY 执行 test_dispatch.py -v、test_bench.py --official -v、prompts.py 和 dispatch.py audit exit 0。8+4 测通过。36,416 个首轮 prompt、2K 2048、22 个验收组、120 个主表组，门禁关闭。按实际日志 28 个输入文件哈希汇总到 input-audit.csv。A11 PID 2597743，ROOT/logs/1c-5-parser.{log,exit}，ServerArgs.add_cli_args + parse_args(service_command(...)[3:]) 共 70 个模型、方法和 B 组合 exit 0，仅解析参数。
+- A12 PID 3299714，A13 PID 2535137，$PY $D/dispatch.py dry --cycles 5 --sha 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e，ROOT/logs/pair-dry-3-a1{2,3}.{log,exit} 各 0。共同 tick 179717921–924 均成功，A13 在 920、A12 在 925 缺少对端时各拒绝一轮。16:27:29 UTC 四台 A 系列共 32 卡无合格空卡。X5 16:21:22 仍有计算进程。用户 1.4B 训练任务目录已出现，未发现完成的 DFlash2 导出，禁止替换。
+- Stage 1 实际监控已启动，使用上述已测试 SHA，A12 shell PID 3301127、A13 shell PID 2544265。$PY $D/dispatch.py stage1 --cycles 2160 --sha 5a4d7d7d67896a44fa08b01cdd020a30c42ce99e。ROOT/logs/stage1-watch-1-a12.log 与 ROOT/logs/stage1-watch-1-a13.log，各自退出时才写 .exit。第一共同 tick 179717929（16:28:10 UTC）。每 10 秒双端查询、约 6 小时派工窗口，监控退出前等待在途组。锁、绑定、命令、PID、预检、逐波次结果在 ROOT/stage1/<sha>/。不触碰任何非空卡，未通过完整验收不会启动主表。监控运行时不更新其 NFS checkout。只涉及文字和汇总表的后续提交留在本地和 origin，避免切换在测 SHA。
+- 当前阶段对齐结果见 RESULTS.md。matrix-status.csv 为 120 组计划状态，不含实测速率。仅脚本、CPU 验证和监控通过，性能比较和 CUDA 验收尚待空卡。本轮实际测量有日志和 exit 才能更新为通过。
+
+## 1A 第 2/10 轮、1B 第 3/10 轮（修改前）
+
+- 16:31 UTC 新的分布证据。A10 PID 2564110，ROOT/logs/1a-1-tie.{log,exit} exit 0。$PY 用五个零 logits 和 p=.7 调用 SGLang layers.sampler.top_p_normalize_probs_torch、移植版 nucleus 和 LCS probabilities。前者和 LCS 的归一分布为 [0.25,0.25,0.25,0.25,0]，移植版沿用官方 tie-symmetric 为每项 0.2。虽同为 top-p，不能把它当作舍入。此前 12 次 Stage 1 两端快照均无可用卡，尚无受影响的 GPU 结果。
+1. 目的。保持所选 SGLang PyTorch AR 的目标分布不变，确保所有方法拒绝采样的 p 相同。
+2. 步骤。Floodgates 草稿 q 和官方对照保留官方对称并列语义；prefill、plain、零预算、验证及 bonus 用 SGLang PyTorch 排序前缀。LoopSpec 和 DFlash2 在选中 PyTorch 且仅 top-p 时按同样的 p。LCS 和 LCSH 已按该规则。部署前暂停空闲监控、检查无人占用本任务锁，换成受测 SHA 再启动监控。
+3. 范围。speculative/floodgates/{sampling,runner}.py、speculative/loopspec/sampling.py、speculative/dflash_utils.py、本目录 test_floodgates.py 和跨方法 CPU 差分测试。官方代码与 AR 不动。
+4. 标准。五值反例、概率并列、随机 BF16 对照 AR 全分布，包含首拒绝后的补采、全部接受后的 bonus、零宽与截断。保持其他后端、top-k 联合截断的行为。
+5. 风险。把 proposal 当成 target 会引入残差偏差。全量排序的开销及其与官方 tie 语义的差异分开披露，不能偷换参考。
+6. 验证。本地合成、远端 SGLang 真实 sampler、官方算子、原有 CPU 回归；GPU 实验继续按原计划。未做效率等价声明。
+
+- 1A 2/10 与 1B 3/10 本地 ruff、compileall、uv run --offline --no-project --with torch --with safetensors python test_floodgates.py -v、git diff --check 均 exit 0。6 项通过，新增 20,000 次并列边界下接受、残差和 bonus 测试。旧版两个 stage1-watch-1 监控通过本任务的 pause 标记正常退出，均 matched 31 of 31，exit 0，0 个组认领，确认无在途任务后才允许更新专用 checkout。
