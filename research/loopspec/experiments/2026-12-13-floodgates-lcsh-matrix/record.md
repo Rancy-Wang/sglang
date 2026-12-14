@@ -494,3 +494,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。原共享锁读写互斥有效，生成轻量汇总与哈希，方法点不重复计算。
 5. 风险。避免重复汇总者及不一致的同组绑定，维持已有锁和原始文件。
 6. 验证。复跑第 14 轮检查、独立运维树只读核验、后台发布及本地复算。
+
+### Stage 2 巡检与结算，12 月 14 日 14:18:26 北京时间
+
+- 已完成 6/120 组，16 组运行或等原卡，0 组中断待处理，98 组待领取。已完整测量 63/660 个方法点，含已结算组的 42 个。另有 6 个方法完成了整批部分，尚待尾批。
+- 12 月 14 日 14:18:36 双机巡检。A12 已绑定 14 组，已完成 6 组，组锁 0 个，核实服务占卡 0 张，累计派发 16 次，竞争告警 9 次，自动恢复排队成功 8 次，CPU 清理器记录 0 次。A13 已绑定 8 组，已完成 0 组，组锁 2 个，核实服务占卡 0 张，累计派发 153 次，竞争告警 139 次，自动恢复排队成功 145 次，CPU 清理器记录 56 次。
+- 新结算组逐组核验通过，统计按请求 B 的 whole_decode_tok_s 及本组同卡 AR。Ouro-2.6B HumanEval B=2 greedy（a12 · 0018860f）最快 LCSH-DFlash2 293.99 tok/s，3.15×。Ouro-2.6B HumanEval B=2 sampling（a12 · 70859fd0）最快 Cost 221.74 tok/s，2.42×。Ouro-2.6B MATH-500 B=2 greedy（a12 · 39c78864）最快 LCSH-DFlash2 303.94 tok/s，3.24×。Ouro-2.6B MATH-500 B=2 sampling（a12 · dd758a5b）最快 Fixed 272.92 tok/s，2.95×。
+- 第 15 轮运维版本 122505387f86877e53fbab974d327c268c6ad896。ruff format --check、ruff check、compileall、8 个测试、git diff --check、commit、push、ls-remote、独立运维目录的 pull --ff-only、NFS 只读核验均 exit 0。A12 后台汇总进程 213666 每约 60 秒更新正式目录中的进度。若扫描期间账本推进，会放弃该次快照再取。已验证连续生成的 progress.json 可解包，临时失败不会计入已完成组。A12、A13 的监控、CPU 清理器及原调度均在线，A12 当前 8 卡均有外部进程，A13 空闲候选已由原卡任务持有组锁。
+- 检查本次轻量包 SHA256、120 组与 660 点、已绑定 UUID 不漂移、http-stream、输入哈希、请求及尾批数量、计时和分母、接受长度与接受率、同卡倍率、已完成数据无回退和两份 CSV 共有字段。全部通过。沿用 f4df24412。NFS 快照对应文件 SHA256 为 matrix-status.csv `f7bfd8b50d01ec65c09aeb0a0ba03a4a20857cc429178266ba5206288206c114`，completed-methods.csv `e5230ff8b176101b932071347645def3a90efe4c0f32236d74c7e3bc61eb55a6`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`。
