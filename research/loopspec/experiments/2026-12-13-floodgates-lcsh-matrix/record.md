@@ -762,3 +762,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。两机等长替换反例必须被拒，正式文件通过，全量 30 组原始状态落盘。
 5. 风险。多次读取权重仅在准备和启动时发生，计时区间不变。
 6. 验证。重跑 21/10 的全部命令，检查 NFS 产物及原监控，双机均验证后再推进新增方法。
+
+- 22/10 提交 2f86a40de42699bc9180e9543a2d5416cc801ab9。本地 ruff、compileall、19 项单测、diff、commit、push、ls-remote、A12 独立运维副本 pull --ff-only exit 0。23:44:41 开始两机重跑，test_paper_ouro14 四项均过，paper_ouro14.py --write 两机均 exit 0。验证 9 个 target 文件、7 个导出文件和两种方法五种批量的服务参数。正式目录下 ouro14-dflash2-b0425e9305dc 有双机 verified-*.json 和 base-eligibility.csv（SHA256 76543538d80ffb3c6273d00b05af15ffe78bf27a0b044445ce455513fd9d4d48），30 组中 29 组待绑定，GSM8K Greedy 已绑定 A13 GPU-16632623，待 AR。补测 0/60，不能将离线训练评估或服务命令验证计为实测。
