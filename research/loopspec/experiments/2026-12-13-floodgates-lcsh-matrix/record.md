@@ -643,3 +643,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `6de06a798deb34a5ad1f7d5c005ce16449bd6e39a0b9fd6c0ee98d93947678f4`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `e63e61836d64eef561bf81c21ec5a1a3f96cbfbd39438a3d5987e567bc9852bb`。
 
 - 18:48:26 双机实查第 18 轮补充恢复生效。A13 MATH-500 Greedy B=16 三次、B=8 一次，均为符合要求的启动中断，四次 rearm 均返回 0，B=16 已在 GPU-9fea3133 再派发。A12 补充恢复 0 次。两机原监控与发布进程仍在线，运行 SHA f4df24412。快照 908907ae9 的 HumanEval B=1 Greedy 同卡 164 题 AR、LoopSpec、LCS 各为 45.93、110.45、136.08 tok/s，尚未结算整组。
+
+### Stage 2 双机快照，12 月 14 日 19:36:54 北京时间
+
+- 已完成 6/120 组，18 组执行中或等待原卡，0 组处于中断状态，96 组待领取。共 66/660 个完整方法点，包含结算组的 42 个，另有 17 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 10 组，结算 0 组，累计派发 690 次，竞争告警 652 次，自动恢复 621 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `6de06a798deb34a5ad1f7d5c005ce16449bd6e39a0b9fd6c0ee98d93947678f4`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `5d96fca8241290d02e6ed5f27ddf4a75d364bcb3680f3c8f4d31d27553c32d2f`。
