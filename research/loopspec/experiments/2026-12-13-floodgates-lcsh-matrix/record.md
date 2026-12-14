@@ -432,3 +432,21 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 13:00:31 北京时间快照，9 个组已有 AR 样本，889 个 JSON、1844 请求行。A13 工作用卡在驱动低占用后有外部作业重新接入。主表保留原绑定及已落盘请求，碰撞后立即让卡，等原 UUID 再次空闲。曾短暂出现本任务服务与其他进程同卡，已退出本任务的冲突进程。监控上线时 B=8、16 Greedy 发生竞争，二者该次均未留下计时输出。B=8 Sampling 首段保留 16 个连续批次，最后一批写入在检测到竞争前约 1.4 秒，单凭采样无法排除边界重叠，后续汇总应注明。A13 手工让卡仅对本次核实过的 bench 1732120、1733245、1736734、1738726、1741534 发送 SIGINT，另有一次 preflight 自动阻止。中断时少数本任务 detokenizer 被托管给 PID 1，按本次 launch 进程组、UID、cwd、UUID、命令与 PID 文件描述符确认身份后清理了 1733576、1740206、1743223、1753591。未向任何他人 GPU 进程发信号。
 - 运行监控独立提交 5d90116f6ea1b218afe1081619823e2f23399f76。ruff format/check、compileall、test_watch_claims.py 3 项、git diff --check、commit、push、从已停止的 /homes/ruoxi07/repo/sglang-fg-01a26ffa 执行 git pull --ff-only 均 exit 0，封版工作树不动。双端 watch_claims.py 只读检查 exit 0，确认识别本任务及冲突后启动 --execute，日志 guard-{a12,a13}.log，父 PID 58940、1751021。运行管理仅重新调用封版 dispatch.py main --retry，保留每次失败日志，重试原锁和 GPU；无关错误不自动重试。前几次手动核准的 main --retry 均 exit 0。
 - report.py --main 更新 NFS 账本 exit 0，13:01 Git 同步快照 SHA256 da0a1ec196b34dd319bd50df3e0738dd20d4c0f5b9f756780932348208bd269c，16 组有绑定（A12 和 A13 各 8，含等待原 UUID 组），104 组排队，0/120 完整组。已核对 4 模型、7 集、双模式、660 个方法点，仅两集多 batch。
+
+## Stage 2 第 11 轮（本窗口不限轮，仅独立运维，修改前）
+
+1. 目的。A13 短暂空闲后本任务退出时，早期启动的 detokenizer 偶尔会被托管给 PID 1，单个约占用 1.2 GiB 主机内存，影响长时间运行。
+2. 步骤。独立脚本只检查本用户已孤立的 sglang::detokenizer，必须同时具备本次正式组目录下的服务 stdout、同组任务启动和让卡证据、原启动进程组、会话、UID、环境 UUID、工作目录及父进程已消失。仅在 pidfd 打开后再次核对一致才向该子进程发 TERM。
+3. 范围。仅实验目录的新运维文件和单测，不改任何已部署文件、实验实现、调度与计时。之前已按全部身份条件手工清理一例 1760365。
+4. 标准。不处理任何 scheduler、GPU 进程、仍有父进程或证据不全的对象。保持运维和冻结测量 SHA 分开。
+5. 风险。PID 复用、名称相似、任务重试覆盖 launch.json，任一证据缺失直接跳过。
+6. 验证。本地临时文件及模拟 /proc 测试拒绝其他任务，ruff、compileall 和 diff。仅运维副本 Git 同步，A13 只读检查后运行，复查设备与两端控制器。
+
+- 第 11 轮 compileall、模拟记录检查、git diff --check 通过，ruff check 退出 1，仅报告独立脚本第 5 行未使用的 pathlib.Path。尚未部署。
+## Stage 2 第 12 轮（仅运维静态检查，本窗口不限轮）
+1. 目的。去除 F401。
+2. 步骤。只删除未用导入。
+3. 范围。仅 reap_detokenizer.py 第 5 行。
+4. 标准。无静态错误、行为不变。
+5. 风险。确认 Path 不参与运算。
+6. 验证。复跑 ruff、compileall、test_reap_detokenizer.py、Git 检查和上轮原定 A13 验证。
