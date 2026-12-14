@@ -709,3 +709,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，19 组执行中或等待原卡，0 组处于中断状态，95 组待领取。共 67/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 11 组，结算 0 组，累计派发 965 次，竞争告警 913 次，自动恢复 756 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `f6e88d9d39826863b08aec5fb656d0ff1be3f116d80d80deee7314308abf6550`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `0e4af9fda9b4d5c107d0b9777b3f60b152f8399bde3a8567f4fcbc826f00f8d6`。
+
+- 12 月 14 日 22:13:42 北京时间，A13 轮询 179725762 一次派发三张新空闲卡。Ouro-2.6B-Thinking 的 MBPP Sampling B=1 绑定 GPU-5c246b45，BBH Greedy、Sampling B=1 分别绑定 GPU-16632623、GPU-ed8ecaa8。约 19 秒后均有其他作业进入，三个 AR 启动进程 6334、6407、6409 均有让卡记录并退出 -2，未计为实测完成。22:18:32 复查无 failed.json，22 组已绑定未结算，当时 16 张卡均有其他计算进程。
+- HumanEval B=1 Greedy fg-fixed 批进程 3977823 让卡后原组重试已于 21:13:45 返回 0，21:50 的 dda25c220 收录 164 题，整批吞吐 129.14 tok/s，同卡 2.81 倍。至 22:18:32 A13 另有 153 次启动中断恢复返回 0，17 个已核实的本任务启动残留通过单进程 TERM 释放，A12 两类均为 0。按原 UUID 等待续跑。
+
+### Stage 2 双机快照，12 月 14 日 22:18:20 北京时间
+
+- 已完成 6/120 组，22 组执行中或等待原卡，0 组处于中断状态，92 组待领取。共 67/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 14 组，结算 0 组，累计派发 982 次，竞争告警 931 次，自动恢复 764 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `8a42a64438dcdee491a39e003e2fb46900bc28b8abe576e69a4baaf67ea19c31`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `0e4af9fda9b4d5c107d0b9777b3f60b152f8399bde3a8567f4fcbc826f00f8d6`。
