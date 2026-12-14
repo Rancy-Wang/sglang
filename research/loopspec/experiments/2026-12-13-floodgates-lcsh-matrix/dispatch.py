@@ -11,7 +11,7 @@ import sys
 import time
 import traceback
 
-from campaign import HERE, jobs, key, matrix, nucleus_job, read, run
+from campaign import HERE, jobs, key, matrix, nucleus_job, profile_jobs, read, run
 from prompts import MODELS, ROOT, save
 from report import aggregate, csv_file, paper_report, require_gate
 from safety import HOST, REPO, command, identity, inventory, run_root
@@ -109,6 +109,8 @@ def eligible(base, job, uuid):
             return False
     if job["stage"] == "nucleus":
         return job == nucleus_job()
+    if job["stage"] == "profile":
+        return job in profile_jobs()
     # Greedy align has its own untimed native AR replay at the requested B. This
     # lets its preflight run in parallel with B1 smoke on other free cards.
     # Sampling align and main still require their complete prior evidence.
@@ -159,7 +161,7 @@ def launch(base, env, plan, uuid):
                     result = run(folder, item, env, uuid)
                     if item["stage"] == "main":
                         aggregate(env, True)
-                    elif item["stage"] != "nucleus":
+                    elif item["stage"] not in ("nucleus", "profile"):
                         with lease(base / "aggregate.lock") as writer:
                             if writer:
                                 aggregate(env)
@@ -225,7 +227,13 @@ def watch(args):
                 if writer:
                     save(base / "approval.json", gate)
             aggregate(env, True)
-    plan = [nucleus_job()] if args.mode == "nucleus" else jobs(main)
+    diagnostic = args.mode in ("profile", "nucleus")
+    if args.mode == "profile":
+        plan = profile_jobs()
+    elif args.mode == "nucleus":
+        plan = [nucleus_job()]
+    else:
+        plan = jobs(main)
     if args.mode == "audit":
         from campaign import inputs, DATASETS
 
@@ -249,14 +257,17 @@ def watch(args):
             print("no reviewed gate; main closed", flush=True)
         return
     if args.worker:
-        if args.mode not in ("main", "stage1", "nucleus") or not args.sha:
+        if args.mode not in ("main", "stage1", "nucleus", "profile") or not args.sha:
             raise RuntimeError("No dry-run worker")
         launch(base, env, plan, args.worker)
         return
     if args.retry:
-        if args.mode not in ("main", "stage1", "nucleus") or args.retry not in {
-            key(s) for s in plan
-        }:
+        if args.mode not in (
+            "main",
+            "stage1",
+            "nucleus",
+            "profile",
+        ) or args.retry not in {key(s) for s in plan}:
             raise ValueError("Unknown group")
         folder = base / args.retry
         with lease(base / "locks" / args.retry) as owner:
@@ -282,9 +293,10 @@ def watch(args):
         save(base / ("watch-" + HOST) / "env.json", env)
         rounds = matched = 0
         while not args.cycles or rounds < args.cycles:
-            if (
-                args.mode == "nucleus"
-                and (base / key(plan[0]) / "failed.json").exists()
+            if diagnostic and all(
+                (base / key(j) / "failed.json").exists()
+                or (base / key(j) / "result.json").exists()
+                for j in plan
             ):
                 break
             if (base / "pause").exists() or completed(base, plan):
@@ -330,10 +342,10 @@ def watch(args):
         print("matched", matched, "of", rounds, flush=True)
         if args.mode == "dry" and matched < max(1, rounds - 1):
             raise RuntimeError("Too few matched dual-host snapshots")
-        if args.mode == "nucleus":
+        if diagnostic:
             print("diagnostic complete", completed(base, plan), flush=True)
-            if (base / key(plan[0]) / "failed.json").exists():
-                raise RuntimeError("Check sampling diagnostic log")
+            if any((base / key(j) / "failed.json").exists() for j in plan):
+                raise RuntimeError("Check diagnostic log")
         elif args.mode != "dry":
             result = aggregate(env, main)
             print(
@@ -349,7 +361,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "mode",
-        choices=["dry", "audit", "stage1", "nucleus", "main", "matrix", "paper-check"],
+        choices=[
+            "dry",
+            "audit",
+            "stage1",
+            "nucleus",
+            "profile",
+            "main",
+            "matrix",
+            "paper-check",
+        ],
     )
     parser.add_argument("--cycles", type=int, default=0)
     parser.add_argument("--worker")

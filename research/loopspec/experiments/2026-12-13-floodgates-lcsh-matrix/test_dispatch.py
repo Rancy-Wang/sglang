@@ -27,6 +27,21 @@ from prompts import save
 
 
 class Queue(unittest.TestCase):
+    def test_profile_independent(self):
+        from campaign import profile_jobs
+
+        self.assertEqual([j["batch"] for j in profile_jobs()], [1, 16])
+        self.assertEqual((len(jobs()), len(jobs(True))), (22, 120))
+        with tempfile.TemporaryDirectory() as d:
+            for j in profile_jobs():
+                self.assertTrue(eligible(Path(d), j, "GPU-a"))
+                self.assertNotIn(key(j), {key(g) for g in jobs() + jobs(True)})
+                self.assertEqual(j["datasets"], ["MATH-500"])
+                self.assertEqual(j["methods"][:2], ["ar", "fg-fixed"])
+                self.assertFalse(
+                    eligible(Path(d), dict(j, methods=["fg-fixed"]), "GPU-a")
+                )
+
     def test_nucleus_does_not_sign_evidence(self):
         from campaign import nucleus_job
 

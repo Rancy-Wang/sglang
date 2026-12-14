@@ -97,6 +97,19 @@ def nucleus_job():
     )
 
 
+def profile_jobs():
+    """Isolate the two endpoint batches from every performance table."""
+    return [
+        dict(
+            spec("smoke", MODELS[0], ["MATH-500"], 1, "greedy"),
+            stage="profile",
+            batch=batch,
+            methods=["ar", "fg-fixed"] + extra,
+        )
+        for batch, extra in [(1, []), (16, ["lcs", "lcsh-dflash2"])]
+    ]
+
+
 def jobs(main=False):
     if main:
         return [
@@ -307,6 +320,21 @@ def run(folder, specification, env, uuid):
                 and specification["stage"] != "main"
             ):
                 verify_oracle(sub)
+    if specification in profile_jobs():
+        profiles = {}
+        for method in specification["methods"]:
+            data = read(folder / "full" / method / "0-0-0.json")
+            if not data["diagnostic_only"]:
+                raise RuntimeError("Profile result marked as a timed measurement")
+            profiles[method] = data["kernel_profile"]
+        result = dict(
+            diagnostic=True,
+            issues=[],
+            profiles=profiles,
+            binding=read(folder / "binding.json"),
+        )
+        save(folder / "result.json", result)
+        return result
     if specification == nucleus_job():
         traces = {}
         for method in specification["methods"]:

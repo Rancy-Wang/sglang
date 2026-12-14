@@ -501,6 +501,28 @@ def server(directory, job, method, context, calibration_length):
                         measured["ar_control"] = control
                         measured["ar_control_tok_s"] = control["whole_decode_tok_s"]
                         controls.add(key)
+                if job["stage"] == "profile" and stops:
+                    from kernel_trace import read_trace
+
+                    trace_dir = directory / f"trace-{time.time_ns()}"
+                    trace_dir.mkdir()
+                    config = dict(
+                        output_dir=str(trace_dir),
+                        activities=["GPU"],
+                        with_stack=False,
+                        record_shapes=False,
+                    )
+                    with http(url, "/start_profile", config) as response:
+                        response.read()
+                    try:
+                        with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+                            traced = list(pool.map(lambda x: stream(url, x, opts), ids))
+                    finally:
+                        with http(url, "/stop_profile", {}) as response:
+                            response.read()
+                    save(trace_dir / "requests.json", traced)
+                    measured["kernel_profile"] = read_trace(trace_dir, method)
+                    measured["diagnostic_only"] = True
                 return measured
 
             yield run
@@ -584,6 +606,13 @@ def measure(job_dir, method):
         raise RuntimeError("Mismatched method or lease")
     directory = job_dir / method
     directory.mkdir(exist_ok=True)
+    if job["stage"] == "profile":
+        from campaign import profile_jobs
+
+        if not any(
+            all(job.get(k) == v for k, v in plan.items()) for plan in profile_jobs()
+        ):
+            raise ValueError("Unknown profile configuration")
     if job["stage"] == "main":
         from report import require_gate
 

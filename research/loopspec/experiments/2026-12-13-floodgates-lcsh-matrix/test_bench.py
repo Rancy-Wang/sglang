@@ -13,6 +13,33 @@ from safety import inventory
 
 
 class Contract(unittest.TestCase):
+    def test_decode_profile(self):
+        import json
+        import gzip
+        from kernel_trace import breakdown, read_trace
+
+        def event(name, ts):
+            return dict(cat="kernel", name=name, dur=2.5, ts=ts)
+
+        events = [
+            event("prefill", 1),
+            event("_bsplit_kernel", 2),
+            event("gemm", 6),
+            event("_bsplit_kernel", 9),
+            event("ignored", 15),
+        ]
+        with self.assertRaises(ValueError):
+            breakdown(events, "ar")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            with gzip.open(out / "test.trace.json.gz", "wt") as stream:
+                json.dump(dict(traceEvents=events[::-1]), stream)
+            v = read_trace(out, "fg-fixed")
+            self.assertEqual((v["markers"], v["events"]), (2, 3))
+            self.assertAlmostEqual(v["group_ms"]["gemm"], 0.0025)
+            self.assertAlmostEqual(v["sum_ms"], 0.0075)
+            self.assertAlmostEqual(v["span_ms"], 0.0095)
+
     def test_service_precision_and_calibration(self):
         from bench import MODELS, service_command
         from types import SimpleNamespace

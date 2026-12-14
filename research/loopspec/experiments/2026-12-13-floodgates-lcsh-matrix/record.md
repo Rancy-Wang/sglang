@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 7 轮、1B 第 5 轮、1C 第 13 轮、2 第 7 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 7 轮、1B 第 5 轮、1C 第 14 轮、2 第 7 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -363,3 +363,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 12:08 在 A12 仅 CPU 运行 triton.compile(ASTSource, GPUTarget("cuda",80,32))，7 槽的合并图 Q_ROWS=1、7、8 及 _commit_verified_tail 各自生成 sm80 cubin，exit 0。此为编译检查，不代表 GPU 正确性。A13 在 CUDA_VISIBLE_DEVICES 置空的 CPU 环境用 ServerArgs.add_cli_args 解析全部 42 种实际模型、方法、B 的启动选项，exit 0（ROOT/logs/cli-203016a32.log）。两款 Ouro 原生服务均记录真实最长提示 calibration_length=147。未额外请求。
 - 12:13 3466201c6 已完成 15/22 组，10 通过，5 未通过。两种 FG 的 Greedy 20 点全部实测齐全，包括原卡恢复的 B2。HTTP 整批加速 1.767–3.703 倍，中位吞吐比 1.766–3.579。对官方接受长度相对差 −2.017% 至 +2.573%，接受率差 −1.806 至 +3.909 个百分点。B1、4、8、16 的超限分差、时钟分解和 LCSH 问题见 RESULTS.md。Raven 和 Huginn 的分布检验最低 p 值分别为 0.029、0.234。汇总 130 行、完整组分集 379 行，后者 SHA256 9a3c587930cdf1ec1ef3a9e0ae389da9cc1288e296630bf7a3307384180ca0d4。
 - 203016a32 已完成首个七集 Greedy 组 Ouro-1.4B，四模型 AR 与双 FG Greedy 首差均未越限。当前汇总 16 行，完整组分集 35 行，后者 SHA256 8e3980877aa75aaea2e5fc45402acf7061af28c8ddbd6626162e461927703b19。全部抽取检查同卡、时钟、请求摘要、输出头选项及校准长度，exit 0。
+
+## 1C 第 14 轮（本窗口不限轮） 原生解码内核分解
+
+1. 目的。原生验证 CUDA 事件与官方校准的耗时比在 3466201c6 的 20 个点为 0.923 至 1.241。需要区分各类内核以及窗口外的开销，避免仅由官方独立引擎绝对吞吐推断服务瓶颈。
+2. 步骤。使用相同的 SGLang 服务配置，Ouro-2.6B-Thinking 的 MATH-500 首批 B=1、16，先运行 AR，再运行原生 Fixed，B16 兼查 LCS 和 LCSH。暖机和前检后，通过服务的 /start_profile、/generate、/stop_profile 采集 GPU 事件，保留原始 trace，汇总解码区间。只在原 checkout 全部退出后同步。
+3. 范围。实验 campaign.py、bench.py、dispatch.py、独立内核汇总模块及测试。仅新增独立诊断模式，不变更生产算子与标准计划。
+4. 标准。两组通过现有 UUID 锁、同卡证明与原始服务请求，能区分 GEMM、注意力及其余占用。只报内核时长及定义，不将 profiler 下的速度计入任何验收。原 22、120 组不变。
+5. 风险。CUPTI 可能不可用，GPU trace 可能很大。按一次短请求限制，保留原始异常。按解码专属标记裁剪的时间不含最初和末尾少量工作，内核可能重叠，不把各内核时间之和当作墙钟耗时。
+6. 验证。本地 ruff、compileall、test_bench.py、test_dispatch.py、git diff --check，验证没有标记时明确失败，汇总保留精度。新实验提交经 Git 同步，双机 dispatch.py audit 和 profile --sha，独立 SHA 仅在 ROOT/stage1 归档。203016a32 继续执行，不跨版本调取主表验收数据。
+
+- 1C 第 14 轮本地 ruff format/check --isolated --select F,E9、compileall、git diff --check、test_dispatch.py 15 项、test_bench.py 10 项（远端 1 项跳过）、dispatch.py matrix 及账本无差异均 exit 0。203016a32 截至 12:17 四模型 Greedy 冒烟均通过，A12/A13 双监控继续在线，旧 3466201c6 受 1.4B 分布失败阻塞，无剩余可派任务。
