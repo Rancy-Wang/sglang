@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 os.environ.setdefault("ROOT", tempfile.gettempdir())
 os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
-from campaign import MODELS, jobs, key, bind, split, read, run
+from campaign import MODELS, jobs, key, bind, split, read, run, matrix, spec
+from safety import run_root, NFS
 from dispatch import lease, pair_valid, eligible, mailbox
 from report import (
     audit_greedy,
@@ -19,6 +20,8 @@ from report import (
     reduce_rows,
     require_gate,
     table,
+    paper_report,
+    aggregate,
 )
 from prompts import save
 
@@ -37,24 +40,67 @@ class Queue(unittest.TestCase):
             x["batch"]
             for x in plan
             if x["model"] == MODELS[0]
-            and x["datasets"] == ["AIME25"]
+            and x["datasets"] == ["MATH-500"]
             and not x["sampling"]
         ]
         self.assertEqual(sizes, [1, 2, 4, 8, 16])
+        self.assertTrue(
+            all(
+                j["datasets"] == ["2K", "MATH-500", "HumanEval"]
+                for j in jobs()
+                if j["stage"] == "align"
+            )
+        )
+        for row in matrix():
+            self.assertEqual(
+                row["full_batches"] * row["batch"] + row["tail_rows"],
+                row["source_rows"],
+            )
+            if row["dataset"] not in ("MATH-500", "HumanEval"):
+                self.assertEqual(row["batch"], 1)
+        with self.assertRaises(ValueError):
+            spec("main", MODELS[0], ["AIME25"], 2, "sampling")
+
+    def test_paper_directory(self):
+        sha = "a" * 40
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("safety.PAPER", Path(root).resolve()),
+            patch("safety.HOST", "a12"),
+            patch("safety.command", return_value=NFS + " nfs4") as remote,
+        ):
+            path = run_root(sha, True)
+            self.assertEqual(path, Path(root).resolve() / sha)
+            paper_report(path, [], approved=False)
+            self.assertEqual(
+                len((path / "matrix-status.csv").read_text().splitlines()), 121
+            )
+            self.assertIn("0/120", (path / "RESULTS.md").read_text())
+            with self.assertRaises(RuntimeError):
+                run_root("../other", True)
+            with self.assertRaises(FileNotFoundError), patch("report.ROOT", Path(root)):
+                aggregate(dict(sha=sha), True)
+            with patch("report.require_gate", return_value={}):
+                aggregate(dict(sha=sha), True)
+            self.assertIn("queued", (path / "matrix-status.csv").read_text())
+            remote.return_value = "/dev/nvme0n1 ext4"
+            with self.assertRaises(RuntimeError):
+                run_root(sha, True)
 
     def test_tail_binding(self):
         j = next(
-            j for j in jobs(True) if j["datasets"] == ["AIME25"] and j["batch"] == 16
+            j for j in jobs(True) if j["datasets"] == ["MATH-500"] and j["batch"] == 16
         )
         with (
             tempfile.TemporaryDirectory() as root,
-            patch("campaign.inputs", return_value=list(range(30))),
+            patch("campaign.inputs", return_value=list(range(500))),
         ):
             folder = Path(root)
-            self.assertEqual(list(split(j)), [16, 14])
+            self.assertEqual(list(split(j)), [16, 4])
+            self.assertEqual(len(split(j)[16]), 31)
             paths = bind(folder, j, {}, "GPU-a")
             self.assertEqual(paths, bind(folder, j, {}, "GPU-a"))
-            self.assertEqual([read(s / "job.json")["batch"] for s in paths], [16, 14])
+            self.assertEqual([read(s / "job.json")["batch"] for s in paths], [16, 4])
             with self.assertRaises(ValueError):
                 bind(folder, j, {}, "GPU-b")
             with self.assertRaises(ValueError):

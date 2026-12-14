@@ -11,7 +11,7 @@ from safety import HOST, fast_env, inventory
 
 HERE = Path(__file__).resolve().parent
 BATCHES = (1, 2, 4, 8, 16)
-SCALED = ("AIME25", "HumanEval")
+SCALED = ("MATH-500", "HumanEval")
 MODES = ("greedy", "sampling")
 
 
@@ -35,6 +35,13 @@ def key(spec):
 
 
 def spec(stage, model, datasets, b, mode):
+    if stage == "main" and (
+        len(datasets) != 1
+        or datasets[0] not in DATASETS
+        or b not in BATCHES
+        or (b > 1 and datasets[0] not in SCALED)
+    ):
+        raise ValueError("Invalid paper matrix cell")
     m = methods(model)
     reps, limit = 1, 128
     if stage == "smoke":
@@ -89,6 +96,50 @@ def jobs(main=False):
         for mode in MODES
     ]
     return smoke + law + align
+
+
+def matrix(base=None, *, approved=False):
+    """One row per immutable group, including explicit remainder sizes."""
+    for j in jobs(True):
+        (ds,) = j["datasets"]
+        n, b = DATASETS[ds][2], j["batch"]
+        model = j["model"]
+        state, binding = ("queued" if approved else "blocked_stage1"), {}
+        if base is not None:
+            folder = base / key(j)
+            if (folder / "binding.json").is_file():
+                binding = read(folder / "binding.json")
+                if (
+                    any(binding[k] != v for k, v in j.items())
+                    or binding["env"]["sha"] != base.name
+                ):
+                    raise ValueError("Ledger binding drift")
+                state = "running"
+                if (folder / "failed.json").is_file():
+                    state = "failed"
+                elif (folder / "result.json").is_file():
+                    res = read(folder / "result.json")
+                    if res["binding"] != binding:
+                        raise ValueError("Result and binding disagree")
+                    state = "needs_review" if res["issues"] else "complete"
+        yield dict(
+            model=model,
+            dataset=ds,
+            batch=b,
+            decoding_mode=MODES[int(j["sampling"])],
+            source_rows=n,
+            full_batches=n // b,
+            tail_rows=n % b,
+            turns=1 + int(ds == "MT-Bench"),
+            methods="|".join(j["methods"]),
+            status=state,
+            host=binding.get("host", ""),
+            gpu_uuid=binding.get("uuid", ""),
+            dflash2={
+                MODELS[0]: "checkpoint present",
+                MODELS[1]: "pending DFlash2 training",
+            }.get(model, "out of scope"),
+        )
 
 
 def read(file):
@@ -174,6 +225,13 @@ def verify_oracle(sub):
 
 
 def run(folder, specification, env, uuid):
+    if specification["stage"] == "main":
+        from safety import run_root
+
+        if specification not in jobs(True) or folder.resolve() != run_root(
+            env["sha"], True
+        ) / key(specification):
+            raise ValueError("Invalid formal job or result destination")
     paths = bind(folder, specification, env, uuid)
     for sub in paths:
         for method in specification["methods"]:
@@ -197,7 +255,7 @@ def run(folder, specification, env, uuid):
                 cmd = [sys.executable, str(HERE / "bench.py"), str(sub), method]
                 proc = subprocess.Popen(
                     cmd,
-                    cwd=ROOT,
+                    cwd=directory if specification["stage"] == "main" else ROOT,
                     env=fast_env(uuid),
                     stdout=f,
                     stderr=subprocess.STDOUT,

@@ -43,8 +43,8 @@
 |数据集|每模型首轮数|测量 B|2.6B / 1.4B 最长输入|Huginn 最长输入|Raven 最长输入|
 |---|---:|---|---:|---:|---:|
 |GSM8K|1319|1|210|194|186|
-|MATH-500|500|1|935|1009|757|
-|AIME25|30|1、2、4、8、16|861|987|800|
+|MATH-500|500|1、2、4、8、16|935|1009|757|
+|AIME25|30|1|861|987|800|
 |HumanEval|164|1、2、4、8、16|417|434|392|
 |MBPP|500|1|73|66|48|
 |BBH|6511|1|590|586|550|
@@ -76,9 +76,11 @@
 
 SGLang 目标分布按 PyTorch AR 的排序前缀保留 token。官方的 top-p 保留边界处全部并列项，SGLang Floodgates 仅草稿 q 沿用这一规则，接受和残差使用 AR 的目标 p。输出统计必须区分这项差异。
 
-扩展参考在只读官方 BatchEngine 外接官方 sampling_ops，单列为 official-batch+sampling_ops。原生 B1 Sampling 用 OuroSampleEngine。预热后三次配对测量覆盖 2K、AIME25 和 HumanEval，2K 输出固定 128 个 token。验收暂按每档中位吞吐 ≥ 对照 95%、ms/cycle ≤ 对照 105%，另核对接受长度、接受率、draft_ms 和 verify_ms。LCSH 需比同卡 LCS 同时改善吞吐和有效接受长度。Greedy 首差必须核查相同前缀的 BF16 near-tie，未经解释不通过。Sampling 对比输出分布及接受与残差，不要求同 seed 序列一致。
+扩展参考在只读官方 BatchEngine 外接官方 sampling_ops，单列为 official-batch+sampling_ops。原生 B1 Sampling 用 OuroSampleEngine。修订后预热再做三次配对测量覆盖 2K、MATH-500 和 HumanEval，2K 输出固定 128 个 token。验收暂按每档中位吞吐 ≥ 对照 95%、ms/cycle ≤ 对照 105%，另核对接受长度、接受率、draft_ms 和 verify_ms。LCSH 需比同卡 LCS 同时改善吞吐和有效接受长度。Greedy 首差必须核查相同前缀的 BF16 near-tie，未经解释不通过。Sampling 对比输出分布及接受与残差，不要求同 seed 序列一致。
 
 ## 主表口径
+
+**12 月 14 日修订**　只有 MATH-500 和 HumanEval 测五档 B，AIME25 与其余四集仅 B=1。旧 AIME25 批量记录只用于追溯前检。A12 和 A13 都已双向验证共享 NFS 目录 `/homes/ruoxi07/local/lcs/data_for_paper`。正式产物按代码 SHA 分目录，包含组内原始 JSON、设备绑定、日志、主表状态、汇总 CSV 和 RESULTS.md。Git 中保留轻量汇总，分支仅为 loopspec-test。
 
 [120 组状态 CSV](matrix-status.csv) 是计划账本。实际完成 0/120，未生成主表实测 CSV。两种 Floodgates 调度分列，共 660 个模型、数据集、B、模式与方法的组合。尾批保留并按实际行数单列。每组的 AR 及全部方法绑定同机、同物理 UUID、同提交、同一输入及环境。常规 BF16，Greedy T=0、k=1，Sampling T=1、p=0.7。正式测量计划每次生成最多 128 个 token，计入 prefill 首 token，遇 EOS 停止。
 

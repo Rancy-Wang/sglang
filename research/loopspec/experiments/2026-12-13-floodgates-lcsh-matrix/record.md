@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 2/10、1B 3/10、1C 7/10、2 4/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 3/10、1B 4/10、1C 8/10、2 5/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -188,3 +188,20 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 09:52:50 旧输入 Huginn 到最后的 fg-cost，已写本任务 pause 等待该组自然结束。两端 matched 56 of 56，监控退出码 0。Huginn 其余四个加速和对照方法严格一致，Cost 仅 GSM8K #14（330/13671）不一致。旧批次详见 stage1-8579b81e5.csv，按原始 full/job.json 与逐次 JSON 的 host、uuid、method、dataset 核对后用 report.reduce_rows 汇总，142 行，仅有完成方法，未认证。A12 / A13 均已无本任务设备和分组锁才更新 checkout。
 - 1C 7/10 与 Stage 2 4/10，0126f8f63f02b7c1f3049b607cc5621811dd7d2f。本地提交、push、A12 git pull --ff-only origin loopspec-test、两机 SHA 与导入路径核验均 exit 0。A13 shell 1034937，ROOT/logs/dec14-1c7-regress.{log,exit}，$PY $D/test_dispatch.py -v、test_bench.py --official -v（9+5 过）与 sglang.__file__ 检查，exit 0。A12 shell 3851679，ROOT/logs/dec14-1c7-inputs.{log,exit}，$PY -u $D/prompts.py 及 $PY -u $D/dispatch.py audit --sha 0126f8f63f02b7c1f3049b607cc5621811dd7d2f，exit 0。36,416 条与 2K 直接逐项校验 tokenizer.json；2K 哈希不变，input-audit.csv 更新 6 个 SHA。22 组验收，120 组主表，未签发主表通行记录。
 - 09:55:47 再经原持久会话启动双机 nohup setsid -f。$PY $D/dispatch.py stage1 --cycles 2160 --sha 0126f8f63f02b7c1f3049b607cc5621811dd7d2f。ROOT/logs/stage1-dec14-0955-{a12,a13}.{pid,log,exit}，A12 3853102/3853104、A13 1038323/1038325。首个共同 tick 179721337。新 SHA 重新绑定，A12 0–7 依次为 Huginn、1.4B、对齐 B4、Raven、对齐 B8、对齐 B2、2.6B、对齐 B1。UUID 见上表，同一组严禁跨版本或跨设备拼数。
+
+## 用户修订与 NFS 实查（2026-12-14 北京时间 10:00，覆盖此前的批量和落盘计划）
+
+- 主表仅 MATH-500、HumanEval 取 B=1/2/4/8/16。AIME25、GSM8K、MBPP、BBH、MT-Bench 均只取 B=1。后续新版 Stage 1 五档对齐也改用 2K、MATH-500、HumanEval。已派出的 AIME25 多批次仅保留为旧 Stage 1 诊断，不接受为主表或新口径对齐。
+- 正式主表唯一根目录 PAPER=/homes/ruoxi07/local/lcs/data_for_paper，A12/A13 原无该目录，A12 mkdir -p 创建。两端 findmnt -T 同为 /homes，s1-ib:/data_raid5/NFS/home，nfs4，df 可用约 9.6T。inode 810451106。A12 创建探针 inode 810451112，A13 短暂负缓存后读回并写入 inode 810451115，A12 校验两份主机名和 SHA 均一致，清理本次两个唯一探针，exit 0。后续每次正式派工须检查挂载来源，拒绝本机回退。Git 小型汇总继续只走 loopspec-test。
+- 0126f8f63 的 1C 7/10 远端。4 个 Greedy 全深度前检通过。2.6B MT-Bench #0 为 20.25 与 20.125，1/169，Raven MATH-500 #2 为 16.625 同分，1/171，1.4B 与 Huginn 严格全同。B1 3/912、B2 12/1206 首差在一 ULP 内；B4 6 次未找到同前缀重放，阻断。B1 ref-fixed 退出 1，reference.py:275 访问批量引擎才有的 self.last；2.6B window 退出 1，CPU 卷积调用 Inductor 找不到 g++，A12/A13 均有 /usr/bin/g++-13。两者分别属适配脚本与编译环境问题，尚未验证该窗口 CUDA 正确性。
+
+## Stage 2 第 5/10 轮、1C 第 8/10 轮、1A 第 3/10 轮、1B 第 4/10 轮（修改前）
+
+1. 目的。立即满足新矩阵和正式 NFS 落盘要求，修复实测前检、参考计时和编译器选择错误。Stage 2 仍限账本、干跑和测试。
+2. 步骤。按 jobs(True) 生成计划与状态，调整新对齐样本；正式输出归 PAPER/<sha>，原始请求、组内日志和统计、锁、轮询、总 CSV 及报告用同一根。仅用同题同卡同排三次原始重放核对相同前缀且 AR 胜者相同的记录，所有匹配记录都须在一 ULP 内。B1 全活跃窗口使用官方整段 decode 时间。为子进程显式选现有 g++-13。
+3. 范围。仅本任务 campaign.py、dispatch.py、report.py、safety.py、bench.py、reference.py、test_dispatch.py、test_bench.py、matrix-status.csv 与记录。不动参考仓库、不改解码精度和算法、不装系统软件。
+4. 标准。4×2 个模型模式各有 15 组，共 120 组 660 方法点；MATH-500 B16 有 31 个整批和 4 条尾批，AIME25 无多批；正式路径逃逸、挂载漂移、跨卡、无门禁均拒绝。B1 多循环不越界，计时与验收要求不变，窗口须真实 CUDA 通过。
+5. 风险。旧计划串入主表，NFS 负缓存与并发汇总覆盖，批量调度抖动改变 AR 胜者，编译器路径不一致。按 SHA 隔离、共享锁、原子替换、严格保留每次原始观测，诊断无匹配时不放行。
+6. 验证。ruff、compileall、test_dispatch.py、test_bench.py，生成账本再全量核对；远端在新 SHA 执行双机路径预检、CPU 回归和 Stage 1 实测，未签发通行记录前无主表 GPU 任务。
+
+- 1A 3/10、1B 4/10、1C 8/10、2 5/10，本地 ruff、compileall、dispatch.py matrix、git diff --check、test_dispatch.py -v（10/10）、test_bench.py -v（5 项通过，官方用例仅在远端跑）均 exit 0。独立逐行校验 MATH-500、HumanEval 分别 40 组，其他 5 集各 8 组；共 120 组、660 方法点、32 个批量行由 AIME25 改为 MATH-500。账本 SHA256 f976693c07b1789c21772e74cfd9cc4994eb548d0cd50d1fe248b56719395e39。

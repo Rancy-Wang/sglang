@@ -4,6 +4,7 @@ import csv
 import io
 import importlib.metadata as metadata
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -14,6 +15,22 @@ from prompts import ROOT, save
 
 REPO = Path(os.environ["REPO"])
 HOST = socket.gethostname().split(".")[0].lower()
+PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper")
+NFS = "s1-ib:/data_raid5/NFS/home"
+
+
+def run_root(sha, main=False):
+    if not main:
+        return ROOT / "stage1" / sha
+    if HOST not in ("a12", "a13") or not re.fullmatch("[a-f0-9]{40}", sha):
+        raise RuntimeError("Unverified formal host or commit")
+    dst = PAPER / sha
+    if not PAPER.is_dir() or dst.resolve() != dst:
+        raise RuntimeError("Missing or redirected paper directory")
+    mount = command("findmnt", "-n", "-T", str(PAPER), "-o", "SOURCE,FSTYPE").split()
+    if mount != [NFS, "nfs4"]:
+        raise RuntimeError(("Unexpected paper filesystem", mount))
+    return dst
 
 
 def command(*cmd):
@@ -92,8 +109,9 @@ def identity():
     )
 
 
-def preflight(directory, uuid, expected):
-    if not directory.resolve().is_relative_to(ROOT.resolve()) or identity() != expected:
+def preflight(directory, uuid, expected, *, main=False):
+    base = run_root(expected["sha"], main)
+    if not directory.resolve().is_relative_to(base) or identity() != expected:
         raise RuntimeError("Wrong output location or environment changed")
     info = dict(
         memory=command("free", "-h"),
@@ -101,7 +119,7 @@ def preflight(directory, uuid, expected):
             "ps", "-eo", "user,pid,comm,%cpu,%mem", "--sort=-%cpu"
         ).splitlines()[:16],
         listeners=command("ss", "-ltnH"),
-        disk=command("df", "-h", "/", str(ROOT)),
+        disk=command("df", "-h", "/", str(base)),
         env=expected,
     )
     s = inventory()
@@ -115,6 +133,7 @@ def fast_env(uuid):
     env = dict(
         os.environ,
         CUDA_VISIBLE_DEVICES=uuid,
+        CXX="/usr/bin/g++-13",
         PYTHONDONTWRITEBYTECODE="1",
         SGLANG_RECURRENT_AR_CDB="0",
         SGLANG_CACHE_DIR=str(ROOT / "cache" / HOST / uuid),

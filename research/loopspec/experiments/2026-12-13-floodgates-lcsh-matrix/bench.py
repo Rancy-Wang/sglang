@@ -409,7 +409,7 @@ def measure(job_dir, method):
     cap = max(512, ((max_len + job["limit"] + 127) // 64) * 64)
     if job["model"] == MODELS[2] and cap > 4096:
         raise RuntimeError("Huginn context overflow")
-    preflight(directory, job["uuid"], job["env"])
+    preflight(directory, job["uuid"], job["env"], main=job["stage"] == "main")
     if method == "window":
         subprocess.run(
             [

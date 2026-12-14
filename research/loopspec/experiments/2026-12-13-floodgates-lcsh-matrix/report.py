@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import fcntl
 from collections import Counter, defaultdict
 import json
 import math
@@ -9,9 +10,9 @@ import os
 import random
 from statistics import median
 
-from campaign import jobs, key, read
+from campaign import jobs, key, read, matrix
 from prompts import ROOT, digest, save
-from safety import identity
+from safety import identity, run_root
 
 SUM = (
     "prompt_tokens",
@@ -87,9 +88,25 @@ def classify_first(ar, other, i, pos):
 def audit_greedy(sub, method):
     result = []
     comparable = 0
+    job = read(sub / "job.json")
+    repeats = {}
     for ds, file in files(sub):
         ar = read(sub / "ar" / file)
         other = read(sub / method / file)
+        # All three traces have the same fixture, turn, batch and row mapping.
+        # Never use logits obtained after either branch has diverged.
+        prefix = file.rsplit("-", 1)[0]
+        if prefix not in repeats:
+            repeats[prefix] = [
+                read(sub / "ar" / f"{prefix}-{k}.json") for k in range(job["repeats"])
+            ]
+        probes = repeats[prefix]
+        if any(
+            p.get(k) != ar.get(k)
+            for p in probes
+            for k in ("host", "uuid", "dataset", "index", "turn", "method")
+        ):
+            raise ValueError("AR replay identity drift")
         for i, (x, y) in enumerate(
             zip(ar["output_ids"], other["output_ids"], strict=True)
         ):
@@ -99,6 +116,25 @@ def audit_greedy(sub, method):
                     min(len(x), len(y)),
                 )
                 comparable += min(pos + 1, len(x), len(y))
+                matches = []
+                for p in probes:
+                    if (
+                        not p.get("ar_replay")
+                        or p["ar_replay"][i]["output_ids"][: pos + 1] != x[: pos + 1]
+                    ):
+                        continue
+                    matches.append(
+                        classify_first(
+                            dict(ar, ar_replay=p["ar_replay"]), other, i, pos
+                        )
+                    )
+                decision = next((d for d in matches if not d["near_tie"]), None)
+                if decision is None:
+                    decision = (
+                        max(matches, key=lambda d: d["gap"] / d["bf16_ulp"])
+                        if matches
+                        else classify_first(ar, other, i, pos)
+                    )
                 result.append(
                     dict(
                         dataset=ds,
@@ -108,7 +144,8 @@ def audit_greedy(sub, method):
                         pos=pos,
                         ar=x[pos : pos + 1],
                         candidate=y[pos : pos + 1],
-                        **classify_first(ar, other, i, pos),
+                        matching_replays=len(matches),
+                        **decision,
                     )
                 )
             else:
@@ -337,7 +374,9 @@ def csv_file(path, rows):
     tmp = path.with_suffix(".tmp-" + str(os.getpid()))
     with tmp.open("w", newline="") as f:
         writer = csv.DictWriter(
-            f, fieldnames=list(dict.fromkeys(k for r in rows for k in r))
+            f,
+            fieldnames=list(dict.fromkeys(k for r in rows for k in r)),
+            lineterminator="\n",
         )
         writer.writeheader()
         writer.writerows(rows)
@@ -363,8 +402,68 @@ def summarize(folder, env):
     return summary
 
 
+def paper_report(base, rows, *, approved):
+    status = list(matrix(base, approved=approved))
+    csv_file(base / "matrix-status.csv", status)
+    count = Counter(row["status"] for row in status)
+    lines = [
+        "# LCS 与 LCSH 主表",
+        "",
+        f"实验提交 `{base.name}`。已完成 {count['complete']}/{len(status)} 组。待复核 {count['needs_review']} 组，失败 {count['failed']} 组。",
+        "MATH-500 和 HumanEval 各测 B=1、2、4、8、16，其他五集只测 B=1。每组固定一台主机和一个 GPU UUID。",
+        "",
+        "详见 [分组账本](matrix-status.csv)。正式结果按组保留完整 JSON、配对输入、计时与设备信息。",
+    ]
+    if not approved:
+        lines += ["", "Stage 1 尚未通过，未启动主表。"]
+    if rows:
+        lines += [
+            "",
+            "[测量明细](summary.csv) 按实际批量分列尾批。whole 和 live 均为 decode tok/s，接受长度为 decode tokens 除以活跃行轮次。",
+            "",
+            "|模型|数据集|模式|B|实际 B|方法|whole|live|接受长度|同卡 AR 倍率|",
+            "|---|---|---|---:|---:|---|---:|---:|---:|---:|",
+        ]
+        for r in rows:
+            cols = [
+                r[k]
+                for k in (
+                    "model",
+                    "dataset",
+                    "mode",
+                    "requested_batch",
+                    "batch",
+                    "method",
+                )
+            ]
+            cols.extend(
+                f"{r[k]:.4f}" if r[k] is not None else "—"
+                for k in (
+                    "whole_decode_tok_s",
+                    "live_B_tok_s",
+                    "accept_length",
+                    "speedup_over_ar",
+                )
+            )
+            lines.append("|" + "|".join(map(str, cols)) + "|")
+    tmp = base / f"RESULTS.md.tmp-{os.getpid()}"
+    tmp.write_text("\n".join(lines) + "\n")
+    tmp.replace(base / "RESULTS.md")
+
+
 def aggregate(env, main=False, strict=False):
-    base = ROOT / ("main" if main else "stage1") / env["sha"]
+    base = run_root(env["sha"], main)
+    if main:
+        require_gate(env)
+        base.mkdir(exist_ok=True)
+        # Every completed group publishes, even if another host is writing.
+        with (base / ".summary.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return _aggregate(base, env, main, strict)
+    return _aggregate(base, env, main, strict)
+
+
+def _aggregate(base, env, main, strict):
     rows = []
     evidence = {}
     issues = []
@@ -392,6 +491,8 @@ def aggregate(env, main=False, strict=False):
             issues.append(name)
     if rows:
         csv_file(base / "summary.csv", rows)
+    if main:
+        paper_report(base, rows, approved=True)
     return dict(env=env, evidence=evidence, issues=issues)
 
 
@@ -407,6 +508,7 @@ def require_gate(env):
     for name, sha in gate["evidence"].items():
         if digest((base / name / "result.json").read_bytes()) != sha:
             raise RuntimeError("Stage 1 evidence changed")
+    return gate
 
 
 if __name__ == "__main__":

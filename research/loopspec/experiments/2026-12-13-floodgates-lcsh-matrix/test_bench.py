@@ -8,11 +8,32 @@ from unittest.mock import patch
 os.environ.setdefault("ROOT", tempfile.gettempdir())
 os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
 from bench import counts, http_metrics, params, replay, validate
-from reference import check_reference, official_rows, clip
+from reference import Reference, check_reference, official_rows, clip
 from safety import inventory
 
 
 class Contract(unittest.TestCase):
+    def test_single_engine_live(self):
+        from types import SimpleNamespace
+
+        e = Reference.__new__(Reference)
+        e.single = True
+        e.batch = 1
+        e.last = []
+        e.engine = SimpleNamespace(
+            k=8, generate_spec=lambda *a: ([0, 1, 2, 3, 4, 5], [2, 3], 0.2)
+        )
+        e.prefill = 0.01
+        e.label = "official-native"
+        e.timing = {"draft_ms": 1.0, "verify_ms": 2.0}
+        with patch("torch.cuda.synchronize"):
+            r = e.generate([[3, 4]], 5, set())
+        self.assertEqual(r["live_B_seconds"], r["decode_s"])
+        self.assertEqual(r["live_B_tokens"], 4)
+        self.assertEqual(r["accepted_draft_tokens"], 3)
+        self.assertEqual(r["verify_cycles"], 2)
+        self.assertEqual(r["live_B_tok_s"], r["whole_decode_tok_s"])
+
     def test_replay(self):
         rows = [
             dict(rid="audit-a", output_ids=[1, 3]),

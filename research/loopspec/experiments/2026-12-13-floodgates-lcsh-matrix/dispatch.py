@@ -11,10 +11,10 @@ import sys
 import time
 import traceback
 
-from campaign import HERE, jobs, key, read, run
+from campaign import HERE, jobs, key, matrix, read, run
 from prompts import MODELS, ROOT, save
-from report import aggregate, require_gate
-from safety import HOST, REPO, command, identity, inventory
+from report import aggregate, csv_file, paper_report, require_gate
+from safety import HOST, REPO, command, identity, inventory, run_root
 
 PERIOD = 10
 PAIR = ("a12", "a13")
@@ -151,9 +151,12 @@ def launch(base, env, plan, uuid):
                 print("claim", name, HOST, uuid, time.time(), flush=True)
                 try:
                     result = run(folder, item, env, uuid)
-                    with lease(base / "aggregate.lock") as writer:
-                        if writer:
-                            aggregate(env, item["stage"] == "main")
+                    if item["stage"] == "main":
+                        aggregate(env, True)
+                    else:
+                        with lease(base / "aggregate.lock") as writer:
+                            if writer:
+                                aggregate(env)
                     print("group complete", name, len(result["issues"]), flush=True)
                 except Exception:
                     save(
@@ -165,16 +168,21 @@ def launch(base, env, plan, uuid):
                             error=traceback.format_exc(),
                         ),
                     )
+                    if item["stage"] == "main":
+                        aggregate(env, True)
                     raise
                 return
 
 
 def watch(args):
+    if args.mode == "matrix":
+        csv_file(HERE / "matrix-status.csv", list(matrix()))
+        return
     main = args.mode == "main"
     if args.worker:
         if not args.sha or not args.tick or HOST not in PAIR:
             raise RuntimeError("No paired controller")
-        base = ROOT / ("main" if main else "stage1") / args.sha
+        base = run_root(args.sha, main)
         env = read(base / ("watch-" + HOST) / "env.json")
         pair = read(
             base / "polls" / str(args.tick // 360) / f"{args.tick}-{HOST}-paired.json"
@@ -188,11 +196,29 @@ def watch(args):
     print("verified", env, HOST, flush=True)
     if args.sha and args.sha != env["sha"]:
         raise RuntimeError("Checkout changed")
+    if args.mode == "paper-check":
+        base = run_root(env["sha"], True)
+        base.mkdir(exist_ok=True)
+        with lease(base / "plan.lock") as writer:
+            if (
+                not writer
+                or any((base / key(j)).exists() for j in jobs(True))
+                or (base / "approval.json").exists()
+            ):
+                raise RuntimeError("Cannot replace an active paper ledger")
+            paper_report(base, [], approved=False)
+            print("NFS paper plan only", base, len(jobs(True)), flush=True)
+        return
+    base = run_root(env["sha"], main)
     if main:
         if HOST not in PAIR:
             raise RuntimeError("Main requires both hosts")
-        require_gate(env)
-    base = ROOT / ("main" if main else "stage1") / env["sha"]
+        gate = require_gate(env)
+        if not args.worker and not args.retry:
+            with lease(base / "plan.lock") as writer:
+                if writer:
+                    save(base / "approval.json", gate)
+            aggregate(env, True)
     plan = jobs(main)
     if args.mode == "audit":
         from campaign import inputs, DATASETS
@@ -282,7 +308,7 @@ def watch(args):
                             "--tick",
                             str(tick),
                         ],
-                        cwd=ROOT,
+                        cwd=base if main else ROOT,
                         stdout=log,
                         stderr=subprocess.STDOUT,
                     )
@@ -306,7 +332,9 @@ def watch(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["dry", "audit", "stage1", "main"])
+    parser.add_argument(
+        "mode", choices=["dry", "audit", "stage1", "main", "matrix", "paper-check"]
+    )
     parser.add_argument("--cycles", type=int, default=0)
     parser.add_argument("--worker")
     parser.add_argument("--retry")

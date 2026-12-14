@@ -272,7 +272,13 @@ class Reference:
                 used = min(remaining[b], n)
                 remaining[b] -= used
                 live_tokens += used
-            live_s = dt if i == len(trace) - 1 else max(0.0, self.last[i] - start - pt)
+            # The single-request engine returns the complete decode duration
+            # but does not publish the BatchEngine's per-cycle timestamps.
+            live_s = (
+                dt
+                if self.batch == 1 or i == len(trace) - 1
+                else max(0.0, self.last[i] - start - pt)
+            )
         return dict(
             reference=self.label,
             revision=REV,
