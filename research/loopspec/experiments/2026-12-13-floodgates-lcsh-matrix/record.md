@@ -626,3 +626,6 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。两机控制器、监控及数据通道不中断。不发送进程信号，不重写原始请求，不改组绑定。普通错误不恢复。
 5. 风险。竞争重复恢复、旧日志误匹配、异常掩盖。按精确文件名、PID、时间和返回码限制，重试由原组独占锁保护，非零退出保留并提示。
 6. 验证。模拟缺失证据、普通异常、错误 PID、过期及异卡。ruff、compileall、单测、git diff。历史中断只读重放后在 A12/A13 检查实际进程、恢复日志和 NFS 发布状态。
+
+- 第 18 轮运维 06f4cbd7b4a17bfa183ebfb88e19be5c215fa09f。ruff、compileall、12 项单测、git diff --check、commit、push 和远端核对均 exit 0，A12 的共享运维副本 pull --ff-only 成功。18:36:11 两机只读检查和历史回放 exit 0。A12 的 10 个已归档失败中仅 2 个满足条件，A13 的 600 个中仅 19 个满足条件，精确对应之前经人工核验的 21 次启动中断。其他类型的退出不接管。
+- 18:36:20 开始，A12 的补充恢复器为 624508，A13 为 3372023，单例锁在正式目录，以 interrupt-a12.log 和 interrupt-a13.log 单独记账。常规恢复器 watch_claims 和测量树均未重启。RESULTS 的自动恢复列沿用常规 guard-a12.log 和 guard-a13.log，补充恢复单列于此。18:36:38 核查各进程在线，额外恢复数 0，后续继续核对。
