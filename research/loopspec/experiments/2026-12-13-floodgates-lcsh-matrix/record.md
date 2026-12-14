@@ -629,3 +629,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 第 18 轮运维 06f4cbd7b4a17bfa183ebfb88e19be5c215fa09f。ruff、compileall、12 项单测、git diff --check、commit、push 和远端核对均 exit 0，A12 的共享运维副本 pull --ff-only 成功。18:36:11 两机只读检查和历史回放 exit 0。A12 的 10 个已归档失败中仅 2 个满足条件，A13 的 600 个中仅 19 个满足条件，精确对应之前经人工核验的 21 次启动中断。其他类型的退出不接管。
 - 18:36:20 开始，A12 的补充恢复器为 624508，A13 为 3372023，单例锁在正式目录，以 interrupt-a12.log 和 interrupt-a13.log 单独记账。常规恢复器 watch_claims 和测量树均未重启。RESULTS 的自动恢复列沿用常规 guard-a12.log 和 guard-a13.log，补充恢复单列于此。18:36:38 核查各进程在线，额外恢复数 0，后续继续核对。
+
+### Stage 2 双机快照，12 月 14 日 18:42:33 北京时间
+
+- 已完成 6/120 组，18 组执行中或等待原卡，0 组处于中断状态，96 组待领取。共 65/660 个完整方法点，包含结算组的 42 个，另有 16 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 10 组，结算 0 组，累计派发 627 次，竞争告警 595 次，自动恢复 584 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `6de06a798deb34a5ad1f7d5c005ce16449bd6e39a0b9fd6c0ee98d93947678f4`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `1268c151f1f8ac86b1f6cae1f787c6a94c44aff38c3a8ed8e39ec2e55582cda2`。
