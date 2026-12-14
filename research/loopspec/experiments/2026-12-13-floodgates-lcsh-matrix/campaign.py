@@ -110,6 +110,26 @@ def profile_jobs():
     ]
 
 
+def release_jobs():
+    """Frozen service smoke. Keep the previous full campaign separately auditable."""
+    plan = []
+    for model in MODELS:
+        pure = model == MODELS[0]
+        for mode in MODES if pure else ["greedy"]:
+            datasets = (
+                ["GSM8K", "MATH-500", "HumanEval", "BBH"] if pure else ["MATH-500"]
+            )
+            plan.append(
+                dict(
+                    spec("smoke", model, datasets, 1, mode),
+                    stage="release",
+                    limit=32,
+                    methods=["ar", "dflash2"] if pure else ["ar"],
+                )
+            )
+    return plan
+
+
 def jobs(main=False):
     if main:
         return [

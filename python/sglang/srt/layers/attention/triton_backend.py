@@ -1726,7 +1726,7 @@ class TritonAttnBackend(AttentionBackend):
                         layer.v_scale,
                     )
 
-        if getattr(layer, "ouro_bf16_rounding", False):
+        if getattr(layer, "ouro_bf16_rounding", False) and getattr(self, "ouro_decode_profile", "hf_reference") == "hf_reference":
             return self._forward_ouro(q, k, v, o, layer, forward_batch, decode=False)
 
         logits_soft_cap = logit_capping_mod(layer.logit_capping_method, layer.logit_cap)

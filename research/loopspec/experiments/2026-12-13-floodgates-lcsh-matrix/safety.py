@@ -68,9 +68,23 @@ def inventory():
     idle = [
         gpu
         for gpu, s in by_id.items()
-        if gpu not in used and 0 <= s["memory"] <= 4 and s["util"] == 0
+        if gpu not in used and 0 <= s["memory"] <= 32 and s["util"] == 0
     ]
-    return dict(host=HOST, time=time.time(), gpus=by_id, apps=processes, idle=idle)
+    # A13 has a per-device 9-11 MiB idle floor. Check the process monitor
+    # too, including graphics clients and processes starting between queries.
+    pmon = []
+    if any(by_id[gpu]["memory"] > 4 for gpu in idle):
+        pmon = [
+            line.split()[:3]
+            for line in command("nvidia-smi", "pmon", "-c", "1").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        empty = {r[0] for r in pmon if len(r) == 3 and r[1:] == ["-", "-"]}
+        busy = {r[0] for r in pmon if len(r) > 1 and r[1] != "-"}
+        idle = [gpu for gpu in idle if str(by_id[gpu]["index"]) in empty - busy]
+    return dict(
+        host=HOST, time=time.time(), gpus=by_id, apps=processes, pmon=pmon, idle=idle
+    )
 
 
 def identity():

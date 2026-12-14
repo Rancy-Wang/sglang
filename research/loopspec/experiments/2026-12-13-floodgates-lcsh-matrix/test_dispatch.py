@@ -27,6 +27,43 @@ from prompts import save
 
 
 class Queue(unittest.TestCase):
+    def test_frozen_release(self):
+        from campaign import release_jobs
+
+        plan = release_jobs()
+        self.assertEqual(len({key(j) for j in plan}), 5)
+        self.assertEqual({j["model"] for j in plan}, set(MODELS))
+        self.assertEqual(
+            {j["sampling"] for j in plan if "dflash2" in j["methods"]}, {True, False}
+        )
+        self.assertEqual(len(jobs(True)), 120)
+        self.assertEqual(sum(len(j["methods"]) for j in jobs(True)), 660)
+        with tempfile.TemporaryDirectory() as root, patch("report.ROOT", Path(root)):
+            for job in plan:
+                self.assertTrue(eligible(Path(root), job, "card"))
+                self.assertFalse(eligible(Path(root), dict(job, limit=256), "card"))
+            env = {"sha": "test"}
+            from prompts import digest
+
+            base = Path(root) / "stage1/test"
+            evidence = {}
+            for job in plan:
+                file = base / key(job) / "result.json"
+                save(
+                    file,
+                    dict(
+                        binding=dict(job, env=env),
+                        issues=[],
+                        rows=[{}] * (len(job["methods"]) * len(job["datasets"])),
+                    ),
+                )
+                evidence[key(job)] = digest(file.read_bytes())
+            save(base / "reviewed.json", dict(env=env, issues=[], evidence=evidence))
+            self.assertEqual(require_gate(env)["evidence"], evidence)
+            file.write_text("{}")
+            with self.assertRaises(RuntimeError):
+                require_gate(env)
+
     def test_profile_independent(self):
         from campaign import profile_jobs
 
@@ -294,6 +331,13 @@ class Queue(unittest.TestCase):
             a["replay_stops"].append("length")
             save(sub / "ar/0-0-0.json", a)
             self.assertEqual(audit_greedy(sub, "fg-fixed")[1], [])
+            for score, blocked in [(15.75, False), (15.50, True)]:
+                a["ar_original"][0]["steps"][1]["values"][1] = score
+                save(sub / "ar/0-0-0.json", a)
+                audit, issues = audit_greedy(sub, "fg-fixed")
+                self.assertEqual(audit["charged"], 1)
+                self.assertFalse(audit["differences"][0]["near_tie"])
+                self.assertEqual(bool(issues), blocked)
 
     def test_alignment_coverage(self):
         def rows(model, ds):

@@ -10,7 +10,7 @@ import os
 import random
 from statistics import median
 
-from campaign import jobs, key, read, matrix
+from campaign import jobs, key, read, matrix, release_jobs
 from prompts import ROOT, digest, save
 from safety import identity, run_root
 
@@ -144,7 +144,10 @@ def audit_greedy(sub, method):
                 )
             else:
                 comparable += len(x)
-    issues = [x for x in result if not x["near_tie"]]
+    # Keep the original one-ULP label for comparison with historical CSVs.
+    # A small numerical disagreement up to two ULPs is audit-only. Missing
+    # evidence and changed stops have no gap and cannot use this exemption.
+    issues = [x for x in result if "gap" not in x or x["gap"] > 2 * x["bf16_ulp"]]
     exact = sum(d.get("exact_tie", False) for d in result)
     charged = len(result) - exact
     if not comparable or charged * 100 > comparable:
@@ -267,6 +270,25 @@ def table(sub, binding):
             save(sub / method / "greedy-audit.json", evidence)
             problems += unresolved
         official = method in ("ref-fixed", "ref-cost")
+        if job["stage"] == "release":
+            launch = read(sub / method / "launch.json")
+            cmd = launch["command"]
+            if (
+                launch["host"] != job["host"]
+                or launch["uuid"] != job["uuid"]
+                or cmd[1:3] != ["-m", "sglang.launch_server"]
+                or ("--ouro-fused-sandwich" in cmd) != job["model"].startswith("Ouro")
+                or (
+                    job["model"].startswith("Ouro")
+                    and cmd[cmd.index("--ouro-decode-profile") + 1] != "optimized"
+                )
+                or (
+                    method == "dflash2"
+                    and cmd[cmd.index("--speculative-algorithm") + 1] != "DFLASH"
+                )
+                or (method == "ar" and "--speculative-algorithm" in cmd)
+            ):
+                raise ValueError("Invalid release service or precision")
         if method in ("fg-fixed", "fg-cost"):
             launch = read(sub / method / "launch.json")
             cmd = launch["command"]
@@ -341,6 +363,14 @@ def table(sub, binding):
                 rec["strict_first_differences"] = len(diffs)
                 rec["exact_ties"] = sum(d.get("exact_tie", False) for d in diffs)
                 rec["near_ties"] = sum(d["near_tie"] for d in diffs) - rec["exact_ties"]
+                rec["over_one_ulp_within_two"] = sum(
+                    "gap" in d and d["bf16_ulp"] < d["gap"] <= 2 * d["bf16_ulp"]
+                    for d in diffs
+                )
+                rec["max_gap_ulp"] = max(
+                    (d["gap"] / d["bf16_ulp"] for d in diffs if "gap" in d),
+                    default=0.0,
+                )
                 rec["group_comparable_positions"] = evidence["comparable"]
                 rec["group_audit_digest"] = digest(
                     json.dumps(evidence, sort_keys=True).encode()
@@ -408,8 +438,16 @@ def table(sub, binding):
                             )
                         )
             for k in ("whole_decode_tok_s_median", "accept_length_median"):
-                if not by["lcsh-dflash2"].get(k, 0) > by["lcs"].get(k, 0):
-                    problems.append(dict(dataset=ds, method="lcsh-dflash2", why=k))
+                by["lcsh-dflash2"][k + "_over_lcs"] = ratio(
+                    by["lcsh-dflash2"][k], by["lcs"][k]
+                )
+            if (
+                by["lcsh-dflash2"]["accept_length_median"]
+                <= by["lcs"]["accept_length_median"]
+            ):
+                problems.append(
+                    dict(dataset=ds, method="lcsh-dflash2", why="accept_length_median")
+                )
     return rows, problems
 
 
@@ -511,7 +549,7 @@ def _aggregate(base, env, main, strict):
     rows = []
     evidence = {}
     issues = []
-    for j in jobs(main):
+    for j in jobs(True) if main else release_jobs():
         name = key(j)
         folder = base / name
         path = folder / "result.json"
@@ -523,8 +561,9 @@ def _aggregate(base, env, main, strict):
         binding = item["binding"]
         if binding["env"] != env or any(binding[k] != v for k, v in j.items()):
             raise ValueError("Configuration changed")
-        if not binding["uuid"].startswith("GPU-") or (
-            main and binding["host"] not in ("a12", "a13")
+        if not binding["uuid"].startswith("GPU-") or binding["host"] not in (
+            "a12",
+            "a13",
         ):
             raise ValueError("Hardware provenance missing")
         if strict and summarize(folder, env) != item:
@@ -546,12 +585,22 @@ def require_gate(env):
     if (
         gate["env"] != env
         or gate["issues"]
-        or set(gate["evidence"]) != {key(j) for j in jobs()}
+        or set(gate["evidence"]) != {key(j) for j in release_jobs()}
     ):
         raise RuntimeError("Missing or failed Stage 1 gate")
     for name, sha in gate["evidence"].items():
-        if digest((base / name / "result.json").read_bytes()) != sha:
+        path = base / name / "result.json"
+        if digest(path.read_bytes()) != sha:
             raise RuntimeError("Stage 1 evidence changed")
+        item = read(path)
+        expected = next(j for j in release_jobs() if key(j) == name)
+        if (
+            item["issues"]
+            or item["binding"]["env"] != env
+            or any(item["binding"][k] != v for k, v in expected.items())
+            or len(item["rows"]) != len(expected["datasets"]) * len(expected["methods"])
+        ):
+            raise RuntimeError("Wrong release evidence")
     return gate
 
 

@@ -395,3 +395,16 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 12:34 两机核实 profile 均已退出，watch 和组锁释放，远端共享树 /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper 干净。提交 d587dccda4de5da84d49ac43c8f7b511a14befdf 经 commit、push、ls-remote、git pull --ff-only origin loopspec-test，退出码均 0。A13 复核 SHA 并解析全部 42 种 ServerArgs 组合 exit 0，A12 无卡 test_ouro_fused.py 的 sm80 编译及 TRITON_INTERPRET=1 计算均 exit 0，test_bench.py --official -v 全 11 项与 test_hybrid.py --checkpoint /homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2 均 exit 0。dispatch.py paper-check --sha d587dccda… 在共享 /homes/ruoxi07/local/lcs/data_for_paper 的独立 SHA 子目录仅写入 120 组计划，exit 0。
 - 双端 dispatch.py audit 均 exit 0，7 集 36416 输入，22 组 Stage 1、120 组正式计划。12:35:27 北京时间启动 dispatch.py stage1 --sha d587dccda… --cycles 2160，双端启动均 exit 0，A12 PID 12998、A13 PID 1676148，ROOT/logs/native-d587dccda-{a12,a13}.log。沿用跨版本物理 UUID 锁，最先在 A12 领卡执行四模型 Greedy AR。A13 有 9 MiB 且无计算进程的卡也跳过。
 - 203016a32 截至 12:36，13/22 组完成，10 组通过，B=2/4/8 三组因首差超限未通过。8 组双模式冒烟和 1.4B、Raven 分布均通过。16 个 Greedy 方法配对点的 HTTP 整批加速 2.186 至 3.560 倍，接受率差 −1.723 至 +4.776 个百分点，长度相对偏差 −2.508% 至 +1.070%。LCSH 在 B2、4、8 两集的长度与吞吐中位数均高于 LCS。114 行方法汇总和 360 行逐数据集表，后者 SHA256 9b4af934103e4499df87662ce3e6f21101bd2217bae6ec94849f75b33f980ef0。同 SHA、UUID、请求摘要、输出头及周期口径检查无误。Stage 2 关闭。
+
+## 用户授权封版 1B 第 6 轮、1C 第 16 轮、Stage 2 第 9 轮（修改前，本窗口不限轮）
+
+- 12:44 北京时间按用户最新指令停止反复优化 BF16 首差。203016a32 和 d587dccda 写入 pause。A12 用 pidfd 逐一核对 UID、Git SHA、GPU UUID、组目录、父进程 dispatch.py 和 bench.py 启动记录后，对本任务的 33369、27264、29870 三组旧 align 和重复 1.4B Sampling 冒烟 34261 请求 SIGINT，使用服务自身清理路径。保留原始失败记录为主动取消。未向任何其他任务发信号。A13 先前 203016a32 的配对快照中共 267 个卡次为 9–11 MiB、0%、无计算进程，同 UUID 无进程时呈现固定底噪。A13 persistence 开启且 display disabled，12:44 实时核查 8 卡均有进程，均跳过。空闲状态仍按每次实时检查为准。
+- 本地与 origin/loopspec-test 同步到 c96a8c440，较 d587dccda 仅有轻量结果和另一项训练脚本提交，python 目录完全相同。保留该训练工作，不改其他项目。
+1. 目的。按用户授权只修 Pure DFlash2 的 optimized extend 选择条件并封版，快速核实后进入正式主表。
+2. 步骤。对齐 forward_decode 的 hf_reference 保护。保留同一优化 BF16 路径，停止所有新算子及舍入调优。只在同一封版 SHA 执行四模型最小 Greedy 及 2.6B Pure DFlash2 Greedy、Sampling，记录正常提速或未提速及证据，再用审核摘要开启主表。旧 22 组不补跑，也不冒充本次封版实测。
+3. 范围。推理代码限 triton_backend.py 的 forward_extend 一处。实验 campaign.py、dispatch.py、report.py、safety.py 和单测，记录及汇总文件。A12/A13 使用 <=32 MiB、利用率 0、无计算进程，同时复核低占用卡，仍按物理 UUID 与组绑定。
+4. 标准。5 组独立同 SHA 快速冒烟完整，AR 与 Pure DFlash2 同卡，核对秒数、接受长度、毫秒/周期及停止位置。零星 2 ULP 与低比例近并列单列审计，LCSH 单点吞吐低于 LCS 保留实测，均不硬阻断。正常结束后签发门禁并部署 120 组，同物理 UUID。仅 MATH-500 和 HumanEval 多 batch，其他五集 B=1；禁止额外 2K 测试。
+5. 风险。d587dccda 融合路径已将部分层标记置为 False，不能保证新增条件产生独立收益。避免误归因。低显存可能是进程切换，只在实时进程和利用率均空、二次检查及 UUID 锁均通过后用卡。保留非数值故障与审计缺失的拒绝逻辑。
+6. 验证。本地 ruff、compileall、test_dispatch.py、test_bench.py、git diff --check 和单行运行时代码差异。commit/push、远端空闲 checkout pull、双机 audit、NFS paper-check。dispatch.py stage1 最小冒烟、report.py --check 与 --reviewed-digest，之后双端 dispatch.py main，按实际进度更新 NFS 和 Git 轻量账本。
+
+- 本地 ruff format/check --isolated --select F,E9、compileall、git diff --check、test_dispatch.py 16 项、test_bench.py 10 项通过及远端官方项本地跳过、dispatch.py matrix 与原 120 组账本 diff 均 exit 0。测试覆盖 32/33 MiB、9/10 MiB、计算及图形进程、摘要篡改、2 ULP 审计和 660 方法点。git diff --numstat d587dccda -- python 仅 triton_backend.py 1 加 1 删。双端旧监控均已退出，UUID 锁已释放。复核两端 findmnt 为 s1-ib:/data_raid5/NFS/home nfs4。

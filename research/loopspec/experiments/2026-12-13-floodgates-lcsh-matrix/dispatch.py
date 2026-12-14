@@ -11,7 +11,17 @@ import sys
 import time
 import traceback
 
-from campaign import HERE, jobs, key, matrix, nucleus_job, profile_jobs, read, run
+from campaign import (
+    HERE,
+    jobs,
+    key,
+    matrix,
+    nucleus_job,
+    profile_jobs,
+    read,
+    release_jobs,
+    run,
+)
 from prompts import MODELS, ROOT, save
 from report import aggregate, csv_file, paper_report, require_gate
 from safety import HOST, REPO, command, identity, inventory, run_root
@@ -111,6 +121,8 @@ def eligible(base, job, uuid):
         return job == nucleus_job()
     if job["stage"] == "profile":
         return job in profile_jobs()
+    if job["stage"] == "release":
+        return job in release_jobs()
     # Greedy align has its own untimed native AR replay at the requested B. This
     # lets its preflight run in parallel with B1 smoke on other free cards.
     # Sampling align and main still require their complete prior evidence.
@@ -233,7 +245,7 @@ def watch(args):
     elif args.mode == "nucleus":
         plan = [nucleus_job()]
     else:
-        plan = jobs(main)
+        plan = jobs(True) if main else release_jobs()
     if args.mode == "audit":
         from campaign import inputs, DATASETS
 
@@ -247,7 +259,7 @@ def watch(args):
             "paper datasets",
             list(DATASETS),
             "planned",
-            len(jobs()),
+            len(release_jobs()),
             len(jobs(True)),
             flush=True,
         )

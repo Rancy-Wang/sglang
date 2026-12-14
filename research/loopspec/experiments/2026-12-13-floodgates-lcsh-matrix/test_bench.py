@@ -240,12 +240,16 @@ class Contract(unittest.TestCase):
         )
 
     def test_idle(self):
-        g = "0, GPU-0, 0, 0\n1, GPU-1, 4, 0\n2, GPU-2, 9, 0\n3, GPU-3, 0, 1"
+        g = "0, GPU-0, 0, 0\n1, GPU-1, 4, 0\n2, GPU-2, 10, 0\n3, GPU-3, 0, 1"
+        g += "\n4, GPU-4, 32, 0\n5, GPU-5, 33, 0\n6, GPU-6, 9, 0\n7, GPU-7, 9, 0"
+        pmon = "# gpu pid type\n1 - -\n2 - -\n3 - -\n4 - -\n5 - -\n6 33 G\n7 - -"
         with (
             patch("safety.HOST", "test"),
-            patch("safety.command", side_effect=[g, "GPU-0, 16, 0"]),
+            patch(
+                "safety.command", side_effect=[g, "GPU-0, 16, 0\nGPU-7, 17, 1", pmon]
+            ),
         ):
-            self.assertEqual(inventory()["idle"], ["GPU-1"])
+            self.assertEqual(inventory()["idle"], ["GPU-1", "GPU-2", "GPU-4"])
 
     @unittest.skipUnless(
         "--official" in sys.argv or os.environ.get("CHECK_REFERENCE"),
