@@ -1,4 +1,4 @@
-"""BF16 paged MQ1/4/5/8/9 with graph-safe device lengths and FP32 tail merge.
+"""BF16 paged MQ1/4/5/7/8/9 with graph-safe device lengths and FP32 tail merge.
 
 SGLang page-size-one req_to_token indexes logical slots; depth_map translates
 these to physical recurrent slots. Rejected tails never enter the main pool.
@@ -25,8 +25,8 @@ class PagedMQAttention:
         self.sliding_window = sliding_window
         if sliding_window and (sliding_window < rows or verify_splits is not None):
             raise ValueError("DFlash2 window must cover the bidirectional tail")
-        if rows not in (1, 4, 5, 8, 9) or dim not in (64, 128):
-            raise ValueError("LCS requires MQ1/4/5/8/9 and head dimension 64/128")
+        if rows not in (1, 4, 5, 7, 8, 9) or dim not in (64, 128):
+            raise ValueError("LCS requires MQ1/4/5/7/8/9 and head dimension 64/128")
         self.splits = pick_splits(batch, heads, max_length, sm_count)
         self.verify_width = rows if rows % 2 == 0 else rows - 1
         self.verify_splits = (verify_splits if rows > 1 and os.environ.get("SGLANG_LCS_AR_EQUIVALENT_VERIFY") == "1" else None)

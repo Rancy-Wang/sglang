@@ -176,6 +176,8 @@ def handle_server_args(server_args):
     model = model_config_of(server_args).hf_config
     policy = model_policy(model)
     if hybrid:
+        if cfg.lcsh_verify_width is not None and policy.private_kv:
+            raise ValueError("LCSH-DFlash2 verification width is specific to Ouro")
         if cfg.tp_size != 1:
             raise ValueError("LCSH requires TP1")
         if not cfg.speculative_draft_model_path and not cfg.lcs_draft_checkpoint:
@@ -194,8 +196,9 @@ def handle_server_args(server_args):
         raise ValueError('LCS-v2 BF16 does not support KV quantization')
     if not cfg.disable_overlap_schedule:
         raise ValueError('LCS-v2 currently requires --disable-overlap-schedule')
-    declare_resolution(server_args, 'lcs_v2', lcs_decoupled_layers=decoupled, speculative_num_draft_tokens=8 if hybrid else policy.block_width,
-                       speculative_num_steps=7 if hybrid else policy.block_width - 1, speculative_eagle_topk=1)
+    width = (cfg.lcsh_verify_width or 8) if hybrid else policy.block_width
+    declare_resolution(server_args, 'lcs_v2', lcs_decoupled_layers=decoupled, speculative_num_draft_tokens=width,
+                       speculative_num_steps=width - 1, speculative_eagle_topk=1)
 
 
 def validate_request(params, obj):
@@ -322,6 +325,13 @@ def selector_tail(model, readout, tokens, head_width, uniforms, temperature, pro
     the selector's path through known slots. Their original q stays intact.
     """
     batch, slots, hidden = readout.shape
+    verify_edges = tokens.shape[1] - 1
+    if verify_edges > slots or (proposals is not None and proposals.shape[1] != verify_edges):
+        raise ValueError("LCSH target width and proposal storage disagree")
+    # The final noise slot participates in bidirectional attention and the
+    # selector even if the verifier is reserved for a shorter prefix.
+    if verify_edges < slots:
+        tokens = torch.nn.functional.pad(tokens, (0, slots - verify_edges))
     ids, unary = model.compute_candidates(readout.reshape(-1, hidden))
     ids = ids.view(batch, slots, -1)
     known = torch.arange(1, slots + 1, device=tokens.device)[None] < head_width[:, None]
@@ -338,9 +348,11 @@ def selector_tail(model, readout, tokens, head_width, uniforms, temperature, pro
     if proposals is not None:
         # DFlash2 samples from its K-way conditional. Top-p is applied to
         # target p by the verifier, never a second time to the residual.
-        tail_q = torch.zeros_like(proposals).scatter_(-1, ids, q)
-        proposals = torch.where(known[..., None], proposals, tail_q)
-    return torch.cat((tokens[:, :1], predicted), dim=1), proposals
+        tail_q = torch.zeros_like(proposals).scatter_(
+            -1, ids[:, :verify_edges], q[:, :verify_edges]
+        )
+        proposals = torch.where(known[:, :verify_edges, None], proposals, tail_q)
+    return torch.cat((tokens[:, :1], predicted[:, :verify_edges]), dim=1), proposals
 
 
 def validate_dflash2_config(config, target):

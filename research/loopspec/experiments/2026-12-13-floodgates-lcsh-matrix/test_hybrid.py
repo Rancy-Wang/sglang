@@ -95,7 +95,36 @@ def cpu():
                 and rejected.item() == 1
                 and emitted[0, :2].tolist() == [7, 5]
             )
-    print("head, conditional q, greedy, residual and rejected suffix OK", flush=True)
+    # Reserve seven target positions while retaining the full eight-slot
+    # lattice. Both greedy and sampling must agree on every retained slot.
+    wide = torch.nn.functional.pad(original, (0, 4))
+    wide_q = torch.nn.functional.pad(q, (0, 0, 0, 4))
+    for sampling in [True, False]:
+        t = torch.ones(2) if sampling else torch.zeros(2)
+
+        def run(width):
+            return selector_tail(
+                model,
+                torch.zeros(2, 7, 4),
+                wide[:, :width],
+                head,
+                torch.full((2, 7), 0.5),
+                t,
+                wide_q[:, : width - 1] if sampling else None,
+            )
+
+        full, law = run(8)
+        short, prefix = run(7)
+        torch.testing.assert_close(short, full[:, :7])
+        if sampling:
+            torch.testing.assert_close(prefix, law[:, :6])
+            torch.testing.assert_close(prefix.sum(-1), torch.ones(2, 6))
+        else:
+            assert prefix is None
+    print(
+        "head, conditional q, greedy, prefix, residual and rejected suffix OK",
+        flush=True,
+    )
 
 
 def checkpoint(path):

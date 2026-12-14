@@ -60,7 +60,7 @@ def commit_verified_tail(
     """
     repeats, layers, stored_rows, width, h, d = vk.shape
     b = len(counts)
-    assert width in (4, 8) and repeats == depth_map.shape[0]
+    assert width in (4, 7, 8) and repeats == depth_map.shape[0]
     offsets = counts.cumsum(0) - counts
     _commit_verified_tail[(b * width, repeats * layers, triton.cdiv(h * d, 256))](
         k_ptrs,

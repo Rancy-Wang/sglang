@@ -213,8 +213,13 @@ class Cycle:
         return median(times)
 
     def prepare(self):
-        length = min(2048, self.runner.model_config.context_len - self.width - 1)
-        self.lengths.fill_(length)
+        # These are lengths for dummy graph owners only. The campaign passes
+        # the actual maximum prompt length of the same cases as the reference.
+        limit = self.runner.model_config.context_len - self.width - 1
+        self.calibration_length = self.worker.calibration_length or min(512, limit)
+        if not 0 < self.calibration_length <= limit:
+            raise ValueError("FLOODGATES calibration plus verification exceeds context")
+        self.lengths.fill_(self.calibration_length)
         for sampling in (False, True):
             self._capture(("draft", sampling), lambda s=sampling: self._draft(s))
         for width in self.buckets:

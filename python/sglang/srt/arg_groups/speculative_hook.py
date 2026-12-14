@@ -125,6 +125,17 @@ def handle_speculative_decoding(server_args: ServerArgs) -> None:
     cfg = resolving_view(server_args)
     if cfg.floodgates_schedule is not None and (cfg.speculative_algorithm or "").upper() != "FLOODGATES":
         raise ValueError("--floodgates-schedule requires --speculative-algorithm FLOODGATES")
+    if cfg.floodgates_calibration_length is not None and (
+        (cfg.speculative_algorithm or "").upper() != "FLOODGATES"
+        or cfg.floodgates_calibration_length < 1
+    ):
+        raise ValueError("--floodgates-calibration-length needs FLOODGATES and a positive length")
+    if cfg.lcsh_verify_width is not None and (
+        (cfg.speculative_algorithm or "").upper() != "LCSH"
+        or cfg.lcs_draft_variant != "dflash2"
+        or cfg.lcsh_verify_width not in (7, 8)
+    ):
+        raise ValueError("--lcsh-verify-width requires LCSH with DFlash2 and width 7 or 8")
     if cfg.speculative_draft_depth is not None and (cfg.speculative_algorithm or "").upper() != "LOOPSPEC":
         raise ValueError("--speculative-draft-depth requires --speculative-algorithm loopspec")
     if (

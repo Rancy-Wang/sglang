@@ -57,6 +57,7 @@ class FloodgatesWorker(BaseSpecWorker):
         self._bytes = torch.cuda.memory_allocated() - before
         self._load_time = time.perf_counter() - start
         self.cost = get_spec().floodgates_schedule == "cost"
+        self.calibration_length = get_spec().floodgates_calibration_length
         self.speculative_num_draft_tokens = draft.k + 1
         model._derived_weight_cache_error = (
             "Restart FLOODGATES to rebuild merged draft projections."
@@ -112,11 +113,12 @@ class FloodgatesWorker(BaseSpecWorker):
         graph.prepare()
         self.graphs[size] = graph
         logger.info(
-            "FLOODGATES BS=%d cost=%s graph=%s buckets=%s",
+            "FLOODGATES BS=%d cost=%s graph=%s buckets=%s calibration_length=%d",
             size,
             self.cost,
             self.use_graphs,
             list(graph.buckets),
+            graph.calibration_length,
         )
         return graph
 

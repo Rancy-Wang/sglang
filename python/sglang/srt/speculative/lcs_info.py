@@ -43,8 +43,8 @@ class Context:
 
 class RequestBank:
     def __init__(self, size, vocab, device, block_width=4, stages=4, private_kv=False):
-        if block_width not in (4, 8) or stages not in (4, 8) or stages > block_width:
-            raise ValueError("LCS requires 4/8-wide blocks and 4/8 stages, stages <= width")
+        if block_width not in (4, 7, 8) or stages not in (4, 8) or stages > block_width or (block_width == 7 and private_kv):
+            raise ValueError("LCS requires 4/8 stages and width >= stages; 7 is specific to Ouro")
         self.block_width, self.stages = block_width, stages
         self.private_kv = private_kv
         # ReqToTokenPool allocates real rows 1..size; zero is its padding.
@@ -1084,7 +1084,8 @@ class HybridTailGraph:
         self.timing = GraphTiming() if os.environ.get("SGLANG_LCS_CYCLE_PROFILE") == "1" else None
         self.hybrid, self.batch, self.greedy = worker.hybrid, batch, greedy
         self.device, self.capture, self.graphs = self.runner.device, capture, []
-        self.width, self.hidden_size = worker.block_width, self.hybrid.hidden_size
+        self.width = 8 if self.hybrid.dflash2 else worker.block_width
+        self.hidden_size = self.hybrid.hidden_size
         self.bank_ids = torch.full((batch,), self.bank.dummy, device=self.device, dtype=torch.int64)
         self.owner_rows = None
         self.owner_host = torch.empty(batch, dtype=torch.int64, pin_memory=True)
@@ -1116,8 +1117,10 @@ class HybridTailGraph:
         owners = torch.where(self.bank_ids == self.bank.dummy, 0, self.bank_ids)
         lengths = self.bank.lengths[self.bank_ids]
         head_width = self.bank.width[self.bank_ids].clamp(1, width)
-        tokens = self.bank.tokens[self.bank_ids].clone()
-        input_ids = torch.where(self.columns[None] < head_width[:, None], tokens, hybrid.mask_token)
+        tokens = self.bank.tokens[self.bank_ids]
+        extra = width - self.bank.block_width
+        noise = torch.nn.functional.pad(tokens, (0, extra), value=hybrid.mask_token) if extra else tokens
+        input_ids = torch.where(self.columns[None] < head_width[:, None], noise, hybrid.mask_token)
         positions = (lengths[:, None] + self.columns[None]).flatten()
         hidden = torch.nn.functional.embedding(input_ids, self.worker.embedding_table) * hybrid.embedding_scale
         if hybrid.r32:
@@ -1128,10 +1131,12 @@ class HybridTailGraph:
         hidden = hidden.flatten(0, 1)
         known_context = self.bank.head_context[self.bank_ids, :self.context_width].flatten(0, 1)
         known_positions = positions.view(batch, width)[:, :self.context_width].reshape(-1)
-        known_mask = ((self.columns[None] < (head_width - 1)[:, None])
-                      & (self.columns[None] < self.context_width)
-                      & self.bank.head_context_valid[self.bank_ids]) if not hybrid.r32 else torch.zeros(
-                          (batch, width), device=self.device, dtype=torch.bool)
+        known_mask = torch.zeros((batch, width), device=self.device, dtype=torch.bool)
+        if not hybrid.r32:
+            known_mask[:, :self.context_width] = (
+                (self.columns[None, :self.context_width] < (head_width - 1)[:, None])
+                & self.bank.head_context_valid[self.bank_ids, :self.context_width]
+            )
         tail_mask = torch.cat((torch.ones((batch, width), device=self.device, dtype=torch.bool), known_mask), -1)
         tail_mask = tail_mask[:, None].expand(-1, width, -1)
         residual = None
@@ -1205,6 +1210,6 @@ class HybridTailGraph:
 
     def _publish(self, tokens, head_width, proposals):
         self.bank.tokens.index_copy_(0, self.bank_ids, tokens)
-        self.bank.width.index_copy_(0, self.bank_ids, torch.full_like(head_width, self.width))
+        self.bank.width.index_copy_(0, self.bank_ids, torch.full_like(head_width, self.bank.block_width))
         if proposals is not None:
             self.bank.proposals.index_copy_(0, self.bank_ids, proposals)

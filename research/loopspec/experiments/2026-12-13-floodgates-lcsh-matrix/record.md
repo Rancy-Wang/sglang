@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 6 轮、1B 第 4 轮、1C 第 12 轮、2 第 6 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 7 轮、1B 第 5 轮、1C 第 13 轮、2 第 7 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -338,3 +338,19 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 11:54 取证提交 055fdb8f6373de2615d0b0143edeccbe6c0c7a2f 已推至 loopspec-test，旧版已退出、无组锁后，空闲 checkout /homes/ruoxi07/repo/sglang-fg-01a26ffa 通过 git pull --ff-only origin loopspec-test 同步，两机核对 HEAD 和 dispatch.py audit 均 exit 0。A12 PID 4105812、A13 PID 1524331 的 dispatch.py nucleus --cycles 2160 --sha 055fdb8f6373de2615d0b0143edeccbe6c0c7a2f 启动命令 exit 0，ROOT/logs/nucleus-055fdb8f6-{a12,a13}.log。两套计划竞争相同物理 UUID 锁，前者保持已运行组，诊断等待真正未认领的卡。
 - 11:55 七集版 3466201c6 四个 Greedy 冒烟组 154 行逐集结果已校验同机同卡同输入与计时口径，远端 summary.csv 的 SHA256 06467d6229b7ca8f873a4e4afdd3e5cb56499ffd2b31d0fa56c57a68fe7222f9。方法汇总共 55 行。B=4、8、16 的原生 Fixed 计时 Greedy 对齐分别 30/9198、14/9180、26/10394 非零近并列，精确同分另有 18、30、9 个，均无越限。B4 官方 Fixed 对 AR 的 1-0-1.json 第 3 行位置 34、5-0-{0,2}.json 第 2 行位置 77，均 gap=0.25、ULP=0.125。报告按实保留，未签发主表验收。
+
+- 12:00 取证组 055fdb8f6 已绑定 A12 GPU-39c78864-d732-8bfa-43f0-8180d77e086c。AR 与 LoopSpec 共同前缀为 [39122,28,1303,506,963,30]。索引 6 原始分数按 1644、378、38615 排列，AR 20.5、19.75、19.75；LoopSpec 20.5、19.625、19.75。AR 的 PyTorch 支持集重算为 1644 与 378，LoopSpec 的实际目标概率留 1644 与 38615。第二个词约有 0.3208 概率。采样差异有明确来源，仍算未通过。
+- 3466201c6 的 B4 完整组还出现 Cost、LCS 各 2 个 2 ULP 首差，连同官方 Fixed 3 个首差共 7 个未决。B1 Fixed 同一 MATH-500 首差在三次重复中均为 2 ULP。B4 LCSH 相对 LCS 按 MATH-500、HumanEval 的中位吞吐为 1.134、1.166 倍，长度为 1.33、1.34 倍。
+- 只读分析 621f004f1 的真实数据事件，排除已废弃前缀。B16 LCSH 两集解码周期事件间隔中位数为 45.4、44.6 ms，LCS 为 35.1、33.6。若每次最多保留前 7 个发射 token，则按现有观测截尾估算长度从 4.11、4.16 变为 3.96、4.07，此估算不能代替重新实测。
+
+## 1A 第 7 轮、1B 第 5 轮、1C 第 13 轮、2 第 7 轮（仅脚本，本窗口不限轮）
+
+1. 目的。减少 BF16 输出量化导致的核采样截断分歧，修正原生 Cost 与官方的图校准长度差异，缩短大批量 LCSH 最慢请求耗时。
+2. 步骤。两款 Ouro 的全部 SGLang 方法和两种模式统一启用原生 enable-fp32-lm-head，CUDA torch.mm 的输入与权重仍为 BF16，输出保留 FP32，不用 invariant 或确定性模式。官方只读保持原算法。原生 Floodgates 仅按相同代表集实际最长提示长度作图校准。B≥8 的 LCSH 以 8 槽运行 DFlash2 卷积和选择器，按原策略取前 7 槽验证，最后 3 个阶段每请求合计 8 个计算位置，保留按原 q 拒绝的完整语义。小批量仍 8 槽。Sampling 对齐只依赖同一模型的两项冒烟和分布证据，正式门禁仍要求四模型全部 22 组无问题。
+3. 范围。arg_groups/fields/spec.py、speculative_hook.py、speculative/floodgates 配置与图、lcs_worker、lcs_info、lcs_utils、layers/attention/lcs_v2、kernels/ops/attention/lcs_v2 和 kvcache/recurrent_tail，实验 bench.py、dispatch.py 和测试。仅量化输出选项及验证宽度作用于后续主表配置，绝不写入正式结果。
+4. 标准。真实长度校准与只读参考一致，7 槽验证 q、token、停止和回滚与完整草拟前缀等价。两种模式、五个 B、两代表集保持原门槛，精确同分单列、非零 ≤1% 且 ≤1 ULP，Sampling p≥0.001，接受率差≤5 个百分点、接受长度相对差≤5%，原生 FG 中位整批快于同卡 HTTP AR，LCSH 相对 LCS 中位长度与整批吞吐均提高。
+5. 风险。FP32 输出无法挽回中间层舍入且可能增加耗时，逐组留存原始分数。奇数宽度需掩码保护额外 lane。截尾可能降低长度并引入不同批量 GEMM 舍入。新版本与历史 SHA 不拼接。
+6. 验证。ruff、compileall、git diff --check、test_hybrid.py、test_bench.py、test_dispatch.py、test_floodgates.py、矩阵生成无漂移。A12/A13 的空闲 checkout 只通过 Git 快进。两端 dispatch.py audit，复核 CPU 选择器与命令，双机监控独占锁，同卡先 AR 再双模式对齐。所有新验收仅七个真实集。
+
+- 12:04 对齐原方案 3466201c6，七集双模式 8 组冒烟全部通过。B=4/8/16 对齐组有未决。B8 的 LCSH/LCS 整批中位吞吐比 0.987、1.069，对应接受长度比 1.331、1.313。B16 吞吐比 0.987、0.884，长度比 1.343、1.280。B8、16 的原生两种 Floodgates 相对官方算法长度差绝对值不超过 2.1%，接受率差不超过 1.9 个百分点。B8 LCSH 有 3 个 2 ULP 首差；B16 Cost 与 LCSH 各有 1 个。结果未通过全部验收。
+- 新候选本地 ruff check --isolated --select F,E9（已排除原有 lcs_worker.py:F841）exit 1。原有 recurrent_tail.py:F841 一处，arg_groups 的 A 类型 CLI 帮助注解被判定 F722，原文件 35 处、当前 37 处。按文件排除这两类后 exit 0。compileall、git diff --check、test_dispatch.py 14 项、test_bench.py 9 项（另 1 项仅远端）、test_floodgates.py 7 项、test_hybrid.py CPU 前缀一致性、dispatch.py matrix 与旧账本无差异均 exit 0。

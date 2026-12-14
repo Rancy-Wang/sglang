@@ -43,6 +43,14 @@ class Spec(msgspec.Struct):
         Optional[Literal["fixed", "cost"]],
         "FLOODGATES verification schedule (default fixed). Use --speculative-draft-model-path for the adapter directory.",
     ] = None
+    floodgates_calibration_length: A[
+        Optional[int],
+        "Prompt length for FLOODGATES graph cost calibration. No additional request is generated.",
+    ] = None
+    lcsh_verify_width: A[
+        Optional[int],
+        "Ouro LCSH-DFlash2 target width including anchor (7 or 8). The drafter always runs all 8 slots.",
+    ] = None
     lcs_draft_checkpoint: A[
         Optional[str], "LCSH single checkpoint; Ouro uses --speculative-draft-model-path for architecture, R32 checkpoints include their own config."
     ] = None

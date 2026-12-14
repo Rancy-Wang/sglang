@@ -42,7 +42,10 @@ class LCSWorker(BaseSpecWorker):
         self.server_args = server_args
         self.policy = model_policy(self.model_runner.model.config)
         self.hybrid = HybridDraft(self) if get_spec().speculative_algorithm == "LCSH" else None
-        self.block_width, self.stages = (8 if self.hybrid else self.policy.block_width), self.policy.stages
+        self.block_width = (get_spec().lcsh_verify_width or 8) if self.hybrid else self.policy.block_width
+        self.stages = self.policy.stages
+        if self.block_width == 7 and os.environ.get("SGLANG_LCS_AR_EQUIVALENT_VERIFY") == "1":
+            raise ValueError("Seven-wide LCSH uses the native paged MQ backend")
         self.output_columns = self.block_width + 4 + int(self.hybrid is not None)
         self.tail_graphs = {}
         self.speculative_num_draft_tokens = self.block_width

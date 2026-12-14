@@ -311,10 +311,12 @@ def _merge_splits_and_tail_kernel(
 ):
     b, rh = tl.program_id(0), tl.program_id(1)
     r, h = rh // H, rh % H
-    d, t, s = tl.arange(0, D), tl.arange(0, W), tl.arange(0, S)
+    d, t, s = tl.arange(0, D), tl.arange(0, 8 if W == 7 else W), tl.arange(0, S)
     q = tl.load(Q + b * QB + r * QQ + h * QH + d)
     mask = Mask + b * MB + r * MQ
-    vm, sm = tl.load(mask + t) != 0, tl.load(mask + W + t) != 0
+    # Physical stride is still W. Never read the next mask row for lane 7.
+    vm = tl.load(mask + t, t < W, 0) != 0
+    sm = tl.load(mask + W + t, t < W, 0) != 0
     owner = tl.load(BankIDs + b).to(tl.int64) if BANKED else b
     depth = tl.load(TailDepths + b).to(tl.int64) if BANKED else 0
     offsets = (t[:, None] * KVH + h // (H // KVH)) * D + d[None, :]

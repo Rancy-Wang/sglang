@@ -209,7 +209,7 @@ def http_metrics(rows, batch, method, stats, stops):
     )
 
 
-def service_command(model, method, port, batch, context):
+def service_command(model, method, port, batch, context, calibration_length=None):
     draft = Path.home() / "models" / (model + "-DFlash2")
     if method in ("dflash2", "lcsh-dflash2") and (
         model != MODELS[0] or not (draft / "config.json").exists()
@@ -275,6 +275,9 @@ def service_command(model, method, port, batch, context):
     ]
     if ouro:
         cmd += [
+            # CUDA BF16 operands with an FP32 output. Avoid collapsing
+            # neighboring candidate scores before the top-p threshold.
+            "--enable-fp32-lm-head",
             "--ouro-decode-profile",
             "optimized",
             "--triton-attention-num-kv-splits",
@@ -300,6 +303,8 @@ def service_command(model, method, port, batch, context):
             "LCSH",
             "--lcs-draft-variant",
             "dflash2",
+            "--lcsh-verify-width",
+            "7" if batch >= 8 else "8",
             "--speculative-draft-model-path",
             str(draft),
         ]
@@ -309,6 +314,8 @@ def service_command(model, method, port, batch, context):
         target, adapter = paths(model)
         if target != path:
             raise ValueError("Wrong adapter target")
+        if not calibration_length or not 0 < calibration_length < context:
+            raise ValueError("Missing or invalid actual FLOODGATES prompt length")
         cmd += [
             "--speculative-algorithm",
             "FLOODGATES",
@@ -316,6 +323,8 @@ def service_command(model, method, port, batch, context):
             str(adapter),
             "--floodgates-schedule",
             method.split("-")[1],
+            "--floodgates-calibration-length",
+            str(calibration_length),
         ]
     if model == MODELS[-1]:
         cmd.remove("--trust-remote-code")
@@ -351,11 +360,13 @@ def replay(rows, events):
 
 
 @contextmanager
-def server(directory, job, method, context):
+def server(directory, job, method, context, calibration_length):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    cmd = service_command(job["model"], method, port, job["batch"], context)
+    cmd = service_command(
+        job["model"], method, port, job["batch"], context, calibration_length
+    )
     url = f"http://127.0.0.1:{port}"
     path = directory / f"server-{time.time_ns()}.log"
     audit = method == "ar" and not job["sampling"] and job["stage"] != "main"
@@ -507,7 +518,7 @@ def server(directory, job, method, context):
 @contextmanager
 def engine(directory, job, method, calibration_prompt, capacity):
     if method not in ("ref-fixed", "ref-cost"):
-        with server(directory, job, method, capacity) as run:
+        with server(directory, job, method, capacity, len(calibration_prompt)) as run:
             yield run
         return
     import torch

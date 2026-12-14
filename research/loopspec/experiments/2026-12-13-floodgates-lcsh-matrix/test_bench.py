@@ -13,6 +13,35 @@ from safety import inventory
 
 
 class Contract(unittest.TestCase):
+    def test_service_precision_and_calibration(self):
+        from bench import MODELS, service_command
+        from types import SimpleNamespace
+
+        target = Path("/model")
+        assets = SimpleNamespace(paths=lambda _: (target, "/adapter"))
+        with (
+            patch("bench.model_path", return_value=target),
+            patch.dict(sys.modules, {"check_assets": assets}),
+            patch.object(Path, "exists", return_value=True),
+        ):
+            for model in MODELS:
+                for method in ["ar", "loopspec", "lcs", "fg-fixed", "fg-cost"]:
+                    cmd = service_command(model, method, 12345, 4, 768, 323)
+                    assert ("--enable-fp32-lm-head" in cmd) == model.startswith("Ouro")
+                    if method.startswith("fg-"):
+                        self.assertEqual(
+                            cmd[cmd.index("--floodgates-calibration-length") + 1], "323"
+                        )
+                    self.assertIn("sglang.launch_server", cmd)
+                    self.assertEqual(cmd[cmd.index("--dtype") + 1], "bfloat16")
+            for b in (1, 2, 4, 8, 16):
+                cmd = service_command(MODELS[0], "lcsh-dflash2", 12345, b, 768, 323)
+                self.assertEqual(
+                    cmd[cmd.index("--lcsh-verify-width") + 1], "7" if b >= 8 else "8"
+                )
+            with self.assertRaises(ValueError):
+                service_command(MODELS[0], "fg-cost", 12345, 1, 768, 0)
+
     def test_trace_tied_cutoff(self):
         import json
         import torch

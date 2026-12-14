@@ -121,7 +121,11 @@ def eligible(base, job, uuid):
                 job["sampling"] and not candidate["sampling"]
             ):
                 prerequisites.append(candidate)
-        if candidate["stage"] == "law" and job["stage"] == "align":
+        if (
+            candidate["stage"] == "law"
+            and job["stage"] == "align"
+            and candidate["model"] == job["model"]
+        ):
             prerequisites.append(candidate)
     for dep in prerequisites:
         path = base / key(dep) / "result.json"

@@ -177,6 +177,24 @@ class Queue(unittest.TestCase):
             self.assertFalse(eligible(Path(root), jobs()[0], "GPU-a"))
             self.assertTrue(eligible(Path(root), jobs()[1], "GPU-a"))
 
+    def test_alignment_dependencies(self):
+        job = jobs()[-1]
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self.assertEqual((job["stage"], job["sampling"]), ("align", True))
+            deps = [
+                j
+                for j in jobs()
+                if j["model"] == job["model"] and j["stage"] in ("law", "smoke")
+            ]
+            self.assertEqual(len(deps), 3)
+            for dep in deps:
+                self.assertFalse(eligible(base, job, "GPU-a"))
+                save(base / key(dep) / "result.json", dict(issues=[]))
+            self.assertTrue(eligible(base, job, "GPU-a"))
+            save(base / key(deps[-1]) / "result.json", dict(issues=["failed law"]))
+            self.assertFalse(eligible(base, job, "GPU-a"))
+
     def test_replay_gate(self):
         step = dict(
             ids=list(range(8)),
