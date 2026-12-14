@@ -598,3 +598,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 17:28:33 A13 同卡恢复。MATH-500 B=16、B=8 Greedy 在 full/fg-fixed 启动服务期间被让卡监控中断。对应 bench PID 3146543、3148262，日志 1797240271879989095.log、1797240305194677777.log 位于各组 full/fg-fixed 下。两者均为 exit 1 且末行 KeyboardInterrupt，已逐一核验 launch、exit、launch.yield 的同一 PID、主机、UUID、时间范围、外部进程记录及原锁释放。使用原 dispatch.py main --sha f4df24412… --retry，各自返回 0，保留已有记录。NFS 的 rearm-main__* 日志独立于 watch_claims 的自动 rearm 计数。17:29:10 复查两个主机的共享账本无挂起的 failed.json。
 - 截至 02c413036，HumanEval B=1 Greedy AR 已在 A13 GPU-59f5ff86 跑满 164 题，整批 45.93 tok/s。A13 首次跑满一个方法。MATH-500 Greedy B=8、16 的 LCS 各已跑完 496 题，分别为 850.40、1410.09 tok/s，均余 4 题独立尾批。不将尾批待测行计入 64 个完整方法点。
+
+### Stage 2 双机快照，12 月 14 日 17:30:33 北京时间
+
+- 已完成 6/120 组，18 组执行中或等待原卡，0 组处于中断状态，96 组待领取。共 64/660 个完整方法点，包含结算组的 42 个，另有 15 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 10 组，结算 0 组，累计派发 514 次，竞争告警 487 次，自动恢复 493 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `6de06a798deb34a5ad1f7d5c005ce16449bd6e39a0b9fd6c0ee98d93947678f4`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `75a2865ca9aacdf868470d242b4bbb5ab55d7aa7ce6a52c8862dc0f17c577263`。
