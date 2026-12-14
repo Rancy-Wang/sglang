@@ -687,3 +687,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。保持测试数据、断言和巡检行为，静态检查与全部 15 项测试通过。
 5. 风险。检查字段遗漏，继续执行上一轮的所有身份和锁限制。
 6. 验证。ruff format --check、ruff check、compileall、unittest、git diff --check，通过后按第 19 轮的双机只读、核实后部署和日志复核计划执行。
+
+- 运维 20/10 已完成。提交 cb5d4f29f9d6931a48659e3d6f62582c9f8f64a3，ruff format --check、ruff check、compileall、上述 15 项单测、git diff --check、commit、push、ls-remote 和独立运维副本 git pull --ff-only 均 exit 0。在 A12/A13 的冻结运行树、空 CUDA 掩码下分别运行 python -m unittest test_paper_release 和 paper_release.py 只读模式，均 exit 0。确认原控制器和监控正常后启用 paper_release.py --execute，A12 840257、A13 3974221。日志与单实例锁保存在正式目录，推理代码无变化。
+- 21:09:53 首次实际命中 A13 GPU-9fea3133 的 MATH-500 B=16 Greedy full/fg-cost。启动期间让卡，批进程 3969195 和服务 3971901 均已退出，批记录 1797253711964488316。退出 6.33 秒后仅向已核实的本任务残留 scheduler 3973924 发送一次 TERM。21:10:06 进程与 GPU PID 均已消失，21:10:10 原 UUID 重新派发 3977727。A12 没有匹配事件。后续以 release-a12.log 和 release-a13.log 追溯，不操作训练或未知进程。
+- A13 已新增 MBPP B=1 Greedy 绑定 GPU-59f5ff86。HumanEval B=1 Greedy fg-fixed 在两次生成让卡（3898495、3916319）后分别于 20:56:51、21:01:14 经 dispatch.py main --retry 返回 0，已保存 138/164 题。21:09:44 除表内 watch_claims 恢复外，启动中断补充恢复器累计 94 次均返回 0。
+
+### Stage 2 双机快照，12 月 14 日 21:09:43 北京时间
+
+- 已完成 6/120 组，19 组执行中或等待原卡，0 组处于中断状态，95 组待领取。共 66/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 11 组，结算 0 组，累计派发 860 次，竞争告警 812 次，自动恢复 704 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `f6e88d9d39826863b08aec5fb656d0ff1be3f116d80d80deee7314308abf6550`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `788d4172f144b84c5403e5294b1564cc479d587bd515c341a1020dd067da71a1`。
