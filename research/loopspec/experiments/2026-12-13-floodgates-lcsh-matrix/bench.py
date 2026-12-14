@@ -211,10 +211,13 @@ def http_metrics(rows, batch, method, stats, stops):
 
 def service_command(model, method, port, batch, context, calibration_length=None):
     draft = Path.home() / "models" / (model + "-DFlash2")
-    if method in ("dflash2", "lcsh-dflash2") and (
-        model != MODELS[0] or not (draft / "config.json").exists()
-    ):
-        raise RuntimeError("Pending DFlash2 training or missing checkpoint")
+    if method in ("dflash2", "lcsh-dflash2"):
+        if model == MODELS[1]:
+            from paper_ouro14 import verify_draft
+
+            verify_draft(draft)
+        elif model != MODELS[0] or not (draft / "config.json").exists():
+            raise RuntimeError("Pending DFlash2 training or missing checkpoint")
     path = model_path(model)
     ouro = model.startswith("Ouro")
     if method not in (

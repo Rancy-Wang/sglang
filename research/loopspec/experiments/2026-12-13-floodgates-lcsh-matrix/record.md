@@ -741,3 +741,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，25 组执行中或等待原卡，0 组处于中断状态，89 组待领取。共 67/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1132 次，竞争告警 1070 次，自动恢复 853 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2db11617952f1569a4345ac29964d3804f7b758f577c76165fc8168276d96123`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `0e4af9fda9b4d5c107d0b9777b3f60b152f8399bde3a8567f4fcbc826f00f8d6`。
+
+## Stage 2 运维第 21 轮（21/10，本窗口不限轮）
+
+- 23:35:11 两机轮询均发现 /homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2。完整 1 epoch，13961 step、893469 行，最终离线验证 1232 样本。双机只读核对导出清单全部 7 个产物、81 个 BF16 张量及 tokenizer，均 exit 0。目标文件路径虽不同，训练目标 /homes/ruoxi07/models/Ouro-1.4B-Thinking 与主表 ROOT/assets/Ouro-1.4B-Thinking 对应的 9 个文件逐项 SHA256 相同，权重为 6730581fd366f6d1689728c61637520228385cdfc17c0b24f19aa840b00565fb。草稿权重 b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2，清单 0586e851d1d3aca313f7cb45001337a9422e649f0d32ef460e02cde8481fa6ec。4 圈、24 个物理层，取最后一圈 [1,6,11,16,21]。离线验证不是本次服务测试。
+1. 目的。对新训好的 1.4B Pure DFlash2 和 LCSH 恢复补测资格，保持原 120 组配对、660 个冻结方法点与推理提交原样。
+2. 步骤。核验模型、完整导出和 target，再构造 30 个既有分组的独立补测账本。引用原 AR 与 LCS 就绪状态，不改动主表的 binding、job 和方法列表。补测正式启动前另核验短样本与受保护派工。
+3. 范围。本实验目录 bench.py 的 DFlash2 权重准入、paper_ouro14.py 和 test_paper_ouro14.py，以及轻量补测状态和文档。封版目录不 pull，运维脚本单独通过 Git 同步。
+4. 标准。双机校验通过，30 个原组共 60 个新增方法点，保持两模式和原批量。只允许相同 host、UUID、原输入与目标，完整 AR 及 LCS 之前不记补测成功。
+5. 风险。拒绝变更或未训完的权重、缺少原始 AR 的比值和跨设备拼接。冻结账本内的 pending DFlash2 training 是封版时状态，新增资格单独标注，避免改写已有 660 个点及防重跑约束。
+6. 验证。ruff、compileall、unittest 及 git diff --check，远端在 A12/A13 脱离 GPU 的进程检查清单、原组绑定、/generate 参数与输出状态。保留同卡控制器和现有监控。
