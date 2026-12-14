@@ -231,6 +231,26 @@ class TestModelOverridableWhitelist(CustomTestCase):
 
 
 class TestBoundaryReductionDefaults(CustomTestCase):
+    def test_floodgates_adapter_inherits_target_collectives(self):
+        from sglang.srt.arg_groups.boundary_reduction import resolve_boundary_reduction
+        from sglang.srt.arg_groups.overrides import resolving_view, run_post_process_pass
+        from sglang.srt.server_args import ServerArgs
+
+        args = ServerArgs(
+            model_path="target",
+            speculative_algorithm="FLOODGATES",
+            speculative_draft_model_path="adapter",
+        )
+        args._model_config = SimpleNamespace(
+            hf_config=SimpleNamespace(architectures=["OuroForCausalLM"])
+        )
+        with patch("sglang.srt.utils.hf_transformers_utils.get_config") as load:
+            run_post_process_pass(args, resolve_boundary_reduction)
+        load.assert_not_called()
+        resolved = resolving_view(args)
+        self.assertEqual(resolved.boundary_reduction, "rs+rsv")
+        self.assertEqual(resolved.speculative_boundary_reduction, "rs+rsv")
+
     def test_defaults_wrappers_and_explicit_policies_reach_runtime(self):
         from unittest.mock import patch
 

@@ -70,6 +70,8 @@ def resolve_boundary_reduction(view):
         if (
             not dummy
             and view.speculative_algorithm is not None
+            # FLOODGATES adapters reuse target layers and their collectives.
+            and view.speculative_algorithm != "FLOODGATES"
             and draft_path is not None
             and draft_path != view.model_path
         ):

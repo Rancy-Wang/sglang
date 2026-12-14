@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 5/10、1B 4/10、1C 9/10、2 6/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 6/10、1B 4/10、1C 9/10、2 6/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -238,3 +238,23 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 1A 5/10、1C 9/10、Stage 2 脚本 6/10，本地候选删除独立执行器、手写目标与私有 KV。spec_info 工厂返回 BaseSpecWorker，ServerArgs 从 Spec 字段构建，Scheduler 和 ModelRunner 拥有循环预填充与目标验证模块。适配器仅载入 drafter.pt，双向草拟只读最终圈前缀，Triton 按 timeline.maps 与请求页表取址。验证仅计算 B+预算个位置，图内按原始接受前缀与停止截断发布，拒绝槽归还原分配器。Fixed 一次整批读回，Cost 另读调度标量。按请求输出实际 CUDA 事件并在整批去重。服务测速使用 /generate，官方仅供核对。服务相对 AR 的整批吞吐中位数比须大于 1，接受率偏差 5 个百分点、长度相对偏差 5% 以外列为待复核。基线改为同一 SGLang AR 的独立非计时全深度日志重放。
 - uvx --offline ruff format --isolated exit 0。ruff check --isolated --select F,E9 首次 exit 1，字段文件 A[类型, 帮助字符串] 被 F722 当成类型前向引用，HEAD 原文件也有 34 处，候选 35 处。未改候选，只对 fields/spec.py 排除此规则后 exit 0，保留远端 ServerArgs 构造与 CLI 实测。compileall、git diff --check、test_dispatch.py -v（10 通过）、dispatch.py matrix（120 组无变化）、uv run --offline --no-project --with torch --with safetensors python test_floodgates.py -v（7 通过）、test_bench.py -v（6 通过、官方一项留远端）均 exit 0。双机旧 watcher 均 exit 0，无旧 GPU 锁。GPU 结果待验。
+
+### 原生服务运行与验收证据
+
+- 1A 5/10、1C 9/10、2 6/10，c8be1dd5573dcea0aec9f53232aa09a5c2de8e1d，本地 commit、push origin HEAD:refs/heads/loopspec-test、ls-remote 和 A12 共享独立干净 checkout /homes/ruoxi07/repo/sglang-fg-01a26ffa 的 git pull --ff-only origin loopspec-test 均 exit 0。两机复用 X5 连接，A12 / A13 确认分支和同一提交，实际导入为该路径的 python/sglang/__init__.py。未触碰正式分支。使用旧记录的 PY 环境和 CXX=/usr/bin/g++-13。
+- A12 的 check_assets.py 核对四模型与适配器键数 343、679、69、117（Ouro-1.4B、2.6B、Huginn、Raven）。Worker 继承、注册、ServerArgs 字段断言、test_bench.py、test_floodgates.py、test_dispatch.py、sglang.launch_server --help 均 exit 0，CLI 包含 FLOODGATES 及 --floodgates-schedule {fixed,cost}，日志 ROOT/logs/prep-c8be1dd55-a12.{log,help,exit}。test_bench.py --official -v 7 项含官方算子全部通过，exit 0，ROOT/logs/native-reference-c8be1dd55.log。
+- prompts.py 生成全新 inputs-native-v2，原始模板与 e38 校验一致。四条轨迹的不同 token 数分别为 278、313、273、255。ROOT/logs/inputs-c8be1dd55.log 与 audit-c8be1dd55-{a12,a13}.log，构建、dispatch.py audit --sha 及 paper-check 均 exit 0，36,416 条标准输入，另 4×2048，22 组验收，120 组主表。正式共享目录 /homes/ruoxi07/local/lcs/data_for_paper/c8be1dd5573dcea0aec9f53232aa09a5c2de8e1d 只有计划。
+- 12 月 14 日 10:38 北京时间，两台 dispatch.py stage1 --cycles 2160 --sha c8be1dd5573dcea0aec9f53232aa09a5c2de8e1d，PID 3927970 / 1229867，ROOT/logs/native-c8be1dd55-{a12,a13}.log。首轮共同快照 179721590，A12 八卡各领一组，四模型 Greedy B1 冒烟和 2.6B B1/2/4/8 Greedy 对齐。A13 无合格空卡。SHA 目录 ROOT/stage1/c8be1dd5573dcea0aec9f53232aa09a5c2de8e1d 含绑定、逐次证据、日志和原始 JSON。旧监控停派、退出后不再使用旧分数。
+- 另用新版 audit_greedy 只读复核 d128e16d8 的既有原生服务 Greedy 冒烟。Raven 的 LoopSpec、LCS 均为 2/170 精确同分，非零各 0。1.4B 的 LCS 为 1/183 精确同分。2.6B 的 LCS、Pure DFlash2、LCSH 各有 1/171 精确同分，LoopSpec 为 1/180 非零近并列，命中 1 ULP 限制。所有停止匹配。只证明新豁免的判定方式，不混入新提交的验收。
+
+### 1A 5/10 运行结果与 6/10 修改前计划
+
+- c8be1dd55 在 A12 上全深度 AR 的四组 Greedy 冒烟和 B1/2/4/8 对齐前检均通过。Huginn、1.4B、Raven 的 fg-fixed 启动均 exit 1，原始日志位于该 SHA 下 smoke__*__greedy/full/fg-fixed/server-*.log。在 arg_groups/boundary_reduction.py:81 解析适配器目录时抛出 ValueError: Unrecognized model，未进入推理。对应版本暂停新派工，原有 AR 与官方读数仅作诊断，双机独立监控继续。1C 9/10 与主表脚本 6/10 无改动，GPU 验收未通过。
+1. 目的。修复只有适配器的原生算法启动配置，避免对它调用 HF AutoConfig。
+2. 步骤。FLOODGATES 沿用 target 的 boundary_reduction，保留 args.json、drafter.pt 严格验证，保留其他算法的独立草稿模型解析。
+3. 范围。arg_groups/boundary_reduction.py 和 test/registered/unit/test_model_overrides.py，不改服务时钟、输入、指标、worker 计算或其他基线。
+4. 标准。自动推断时不读取适配器的自有 HF 配置，EAGLE 的模型推断保持独立。四模型能经服务启动并进入真实请求。
+5. 风险。通用参数路径影响其他算法，限定判断条件并跑已有回归。未结束任务使用旧 checkout，不跨 SHA 计分。
+6. 验证。compileall、ruff、diff，提交拉取后执行 TestBoundaryReductionDefaults 及 dispatch.py audit，双机监控与原生 Greedy / Sampling 复验，门槛沿用上轮。
+
+- 2.6B 的 fg-fixed 同样在启动配置处退出 1。1A 6/10 compileall、git diff --check exit 0。ruff --select F,E9 exit 1，原始 test_model_overrides.py 同样 4 处（字段帮助文本 F722、未使用 flags 三处 F841），无新增，不清理无关测试。
