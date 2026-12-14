@@ -764,3 +764,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。重跑 21/10 的全部命令，检查 NFS 产物及原监控，双机均验证后再推进新增方法。
 
 - 22/10 提交 2f86a40de42699bc9180e9543a2d5416cc801ab9。本地 ruff、compileall、19 项单测、diff、commit、push、ls-remote、A12 独立运维副本 pull --ff-only exit 0。23:44:41 开始两机重跑，test_paper_ouro14 四项均过，paper_ouro14.py --write 两机均 exit 0。验证 9 个 target 文件、7 个导出文件和两种方法五种批量的服务参数。正式目录下 ouro14-dflash2-b0425e9305dc 有双机 verified-*.json 和 base-eligibility.csv（SHA256 76543538d80ffb3c6273d00b05af15ffe78bf27a0b044445ce455513fd9d4d48），30 组中 29 组待绑定，GSM8K Greedy 已绑定 A13 GPU-16632623，待 AR。补测 0/60，不能将离线训练评估或服务命令验证计为实测。
+
+### Stage 2 双机快照，12 月 14 日 23:51:21 北京时间
+
+- 已完成 6/120 组，22 组执行中或等待原卡，3 组处于中断状态，89 组待领取。共 67/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1220 次，竞争告警 1156 次，自动恢复 929 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `af5869260965fd02b6a500234fbbd92c3f282b16a6f50d985b4b4de392725a38`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `0e4af9fda9b4d5c107d0b9777b3f60b152f8399bde3a8567f4fcbc826f00f8d6`。
