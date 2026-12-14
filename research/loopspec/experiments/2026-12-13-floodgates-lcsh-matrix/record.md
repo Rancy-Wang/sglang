@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 2/10、1B 3/10、1C 5/10、2 3/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 2/10、1B 3/10、1C 6/10、2 4/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -146,3 +146,33 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 监控日志为 ROOT/logs/stage1-watch-2-a12.log 和 ROOT/logs/stage1-watch-2-a13.log，退出后查看同名 .exit。ROOT/stage1/8579b81e5bcf11cee404acd4fad12190ec0c0a02 下的 polls 保留两侧原始快照及同轮配对；每组 binding.json、full/job.json、full/cases.json、逐方法启动和返回记录、逐波次 JSON、summary.csv、result.json 与异常 failed.json 全在远端。每个方法跑完写入 done.json。失败先检查日志，再用同主机 dispatch.py stage1 --retry 加原组名解除失败状态，已完成行和设备绑定不能替换。
 - 远端环境沿用既有用户目录。REPO=/homes/ruoxi07/repo/sglang-fg-01a26ffa，D=research/loopspec/experiments/2026-12-13-floodgates-lcsh-matrix，ENV0=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment。PYTHONPATH=$REPO/python，CUDA_HOME=$ENV0/cuda13/nvidia/cu13，LD_LIBRARY_PATH=$ENV0/compat:$CUDA_HOME/lib。PY、ROOT 见 Stage 0，均导出。OMP_NUM_THREADS=4，PYTHONDONTWRITEBYTECODE=1，TOKENIZERS_PARALLELISM=false，HF_HOME=$ROOT/hf，TMPDIR=$ROOT/tmp，TRITON_CACHE_DIR、CUDA_CACHE_PATH、TORCHINDUCTOR_CACHE_DIR 分别在 ROOT/triton、ROOT/cuda、ROOT/inductor 下按 hostname 隔离。监控 CUDA_VISIBLE_DEVICES 为空，子进程由 fast_env 只开放已认领 UUID。
 - 完成后由 report.py --check 逐项读取原始证据。所有未解释 greedy 差异、失败门禁和缺项一律阻止放行。复核完成使用同一份证据的 --reviewed-digest，随后才可两机并行 dispatch.py main。不因日志空白、时间经过或训练目录出现而通过门禁。仍然只用 loopspec-test。
+
+## 2026-12-14 上午复查（北京时间，仍测 8579b81e5）
+
+- 昨夜两端 stage1-watch-2 日志的共同快照从 179717973 到 179719628（00:35:30 至 05:11:20），各 1,656 次，均无空卡、无认领、无结果。原 PID 消失，两端均未写 .exit，退出原因不明，不能算满 6 小时。查过进程和遗留锁的属主才将 watch 目录归档为 archive-watcher-a12-3307907、archive-watcher-a13-2580291。
+- 09:42 旧 62993、76017、60631 不存活，确认 X5 复用套接字 master PID 52580 可用。X5 93161（shell 395446），经此 X5 的 -W 通道建立持久 A12 75113（3830072）和 A13 76265（973040），SSH 来源都是 X5。按用户限定使用 A12、A13，未操作其他机器的训练。
+- 09:42:56 两端核查全部 16 卡和计算进程。A12 0–7 均 0 MiB、0%、无进程。A13 无合格卡，无计算进程的 5、6、7 也各有 9、11、10 MiB。09:43:18 双端 nohup setsid -f 启动 $PY $D/dispatch.py stage1 --cycles 2160 --sha 8579b81e5bcf11cee404acd4fad12190ec0c0a02。ROOT/logs/stage1-dec14-0943-{a12,a13}.{log,pid,exit}。A12 3831203/3831205，A13 981332/981334，09:43:50 首个配对 tick 179721263。A12 四组 Greedy 冒烟由监控认领。
+- 为同时推进独立的 Stage 1A 前检，在四张剩余空卡及随后释放的 0 号卡上调用同一提交的 campaign.run（job 为 align、greedy），独立使用设备锁、组锁、绑定、占用复查、preflight 和完整深度 AR 关卡。比默认队列的全模型 law 前置顺序早，未放行主表。ROOT/logs/align-d14-0944-b{1,2,4,8}-gpu{4,5,6,7} 与 align-d14-0947-b16-gpu0，后缀 .log/.pid/.exit。组内 full/ar-differences.json 保存首差，前检中止的组未做官方测速。
+
+|A12 索引|UUID|本批 Greedy 组|
+|---|---|---|
+|0|GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e|Raven，结束后 2.6B B16|
+|1|GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c|2.6B|
+|2|GPU-70859fd0-1839-71a2-2ad4-76f495f0d055|Huginn|
+|3|GPU-39c78864-d732-8bfa-43f0-8180d77e086c|1.4B|
+|4|GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6|2.6B B1|
+|5|GPU-77884f42-7b1e-cd9f-5040-d63776da5190|2.6B B2|
+|6|GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0|2.6B B4|
+|7|GPU-dd758a5b-7f25-6e0d-84cf-1f58b217f9cf|2.6B B8|
+
+- 09:50 1C 5/10 GPU。完整深度 AR 和 fg-plain 都有输出，Ouro-2.6B MT-Bench #0（2219/39122），Raven MATH-500 #2（16533/37942）两组退出 1。另两模型 fg-plain 及 LoopSpec 均 8/8 严格一致，1.4B LCS 有 1 条首差。B1/2/4/8 对齐前检分别 3/9、12/18、12/36、21/72 条出现首差，三次重复均计入，B16 正在运行。尚无原始 AR logits 证明分歧性质。
+- ROOT/logs/dec14-tokenizer.log 和 dec14-ouro-token-probe.log 均 exit 0。原样 tokenizer.json 与服务 get_tokenizer 对两款 Ouro 全量文本一致。原 AutoTokenizer 在 transformers v5 替换了分词组件，每模型 GSM8K 15、HumanEval 33、MATH-500 4 条与原文件有差异。旧组全部方法共用相同预分词 ID，首差不能归因于方法间分词。保留原始 inputs，不允许新旧输入混算。
+
+## 1C 第 6/10 轮、Stage 2 第 4/10 轮（修改前，主表仅修输入与回归）
+
+1. 目的。用 checkpoint 原始分词组件和当前服务统一输入，在高速非确定性模式下解释或证伪首个分歧，防止重试绕过 AR 检查。
+2. 步骤。全量重建并校验独立输入目录，计时以外记录 Greedy AR 同前缀 top logits。分别保留严格逐 token 差异、AR 侧差值、BF16 间隔与停止结果。每组先运行并核对完整深度 AR 和 fg-plain。Greedy 对齐前检与各模型冒烟并行。保留 Sampling 统计和主表全关卡。
+3. 范围。仅本实验目录 prompts.py、bench.py、campaign.py、report.py、dispatch.py、对应测试与输入清单，以及 SGLang model_runner.py 中默认关闭的 AR 诊断入口。官方仓库、权重、解码算法、正式分支不动。
+4. 标准。两款 Ouro 与 tokenizer.json 逐行一致。首差须保持同输入、同前缀、AR 胜者可复现、双方停止位置及原因相同，候选在 AR top 8 内且与 AR 最大 logit 相差至多一 BF16 ULP。按同组同方法实际可比位置（含首差、排除分叉后位置）计算，首差率须 ≤1%，严格不等记录保留。无证据、非近并列或频率过高均阻止验收。效率及分布门槛不变。
+5. 风险。诊断改变时序、重复生成的前缀不一致、共享输入被覆盖、失败后 done 跳过。隔离计时、核验原始请求和诊断前缀、不同目录与 SHA 隔离、重试复验。
+6. 验证。ruff、compileall、test_dispatch.py、test_bench.py、输入全量比对、dispatch.py audit。目标机 git pull --ff-only 并核对安装和 SHA，在 A12/A13 重跑 Stage 1 配对。1A 仍 2/10、1B 仍 3/10。本轮若未通过不运行 Stage 2。

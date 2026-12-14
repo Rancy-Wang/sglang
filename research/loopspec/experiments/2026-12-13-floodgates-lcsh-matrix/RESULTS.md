@@ -1,6 +1,17 @@
 # Floodgates 与 LCSH-DFlash2 验收进度
 
-2026-12-14 北京时间，运行代码 8579b81e5，分支 loopspec-test。**GPU 验收待测，主表关闭。** 未用历史数字补缺。A12、A13 正在监控 Stage 1 的合格空卡。
+2026-12-14 北京时间，运行代码 8579b81e5，分支 loopspec-test。**A12 已领卡，Stage 1 有未解释的 Greedy 首差，主表关闭。** A13 没有满足条件的空卡。
+
+昨夜 00:35:30 至 05:11:20 共 1,656 轮双机快照，无合格卡，未派工。监控提前消失，未留下退出码。09:43 新监控启动，两机每 10 秒同时检查 16 张卡。A12 八卡均执行过任务。
+
+|09:50 Greedy 初测|AR 与无草拟全深度对照严格一致|进度|
+|---|---:|---|
+|Ouro-2.6B|7/8|MT-Bench 首 token 不同，暂停|
+|Ouro-1.4B|8/8|LoopSpec 8/8，LCS 7/8|
+|Huginn|8/8|LoopSpec 8/8|
+|Raven|7/8|MATH-500 第 3 个 token 不同，暂停|
+
+7 个数据集含 MT-Bench 两轮，单次上限 24 token。B1/2/4/8 对齐前检中有首差，B16 已派发。暂不能给出官方速度比。两款 Ouro 各 52 条输入的 Transformers v5 分词与原始 tokenizer.json 有差别。旧输入仍可追溯，各方法传入相同 ID，正式验收将重建输入。
 
 ## 已核实资产
 
@@ -33,14 +44,14 @@
 |SGLang AR 同分布检查|5、257、49152、65536、128256 个词的概率向量，覆盖并列和随机 BF16 logits|CPU 逐元素相等，待 GPU 实际生成检验|
 |批量 Sampling 参考|固定官方 SHA 的 probs_cand 和 verify，包含零宽、部分宽度、全接受与拒绝|CPU 通过，批量引擎未测|
 |LCSH-DFlash2|实权重 10 个卷积、16 路条件选择器、已知头和残差|CPU 通过，CUDA 滑窗边界未测|
-|SGLang 服务|四模型配置与 tokenizer，70 个启动参数组合|解析通过，服务推理未测|
-|双机调度|8 项调度测试及两机 4 个共同 tick|干跑通过，未发生真实领卡|
+|SGLang 服务|四模型配置与 tokenizer，70 个启动参数组合|4 个模型 AR 已实测|
+|双机调度|8 项调度测试及两机 4 个共同 tick|双机重启后 A12 已实际领卡|
 
 ## GPU 门禁
 
 |对照|Greedy|Sampling|状态|
 |---|---|---|---|
-|四模型七集 AR、LoopSpec、LCS、Floodgates Fixed/Cost|未测|未测|8 个冒烟组待验证|
+|四模型七集 AR、LoopSpec、LCS、Floodgates Fixed/Cost|部分已测|未测|尚未通过 8 个冒烟组|
 |2.6B Pure DFlash2、LCSH-DFlash2|未测|未测|随冒烟组测，滑窗边界须通过|
 |四模型同题输出分布|不适用|未测|4 个组，每方法 128 次|
 |2.6B Fixed 对官方|B1/2/4/8/16|B1 原生，B2/4/8/16 扩展|未测|
