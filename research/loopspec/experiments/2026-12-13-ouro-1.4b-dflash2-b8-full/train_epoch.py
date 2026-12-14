@@ -85,7 +85,7 @@ def main():
     p.add_argument('--output', type=Path)
     p.add_argument('--topology', choices=['colocated', 'split'], default='colocated')
     p.add_argument('--wandb-project', default='ouro-1.4b-thinking-dflash2')
-    p.add_argument('--wandb-name', default='ouro-1.4b-thinking-dflash2-b8-full-a10')
+    p.add_argument('--wandb-name', default='ouro-1.4b-thinking-dflash2-b8-full-a10-a11')
     p.add_argument('--wandb-mode', choices=['online', 'disabled'], default='disabled')
     p.add_argument('--epochs', type=int, default=1)
     p.add_argument('--batch-size', type=int, default=2)
@@ -107,7 +107,7 @@ def main():
             raise ValueError('Formal training requires all pre-full gates')
         gates = json.loads(a.formal_gates.read_text())
         assert a.topology == 'colocated'
-        for key in ('tokenizer_exact', 'target_exact', 'colocated_8gpu_smoke', 'resume_exact', 'sglang_decode'):
+        for key in ('tokenizer_exact', 'target_exact', 'two_node_ib_nccl', 'colocated_8gpu_smoke', 'resume_exact', 'sglang_decode'):
             assert gates.get(key) is True, (key, gates.get(key))
         assert gates['specforge_sha'] == SPEC_SHA
         assert gates['config_sha256'] == sha(Path(__file__).with_name('ouro-1.4b-dflash2.json'))
@@ -131,7 +131,7 @@ def main():
     hosts = [None] * world
     dist.all_gather_object(hosts, __import__('socket').gethostname().split('.')[0])
     if not a.stop_after:
-        assert set(hosts) == {'a10'} and world == 8 and a.batch_size == 2 and a.accumulation == 4, hosts
+        assert set(hosts) in ({'a10'}, {'a10', 'a11'}) and world == 8 and a.batch_size == 2 and a.accumulation == 4, hosts
     capture_gpu = str(local) if a.topology == 'split' else visible[local]
     if a.topology == 'split':
         assert visible == ['4', '5', '6', '7'], visible
@@ -257,8 +257,8 @@ def main():
                 conv_group_size=16,
                 selector_rank=256,
                 selector_top_k=16,
-                capture_topology='A10 8-GPU colocated',
-                tmux_sessions=['ouro-1.4b-dflash2-train-a10'],
+                capture_topology='A10(GPU0-3)+A11(GPU4-7) 8-GPU colocated IB-NCCL' if set(hosts) == {'a10', 'a11'} else 'A10 8-GPU colocated',
+                tmux_sessions=['ouro-1.4b-dflash2-train-a10', 'ouro-1.4b-dflash2-train-a11'] if set(hosts) == {'a10', 'a11'} else ['ouro-1.4b-dflash2-train-a10'],
             )
             tracker = Tracker(a.output, record, a.wandb_project, a.wandb_name, a.wandb_mode, previous)
             record.update(tracker.refresh())
@@ -288,6 +288,7 @@ def main():
             if rank == 0:
                 destination.mkdir(exist_ok=False)
             dist.barrier()
+            destination.mkdir(parents=True, exist_ok=True)
             tmp = destination / f'rank{rank}.pt.partial'
             torch.save({'optimizer': state['optimizer'], 'rng': state['rng']}, tmp)
             tmp.rename(destination / f'rank{rank}.pt')

@@ -47,7 +47,7 @@ def main():
         disable_cuda_graph=True,
         context_length=a.max_length + 64,
         max_total_tokens=a.max_length + 64,
-        mem_fraction_static=0.30,
+        mem_fraction_static=0.25,
         random_seed=0,
     )
     ports = PortArgs.init_new(opts)

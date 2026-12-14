@@ -20,8 +20,8 @@ export TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
 export CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13
 export LD_LIBRARY_PATH=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:$CUDA_HOME/lib:${LD_LIBRARY_PATH:-}
 export PYTHONPATH="$D2_SPEC:$D2_REPO/python"
-export MASTER_ADDR=127.0.0.1
-export NCCL_SOCKET_IFNAME=lo GLOO_SOCKET_IFNAME=lo NCCL_IB_DISABLE=1
+export MASTER_ADDR=${MASTER_ADDR:-10.0.1.170}
+export NCCL_SOCKET_IFNAME=ibp169s0f1 GLOO_SOCKET_IFNAME=ibp169s0f1 NCCL_IB_HCA=mlx5_1 NCCL_IB_DISABLE=0
 export NCCL_DEBUG=INFO
 export NCCL_DEBUG_FILE="$D2_ROOT/logs/nccl-%h-%p.log"
 unset PYTORCH_NO_CUDA_MEMORY_CACHING

@@ -152,13 +152,52 @@ def run_serving_check(gpu, draft_dir, output_dir, port=31987, gen_len=16):
 def main():
     require_environment()
     p = argparse.ArgumentParser()
-    p.add_argument('mode', choices=['cpu', 'target', 'serving'])
+    p.add_argument('mode', choices=['cpu', 'target', 'serving', 'nccl'])
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--gpu', default='0')
     p.add_argument('--draft-dir', type=Path)
     p.add_argument('--port', type=int, default=31987)
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=True)
+    if a.mode == 'nccl':
+        from datetime import timedelta
+        import socket
+        import torch.distributed as dist
+        local = int(os.environ['LOCAL_RANK'])
+        torch.cuda.set_device(local)
+        dist.init_process_group('nccl', timeout=timedelta(seconds=180))
+        rank, world = dist.get_rank(), dist.get_world_size()
+        try:
+            x = torch.full((16 * 1024 * 1024,), float(rank + 1), device='cuda')
+            for _ in range(3):
+                x.fill_(rank + 1)
+                dist.all_reduce(x)
+            torch.cuda.synchronize()
+            start = time.perf_counter()
+            for _ in range(10):
+                x.fill_(rank + 1)
+                dist.all_reduce(x)
+            torch.cuda.synchronize()
+            elapsed = time.perf_counter() - start
+            assert bool((x == world * (world + 1) / 2).all())
+            report = {
+                'passed': True,
+                'rank': rank,
+                'world_size': world,
+                'hostname': socket.gethostname(),
+                'gpu': torch.cuda.get_device_name(local),
+                'seconds_per_64MiB_allreduce': elapsed / 10,
+                'socket_ifname': os.environ.get('NCCL_SOCKET_IFNAME'),
+                'hca': os.environ.get('NCCL_IB_HCA'),
+                'torch': torch.__version__,
+                'nccl_version': list(torch.cuda.nccl.version()) if isinstance(torch.cuda.nccl.version(), (tuple, list)) else torch.cuda.nccl.version(),
+            }
+            save(a.output / f'nccl-rank{rank}.json', report)
+            print(json.dumps(report), flush=True)
+            dist.barrier()
+        finally:
+            dist.destroy_process_group()
+        return
     if a.mode == 'cpu':
         from specforge.checkpoint.formats.sglang.converters import dflash2
         from specforge.config.draft.codec import parse_draft

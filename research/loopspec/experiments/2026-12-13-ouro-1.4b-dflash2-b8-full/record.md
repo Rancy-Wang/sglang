@@ -6,7 +6,7 @@
 - 状态：阻塞（Phase 1 无卡准备与全部 CPU/分词器/W&B 鉴权门禁已通过；Phase 2 GPU 门禁与 8 卡正式训练等待 A10 释放）
 - 代码基线 SHA、参考 LoopSpec SHA：上游 SGLang `v0.5.22` (`baa9befa381511cd4d56f83980951e5a45fffc6d`)；任务起始 `HEAD=185f46a0cc32217fbe1b52052f25c53aea4838bb`；当前实现提交 `0d3beff579221f339e130d2f52ed006e69e35f07`；参考 SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156`
 - 分支：`loopspec-test`
-- 已用轮次：`1/10`
+- 已用轮次：`2/10`
 - 用户新增预算或正式分支批准：无（仅使用 `loopspec-test`）
 
 ## 修改前计划
@@ -64,4 +64,18 @@
 - 日志及输出路径：A10 `/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/evidence/r1-cpu/cpu.json`、`r1-wandb-auth.json`
 - 正确性（token ID、首个差异、cache/rollback、sampling）：无卡 CPU 契约与分词器/chat template/prompt IDs 逐位一致通过；GPU `target`/`serving`/8 卡 `colocated` smoke 与正式训练未运行（受限于 A10 占用）。
 - 验证结论：阻塞（基础设施资源占用：Phase 1 无卡门禁全部通过；Phase 2 GPU 门禁未运行）
-- 下一步：等待 A10 全部 8 张 GPU 释放至 `0 MiB`（或经用户授权由自动轮询等待空闲）后，按计划顺序运行 `preflight.py target`、`preflight.py serving`、8 卡 `colocated` smoke/resume 门禁，随后在 `tmux` 会话 `ouro-1.4b-dflash2-train-a10` 中启动完整 1 epoch 训练并导出 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2`。
+- 下一步：改用 `A10` 空闲 GPU `0–3` + `A11` 空闲 GPU `4–7` 组成 8×A100 跨机 IB-NCCL `colocated` 训练，与 `ruitaol` 占用卡零重叠，进入第 2/10 轮。
+
+---
+
+- 轮次：2/10
+- 修改前证据与假设：2026-12-14 09:42 (+08) 现场核查显示 `A10` GPU `0,1,2,3` 已释放至 `0 MiB`（`ruitaol` 仅剩 PID `1023549–1023552` 在 GPU `4–7`），`A11` GPU `4,5,6,7` 仅驻留 `ruoxi07` 的 `retriever.py`（每卡 `2,445 MiB`、`0%` 利用率，`78,709 MiB` 空闲，`ruitaol` 仅占 GPU `0–3`）；两机 IB `ibp169s0f1`（`10.0.1.170` ↔ `10.0.1.171`）`mlx5_1` `200 Gbps` 双向放通且共享 `/homes` 挂载一致。在不抢占/不混用他人忙碌 GPU 的前提下，可通过 `A10(GPU 0–3) + A11(GPU 4–7)` 启动完整 8 卡 `colocated` IB-NCCL 训练。
+- 具体修改：
+  - 更新 `env.sh` 启用 `NCCL_SOCKET_IFNAME=ibp169s0f1` / `NCCL_IB_HCA=mlx5_1`；
+  - 将 `capture_worker.py` `mem_fraction_static` 设为 `0.25` 以在 `A11` GPU `4–7`（78.7 GiB 空闲）上预留充裕显存；
+  - 在 `preflight.py` 增加 `nccl` 双机 8 卡 IB collective 门禁；
+  - 在 `train_epoch.py` 支持 `{'a10', 'a11'}` 8 卡正式校验、跨机 NFS checkpoint 目录同步及 `two_node_ib_nccl` 门禁检查；
+  - 新增 `run_a10_a11_8gpu.sh` 严格隔离并检验 `A10` GPU `0–3` 与 `A11` GPU `4–7`，在各自专属 `tmux` 会话中以 `--nnodes=2 --nproc_per_node=4` 启动训练与训后导出。
+- 所选实验机、账户、跳转方式、跳过高优先级机器的原因：`A10`（GPU `0–3`）+ `A11`（GPU `4–7`），均经 `X5` 持久 ControlMaster 访问；按机内空闲四卡拼接零冲突 8 卡。
+- 本地提交 SHA / origin SHA / 所选实验机 SHA：待推送后记录。
+- 验证结论：进行中（待本地测试、同步、运行 4 项 GPU 门禁并在双机 `tmux` 启动全量训练）。
