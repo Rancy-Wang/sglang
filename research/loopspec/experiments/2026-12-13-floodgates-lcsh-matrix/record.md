@@ -733,3 +733,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，22 组执行中或等待原卡，0 组处于中断状态，92 组待领取。共 67/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 14 组，结算 0 组，累计派发 1112 次，竞争告警 1049 次，自动恢复 838 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `8a42a64438dcdee491a39e003e2fb46900bc28b8abe576e69a4baaf67ea19c31`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `0e4af9fda9b4d5c107d0b9777b3f60b152f8399bde3a8567f4fcbc826f00f8d6`。
+
+- 23:27:11 复查原 GPU-59f5ff86 已再派发 283716，HumanEval B=1 Greedy 的 fg-cost 启动记录为 1797262031979121796，前 14 题保留。23:27:41 至 23:28:12 A13 另认领了 Ouro-2.6B-Thinking 的 MT-Bench Greedy、Sampling（GPU-5c246b45、GPU-ed8ecaa8），以及 Ouro-1.4B-Thinking 的 GSM8K Greedy（GPU-16632623）。三组均为 B=1，均按 AR 先行，尚未结算。Ouro-1.4B-Thinking 的 DFlash2 权重仍待训练，不在本轮方法数内。
+
+### Stage 2 双机快照，12 月 14 日 23:30:06 北京时间
+
+- 已完成 6/120 组，25 组执行中或等待原卡，0 组处于中断状态，89 组待领取。共 67/660 个完整方法点，包含结算组的 42 个，另有 19 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1132 次，竞争告警 1070 次，自动恢复 853 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2db11617952f1569a4345ac29964d3804f7b758f577c76165fc8168276d96123`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `0e4af9fda9b4d5c107d0b9777b3f60b152f8399bde3a8567f4fcbc826f00f8d6`。
