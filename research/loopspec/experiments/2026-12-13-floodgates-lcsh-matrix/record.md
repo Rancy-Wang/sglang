@@ -281,3 +281,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 在本地运行 uvx --offline ruff format --isolated（仅上述 5 个实验文件）exit 0。uvx --offline ruff check --isolated --select F,E9 覆盖上述文件与 model_runner.py，exit 1，唯一一处 test_dispatch.py:242 的 F402，测试内 for key 局部变量遮蔽模块导入，不在该测试中使用导入的同名函数。保留原候选，不以第 11 轮修改消除告警。
 - 原候选继续运行 python3 -m compileall -q、git diff --check、python3 test_dispatch.py -v（11 项通过）、uv run --offline --no-project --with torch --with safetensors python test_bench.py -v（7 项通过，官方用例待远端），各 exit 0。测试覆盖按 rid 拆分交错计时行、重复与外来请求、真同分、计时证据错位、独立 AR 失败阻断、16 题覆盖和控制窗口。此处不代表 GPU 验收通过。
+
+### 1C 10/10 远端同步与原始计时证据
+
+- 候选 394d5b2d76b8a6f022b989d6d893c71bb88460a8，1A、1B、Stage 2 脚本未改。git commit、push origin HEAD:refs/heads/loopspec-test、ls-remote 均 exit 0。原有 c8be1dd55 监控已退出，工作树干净且无活动组锁，A12 在 /homes/ruoxi07/repo/sglang-fg-01a26ffa 执行 git pull --ff-only origin loopspec-test，exit 0。A13 同一共享 checkout 核实 HEAD。A12、A13 dispatch.py audit --sha 394d5b2d76b8a6f022b989d6d893c71bb88460a8 均 exit 0，输入 36416 行和 4 条 2048 前缀。A12 的 test_bench.py --official -v 全部 8 项通过，paper-check 仅写入正式目录下该 SHA 的计划，两者均 exit 0。日志在 ROOT/logs/{audit-394d5b2d7-a12,audit-394d5b2d7-a13,official-394d5b2d7,paper-394d5b2d7}.log。
+- 11:04:11 北京时间，A12 PID 3977793、A13 PID 1360382 后台执行 dispatch.py stage1 --cycles 2160 --sha 394d5b2d76b8a6f022b989d6d893c71bb88460a8，启动 exit 0，实际监控中。ROOT/logs/native-394d5b2d7-{a12,a13}.log，ROOT/stage1/394d5b2d76b8a6f022b989d6d893c71bb88460a8 下保存每次快照与任务原始记录。新双机快照匹配并派工后，11:04:38 在 621f004f1 目录设置 pause 停派，已领组保留同卡执行至收尾。两版本共享物理 UUID 互斥锁，checkout 与结果分离。
+- 11:06 A12 新版原始 AR Greedy 短样本 3 组共 24 行，逐行 assert rid、原始 top8 最大值及 winner、输出一致，Ouro-2.6B 192、Ouro-1.4B 192、Huginn 170 个 token。计时/无记录控制吞吐比中位数依次 0.996、0.995、1.000。A12 /homes/ruoxi07/models 未发现 Ouro-1.4B-Thinking-DFlash2，不替换权重。
+- 另存旧版 621f004f1 的 112 行方法级摘要，四模型短样本 Fixed Sampling 均已获得服务输出，B=8 Greedy Fixed/Cost 各 3 个代表集已出，B=4 Cost 真实 2K 与官方接受长度和接受率差距仍超复核线。B=4 HumanEval LCS 重放有 2 处 2 ULP。不能以单项提速宣告验收通过。
