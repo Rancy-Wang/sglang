@@ -258,3 +258,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。compileall、ruff、diff，提交拉取后执行 TestBoundaryReductionDefaults 及 dispatch.py audit，双机监控与原生 Greedy / Sampling 复验，门槛沿用上轮。
 
 - 2.6B 的 fg-fixed 同样在启动配置处退出 1。1A 6/10 compileall、git diff --check exit 0。ruff --select F,E9 exit 1，原始 test_model_overrides.py 同样 4 处（字段帮助文本 F722、未使用 flags 三处 F841），无新增，不清理无关测试。
+
+### 1A 6/10 服务实测（1C 9/10，主表脚本 6/10 未变）
+
+- 提交 621f004f12682c3a3c1097e56f3cc3d6911bbff9。commit、push、ls-remote、共享干净 checkout /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper 的 pull --ff-only，A12/A13 dispatch.py audit --sha 和 A12 paper-check 均 exit 0。两机导入 /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper/python/sglang/__init__.py，正式 NFS 目录仍只有计划。原生服务证据位于 ROOT/stage1/621f004f12682c3a3c1097e56f3cc3d6911bbff9，下文简写 W。
+- PY test/registered/unit/test_model_overrides.py TestBoundaryReductionDefaults -v 首次 exit 1，测试框架取空 CUDA_VISIBLE_DEVICES 的首字符触发 IndexError。保持候选不变，限定不可见设备编号 99 进行纯 CPU 回归，3 项全通过 exit 0。两个日志为 ROOT/logs/native-config-{,cpu-}621f004f1.log。部分测试服务完成正常退出时，NFS 临时目录清理报 Errno 39，未删除共享临时目录，单项须有完整结果和 bench 退出码 0 才采纳。
+- 10:44 新双机 dispatch.py stage1 --cycles 2160 --sha 621f004f12682c3a3c1097e56f3cc3d6911bbff9 PID 3940038、1256887，ROOT/logs/native-621f004f1-{a12,a13}.log。切换时的独立只读 dry 因停止时两机快照数量不一致 A13 exit 1，A12 exit 0。新派工有自己的成对快照，逐次验证两机匹配后才可领卡。上轮 watcher 已停派，原锁自然释放。A12 新版承接 8 组。A13 仍无合格卡。
+- 10:50 四个模型的 ar、fg-fixed 冒烟 bench exit 0，均为七集合计 8 请求（MT-Bench 两轮），服务 /generate，CUDA Graph。Ouro-2.6B 的窗口验证 exit 0。A12 的 Ouro-2.6B 记录原生池 48 个物理层、192 个逻辑层，Huginn/Raven 使用同一模型的 pre/core/post。实测全批吞吐为整合窗口 token 总数除以窗口总秒数。原始接受数先于 EOS 和长度截断，表中接受长度按截断后的解码 token 计。
+- 10:54 同一 W，Cost 也完成四模型七集 Greedy 短样本，Fixed、Cost 合计八个方法点各 8 请求，audit_greedy 均无未解决问题。首次轻量快照共 43 行，见 stage1-native-621f004f1.csv 与 RESULTS.md。W/align__Ouro-2.6B-Thinking__2K-MATH-500-HumanEval__{1,2,4}__greedy/full/ 实测 Fixed 已落盘。B1 的 2K 为 5.32 倍，长度与官方 6.68 一致，MATH-500 长度有 7.4% 偏差。B2 首差两次 AR 胜者不能复现，重放虽为精确同分，缺少计时请求原始证据，暂不豁免。上述诊断不签发 Stage 2。
