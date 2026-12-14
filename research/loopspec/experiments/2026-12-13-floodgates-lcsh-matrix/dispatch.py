@@ -107,7 +107,10 @@ def eligible(base, job, uuid):
         binding = read(folder / "binding.json")
         if (binding["host"], binding["uuid"]) != (HOST, uuid):
             return False
-    if job["stage"] == "main":
+    # Greedy align has its own full-depth control at the requested B. This
+    # lets its preflight run in parallel with B1 smoke on other free cards.
+    # Sampling align and main still require their complete prior evidence.
+    if job["stage"] == "main" or (job["stage"] == "align" and not job["sampling"]):
         return True
     prerequisites = []
     for candidate in jobs():

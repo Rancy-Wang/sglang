@@ -10,9 +10,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 os.environ.setdefault("ROOT", tempfile.gettempdir())
 os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
-from campaign import MODELS, jobs, key, bind, split, read
+from campaign import MODELS, jobs, key, bind, split, read, run
 from dispatch import lease, pair_valid, eligible, mailbox
-from report import distribution, reduce_rows, require_gate, table
+from report import (
+    audit_greedy,
+    classify_first,
+    distribution,
+    reduce_rows,
+    require_gate,
+    table,
+)
 from prompts import save
 
 
@@ -102,9 +109,53 @@ class Queue(unittest.TestCase):
             self.assertTrue(eligible(Path(root), jobs()[0], "GPU-a"))
             self.assertFalse(eligible(Path(root), jobs()[1], "GPU-a"))
             self.assertFalse(eligible(Path(root), jobs()[-1], "GPU-a"))
+            self.assertTrue(eligible(Path(root), jobs()[-2], "GPU-a"))
             save(Path(root) / key(jobs()[0]) / "result.json", dict(issues=[]))
             self.assertFalse(eligible(Path(root), jobs()[0], "GPU-a"))
             self.assertTrue(eligible(Path(root), jobs()[1], "GPU-a"))
+
+    def test_replay_gate(self):
+        step = dict(
+            ids=list(range(8)),
+            values=[16.0, 15.875, 15.874, 12.0, 10.0, 9.0, 8.0, 7.0],
+            winner=0,
+        )
+        trace = dict(output_ids=[3, 0], steps=[None, step], rid="audit-example")
+        a = dict(output_ids=[[3, 0]], stop_reasons=["length"], ar_replay=[trace])
+        b = dict(output_ids=[[3, 1]], stop_reasons=["length"])
+        self.assertTrue(classify_first(a, b, 0, 1)["near_tie"])
+        for token in (2, 8):
+            c = dict(b, output_ids=[[3, token]])
+            self.assertFalse(classify_first(a, c, 0, 1)["near_tie"])
+        self.assertFalse(
+            classify_first(a, dict(b, stop_reasons=["stop"]), 0, 1)["near_tie"]
+        )
+        self.assertFalse(classify_first(dict(a, ar_replay=[]), b, 0, 1)["near_tie"])
+        self.assertFalse(
+            classify_first(
+                dict(a, ar_replay=[dict(trace, output_ids=[1, 0])]), b, 0, 1
+            )["near_tie"]
+        )
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            sub = folder / "full"
+            spec = dict(jobs()[0], methods=["ar", "fg-plain"])
+            save(sub / "job.json", spec)
+            save(sub / "cases.json", [dict(dataset="GSM8K")])
+            for method, row in (("ar", a), ("fg-plain", b)):
+                save(sub / method / "done.json", dict(ok=True))
+                save(sub / method / "0-0-0.json", row)
+            self.assertTrue(audit_greedy(sub, "fg-plain")[1])
+            with (
+                patch("campaign.bind", return_value=[sub]),
+                self.assertRaisesRegex(RuntimeError, "Unresolved"),
+            ):
+                run(folder, spec, {}, "GPU-a")
+            for method, row in (("ar", a), ("fg-plain", b)):
+                row["output_ids"].append([5] * 98)
+                row["stop_reasons"].append("length")
+                save(sub / method / "0-0-0.json", row)
+            self.assertEqual(audit_greedy(sub, "fg-plain")[1], [])
 
     def test_statistics(self):
         a = [[1, 2]] * 128

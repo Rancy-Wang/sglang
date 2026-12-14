@@ -7,12 +7,27 @@ from unittest.mock import patch
 
 os.environ.setdefault("ROOT", tempfile.gettempdir())
 os.environ.setdefault("REPO", str(Path(__file__).resolve().parents[4]))
-from bench import counts, http_metrics, params, validate
+from bench import counts, http_metrics, params, replay, validate
 from reference import check_reference, official_rows, clip
 from safety import inventory
 
 
 class Contract(unittest.TestCase):
+    def test_replay(self):
+        rows = [
+            dict(rid="audit-a", output_ids=[1, 3]),
+            dict(rid="audit-b", output_ids=[2]),
+        ]
+        lines = [
+            '[["audit-b","audit-a"],[2,1],[[2],[1]],[[9],[8]]]',
+            '[["audit-a"],[3],[[3]],[[7]]]',
+        ]
+        self.assertEqual(replay(rows, lines)[0]["steps"][1]["values"], [7])
+        with self.assertRaises(ValueError):
+            replay(rows, lines[:1])
+        with self.assertRaises(ValueError):
+            replay(rows, lines[::-1])
+
     def test_counts(self):
         rows = [
             dict(

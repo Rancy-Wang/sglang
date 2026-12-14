@@ -6,7 +6,7 @@ import time
 import sys
 import subprocess
 
-from prompts import DATASETS, MODELS, ROOT, STOPS, digest, save
+from prompts import DATASETS, INPUTS, MODELS, ROOT, STOPS, digest, save
 from safety import HOST, fast_env, inventory
 
 HERE = Path(__file__).resolve().parent
@@ -96,7 +96,7 @@ def read(file):
 
 
 def inputs(model, ds):
-    folder = ROOT / "inputs" / model
+    folder = INPUTS / model
     if read(folder / "contract.json")["stop_ids"] != STOPS[model]:
         raise ValueError("Stop conditions changed")
     rows = read(folder / (ds + ".json"))["rows"]
@@ -164,12 +164,23 @@ def bind(folder, specification, env, uuid):
     return paths
 
 
+def verify_oracle(sub):
+    from report import audit_greedy
+
+    evidence, issues = audit_greedy(sub, "fg-plain")
+    save(sub / "ar-differences.json", evidence)
+    if issues:
+        raise RuntimeError(("Unresolved full-depth AR discrepancy", issues[:3]))
+
+
 def run(folder, specification, env, uuid):
     paths = bind(folder, specification, env, uuid)
     for sub in paths:
         for method in specification["methods"]:
             directory = sub / method
             if (directory / "done.json").exists():
+                if method == "fg-plain" and not specification["sampling"]:
+                    verify_oracle(sub)
                 continue
             for _ in range(60):
                 if uuid in inventory()["idle"]:
@@ -208,14 +219,7 @@ def run(folder, specification, env, uuid):
             if code or not (directory / "done.json").exists():
                 raise RuntimeError((key(specification), method, code, str(log)))
             if method == "fg-plain" and not specification["sampling"]:
-                from report import differences
-
-                bad = differences(sub, method)
-                if bad:
-                    save(sub / "ar-differences.json", bad)
-                    raise RuntimeError(
-                        "AR and independent full-depth oracle differ. Inspect identical prefixes before continuing"
-                    )
+                verify_oracle(sub)
     from report import summarize
 
     return summarize(folder, env)

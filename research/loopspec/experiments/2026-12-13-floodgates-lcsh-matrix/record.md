@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 2/10、1B 3/10、1C 6/10、2 4/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 2/10、1B 3/10、1C 7/10、2 4/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -176,3 +176,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。两款 Ouro 与 tokenizer.json 逐行一致。首差须保持同输入、同前缀、AR 胜者可复现、双方停止位置及原因相同，候选在 AR top 8 内且与 AR 最大 logit 相差至多一 BF16 ULP。按同组同方法实际可比位置（含首差、排除分叉后位置）计算，首差率须 ≤1%，严格不等记录保留。无证据、非近并列或频率过高均阻止验收。效率及分布门槛不变。
 5. 风险。诊断改变时序、重复生成的前缀不一致、共享输入被覆盖、失败后 done 跳过。隔离计时、核验原始请求和诊断前缀、不同目录与 SHA 隔离、重试复验。
 6. 验证。ruff、compileall、test_dispatch.py、test_bench.py、输入全量比对、dispatch.py audit。目标机 git pull --ff-only 并核对安装和 SHA，在 A12/A13 重跑 Stage 1 配对。1A 仍 2/10、1B 仍 3/10。本轮若未通过不运行 Stage 2。
+
+- 1C 6/10 本地未提交候选基于 0fae3202b，uvx --offline ruff format --isolated exit 0，ruff check --isolated --select F,E9 exit 1（model_runner.py:405 F823，构造器异常分支局部 import os 覆盖模块导入）。python3 -m compileall、git diff --check、test_dispatch.py（9/9）、uv run --offline --no-project --with torch --with safetensors python test_bench.py（4 过，官方 1 项仅远端）均 exit 0。未部署失败候选，Stage 2 4/10 输入变更保持不动。原 8579b81e5 的 B16 前检 45/144 条有首差，exit 1。1.4B 的 LCS、两种 Floodgates 在 HumanEval #14 都为 665/750，组计算完成，3 项未通过。
+
+## 1C 第 7/10 轮（修改前）
+
+沿用上节六项计划和门槛。目的和步骤为去掉 model_runner.py 中覆盖模块级 os 的局部导入，验证构造器环境访问。仅这一处，不能影响原异常日志。复跑同组静态检查、CPU 用例和远端完整验收，诊断仅在独立 audit 请求运行。
+
+- 1C 7/10 本地 ruff format/check、compileall、git diff --check、test_dispatch.py -v（9 项）和 test_bench.py -v（4 项，官方对照仅远端）均 exit 0。新旧分词目录 inputs-native-v1 与 inputs 隔离。仅 Greedy 冒烟与对齐的独立 AR 重放开启追踪，凭 rid、前缀、胜者匹配诊断，计时请求、Sampling 与正式主表不采集。

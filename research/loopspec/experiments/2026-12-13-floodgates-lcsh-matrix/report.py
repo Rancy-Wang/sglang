@@ -4,6 +4,7 @@ import argparse
 import csv
 from collections import Counter, defaultdict
 import json
+import math
 import os
 import random
 from statistics import median
@@ -50,8 +51,42 @@ def files(sub):
                 yield case["dataset"], f"{index}-{turn}-{rep}.json"
 
 
-def differences(sub, method):
+def classify_first(ar, other, i, pos):
+    x, y = ar["output_ids"][i], other["output_ids"][i]
+    if len(x) != len(y) or ar["stop_reasons"][i] != other["stop_reasons"][i]:
+        return dict(near_tie=False, reason="stop position or reason")
+    if pos >= len(x) or not ar.get("ar_replay"):
+        return dict(near_tie=False, reason="missing AR logit replay")
+    trace = ar["ar_replay"][i]
+    if trace["output_ids"][: pos + 1] != x[: pos + 1] or x[:pos] != y[:pos]:
+        return dict(near_tie=False, reason="AR prefix or winner did not replay")
+    step = trace["steps"][pos]
+    top = dict(zip(step["ids"], step["values"], strict=True))
+    if (
+        len(top) != 8
+        or not all(math.isfinite(v) for v in top.values())
+        or step["winner"] != x[pos]
+        or top.get(x[pos]) != max(top.values())
+        or y[pos] not in top
+    ):
+        return dict(near_tie=False, reason="invalid AR winner or outside top 8")
+    winner = top[x[pos]]
+    gap = winner - top[y[pos]]
+    ulp = (
+        2.0 ** (max(math.frexp(abs(winner))[1] - 1, -126) - 7) if winner else 2.0**-133
+    )
+    return dict(
+        near_tie=gap <= ulp,
+        ar_max=winner,
+        gap=gap,
+        bf16_ulp=ulp,
+        audit_rid=trace["rid"],
+    )
+
+
+def audit_greedy(sub, method):
     result = []
+    comparable = 0
     for ds, file in files(sub):
         ar = read(sub / "ar" / file)
         other = read(sub / method / file)
@@ -63,6 +98,7 @@ def differences(sub, method):
                     (j for j, (u, v) in enumerate(zip(x, y)) if u != v),
                     min(len(x), len(y)),
                 )
+                comparable += min(pos + 1, len(x), len(y))
                 result.append(
                     dict(
                         dataset=ds,
@@ -72,9 +108,26 @@ def differences(sub, method):
                         pos=pos,
                         ar=x[pos : pos + 1],
                         candidate=y[pos : pos + 1],
+                        **classify_first(ar, other, i, pos),
                     )
                 )
-    return result
+            else:
+                comparable += len(x)
+    issues = [x for x in result if not x["near_tie"]]
+    if not comparable or len(result) * 100 > comparable:
+        issues.append(
+            dict(
+                method=method,
+                why="first differences exceed 1%",
+                count=len(result),
+                comparable=comparable,
+            )
+        )
+    return dict(method=method, comparable=comparable, differences=result), issues
+
+
+def differences(sub, method):
+    return audit_greedy(sub, method)[0]["differences"]
 
 
 def permutation(x, y, rounds=1999):
@@ -164,7 +217,9 @@ def table(sub, binding):
         if method == "window":
             continue
         if not job["sampling"] and method != "ar" and job["stage"] != "main":
-            problems += differences(sub, method)
+            evidence, unresolved = audit_greedy(sub, method)
+            save(sub / method / "greedy-audit.json", evidence)
+            problems += unresolved
         data = defaultdict(list)
         for ds, file in ds_files:
             row = read(sub / method / file)
@@ -187,7 +242,8 @@ def table(sub, binding):
                 {
                     k: v
                     for k, v in row.items()
-                    if k not in ("output_ids", "raw", "trace", "calibration")
+                    if k
+                    not in ("output_ids", "raw", "trace", "calibration", "ar_replay")
                 }
             )
         for ds, items in data.items():
@@ -211,6 +267,14 @@ def table(sub, binding):
             )
             if method == "ar":
                 baseline[ds] = rec
+            elif not job["sampling"] and job["stage"] != "main":
+                diffs = [x for x in evidence["differences"] if x["dataset"] == ds]
+                rec["strict_first_differences"] = len(diffs)
+                rec["near_ties"] = sum(d["near_tie"] for d in diffs)
+                rec["group_comparable_positions"] = evidence["comparable"]
+                rec["group_audit_digest"] = digest(
+                    json.dumps(evidence, sort_keys=True).encode()
+                )
             rec["speedup_over_ar"] = ratio(
                 rec["whole_decode_tok_s"], baseline[ds]["whole_decode_tok_s"]
             )

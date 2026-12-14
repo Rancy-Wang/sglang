@@ -401,6 +401,8 @@ class ModelRunner:
         # space and must not construct a second sparse coordinator.
         self.enable_hisparse = get_memory().enable_hisparse and not is_draft_worker
         self._sampling_observer: Optional[SamplingObserver] = None
+        # Opt-in diagnostics for a paired, non-overlapped TP1 AR replay only.
+        self._loopspec_audit = os.environ.get("SGLANG_LOOPSPEC_AR_AUDIT")
         self.sampling_prewarm_result = SamplingPrewarmResult()
 
         self.init_startup_observability()
@@ -441,8 +443,6 @@ class ModelRunner:
             if not is_mps_device:
                 torch.get_device_module(self.device).set_device(get_device().gpu_id)
         except Exception:
-            import os
-
             logger.warning(
                 f"Context: {self.device=} {get_device().gpu_id=} {os.environ.get('CUDA_VISIBLE_DEVICES')=} {get_parallel().tp_rank=} {get_parallel().tp_size=}"
             )
@@ -2158,6 +2158,20 @@ class ModelRunner:
                 {"logprob_logits": logprob_logits} if logprob_logits is not None else {}
             ),
         )
+        if self._loopspec_audit and forward_batch.rids and all(
+            rid.startswith("audit-") for rid in forward_batch.rids
+        ):
+            import json
+
+            values, ids = logits_output.next_token_logits.topk(8, dim=-1)
+            event = [
+                forward_batch.rids,
+                next_token_ids.tolist(),
+                ids.tolist(),
+                values.tolist(),
+            ]
+            with open(self._loopspec_audit, "a") as f:
+                f.write(json.dumps(event, allow_nan=False) + "\n")
         if observer_state is not None:
             logits_output.auxiliary_device_output = observer.after_sample(
                 observer_state,

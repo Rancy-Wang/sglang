@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(os.environ["ROOT"])
+INPUTS = ROOT / "inputs-native-v1"
 DATA = ROOT / "assets/datasets"
 HUB = Path.home() / "experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hub"
 MODELS = ["Ouro-2.6B-Thinking", "Ouro-1.4B-Thinking", "Huginn-3.5B", "Raven-Llama-3.2"]
@@ -96,6 +97,12 @@ def tokenizer(name):
         tok = PreTrainedTokenizerFast.from_pretrained(
             model_path(name), local_files_only=True
         )
+    elif name.startswith("Ouro"):
+        # Transformers v5 can replace the checkpoint's pre-tokenizer. Use the
+        # same tokenizer repair as the server, including for second turns.
+        from sglang.srt.utils.hf_transformers import get_tokenizer
+
+        tok = get_tokenizer(str(model_path(name)), trust_remote_code=True)
     else:
         tok = AutoTokenizer.from_pretrained(
             model_path(name), local_files_only=True, trust_remote_code=True
@@ -176,7 +183,10 @@ def fixture(tok, name):
 def build():
     for model in MODELS:
         t = tokenizer(model)
-        out = ROOT / "inputs" / model
+        out = INPUTS / model
+        from tokenizers import Tokenizer
+
+        raw = Tokenizer.from_file(str(model_path(model) / "tokenizer.json"))
         save(
             out / "contract.json",
             dict(
@@ -193,6 +203,12 @@ def build():
         for name in DATASETS:
             texts, files = source(name)
             rows = [render(t, model, turns) for turns in texts]
+            for index, row in enumerate(rows):
+                ids = raw.encode(
+                    row["text"], add_special_tokens=model == MODELS[-1]
+                ).ids
+                if ids != row["input_ids"]:
+                    raise ValueError((model, name, index, "checkpoint token mismatch"))
             p = out / (name + ".json")
             save(p, dict(sources=files, rows=rows))
             print(
@@ -204,7 +220,13 @@ def build():
                 flush=True,
             )
         if model == MODELS[0]:
-            save(out / "2K.json", dict(rows=[fixture(t, model)]))
+            row = fixture(t, model)
+            if (
+                raw.encode(row["text"], add_special_tokens=False).ids
+                != row["input_ids"]
+            ):
+                raise ValueError("2K checkpoint token mismatch")
+            save(out / "2K.json", dict(rows=[row]))
             print("exact 2048 verified", flush=True)
 
 

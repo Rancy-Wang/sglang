@@ -34,8 +34,8 @@ def params(sampling, limit, stops):
     )
 
 
-def stream(url, ids, options):
-    rid = uuid.uuid4().hex
+def stream(url, ids, options, *, audit=False):
+    rid = ("audit-" if audit else "") + uuid.uuid4().hex
     start = time.perf_counter()
     events = []
     out = []
@@ -212,6 +212,21 @@ def service_command(model, method, port, batch, context):
     return cmd + ["--enable-metrics"]
 
 
+def replay(rows, events):
+    by_rid = {r["rid"]: [] for r in rows}
+    for line in events:
+        rids, winners, ids, vals = json.loads(line)
+        for rid, winner, tokens, values in zip(rids, winners, ids, vals, strict=True):
+            by_rid[rid].append(dict(winner=winner, ids=tokens, values=values))
+    result = []
+    for row in rows:
+        steps = by_rid[row["rid"]]
+        if [s["winner"] for s in steps] != row["output_ids"]:
+            raise ValueError("Incomplete AR replay or incorrect request association")
+        result.append(dict(rid=row["rid"], output_ids=row["output_ids"], steps=steps))
+    return result
+
+
 @contextmanager
 def server(directory, job, method, context):
     with socket.socket() as sock:
@@ -220,9 +235,21 @@ def server(directory, job, method, context):
     cmd = service_command(job["model"], method, port, job["batch"], context)
     url = f"http://127.0.0.1:{port}"
     path = directory / f"server-{time.time_ns()}.log"
+    audit = method == "ar" and not job["sampling"] and job["stage"] != "main"
+    env = dict(os.environ)
+    env.pop("SGLANG_LOOPSPEC_AR_AUDIT", None)
+    trace = path.with_suffix(".jsonl")
+    if audit:
+        trace.touch(exist_ok=False)
+        env["SGLANG_LOOPSPEC_AR_AUDIT"] = str(trace)
     with path.open("w") as log:
         proc = subprocess.Popen(
-            cmd, cwd=REPO, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+            cmd,
+            cwd=REPO,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env=env,
         )
     try:
         save(
@@ -256,7 +283,20 @@ def server(directory, job, method, context):
                             raise
                         time.sleep(0.02)
                         text += logs.read()
-                return http_metrics(rows, job["batch"], method, stats, stops)
+                measured = http_metrics(rows, job["batch"], method, stats, stops)
+                if audit:
+                    # Separate untimed AR requests on the same live server.
+                    # A prefix that cannot be reproduced is never excused.
+                    with trace.open() as events:
+                        events.seek(0, os.SEEK_END)
+                        with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+                            probe = list(
+                                pool.map(
+                                    lambda x: stream(url, x, opts, audit=True), ids
+                                )
+                            )
+                        measured["ar_replay"] = replay(probe, events)
+                return measured
 
             yield run
     finally:
