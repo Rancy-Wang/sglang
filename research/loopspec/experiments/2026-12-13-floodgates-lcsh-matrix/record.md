@@ -513,3 +513,22 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 检查本次轻量包 SHA256、120 组与 660 点、已绑定 UUID 不漂移、http-stream、输入哈希、请求及尾批数量、计时和分母、接受长度与接受率、同卡倍率、已完成数据无回退和两份 CSV 共有字段。全部通过。沿用 f4df24412。NFS 快照对应文件 SHA256 为 matrix-status.csv `7e872618e22224c9364ed615403c261951fa8d8fe9ec1687fa4d343658b8108c`，completed-methods.csv `e5230ff8b176101b932071347645def3a90efe4c0f32236d74c7e3bc61eb55a6`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`。
 
 - 14:40:52 复核此快照中的 B=8 Greedy。guard-a13.log 提示原 UUID 已恢复，rearm 返回 0，未留下未处理的 failed.json。
+
+## Stage 2 运维第 16 轮（16/10，本窗口不限轮）
+
+- 至 15:01 两机原控制器、watch_claims、reap_detokenizer、pmon 及 A12 的进度汇总均存活。近 20 分钟两机各有 119 个已配对轮次，A12 没有合格空卡，A13 新启动且已退出的 38 次尝试中 37 次有主动让卡记录，未写出新批次。当前 6 组完整、63 个方法点和 6 个待尾批方法。NFS 已可持续生成轻量包。
+1. 目的。持续接收新完成的配对和方法进度，将其及时写回本地工作区并只发布至 loopspec-test。
+2. 步骤。复用已确认的 X5 与 A12 ControlMaster，单次额外长通道只传三份 CSV 的压缩快照及双机状态。保留原交互终端。按数据落盘事件更新整组、方法、占卡和重试情况。无新增时合并相同进度的巡检。
+3. 范围。仅新增 paper_follow.py 和 test_paper_follow.py，Git 发布范围固定为已有 RESULTS.md、matrix-status.csv、main-summary-f4df24412.csv、completed-methods-f4df24412.csv、record.md。不改变 CPU 汇总、在用 GPU 代码或调度。
+4. 标准。保留单机单卡、正式 SHA、输入哈希、整批/尾批与各分母口径。拒绝未通过审计、已绑定设备改变、已发布值变动及不完整数据。仅在 loopspec-test 工作区干净、本地提交与唯一 fork 远端一致、仅有五个指定文件变动时发布。
+5. 风险。并发提交、分支变化、包损坏、断连。异常时停止发布并保留现场，禁止强推、跨分支、重连回退和上传原始 JSON。运行树不变。
+6. 验证。临时数据、模拟 Git 和本地快照测试，ruff、compileall、diff。独立运维副本拉取，单包只读核对后再连续接收。核对真实发布 SHA 和同卡计数，继续原会话双机巡检。
+
+- 第 16 轮 compileall 通过，ruff 检出 4 处 ISC004。11 项测试中 9 通过，2 项测试环境问题。临时仓库传入 /var 的别名触发了路径保护，模拟 remote 返回值漏设 push URL。未部署，真实快照解包、复算与渲染测试已通过。
+## Stage 2 运维第 17 轮（17/10，本窗口不限轮）
+1. 目的。让临时 Git 测试正确覆盖真实路径和双 URL 检查。
+2. 步骤。仅在测试中固定规范绝对路径并补齐模拟值，给报告段落显式分组。
+3. 范围。paper_follow.py、test_paper_follow.py。
+4. 标准。拒绝分支、远端、文件越界和脏改动的检查全部保留，隔离仓库可完整发布单次。
+5. 风险。不放宽生产路径限制，临时测试只推送临时本地 bare 仓库。
+6. 验证。复跑 11 项测试与静态检查，核对后仅独立运维树拉取，先只读再进入持续接收。

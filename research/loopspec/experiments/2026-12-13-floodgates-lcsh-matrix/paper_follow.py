@@ -1,0 +1,570 @@
+"""Stream verified paper summaries over an existing SSH channel. No GPU actions."""
+
+import argparse
+import base64
+import csv
+import datetime as dt
+import hashlib
+import io
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+import zlib
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from paper_progress import progress_rows
+from watch_claims import HOST, PAPER, SHA, read
+
+DIR = Path(__file__).resolve().parent
+REPO = DIR.parents[3]
+REF = "refs/heads/loopspec-test"
+ORIGIN = "git@github.com:Rancy-Wang/sglang.git"
+MATRIX = "matrix-status.csv"
+MAIN = "summary.csv"
+METHODS = "completed-methods.csv"
+FILES = {
+    MATRIX: MATRIX,
+    MAIN: "main-summary-f4df24412.csv",
+    METHODS: "completed-methods-f4df24412.csv",
+}
+NAMES = (*FILES.values(), "RESULTS.md", "record.md")
+TITLES = {
+    "ar": "AR",
+    "loopspec": "LoopSpec",
+    "lcs": "LCS",
+    "fg-fixed": "FG Fixed",
+    "fg-cost": "FG Cost",
+    "dflash2": "Pure DFlash2",
+    "lcsh-dflash2": "LCSH",
+}
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def telemetry(now):
+    """Only aggregate counts leave NFS. Never ship raw requests or process lists."""
+    result = {}
+    for host in ("a12", "a13"):
+        monitor = read(PAPER / f"pmon-{host}.json")
+        log = (PAPER / f"controller-{host}.log").read_text().splitlines()
+        guard = (PAPER / f"guard-{host}.log").read_text().splitlines()
+        tick = next(int(s.split()[0]) for s in reversed(log) if s[:1].isdigit())
+        pair = read(PAPER / "polls" / str(tick // 360) / f"{tick}-{host}-paired.json")
+        require(
+            {s["host"] for s in pair} == {"a12", "a13"}
+            and all(len(s["gpus"]) == 8 for s in pair),
+            "missing pair",
+        )
+        state = next(r for r in pair if r["host"] == host)
+        require(not monitor["error"] and monitor["host"] == host, "pmon unavailable")
+        result[host] = {
+            "tick": tick,
+            "census": state["time"],
+            "pmon": monitor["time"],
+            "idle": len(set(state["idle"]) - set(monitor["blocked"])),
+            "dispatch": sum(s.startswith("dispatch ") for s in log),
+            "yield": sum(s.startswith("contested ") for s in guard),
+            "retry": sum(s.startswith("rearm ") and s.endswith(" 0") for s in guard),
+            "reap": (PAPER / f"reap-{host}.log").read_text().count("execute True"),
+        }
+    return {"time": now, "hosts": result}
+
+
+def send(once):
+    require(
+        HOST == "a12"
+        and PAPER.resolve() == PAPER
+        and read(PAPER / "approval.json")["env"]["sha"] == SHA,
+        "wrong source",
+    )
+    previous = None
+    while True:
+        frame = read(PAPER / "progress.json")
+        if frame["sha256"] != previous:
+            frame["survey"] = telemetry(time.time())
+            print(json.dumps(frame, allow_nan=False), flush=True)
+            previous = frame["sha256"]
+        if once or frame["groups"].get("complete") == 120:
+            break
+        require(
+            all((PAPER / ("watch-" + h)).is_dir() for h in ("a12", "a13")),
+            "controller stopped",
+        )
+        time.sleep(10)
+
+
+def unpack(frame):
+    packed = base64.b64decode(frame["payload"], validate=True)
+    require(hashlib.sha256(packed).hexdigest() == frame["sha256"], "broken packet")
+    body = json.loads(zlib.decompress(packed))
+    info, files = body["info"], body["files"]
+    require(
+        info["sha"] == SHA and set(files) == set(FILES), "unexpected version or files"
+    )
+    require(all(frame[k] == v for k, v in info.items()), "changed metadata")
+    sample = frame["survey"]
+    require(set(sample["hosts"]) == {"a12", "a13"}, "missing host")
+    for state in sample["hosts"].values():
+        require(
+            all(type(v) in (float, int) and math.isfinite(v) for v in state.values()),
+            "bad telemetry",
+        )
+        if info["groups"].get("complete") != 120:
+            require(
+                -5 <= sample["time"] - state["census"] < 60
+                and -5 <= sample["time"] - state["pmon"] < 15,
+                "stale monitor",
+            )
+    require(-5 <= sample["time"] - info["time"] < 240, "stale summary")
+    return info, files, sample
+
+
+def parse(text):
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def group(r):
+    if "decoding_mode" in r:
+        return r["model"], r["dataset"], r["batch"], r["decoding_mode"]
+    return r["model"], r["dataset"], r["requested_batch"], r["mode"]
+
+
+def key(r):
+    return (*group(r), r["cohort"], r["method"])
+
+
+def check_ledger(old, new):
+    rows = {group(r): r for r in new}
+    require(
+        len(rows) == len(new) == len(old) == 120
+        and sum(len(x["methods"].split("|")) for x in new) == 660,
+        "wrong matrix",
+    )
+    for r in old:
+        n = rows[group(r)]
+        require(
+            n["status"] in {"queued", "running", "failed", "complete"}, "unreviewed row"
+        )
+        require(
+            all(
+                n[k] == v
+                for k, v in r.items()
+                if k not in ("host", "gpu_uuid", "status")
+            ),
+            "matrix changed",
+        )
+        if r["host"]:
+            require(
+                (r["host"], r["gpu_uuid"]) == (n["host"], n["gpu_uuid"]), "moved group"
+            )
+        if r["status"] == "complete":
+            require(n["status"] == "complete", "lost settlement")
+        if n["status"] != "queued":
+            require(
+                n["host"] in ("a12", "a13") and n["gpu_uuid"].startswith("GPU-"),
+                "bad device",
+            )
+        else:
+            require(not n["host"] and not n["gpu_uuid"], "queued but bound")
+    return rows
+
+
+def verify(info, files, old):
+    ledger, main, methods = (parse(files[f]) for f in (MATRIX, MAIN, METHODS))
+    cells = check_ledger(parse(old[MATRIX]), ledger)
+    by_key = {key(r): r for r in methods}
+    require(
+        len(by_key) == len(methods) == info["cohorts"] and len(main) == info["summary"],
+        "row count",
+    )
+    require(Counter(r["status"] for r in ledger) == info["groups"], "group count")
+    for r in parse(old[METHODS]):
+        require(
+            all(by_key[key(r)][k] == v for k, v in r.items() if k != "status"),
+            "published values changed",
+        )
+    observed = defaultdict(list)
+    for row in methods:
+        require(
+            row["stage"] == "main" and row["method"] in TITLES, "unrecognized method"
+        )
+        ar = by_key[(*group(row), row["cohort"], "ar")]
+        require(
+            row["input_hash"] == ar["input_hash"] and len(row["input_hash"]) == 64,
+            "unpaired prompts",
+        )
+        require(
+            all(
+                float(row[k]) > 0
+                for k in ("prefill_s", "decode_s", "e2e_s", "active_row_cycles")
+            ),
+            "timing",
+        )
+        for field, n, d in (
+            ("whole_decode_tok_s", "whole_decode_tokens", "decode_s"),
+            ("live_B_tok_s", "live_B_tokens", "live_B_seconds"),
+            ("unaligned_decode_tok_s", "decode_tokens", "unaligned_decode_s"),
+            ("accept_length", "decode_tokens", "active_row_cycles"),
+            ("emit_per_row", "decode_tokens", "active_row_cycles"),
+            ("accept_rate", "accepted_draft_tokens", "verified_draft_tokens"),
+        ):
+            if field == "accept_rate" and not row[field] and not int(row[d] or "0"):
+                continue
+            require(
+                math.isclose(
+                    float(row[field]), float(row[n]) / float(row[d]), rel_tol=1e-10
+                ),
+                field,
+            )
+        require(
+            math.isclose(
+                float(row["speedup_over_ar"]),
+                float(row["whole_decode_tok_s"]) / float(ar["whole_decode_tok_s"]),
+                rel_tol=1e-10,
+            ),
+            "speedup",
+        )
+        observed[group(row)].append(
+            {**row, **{k: int(row[k]) for k in ("batch", "requested_batch", "samples")}}
+        )
+    require(set(observed) <= set(cells), "unknown group")
+    full = []
+    expected = set()
+    for g, cell in cells.items():
+        typed = {
+            **cell,
+            **{
+                k: int(cell[k]) for k in ("batch", "full_batches", "tail_rows", "turns")
+            },
+        }
+        records = observed[g]
+        for raw, r in zip(records, progress_rows(typed, records), strict=True):
+            require(raw["status"] == r["status"], "tail progress")
+            if r["status"] == "method_complete" and r["cohort"] == "full":
+                full.append(r)
+        if cell["status"] == "complete":
+            expected.update(
+                key(by_key[(*g, part, m)])
+                for m in cell["methods"].split("|")
+                for part in (["full", "tail"] if typed["tail_rows"] else ["full"])
+            )
+    require(
+        len(full) == info["points"]
+        and len(main) == len(expected)
+        and {key(r) for r in main} == expected,
+        "missing settlement",
+    )
+    for r in main:
+        compare = by_key[key(r)]
+        require(
+            all(compare[k] == r[k] for k in r.keys() & compare.keys()), "summary drift"
+        )
+    return ledger, main, full
+
+
+def stamp(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone(dt.timedelta(hours=8))).strftime(
+        "%m 月 %d 日 %H:%M:%S"
+    )
+
+
+def line(*values):
+    return "|" + "|".join(str(v) for v in values) + "|"
+
+
+def render(info, survey, ledger, main, full, old, files, previous):
+    count = Counter(x["status"] for x in ledger)
+    settled = {group(x) for x in main}
+    fresh = settled - {group(r) for r in parse(old[MAIN])}
+    paired = [r for r in main if r["cohort"] == "full"]
+    pending = sum(
+        r["status"] == "full_complete_tail_pending" for r in parse(files[METHODS])
+    )
+    state = (
+        f"已完成 {count['complete']}/120 组，{count['running']} 组执行中或等待原卡，"
+        f"{count['failed']} 组处于中断状态，{count['queued']} 组待领取。"
+        f"共 {len(full)}/660 个完整方法点，包含结算组的 {len(paired)} 个，另有 {pending} 个方法等待尾批。"
+    )
+    when = stamp(info["time"])
+    lines = [
+        f"## 正式队列，{when} 北京时间",
+        "",
+        state,
+        "",
+        (
+            f"[已结算主表]({FILES[MAIN]}) 共 {len(main)} 行，[方法进度]({FILES[METHODS]}) 共 {info['cohorts']} 行，含独立尾批。"
+            f"[分组账本]({MATRIX}) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。"
+        ),
+        "",
+        "### 占卡与重试",
+        "",
+        (
+            f"{stamp(survey['time'])} 读取双机巡检。空闲候选取最近配对采样和 pmon 无占用的交集。"
+            "派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。"
+        ),
+        "",
+        "|主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    observations = []
+    for h in ("a12", "a13"):
+        s = survey["hosts"][h]
+        here = [r for r in ledger if r["host"] == h]
+        n = sum(r["status"] == "complete" for r in here)
+        lines.append(
+            line(
+                h.upper(),
+                len(here),
+                n,
+                s["idle"],
+                s["dispatch"],
+                s["yield"],
+                s["retry"],
+                s["reap"],
+            )
+        )
+        observations.append(
+            f"{h.upper()} 绑定 {len(here)} 组，结算 {n} 组，累计派发 {s['dispatch']} 次，竞争告警 {s['yield']} 次，自动恢复 {s['retry']} 次"
+        )
+    lines += [
+        "",
+        (
+            "空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。"
+            "控制器每 10 秒检查 A12 和 A13。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
+            "部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。"
+        ),
+        "",
+        "### 已结算组的整批吞吐",
+        "",
+        "每行只比较请求批量的 whole_decode_tok_s，倍率以同行同卡 AR 为准。单位为 tok/s。",
+        "",
+        line(
+            "模型",
+            "数据集",
+            "B",
+            "模式",
+            "机器 · UUID",
+            *TITLES.values(),
+            "最快方法",
+            "同卡倍率",
+        ),
+        "|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+    ]
+    winners = []
+    for cell in ledger:
+        g = group(cell)
+        if g not in settled:
+            continue
+        rates = {r["method"]: r for r in paired if group(r) == g}
+        best = max(rates.values(), key=lambda r: float(r["whole_decode_tok_s"]))
+        speed = f"{float(best['speedup_over_ar']):.2f}×"
+        rates_text = {
+            m: f"{float(r['whole_decode_tok_s']):.2f}" for m, r in rates.items()
+        }
+        label = TITLES[best["method"]]
+        unit = cell["host"] + " · " + cell["gpu_uuid"][4:12]
+        lines.append(
+            line(*g, unit, *(rates_text.get(m, "—") for m in TITLES), label, speed)
+        )
+        if g in fresh:
+            winners.append(
+                f"{g[0]} {g[1]} B={g[2]} {g[3]}（{unit}）最快 {label} {rates_text[best['method']]} tok/s，{speed}"
+            )
+    lines += [
+        "",
+        "### 完整方法点",
+        "",
+        (
+            "每个方法点覆盖全部原题和轮次。此处只列完整方法点的 full 数据，CSV 另列尾批、耗时与计数。"
+            "活跃吞吐仅统计全部行同时解码时段。接受长度按 decode_tokens / active_row_cycles 计算，"
+            "与 emit_per_row 一致。LoopSpec 可能推进但不提交 token，长度可小于 1。"
+        ),
+        "",
+        "|模型|数据集|B|模式|方法|机器 · UUID|整批请求数|整批 tok/s|活跃 tok/s|接受长度|接受率 %|同卡倍率|",
+        "|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in full:
+        pct = f"{float(r['accept_rate']) * 100:.2f}" if r["accept_rate"] else "—"
+        lines.append(
+            line(
+                *group(r),
+                TITLES[r["method"]],
+                r["host"] + " · " + r["uuid"][4:12],
+                r["samples"],
+                *(
+                    f"{float(r[k]):.2f}"
+                    for k in ("whole_decode_tok_s", "live_B_tok_s", "accept_length")
+                ),
+                pct,
+                f"{float(r['speedup_over_ar']):.2f}",
+            )
+        )
+    lines += [
+        "",
+        f"正式数据位于 A12 和 A13 共享的 `{PAPER}`。原始 JSON、任务日志和中断记录均保留在 NFS。",
+        "",
+    ]
+    begin, end = previous.index("## 正式队列，"), previous.index("## 封版冒烟，")
+    require(begin < end, "report headings")
+    note = [
+        f"\n### Stage 2 双机快照，{when} 北京时间",
+        "",
+        "- " + state,
+        "- " + "。".join(observations) + "。",
+    ]
+    if winners:
+        note.append("- 新结算组按同卡整批吞吐比较。" + "。".join(winners) + "。")
+    signatures = "，".join(
+        f"{n} `{hashlib.sha256(files[n].encode()).hexdigest()}`" for n in FILES
+    )
+    note.append(
+        f"- 沿用 {SHA[:9]}，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 {signatures}。"
+    )
+    return previous[:begin] + "\n".join(lines) + "\n" + previous[end:], "\n".join(
+        note
+    ) + "\n"
+
+
+def git(*args):
+    return subprocess.check_output(
+        ["git", *args],
+        text=True,
+        cwd=REPO,
+        timeout=90,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+    ).strip()
+
+
+def safe_head():
+    require(git("symbolic-ref", "HEAD") == REF, "wrong branch")
+    require(
+        git("remote", "get-url", "origin")
+        == git("remote", "get-url", "--push", "--all", "origin")
+        == ORIGIN,
+        "wrong remote",
+    )
+    require(not git("status", "--porcelain", "-uno"), "pending tracked changes")
+    head = git("rev-parse", "HEAD")
+    require(git("ls-remote", "origin", REF).split() == [head, REF], "branch advanced")
+    return head
+
+
+def publish(contents, prior):
+    paths = [str((DIR / n).relative_to(REPO)) for n in NAMES]
+    require(set(contents) == set(NAMES) == set(prior), "files outside allowlist")
+    head = safe_head()
+    for name in NAMES:
+        p = DIR / name
+        require(
+            p.is_file() and p.resolve() == p and p.read_text() == prior[name],
+            "concurrent edit",
+        )
+    touched = {
+        path
+        for name, path in zip(NAMES, paths, strict=True)
+        if contents[name] != prior[name]
+    }
+    require(touched, "no changes")
+    for name in NAMES:
+        if prior[name] != contents[name]:
+            (DIR / name).write_text(contents[name])
+    require(
+        git("symbolic-ref", "HEAD") == REF and git("rev-parse", "HEAD") == head,
+        "branch changed",
+    )
+    require(
+        set(git("diff", "--name-only", "HEAD").splitlines()) == touched,
+        "unexpected paths",
+    )
+    git("diff", "--check", "HEAD", "--", *paths)
+    git(
+        "commit",
+        "--only",
+        "-m",
+        "Sync verified Stage 2 paper results and dual-host progress",
+        "--",
+        *paths,
+    )
+    commit = git("rev-parse", "HEAD")
+    require(
+        git("rev-parse", commit + "^") == head and git("symbolic-ref", "HEAD") == REF,
+        "unexpected history",
+    )
+    require(
+        set(git("diff", "--name-only", head, commit).splitlines()) == touched,
+        "unexpected commit",
+    )
+    for name, path in zip(NAMES, paths, strict=True):
+        require(
+            git("rev-parse", commit + ":" + path) == git("hash-object", "--", path)
+            and (DIR / name).read_text() == contents[name],
+            "file content changed",
+        )
+    require(
+        git("remote", "get-url", "--push", "--all", "origin") == ORIGIN
+        and git("symbolic-ref", "HEAD") == REF,
+        "target changed",
+    )
+    git("push", "origin", commit + ":" + REF)
+    require(
+        git("ls-remote", "origin", REF).split() == [commit, REF], "push not confirmed"
+    )
+    print("published", commit, flush=True)
+
+
+def receive(pushing):
+    last = 0
+    for raw in sys.stdin:
+        frame = json.loads(raw)
+        info, files, survey = unpack(frame)
+        prior = {n: (DIR / n).read_text() for n in NAMES}
+        old = {k: prior[v] for k, v in FILES.items()}
+        ledger, main, full = verify(info, files, old)
+        print(
+            stamp(info["time"]),
+            info["groups"],
+            "points",
+            len(full),
+            "rows",
+            len(main),
+            flush=True,
+        )
+        if (
+            not last
+            or old[MAIN] != files[MAIN]
+            or old[METHODS] != files[METHODS]
+            or info["time"] - last >= 3600
+        ):
+            md, note = render(
+                info, survey, ledger, main, full, old, files, prior["RESULTS.md"]
+            )
+            if pushing:
+                contents = {FILES[n]: v for n, v in files.items()}
+                contents.update(
+                    {"RESULTS.md": md, "record.md": prior["record.md"] + note}
+                )
+                publish(contents, prior)
+            last = info["time"]
+        if info["groups"].get("complete") == 120:
+            return
+    require(last and not pushing, "stream ended before completion")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--send", action="store_true")
+    mode.add_argument("--publish", action="store_true")
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    if args.send:
+        send(args.once)
+    else:
+        receive(args.publish)
