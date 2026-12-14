@@ -288,3 +288,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 11:04:11 北京时间，A12 PID 3977793、A13 PID 1360382 后台执行 dispatch.py stage1 --cycles 2160 --sha 394d5b2d76b8a6f022b989d6d893c71bb88460a8，启动 exit 0，实际监控中。ROOT/logs/native-394d5b2d7-{a12,a13}.log，ROOT/stage1/394d5b2d76b8a6f022b989d6d893c71bb88460a8 下保存每次快照与任务原始记录。新双机快照匹配并派工后，11:04:38 在 621f004f1 目录设置 pause 停派，已领组保留同卡执行至收尾。两版本共享物理 UUID 互斥锁，checkout 与结果分离。
 - 11:06 A12 新版原始 AR Greedy 短样本 3 组共 24 行，逐行 assert rid、原始 top8 最大值及 winner、输出一致，Ouro-2.6B 192、Ouro-1.4B 192、Huginn 170 个 token。计时/无记录控制吞吐比中位数依次 0.996、0.995、1.000。A12 /homes/ruoxi07/models 未发现 Ouro-1.4B-Thinking-DFlash2，不替换权重。
 - 另存旧版 621f004f1 的 112 行方法级摘要，四模型短样本 Fixed Sampling 均已获得服务输出，B=8 Greedy Fixed/Cost 各 3 个代表集已出，B=4 Cost 真实 2K 与官方接受长度和接受率差距仍超复核线。B=4 HumanEval LCS 重放有 2 处 2 ULP。不能以单项提速宣告验收通过。
+
+### 1A 6/10、1B 4/10、1C 10/10 配对进度，11:23 北京时间
+
+- 394d5b2d7，Stage 1 已完成 5/22 组，四模型 Greedy 和 1.4B Sampling 的七集短样本各组无未决项。逐数据集 summary.csv 取回 189 行，SHA256 fdcb4153cc7a202eb0d0a70de54ce3e8d218ac3e11f22f6f9d555d25ee31b7db。只读校验哈希、分组 GPU、时钟、输入摘要和长度定义 exit 0。另存 32 行按方法完成的轻量汇总。计时吞吐控制比范围只描述已核对样本，未作修正系数。
+- 本轮四模型短样本原始 AR 共 746 个 token。Raven 的 LoopSpec 和 LCS 各 2/170 精确同分，非零 0，停止一致，分别通过。B=2、4 的全深度 AR 独立重放与原始计时比较，分别 2 个同分和 5 个非零近并列 / 13,286 位置、9 个同分和 4 个非零近并列 / 12,736 位置，bench exit 0。代表集目录 align__Ouro-2.6B-Thinking__2K-MATH-500-HumanEval__2__greedy/full/ar，10-0-0.json 第 2 行位置 43 计时请求中 4420、378 为 22.5、22.375，重放 22.375、22.375。按计时证据计 1 ULP。5-0-1.json 第 2 行位置 58 的 1048、11495 均为 20.75，计精确同分。
+- 旧 621f004f1 两机监控退出码 0，匹配快照 A12 122/122、A13 122/124。实际完成 13 个组，8 个短样本组均通过。5 个 Greedy 对齐组各有未决项，未签发主表。最终全方法摘要 149 行。B16 UUID GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6 的 Fixed 和 Cost 三项均未超接受统计与首差界限。LCSH 在 B=8 MATH-500 和 B=16 两项短输入的整批中位吞吐低于 LCS。B=8 MATH-500 首批 LCSH 行结束事件数为 33、27、29、27、42、33、25、34，最长行解码 1382 ms，活跃行吞吐约 1006 对 844 tok/s，整批仅 736 对 789 tok/s。保留整批门槛不变。B=8 和 B=16 的新版复核仍需完成，尚无结论。
+- 只读分解 621f004f1 的 2K 计时。B8 Fixed 单周期未截断 HTTP 为 144.39 ms，CUDA 草拟+验证 48.37 ms，各行首 token 间隔折算 96.73 ms。B16 分别为 288.53、64.84、229.86 ms。区间有重叠。不能把 prefill 交错或等待尾行的时间直接归为验证算子耗时。
