@@ -194,6 +194,12 @@ class CycleGraph:
         self.graphs = []
         self.capture = capture
         self.trace_logits = os.environ.get("SGLANG_LCS_TRACE_LOGITS") == "1"
+        self.trace_nucleus = not greedy and bool(os.environ.get("SGLANG_LOOPSPEC_NUCLEUS_AUDIT"))
+        if self.trace_nucleus:
+            self.trace_scores = torch.empty(
+                (batch, self.block_width, self.vocab), device=self.device, dtype=torch.float32
+            )
+            self.trace_p = torch.empty_like(self.trace_scores)
         if self.trace_logits:
             self.refine_trace = torch.empty(
                 (batch, self.stages - 2, 8), device=self.device, dtype=torch.int64
@@ -949,6 +955,9 @@ class MixedCycleGraph(CycleGraph):
                 self._transition(phase, lambda phase=phase: self.refine(law, phase))
         self._transition(self.stages - 1, lambda: self.append(law[:, -1], self.stages - 1))
         if self.fixed_phase in (None, self.stages - 1):
+            if self.trace_nucleus:
+                self.trace_scores.copy_(logits.view(self.batch, -1, self.vocab)[:, :self.block_width])
+                self.trace_p.copy_(law[:, :self.block_width])
             if self.trace_logits:
                 self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
             self.finish(law[:, :self.block_width])

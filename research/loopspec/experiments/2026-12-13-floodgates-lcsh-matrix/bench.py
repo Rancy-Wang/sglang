@@ -38,8 +38,10 @@ def params(sampling, limit, stops):
     )
 
 
-def stream(url, ids, options, *, audit=False, record=False):
+def stream(url, ids, options, *, audit=False, record=False, nucleus=False):
     rid = ("audit-" if audit else "meter-" if record else "") + uuid.uuid4().hex
+    if nucleus:
+        rid = "nucleus-" + rid
     start = time.perf_counter()
     events = []
     out = []
@@ -359,6 +361,16 @@ def server(directory, job, method, context):
     audit = method == "ar" and not job["sampling"] and job["stage"] != "main"
     env = dict(os.environ)
     env.pop("SGLANG_LOOPSPEC_AR_AUDIT", None)
+    env.pop("SGLANG_LOOPSPEC_NUCLEUS_AUDIT", None)
+    nucleus = job["stage"] == "nucleus"
+    if nucleus:
+        from campaign import nucleus_job
+
+        if any(job[k] != v for k, v in nucleus_job().items()):
+            raise ValueError("Not a diagnostic request")
+        probe_path = path.with_suffix(".nucleus.jsonl")
+        probe_path.touch(exist_ok=False)
+        env["SGLANG_LOOPSPEC_NUCLEUS_AUDIT"] = str(probe_path)
     trace = path.with_suffix(".jsonl")
     if audit:
         trace.touch(exist_ok=False)
@@ -397,7 +409,16 @@ def server(directory, job, method, context):
                 opts = params(job["sampling"], limit, stops)
                 with ThreadPoolExecutor(max_workers=len(ids)) as pool:
                     rows = list(
-                        pool.map(lambda x: stream(url, x, opts, record=audit), ids)
+                        pool.map(
+                            lambda x: stream(
+                                url,
+                                x,
+                                opts,
+                                record=audit,
+                                nucleus=nucleus and bool(stops),
+                            ),
+                            ids,
+                        )
                     )
                 text = logs.read()
                 for attempt in range(101):
@@ -410,6 +431,31 @@ def server(directory, job, method, context):
                         time.sleep(0.02)
                         text += logs.read()
                 measured = http_metrics(rows, job["batch"], method, stats, stops)
+                if nucleus and stops:
+                    source = {
+                        "ar": "ar-reconstructed",
+                        "fg-fixed": "floodgates",
+                        "fg-cost": "floodgates",
+                    }.get(method, method)
+                    events = [
+                        json.loads(line) for line in probe_path.read_text().splitlines()
+                    ]
+                    steps = [
+                        e
+                        for e in events
+                        if e["rid"] == rows[0]["rid"] and e["source"] == source
+                    ]
+                    if len(steps) != len(rows[0]["output_ids"]) - 1:
+                        raise RuntimeError(
+                            (
+                                "Incomplete decode trace",
+                                method,
+                                len(steps),
+                                rows[0]["output_ids"],
+                            )
+                        )
+                    measured["nucleus"] = steps
+                    measured["diagnostic_only"] = True
                 if audit:
                     # The first independent probe flushes the timed GPU trace.
                     with trace.open() as events, timed_trace.open() as recorded:

@@ -403,6 +403,7 @@ class ModelRunner:
         self._sampling_observer: Optional[SamplingObserver] = None
         # Opt-in diagnostics for paired, non-overlapped TP1 AR requests.
         self._loopspec_audit = os.environ.get("SGLANG_LOOPSPEC_AR_AUDIT")
+        self._nucleus_audit = os.environ.get("SGLANG_LOOPSPEC_NUCLEUS_AUDIT")
         self._loopspec_pending = []
         self.sampling_prewarm_result = SamplingPrewarmResult()
 
@@ -2141,6 +2142,26 @@ class ModelRunner:
             )
         else:
             logprob_logits = None
+
+        if (
+            self._nucleus_audit
+            and forward_batch.rids
+            and len(forward_batch.rids) == 1
+            and forward_batch.rids[0].startswith("nucleus-")
+            and forward_batch.forward_mode.is_decode()
+        ):
+            from sglang.srt.layers.sampler import top_p_normalize_probs_torch
+            from sglang.srt.speculative.nucleus_audit import record
+
+            scores = logits_output.next_token_logits.float()
+            record(
+                forward_batch.rids[0],
+                "ar-reconstructed",
+                scores,
+                top_p_normalize_probs_torch(
+                    scores.softmax(-1), forward_batch.sampling_info.top_ps
+                ),
+            )
 
         # Sample the next tokens
         next_token_ids = self.sampler(

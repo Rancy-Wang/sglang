@@ -27,6 +27,23 @@ from prompts import save
 
 
 class Queue(unittest.TestCase):
+    def test_nucleus_does_not_sign_evidence(self):
+        from campaign import nucleus_job
+
+        job = nucleus_job()
+        self.assertEqual(
+            (job["model"], job["datasets"], job["batch"], job["sampling"]),
+            (MODELS[1], ["GSM8K"], 1, True),
+        )
+        self.assertEqual(
+            job["methods"], ["ar", "loopspec", "lcs", "fg-fixed", "fg-cost"]
+        )
+        for plan in [jobs(), jobs(True)]:
+            self.assertNotIn(key(job), {key(s) for s in plan})
+        with tempfile.TemporaryDirectory() as root:
+            self.assertTrue(eligible(Path(root), job, "card"))
+            self.assertFalse(eligible(Path(root), dict(job, limit=64), "card"))
+
     def test_grid(self):
         plan = jobs(True)
         self.assertEqual(len(set(map(key, plan))), 120)

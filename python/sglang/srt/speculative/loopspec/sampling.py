@@ -2,6 +2,7 @@
 
 import torch
 
+from sglang.srt.speculative import nucleus_audit
 from sglang.srt.utils.recurrent_trace import span
 
 
@@ -128,6 +129,9 @@ def decide_endpoints(logits, endpoints):
         idx = torch.tensor(selected, device=logits.device)
         group = [endpoints[i] for i in selected]
         probs = batch_probabilities(values[idx], [c.params for c, _ in group])
+        if role == 2 and nucleus_audit.TRACE:
+            for j, (context, _) in enumerate(group):
+                nucleus_audit.record(context.req.rid, "loopspec", values[selected[j]], probs[j])
         uniforms = torch.stack([torch.rand(3, device=logits.device, generator=c.generator) for c, _ in group])
         first_tokens = meta[idx, 1]
         if role:

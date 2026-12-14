@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 6 轮、1B 第 4 轮、1C 第 11 轮、2 第 6 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 6 轮、1B 第 4 轮、1C 第 12 轮、2 第 6 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -323,3 +323,15 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 11:35:35、11:35:55 A12 PID 4065038、A13 PID 1472232 执行 dispatch.py stage1 --cycles 2160 --sha 3466201c6b0a5ed9eaee4e1a11bb4a16f7c2918e，ROOT/logs/native-3466201c6-{a12,a13}.log。A13 第一次启动检查时审计未完成，未启动进程，退出 1；审计完成后再启动 exit 0。新控制器配对成功后停掉旧只读 dry，dry A12 匹配 37/38 exit 0、A13 37/41 exit 1（启停错位），两机新监控继续每 10 秒成对观测。11:36 新版首批 6 个组清单检查 exit 0，另有旧版两个仅真实数据的分布检验收尾。
 - 11:44，ROOT/stage1/3466201c6b0a5ed9eaee4e1a11bb4a16f7c2918e 下 4 个模型的 AR 和两种原生 Floodgates 七集 Greedy 各 8 请求，bench 均 exit 0。首差均在原门槛内。A12 GPU-5a664f81 与 GPU-25a02b46 在切换方法后被其他计算进程占用，两个 Ouro 的 LoopSpec 启动前检查退出 1，未启动服务。dispatch.py stage1 --sha 同提交 --retry 对应两个组 exit 0，日志 ROOT/logs/retry-3466201c6-{1.4B,2.6B}-1797219839.log。保持原主机、UUID 和已完成数据，等待原卡，不终止其他任务。
 - 前版 394d5b2d7 的纯 GSM8K B1 检验独立留存。Huginn 全方法通过，1.4B 的 LoopSpec、Fixed、Cost 在 token7 的 p=0.0005，LCS p=0.906。位置 0 至 5 序列完全一致，索引 6 的 AR 128 次中 39 次出现 378，LCS 35 次，LoopSpec、Fixed、Cost 均为 0，后三者 38615 分别 38、43、43 次。原始 Greedy AR 两词均为 19.75。不能用 Greedy 同分豁免 Sampling 分布检验，仍需核查各服务当时的候选概率。四个主动取消的混合组子进程 4051093、4052113、4053974、4056403 对应 exit 1、1、1、-2。
+
+## 1C 第 12 轮（本窗口解除上限，累计 12） 1.4B Sampling 分歧取证
+
+1. 目的。定位 GSM8K 首条真实请求第 7 个输出位置的核采样支持集差异，保留 Sampling 分布检验与 Greedy 双门槛。
+2. 步骤。单独派工 B1、T=1、top_p=0.7，先跑全深度 AR，再在同一 UUID 运行 LoopSpec、LCS、Fixed、Cost。逐步核对共同前缀的原始目标 logits、截断前后概率与实际输出，标清重算或直接读取。
+3. 范围。实验 campaign.py、dispatch.py、bench.py、测试，SRT model_executor/model_runner.py 与 speculative 下 nucleus_audit.py、loopspec/sampling.py、lcs_info.py、lcs_worker.py 及 floodgates 的可选诊断开关。正常服务关闭取证，保留当前 3466201c6 的双机调度及数据。
+4. 标准。仅一个额外诊断组，五方法同卡、同输入、同停止条件，能还原第 7 步目标分布及前缀。不得用于性能、验收、正式主表，标准计划仍 22 和 120 组。
+5. 风险。分数读回和图内备份增加资源消耗，需按请求隔离并在图外落盘。首轮实际输出可能提前分歧。不能由 Greedy 同分直接推断 Sampling 通过。
+6. 验证。离线 Ruff、compileall、test_dispatch.py、test_bench.py、matrix 无漂移；仅在旧任务退出且工作区干净时用 Git 同步空闲 checkout。A12/A13 通过 X5 运行 dispatch.py audit、nucleus --sha 本轮提交，走现有双机预检、物理锁和 /generate。按时间记录退出码、同卡证据与差异。不得引入额外定长输入或降速模式。
+
+- 11:50 A12 3466201c6 的 Greedy B2 已完成 AR、官方 Fixed；原生 Fixed 捕获图时另一 PID 4092819 占用 11.19 GiB，OOM 退出 1。未处理其进程。dispatch.py stage1 --retry 该组 exit 0（ROOT/logs/retry-3466201c6-align-b2-1797220237），等待原卡 GPU-70859fd0，不移动配对。11:53 四模型 Greedy 冒烟均已完成，4/22 组通过。旧版 394d5b2d7 两端监控均 exit 0，旧版仅真实输入的 2.6B 分布检验也通过。
+- 第 12 轮本地测试。ruff check --isolated --select F,E9 首次 exit 1，lcs_worker.py 原有未使用的 count（git show HEAD 复核同一 F841）。保留原代码，仅对该文件排除 F841 后 exit 0。compileall、diff --check、test_dispatch.py 13 项、test_bench.py 8 项（官方远端项跳过）、test_floodgates.py 7 项、dispatch.py matrix 与账本无差异均 exit 0。

@@ -88,6 +88,15 @@ def spec(stage, model, datasets, b, mode):
     )
 
 
+def nucleus_job():
+    """Single diagnostic, deliberately outside both evidence manifests."""
+    return dict(
+        spec("law", MODELS[1], ["GSM8K"], 1, "sampling"),
+        stage="nucleus",
+        repeats=1,
+    )
+
+
 def jobs(main=False):
     if main:
         return [
@@ -298,6 +307,14 @@ def run(folder, specification, env, uuid):
                 and specification["stage"] != "main"
             ):
                 verify_oracle(sub)
+    if specification == nucleus_job():
+        traces = {}
+        for method in specification["methods"]:
+            data = read(folder / "full" / method / "0-0-0.json")
+            traces[method] = dict(ids=data["output_ids"][0], steps=data["nucleus"])
+        result = dict(diagnostic=True, issues=[], traces=traces)
+        save(folder / "result.json", result)
+        return result
     from report import summarize
 
     return summarize(folder, env)

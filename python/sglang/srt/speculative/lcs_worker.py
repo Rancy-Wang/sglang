@@ -250,6 +250,11 @@ class LCSWorker(BaseSpecWorker):
                     context.phase += 1
                 return []
         accepted,host_output = self._wait_counts(graph,count)
+        if graph.trace_nucleus and count == 1 and accepted[0]:
+            from sglang.srt.speculative.nucleus_audit import record
+
+            record(planned[0][1].req.rid, "lcs", graph.trace_scores[0, :accepted[0]],
+                   graph.trace_p[0, :accepted[0]])
         if self.profile_pending:
             for timed in dict.fromkeys(self.profile_pending):
                 logger.info("LCS_GPU_PROFILE %s", json.dumps(dict(

@@ -71,7 +71,9 @@ def pack(anchor, drafts, lengths, widths, n):
     return (ids, positions, owners, starts, counts), offsets.clamp_max(n - 1)
 
 
-def verify(logits, indices, widths, drafts, proposals=None, uniforms=None):
+def verify(
+    logits, indices, widths, drafts, proposals=None, uniforms=None, *, audit=None
+):
     """Return accepted prefix lengths and the single replacement or bonus.
 
     logits has sum(widths+1) rows, with no padding. Never replicate a
@@ -86,6 +88,8 @@ def verify(logits, indices, widths, drafts, proposals=None, uniforms=None):
         return n, pred.gather(1, n[:, None]).squeeze(1)
 
     p = target_nucleus(logits)
+    if audit is not None:
+        audit[: len(p)].copy_(p)
     pd = p[indices[:, :-1], drafts]
     qd = proposals.gather(-1, drafts.unsqueeze(-1)).squeeze(-1)
     if uniforms is None:

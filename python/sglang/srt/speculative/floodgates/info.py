@@ -11,6 +11,7 @@ from sglang.srt.model_executor.forward_batch_info import (
 )
 from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
 from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
+from sglang.srt.speculative import nucleus_audit
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
 from .attention import PagedBlock, publish
@@ -59,6 +60,7 @@ class Cycle:
             batch * self.width, self.model.config.vocab_size, dtype=torch.float32
         )
         self.q = zeros(batch, self.k, self.model.config.vocab_size, dtype=torch.float32)
+        self.audit = torch.empty_like(self.logits) if nucleus_audit.TRACE else None
         self.result = zeros(batch, self.width + 3)
         self.host_result = torch.empty_like(self.result, device="cpu", pin_memory=True)
         self.relay = zeros(2, batch)
@@ -157,7 +159,12 @@ class Cycle:
     def _finish(self, width, sampling):
         logits = self.logits[: self.batch * (width + 1)]
         accepted, last = verify(
-            logits, self.indices, self.widths, self.tokens, self.q if sampling else None
+            logits,
+            self.indices,
+            self.widths,
+            self.tokens,
+            self.q if sampling else None,
+            audit=self.audit,
         )
         tokens, counts, anchor = publication(
             self.tokens, accepted, last, self.remaining, self.stops

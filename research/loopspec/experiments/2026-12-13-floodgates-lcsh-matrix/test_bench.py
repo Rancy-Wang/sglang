@@ -13,6 +13,32 @@ from safety import inventory
 
 
 class Contract(unittest.TestCase):
+    def test_trace_tied_cutoff(self):
+        import json
+        import torch
+        import importlib.util
+
+        path = (
+            Path(__file__).resolve().parents[4]
+            / "python/sglang/srt/speculative/nucleus_audit.py"
+        )
+        spec = importlib.util.spec_from_file_location("nucleus_audit", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as root:
+            mod.TRACE = Path(root) / "trace"
+            logits = torch.tensor([[20.5, 19.75, 19.75]])
+            p = torch.tensor([[0.68, 0.0, 0.32]])
+            mod.record("warm", "ar", logits, p)
+            self.assertFalse(mod.TRACE.exists())
+            mod.record("nucleus-id", "lcs", logits, p)
+            event = json.loads(mod.TRACE.read_text())
+            self.assertEqual(event["support"], 2)
+            rows = {i: values for i, *values in event["top"]}
+            self.assertEqual(rows[1][:2], rows[2][:2])
+            self.assertEqual(rows[1][2], 0.0)
+            self.assertGreater(rows[2][2], 0.0)
+
     def test_single_engine_live(self):
         from types import SimpleNamespace
 

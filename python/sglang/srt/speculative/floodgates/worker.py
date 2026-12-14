@@ -178,6 +178,13 @@ class FloodgatesWorker(BaseSpecWorker):
         graph.slots[:n].copy_(self.reservation.view(n, width))
         graph.slots[n:].zero_()
         host, draft_ms, verify_ms = graph.replay(sampling)
+        if graph.audit is not None and sampling and n == 1:
+            from sglang.srt.speculative.nucleus_audit import record
+
+            rows = graph.indices[0, : int(host[0, width])]
+            record(
+                active[0][0].rid, "floodgates", graph.logits[rows], graph.audit[rows]
+            )
         self.cycle += 1
         kept = 0
         for (req, state), (count, accepted, verified) in zip(
