@@ -502,3 +502,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 新结算组逐组核验通过，统计按请求 B 的 whole_decode_tok_s 及本组同卡 AR。Ouro-2.6B HumanEval B=2 greedy（a12 · 0018860f）最快 LCSH-DFlash2 293.99 tok/s，3.15×。Ouro-2.6B HumanEval B=2 sampling（a12 · 70859fd0）最快 Cost 221.74 tok/s，2.42×。Ouro-2.6B MATH-500 B=2 greedy（a12 · 39c78864）最快 LCSH-DFlash2 303.94 tok/s，3.24×。Ouro-2.6B MATH-500 B=2 sampling（a12 · dd758a5b）最快 Fixed 272.92 tok/s，2.95×。
 - 第 15 轮运维版本 122505387f86877e53fbab974d327c268c6ad896。ruff format --check、ruff check、compileall、8 个测试、git diff --check、commit、push、ls-remote、独立运维目录的 pull --ff-only、NFS 只读核验均 exit 0。A12 后台汇总进程 213666 每约 60 秒更新正式目录中的进度。若扫描期间账本推进，会放弃该次快照再取。已验证连续生成的 progress.json 可解包，临时失败不会计入已完成组。A12、A13 的监控、CPU 清理器及原调度均在线，A12 当前 8 卡均有外部进程，A13 空闲候选已由原卡任务持有组锁。
 - 检查本次轻量包 SHA256、120 组与 660 点、已绑定 UUID 不漂移、http-stream、输入哈希、请求及尾批数量、计时和分母、接受长度与接受率、同卡倍率、已完成数据无回退和两份 CSV 共有字段。全部通过。沿用 f4df24412。NFS 快照对应文件 SHA256 为 matrix-status.csv `f7bfd8b50d01ec65c09aeb0a0ba03a4a20857cc429178266ba5206288206c114`，completed-methods.csv `e5230ff8b176101b932071347645def3a90efe4c0f32236d74c7e3bc61eb55a6`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`。
+
+### Stage 2 巡检与结算，12 月 14 日 14:40:30 北京时间
+
+- 已完成 6/120 组，15 组运行或等原卡，1 组中断待处理，98 组待领取。已完整测量 63/660 个方法点，含已结算组的 42 个。另有 6 个方法完成了整批部分，尚待尾批。
+- 12 月 14 日 14:40:37 双机巡检。A12 已绑定 14 组，已完成 6 组，组锁 0 个，核实服务占卡 0 张，累计派发 16 次，竞争告警 9 次，自动恢复排队成功 8 次，CPU 清理器记录 0 次。A13 已绑定 8 组，已完成 0 组，组锁 0 个，核实服务占卡 0 张，累计派发 192 次，竞争告警 179 次，自动恢复排队成功 184 次，CPU 清理器记录 73 次。
+- 14:37:57 前约 20 分钟，两机各查到 119 份配对采样。A12 没有合格空卡。A13 已退出的 35 次新启动均有让卡证据，期间没有新增完成批次。14:37 和 14:39 的 MATH-500 B=16 Greedy、B=8 Greedy 与 B=8 Sampling 暂态失败均在让卡后查到 rearm 退出 0。首批 6 组逐组 result.json 无 issues，42 份 exit.json 均为 0，未见 launch.yield.json。
+- 计时复核。对比每次 launch、末批 JSON 落盘时刻、yield 和双机 polls。A12 的 GSM8K B=1 LoopSpec Greedy、Sampling 和 MATH-500 B=1 Pure DFlash2 Greedy、Sampling 在首次让卡前分别写入 413、328、322、152 批，末批距告警 0.07、1.41、1.12、0.90 秒。A13 的 HumanEval B=1 Greedy AR 写入 21 批，MATH-500 B=16 Greedy AR 先后写入 16 和 8 批，B=8 Greedy、Sampling AR 分别写入 4、16 批，末批距各自告警 2.26、0.64、2.82、2.24、1.41 秒。时间戳不能证明同一计时区间存在实际计算干扰。以上为未跑满的方法，尚未纳入当前 6 组的倍率。保留全部原始和告警日志。
+- HumanEval B=2 Greedy AR 在 Python 退出清理临时目录时报 Directory not empty，已核对 bench 退出码 0 及 164 个请求记录和分组审计，未删除临时文件。
+- 检查本次轻量包 SHA256、120 组与 660 点、已绑定 UUID 不漂移、http-stream、输入哈希、请求及尾批数量、计时和分母、接受长度与接受率、同卡倍率、已完成数据无回退和两份 CSV 共有字段。全部通过。沿用 f4df24412。NFS 快照对应文件 SHA256 为 matrix-status.csv `7e872618e22224c9364ed615403c261951fa8d8fe9ec1687fa4d343658b8108c`，completed-methods.csv `e5230ff8b176101b932071347645def3a90efe4c0f32236d74c7e3bc61eb55a6`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`。
+
+- 14:40:52 复核此快照中的 B=8 Greedy。guard-a13.log 提示原 UUID 已恢复，rearm 返回 0，未留下未处理的 failed.json。
