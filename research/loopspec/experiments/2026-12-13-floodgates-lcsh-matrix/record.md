@@ -818,3 +818,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，25 组执行中或等待原卡，0 组处于中断状态，89 组待领取。共 68/660 个完整方法点，包含结算组的 42 个，另有 20 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1751 次，竞争告警 1676 次，自动恢复 1327 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2db11617952f1569a4345ac29964d3804f7b758f577c76165fc8168276d96123`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `6b787dc4d5db6cd0d9ddaaad70c838147748a6aae350955dfce975ad282079b4`。
+
+- 12 月 15 日 07:35:06 北京时间，X5 通道和两机控制器仍在线，冻结版本 f4df24412。A12 仍有 8 张其他作业卡，原卡未解锁。A13 自启动起 watch_claims 恢复 1427 次，启动中断补充恢复 338 次成功，另 1 次为此前已查清的 NFS 空分组锁。reap_detokenizer 累计释放本任务已核实的 CPU 孤儿 440 个，paper_release 累计释放已核实的本任务孤立 scheduler 223 个，无巡检异常。以上都是恢复事件，不能当作完成的组或方法。
+- A13 MBPP B=1 Sampling AR 在 GPU-5c246b45 完成 500 题，63,500 个 decode token，整批与活跃行均为 46.50 tok/s。MATH-500 B=16 Greedy 在 GPU-9fea3133 完成 fg-cost 的 496 题整批，吞吐 1456.31 / 1788.65 tok/s（整批 / 活跃行），接受长度 4.479，同卡整批 AR 618.95 tok/s，倍率 2.353，尚有 4 题尾批。BBH B=1 两种模式 AR 各已写 37、43 题，MBPP Sampling LoopSpec 已写 4 题，以上未完方法不提前结算。1.4B 首个 GSM8K 组仍待 AR。
+
+### Stage 2 双机快照，12 月 15 日 07:34:34 北京时间
+
+- 已完成 6/120 组，24 组执行中或等待原卡，1 组处于中断状态，89 组待领取。共 68/660 个完整方法点，包含结算组的 42 个，另有 20 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1854 次，竞争告警 1775 次，自动恢复 1429 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `38cc72570735d57603ade02cc5ccee6e8c77c7edf0aa57c8640e1d30195a7aa2`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `6b787dc4d5db6cd0d9ddaaad70c838147748a6aae350955dfce975ad282079b4`。
