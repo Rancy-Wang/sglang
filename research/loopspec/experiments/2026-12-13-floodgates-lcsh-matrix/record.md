@@ -462,3 +462,24 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Greedy 的 AR、LCS、LCSH-DFlash2 整批吞吐依次为 182.63、480.23、547.64 tok/s，LCSH-DFlash2 相对 LCS 提升 14.04%。Sampling 分别为 179.40、396.03、408.26 tok/s，提升 3.09%，该组最快的 Floodgates Fixed 为 484.91 tok/s。详细耗时、活跃行口径及原始计数见 [完整组](main-summary-f4df24412.csv) 和 [方法快照](completed-methods-f4df24412.csv)。
 - 冻结版本的 report.aggregate、report.reduce_rows 汇总后，经持久会话校验 CSV。用本地 python3、csv、hashlib 检查 120 组和 660 个方法点、每组单一 UUID 及 input_hash、时钟、正耗时、接受长度等式、同卡倍率和两表全部共有字段，exit 0。账本为 2 组 complete、16 组 running（含等原卡恢复）、102 组 queued。已跑满方法 26 项，含完成组内的 14 项。NFS 的 summary.csv、completed-methods.csv、matrix-status.csv 与本次 Git 快照对应的 SHA256 依次为 `11f0d68ba551f22b8feac57e659d7d444660552901e1068aa019fb2e431af641`、`9f7f29c08a6a22c5198cf8787c0ff3c7092d0608520c95d1e77ed80256903954`、`45913c654c270cf928747fc9dbc47b4d2cfd8eba5c9093c515ed8fb66bf7889e`。
 - 13:36 两机控制器和让卡监控均在线，运行树仍为封版 SHA。A13 外部作业间歇重启发生短时争用，仅中止经身份核验的本任务 worker，等待原 UUID 空闲重试。先前写入的 36 个 AR 批次分属 MATH-500 B=8 Sampling 16 批、B=8 Greedy 4 批和 B=16 Greedy 16 批。B=8 Sampling 首段末批与竞争告警相隔约 1.4 秒，保留原始日志供后续计时核查，未计入上述两组。
+
+## Stage 2 运维第 13 轮（13/10，沿用本窗口不限轮授权，12 月 14 日）
+
+- 原交互句柄 93161、75113、76265 已由工具回收。14:04 核实已有 X5 ControlMaster 52580、以其 -W 转发的 A12 57582 和 A13 57584 均可复用。新交互会话 X5 12654 / 607002、A12 23078 / 187811、A13 53839 / 2003851，目标登录来源均为 X5。14:05 控制器进程 47241、1730698 和监控 58944、1751023 正常，A13 清理进程 1773772 正常。两机测量目录均为 f4df24412，已见 6 组完整结果。
+1. 目的。用户要求持续推进和增量同步。冻结版本 safety.inventory 在有显存超过 4 MiB 的空闲候选时额外查询 pmon，A12 的 0–4 MiB 候选也需检查。仅补充外部运维巡检。
+2. 步骤。按两机控制器节拍补充 pmon 监控，发现冲突仅通过现有 lease 阻止新的认领，不抢占他人或已有租约。沿用 watch_claims 与 reap_detokenizer 的身份核验。按冻结的 report 汇总已跑满方法，区分整组、full 和余批，按时同步。
+3. 范围。仅本目录新增 paper_monitor.py、paper_progress.py 及相应测试，更新 RESULTS.md、matrix-status.csv、main-summary-f4df24412.csv、completed-methods-f4df24412.csv 和本文件。只同步独立运维树，不更新运行树或封版内核。
+4. 标准。双机实时配对，每张卡有 pmon 证据，活跃、无效或证据不全时拒绝新分配。只汇总同机、同 UUID、同脚本 SHA 与同输入的 HTTP 结果。整组完成与方法进度分开，尾批按实际 B，禁止重复计数。
+5. 风险。并发写入、跨卡、过期快照、重复统计及误释放租约。只释放自己成功创建的临时租约，不向 GPU 进程发送信号，不删除失败记录。检查对照 NFS 与 Git 摘要。
+6. 验证。模拟 pmon、已有锁、跨机或缺批、尾批和计数。运行 ruff、compileall、单测、git diff --check。经 loopspec-test 同步独立运维副本，在 A12/A13 只读检查后启用，核实进程、双机现场和逐组日志，复算指标和校验哈希。
+
+- 第 13 轮本地 compileall、git diff --check 通过。单测首次未设置 ROOT 导致依赖导入失败，补齐 ROOT、REPO 后原候选 8 项测试 exit 0。ruff check exit 1，报告 I001、C408、RUF015 共 15 处。未部署。
+- 14:07:51 A12 出现外部 8 卡作业，已确认本任务全部让卡。两组 HumanEval B=4 Sampling、B=8 Greedy 的 fg-cost 在启动时出现 KeyboardInterrupt，均有同一 launch.yield.json 与 exit 1，对应 bench 191754、190724。核实无锁后 14:10 使用冻结版 dispatch.py main --sha f4df24412… --retry 对两组分别恢复，exit 0，日志在正式目录 rearm-main__*。14:12:33 共享目录没有未处理的 failed.json。A12 有此前让卡时留下的 CPU detokenizer 183173，launch.json 已被重试覆盖，身份检查未放行，没有向它发送信号。
+
+## Stage 2 运维第 14 轮（14/10，本窗口不限轮）
+1. 目的。清除第 13 轮静态检查问题。
+2. 步骤。整理导入、字典写法与单测首项读取，逐处审查。
+3. 范围。paper_monitor.py、paper_progress.py、test_paper_progress.py。
+4. 标准。行为不变，静态检查和测试通过。
+5. 风险。逐项核对清理后临时租约归属及汇总分母。
+6. 验证。ruff check、compileall、8 项单测、git diff --check。独立运维副本同步后按第 13 轮计划做现场只读核对和部署。
