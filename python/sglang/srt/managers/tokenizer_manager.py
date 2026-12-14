@@ -1577,6 +1577,11 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
 
             validate_request(sampling_params, obj)
 
+        if get_spec().speculative_algorithm == "FLOODGATES":
+            from sglang.srt.speculative.floodgates.config import validate_request
+
+            validate_request(sampling_params, obj)
+
         if get_spec().speculative_algorithm in ("LCS", "LCS_V2", "LCSH"):
             from sglang.srt.speculative.lcs_utils import validate_request
 

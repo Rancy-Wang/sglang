@@ -30,7 +30,7 @@ class Spec(msgspec.Struct):
     # -------------------------------------------------------------------------
     speculative_algorithm: A[
         Optional[str],
-        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, LCS (legacy alias: LCS_V2), LCSH. Or any name registered via `SpeculativeAlgorithm.register`.",
+        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, FLOODGATES, LCS (legacy alias: LCS_V2), LCSH. Or any name registered via `SpeculativeAlgorithm.register`.",
     ] = None
     speculative_draft_depth: A[
         Optional[list[int]],
@@ -38,6 +38,10 @@ class Spec(msgspec.Struct):
             help="LoopSpec readout depths: one depth, or first and second depths.",
             nargs="+",
         ),
+    ] = None
+    floodgates_schedule: A[
+        Optional[Literal["fixed", "cost"]],
+        "FLOODGATES verification schedule (default fixed). Use --speculative-draft-model-path for the adapter directory.",
     ] = None
     lcs_draft_checkpoint: A[
         Optional[str], "LCSH single checkpoint; Ouro uses --speculative-draft-model-path for architecture, R32 checkpoints include their own config."

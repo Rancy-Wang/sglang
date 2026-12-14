@@ -45,6 +45,7 @@ class SpeculativeAlgorithm(Enum):
     STANDALONE = auto()
     NGRAM = auto()
     LOOPSPEC = auto()
+    FLOODGATES = auto()
     LCS = auto()
     LCSH = auto()
     LCS_V2 = LCS  # Compatibility alias; public name is LCS.
@@ -136,6 +137,9 @@ class SpeculativeAlgorithm(Enum):
     def is_ngram(self) -> bool:
         return self == SpeculativeAlgorithm.NGRAM
 
+    def is_floodgates(self) -> bool:
+        return self == SpeculativeAlgorithm.FLOODGATES
+
     def is_lcs(self) -> bool:
         return self in (SpeculativeAlgorithm.LCS, SpeculativeAlgorithm.LCSH)
 
@@ -190,7 +194,7 @@ class SpeculativeAlgorithm(Enum):
         """Whether the draft phase writes KV chains. NGRAM does not (its tree
         lives only in the verify mask), so per-decode KV sizing needs no
         per-topk page rounding; see get_alloc_len_per_decode."""
-        return not self.is_ngram()
+        return not (self.is_ngram() or self.is_floodgates())
 
     def carries_draft_hidden_states(self) -> bool:
         """Whether the disagg prefill->decode transfer carries draft hidden
@@ -279,6 +283,10 @@ class SpeculativeAlgorithm(Enum):
             _handle_eagle_family(server_args)
         elif self.is_ngram():
             _handle_ngram(server_args)
+        elif self.is_floodgates():
+            from sglang.srt.speculative.floodgates.config import handle_server_args
+
+            handle_server_args(server_args)
         elif self.is_lcs():
             from sglang.srt.speculative.lcs_utils import handle_server_args
 
@@ -331,6 +339,11 @@ class SpeculativeAlgorithm(Enum):
         assert not self.is_none(), (
             "Cannot create worker for NONE speculative algorithm."
         )
+
+        if self.is_floodgates():
+            from sglang.srt.speculative.floodgates.worker import FloodgatesWorker
+
+            return FloodgatesWorker
 
         if self.is_lcs():
             from sglang.srt.speculative.lcs_worker import LCSWorker

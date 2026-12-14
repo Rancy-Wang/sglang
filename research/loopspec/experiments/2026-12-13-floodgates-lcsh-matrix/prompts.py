@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(os.environ["ROOT"])
-INPUTS = ROOT / "inputs-native-v1"
+INPUTS = ROOT / "inputs-native-v2"
 DATA = ROOT / "assets/datasets"
 HUB = Path.home() / "experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hub"
 MODELS = ["Ouro-2.6B-Thinking", "Ouro-1.4B-Thinking", "Huginn-3.5B", "Raven-Llama-3.2"]
@@ -161,23 +161,41 @@ def render(tok, name, turns, history=None):
     return dict(input_ids=ids, text=text, turns=turns, history=history)
 
 
+FIXTURE = Path("/homes/ruoxi07/lcs-lcsh-20261202/e38/ouro-reference-fixture.json")
+FIXTURE_SHA = "47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40"
+
+
 def fixture(tok, name):
-    # Real user content and the normal generation suffix, never pad the assistant.
-    for n in range(2048, 1800, -1):
-        ex = render(
-            tok, name, ["Read these numbers:" + " 7" * n + "\nWhat is the last number?"]
+    payload = FIXTURE.read_bytes()
+    if digest(payload) != FIXTURE_SHA:
+        raise ValueError("Real-prefix fixture changed")
+    source = json.loads(payload)
+    if (
+        name != MODELS[0]
+        or source["model_path"] != str(model_path(name))
+        or source["chat_template"] != tok.chat_template
+    ):
+        raise ValueError("Fixture checkpoint/template mismatch")
+    prefixes = source.pop("input_ids")["2048"]
+    if (
+        len(prefixes) != 4
+        or len(set(map(tuple, prefixes))) != 4
+        or any(len(ids) != 2048 for ids in prefixes)
+    ):
+        raise ValueError("Expected four different real 2048-token prefixes")
+    # Exact trajectory prefixes already include template and reasoning tokens.
+    # The text is for inspection only. Token IDs are never decoded/re-encoded for serving.
+    rows = [
+        dict(
+            input_ids=ids,
+            text=tok.decode(ids, skip_special_tokens=False),
+            source_index=i,
+            history=None,
+            turns=None,
         )
-        if len(ex["input_ids"]) == 2048:
-            return ex
-        if len(ex["input_ids"]) < 2048:
-            break
-    for n in range(2048, 1800, -1):
-        ex = render(
-            tok, name, ["Read this sequence:" + " a" * n + "\nWhat is the last letter?"]
-        )
-        if len(ex["input_ids"]) == 2048:
-            return ex
-    raise ValueError("Cannot construct exact 2K template")
+        for i, ids in enumerate(prefixes)
+    ]
+    return dict(rows=rows, source=source, source_path=str(FIXTURE), sha256=FIXTURE_SHA)
 
 
 def build():
@@ -220,14 +238,8 @@ def build():
                 flush=True,
             )
         if model == MODELS[0]:
-            row = fixture(t, model)
-            if (
-                raw.encode(row["text"], add_special_tokens=False).ids
-                != row["input_ids"]
-            ):
-                raise ValueError("2K checkpoint token mismatch")
-            save(out / "2K.json", dict(rows=[row]))
-            print("exact 2048 verified", flush=True)
+            save(out / "2K.json", fixture(t, model))
+            print("4 x 2048 real token prefixes verified", FIXTURE_SHA, flush=True)
 
 
 if __name__ == "__main__":

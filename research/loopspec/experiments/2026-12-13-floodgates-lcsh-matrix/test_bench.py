@@ -114,6 +114,35 @@ class Contract(unittest.TestCase):
         self.assertEqual(params(True, 128, {2})["top_p"], 0.7)
         self.assertEqual(params(False, 128, set())["top_k"], 1)
 
+    def test_native_floodgates_cycles(self):
+        rows = [
+            dict(
+                rid="X",
+                output_ids=[3, 4, 5],
+                events=[(1.0, 1), (3.0, 3)],
+                sent=0.0,
+                meta=dict(prompt_tokens=1),
+            ),
+            dict(
+                rid="Y",
+                output_ids=[6, 7],
+                events=[(1.0, 1), (2.0, 2)],
+                sent=0.0,
+                meta=dict(prompt_tokens=1),
+            ),
+        ]
+        logs = (
+            'FLOODGATES rid=X stats={"emitted":2,"accepted":0,"verified":16,"cycles":[[1,1,2],[2,3,4]]}\n'
+            'FLOODGATES rid=Y stats={"emitted":1,"accepted":0,"verified":8,"cycles":[[1,1,2]]}\n'
+        )
+        stats = counts("fg-cost", rows, logs)
+        self.assertEqual(stats, (3, 0, 24))
+        out = http_metrics(rows, 2, "fg-cost", stats, set())
+        self.assertEqual(
+            (out["clock"], out["verify_cycles"], out["draft_ms"], out["verify_ms"]),
+            ("http-stream", 2, 2.0, 3.0),
+        )
+
     def test_idle(self):
         g = "0, GPU-0, 0, 0\n1, GPU-1, 4, 0\n2, GPU-2, 9, 0\n3, GPU-3, 0, 1"
         with (

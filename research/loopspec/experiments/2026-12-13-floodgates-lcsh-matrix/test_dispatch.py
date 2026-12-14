@@ -185,23 +185,34 @@ class Queue(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
             sub = folder / "full"
-            spec = dict(jobs()[0], methods=["ar", "fg-plain"])
+            spec = dict(jobs()[0], methods=["ar", "fg-fixed"])
+            a["replay_stops"] = ["length"]
             save(sub / "job.json", spec)
             save(sub / "cases.json", [dict(dataset="GSM8K")])
-            for method, row in (("ar", a), ("fg-plain", b)):
+            for method, row in (("ar", a), ("fg-fixed", b)):
                 save(sub / method / "done.json", dict(ok=True))
                 save(sub / method / "0-0-0.json", row)
-            self.assertTrue(audit_greedy(sub, "fg-plain")[1])
+            self.assertTrue(audit_greedy(sub, "fg-fixed")[1])
+            tied = dict(step, values=[16.0, 16.0, *step["values"][2:]])
+            save(
+                sub / "ar" / "0-0-0.json",
+                dict(a, ar_replay=[dict(trace, steps=[None, tied])]),
+            )
+            evidence, errors = audit_greedy(sub, "fg-fixed")
+            self.assertEqual(
+                (evidence["exact_ties"], evidence["charged"], errors), (1, 0, [])
+            )
+            save(sub / "ar" / "0-0-0.json", dict(a, output_ids=b["output_ids"]))
             with (
                 patch("campaign.bind", return_value=[sub]),
                 self.assertRaisesRegex(RuntimeError, "Unresolved"),
             ):
                 run(folder, spec, {}, "GPU-a")
-            for method, row in (("ar", a), ("fg-plain", b)):
+            for method, row in (("ar", a), ("fg-fixed", b)):
                 row["output_ids"].append([5] * 98)
                 row["stop_reasons"].append("length")
                 save(sub / method / "0-0-0.json", row)
-            self.assertEqual(audit_greedy(sub, "fg-plain")[1], [])
+            self.assertEqual(audit_greedy(sub, "fg-fixed")[1], [])
 
     def test_statistics(self):
         a = [[1, 2]] * 128

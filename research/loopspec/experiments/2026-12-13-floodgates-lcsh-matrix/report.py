@@ -77,6 +77,7 @@ def classify_first(ar, other, i, pos):
         2.0 ** (max(math.frexp(abs(winner))[1] - 1, -126) - 7) if winner else 2.0**-133
     )
     return dict(
+        exact_tie=gap == 0,
         near_tie=gap <= ulp,
         ar_max=winner,
         gap=gap,
@@ -93,6 +94,14 @@ def audit_greedy(sub, method):
     for ds, file in files(sub):
         ar = read(sub / "ar" / file)
         other = read(sub / method / file)
+        if method == "ar":
+            # Compare a timed full-depth service request to the independent,
+            # untimed full-depth replay, whose winner has raw logits.
+            ar = dict(
+                ar,
+                output_ids=[r["output_ids"] for r in ar["ar_replay"]],
+                stop_reasons=ar["replay_stops"],
+            )
         # All three traces have the same fixture, turn, batch and row mapping.
         # Never use logits obtained after either branch has diverged.
         prefix = file.rsplit("-", 1)[0]
@@ -151,16 +160,24 @@ def audit_greedy(sub, method):
             else:
                 comparable += len(x)
     issues = [x for x in result if not x["near_tie"]]
-    if not comparable or len(result) * 100 > comparable:
+    exact = sum(d.get("exact_tie", False) for d in result)
+    charged = len(result) - exact
+    if not comparable or charged * 100 > comparable:
         issues.append(
             dict(
                 method=method,
-                why="first differences exceed 1%",
-                count=len(result),
+                why="non-exempt first differences exceed 1%",
+                count=charged,
                 comparable=comparable,
             )
         )
-    return dict(method=method, comparable=comparable, differences=result), issues
+    return dict(
+        method=method,
+        comparable=comparable,
+        differences=result,
+        exact_ties=exact,
+        charged=charged,
+    ), issues
 
 
 def differences(sub, method):
@@ -257,6 +274,18 @@ def table(sub, binding):
             evidence, unresolved = audit_greedy(sub, method)
             save(sub / method / "greedy-audit.json", evidence)
             problems += unresolved
+        official = method in ("ref-fixed", "ref-cost")
+        if method in ("fg-fixed", "fg-cost"):
+            launch = read(sub / method / "launch.json")
+            cmd = launch["command"]
+            if (
+                launch["host"] != job["host"]
+                or launch["uuid"] != job["uuid"]
+                or cmd[1:3] != ["-m", "sglang.launch_server"]
+                or cmd[cmd.index("--speculative-algorithm") + 1] != "FLOODGATES"
+                or cmd[cmd.index("--floodgates-schedule") + 1] != method.split("-")[1]
+            ):
+                raise ValueError("Missing native FLOODGATES service evidence")
         data = defaultdict(list)
         for ds, file in ds_files:
             row = read(sub / method / file)
@@ -267,6 +296,9 @@ def table(sub, binding):
                 ds,
             ):
                 raise ValueError("Result host, UUID, method or dataset drift")
+            expected_clock = "official-engine" if official else "http-stream"
+            if row["clock"] != expected_clock or (official and job["stage"] == "main"):
+                raise ValueError("Non-service results cannot enter SGLang measurements")
             if len(row["output_ids"]) != job["batch"]:
                 raise ValueError("Row count mismatch")
             if row["prefill_s"] is None:
@@ -307,13 +339,18 @@ def table(sub, binding):
             elif not job["sampling"] and job["stage"] != "main":
                 diffs = [x for x in evidence["differences"] if x["dataset"] == ds]
                 rec["strict_first_differences"] = len(diffs)
-                rec["near_ties"] = sum(d["near_tie"] for d in diffs)
+                rec["exact_ties"] = sum(d.get("exact_tie", False) for d in diffs)
+                rec["near_ties"] = sum(d["near_tie"] for d in diffs) - rec["exact_ties"]
                 rec["group_comparable_positions"] = evidence["comparable"]
                 rec["group_audit_digest"] = digest(
                     json.dumps(evidence, sort_keys=True).encode()
                 )
-            rec["speedup_over_ar"] = ratio(
-                rec["whole_decode_tok_s"], baseline[ds]["whole_decode_tok_s"]
+            rec["speedup_over_ar"] = (
+                None
+                if official
+                else ratio(
+                    rec["whole_decode_tok_s"], baseline[ds]["whole_decode_tok_s"]
+                )
             )
             if job["stage"] == "law" and method != "ar":
                 tests = distribution(samples["ar"], samples[method])
@@ -346,23 +383,30 @@ def table(sub, binding):
                         )
                     )
                     continue
-                for metric, scale in (
-                    ("whole_decode_tok_s", 0.95),
-                    ("ms_per_cycle", 1.05),
-                ):
-                    v = cand[metric + "_median"] / ref[metric + "_median"]
-                    cand[metric + "_ratio"] = v
-                    if v < scale if scale < 1 else v > scale:
-                        problems.append(
-                            dict(dataset=ds, method=mode, why=metric, ratio=v)
-                        )
-                if (
-                    mode == "fixed"
-                    and abs(cand["accept_rate"] - ref["accept_rate"]) > 0.05
-                ):
+                # Native official timing is a separate diagnostic. Never divide
+                # an engine clock by HTTP or vice versa.
+                cand["speedup_median_over_ar"] = ratio(
+                    cand["whole_decode_tok_s_median"],
+                    by["ar"]["whole_decode_tok_s_median"],
+                )
+                if not (cand["speedup_median_over_ar"] or 0) > 1:
                     problems.append(
-                        dict(dataset=ds, method=mode, why="acceptance gap >5pp")
+                        dict(dataset=ds, method=mode, why="no paired HTTP speedup")
                     )
+                for metric in ("accept_rate", "accept_length"):
+                    delta = cand[metric] - ref[metric]
+                    cand[metric + "_delta"] = delta
+                    limit = 0.05 if metric == "accept_rate" else 0.05 * ref[metric]
+                    if abs(delta) > limit:
+                        problems.append(
+                            dict(
+                                dataset=ds,
+                                method=mode,
+                                why=metric + " gap",
+                                delta=delta,
+                                limit=limit,
+                            )
+                        )
             for k in ("whole_decode_tok_s_median", "accept_length_median"):
                 if not by["lcsh-dflash2"].get(k, 0) > by["lcs"].get(k, 0):
                     problems.append(dict(dataset=ds, method="lcsh-dflash2", why=k))

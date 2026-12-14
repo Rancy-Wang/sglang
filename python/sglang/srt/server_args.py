@@ -513,7 +513,7 @@ _INPUT_NAMESPACES = [
     ExecOverlap,
     Lora,
     Disagg,
-    Spec,
+    Spec,  # Includes the FLOODGATES adapter and schedule CLI fields.
     ExecMoe,
     ExecComm,
     ExecGraph,

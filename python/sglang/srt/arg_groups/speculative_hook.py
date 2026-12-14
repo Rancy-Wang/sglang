@@ -85,6 +85,10 @@ def _resolve_speculative_algorithm_alias(
 ) -> Optional[str]:
     """Resolve CLI speculative algorithm; NEXTN/EAGLE may become FROZEN_KV_MTP for Gemma4 assistant drafts."""
 
+    # An adapter directory contains args.json and drafter.pt, not an HF model.
+    if speculative_algorithm == "FLOODGATES":
+        return speculative_algorithm
+
     is_gemma4_draft = False
     if speculative_draft_model_path:
         from sglang.srt.utils.hf_transformers_utils import get_config
@@ -119,6 +123,8 @@ def _resolve_speculative_algorithm_alias(
 
 def handle_speculative_decoding(server_args: ServerArgs) -> None:
     cfg = resolving_view(server_args)
+    if cfg.floodgates_schedule is not None and (cfg.speculative_algorithm or "").upper() != "FLOODGATES":
+        raise ValueError("--floodgates-schedule requires --speculative-algorithm FLOODGATES")
     if cfg.speculative_draft_depth is not None and (cfg.speculative_algorithm or "").upper() != "LOOPSPEC":
         raise ValueError("--speculative-draft-depth requires --speculative-algorithm loopspec")
     if (

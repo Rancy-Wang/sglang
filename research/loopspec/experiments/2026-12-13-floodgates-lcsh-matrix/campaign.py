@@ -6,7 +6,7 @@ import time
 import sys
 import subprocess
 
-from prompts import DATASETS, INPUTS, MODELS, ROOT, STOPS, digest, save
+from prompts import FIXTURE_SHA, DATASETS, INPUTS, MODELS, ROOT, STOPS, digest, save
 from safety import HOST, fast_env, inventory
 
 HERE = Path(__file__).resolve().parent
@@ -43,16 +43,21 @@ def spec(stage, model, datasets, b, mode):
     ):
         raise ValueError("Invalid paper matrix cell")
     m = methods(model)
+    if stage == "smoke":
+        m = [
+            "ar",
+            "fg-fixed",
+            "fg-cost",
+            *[x for x in m if x not in ("ar", "fg-fixed", "fg-cost")],
+        ]
     reps, limit = 1, 128
     if stage == "smoke":
-        m.insert(1, "fg-plain")
         if model == MODELS[0] and mode == "greedy":
-            m.insert(2, "window")
+            m.insert(1, "window")
         limit = 24
     elif stage == "align":
         m = [
             "ar",
-            "fg-plain",
             "ref-fixed",
             "fg-fixed",
             "ref-cost",
@@ -150,9 +155,15 @@ def inputs(model, ds):
     folder = INPUTS / model
     if read(folder / "contract.json")["stop_ids"] != STOPS[model]:
         raise ValueError("Stop conditions changed")
-    rows = read(folder / (ds + ".json"))["rows"]
+    payload = read(folder / (ds + ".json"))
+    rows = payload["rows"]
     if ds == "2K":
-        if len(rows) != 1 or len(rows[0]["input_ids"]) != 2048:
+        if (
+            model != MODELS[0]
+            or payload.get("sha256") != FIXTURE_SHA
+            or len(rows) != 4
+            or any(len(r["input_ids"]) != 2048 for r in rows)
+        ):
             raise ValueError("Wrong 2K fixture")
     elif len(rows) != DATASETS[ds][2]:
         raise ValueError("Expected full source split")
@@ -168,7 +179,7 @@ def split(specification):
     for ds in specification["datasets"]:
         rows = inputs(model, ds)
         if specification["stage"] != "main":
-            rows = rows[:b] if ds != "2K" else rows * b
+            rows = rows[:b] if ds != "2K" else [rows[i % len(rows)] for i in range(b)]
         for offset in range(0, len(rows), b):
             chosen = rows[offset : offset + b]
             cohorts.setdefault(len(chosen), []).append(
@@ -218,7 +229,7 @@ def bind(folder, specification, env, uuid):
 def verify_oracle(sub):
     from report import audit_greedy
 
-    evidence, issues = audit_greedy(sub, "fg-plain")
+    evidence, issues = audit_greedy(sub, "ar")
     save(sub / "ar-differences.json", evidence)
     if issues:
         raise RuntimeError(("Unresolved full-depth AR discrepancy", issues[:3]))
@@ -237,7 +248,11 @@ def run(folder, specification, env, uuid):
         for method in specification["methods"]:
             directory = sub / method
             if (directory / "done.json").exists():
-                if method == "fg-plain" and not specification["sampling"]:
+                if (
+                    method == "ar"
+                    and not specification["sampling"]
+                    and specification["stage"] != "main"
+                ):
                     verify_oracle(sub)
                 continue
             for _ in range(60):
@@ -276,7 +291,11 @@ def run(folder, specification, env, uuid):
                 )
             if code or not (directory / "done.json").exists():
                 raise RuntimeError((key(specification), method, code, str(log)))
-            if method == "fg-plain" and not specification["sampling"]:
+            if (
+                method == "ar"
+                and not specification["sampling"]
+                and specification["stage"] != "main"
+            ):
                 verify_oracle(sub)
     from report import summarize
 

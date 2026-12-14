@@ -100,3 +100,20 @@ def verify(logits, indices, widths, drafts, proposals=None, uniforms=None):
     residual = (target - q).clamp_min(0)
     reject = (n < widths) & (residual.sum(1) > 0)
     return n, draw(torch.where(reject[:, None], residual, target))
+
+
+def publication(drafts, accepted, last, remaining, stops):
+    """Raw acceptance is measured before stop/budget truncation.
+
+    The first new KV is the old anchor. The final emitted token is not yet
+    materialized, including when an accepted EOS precedes a correction.
+    """
+    output = torch.cat((drafts, last[:, None]), 1)
+    output.scatter_(1, accepted[:, None], last[:, None])
+    width = output.shape[1]
+    columns = torch.arange(width, device=output.device)
+    stop = (output[:, :, None] == stops[:, None, :]).any(-1)
+    limit = torch.where(stop, columns + 1, width).amin(1)
+    counts = torch.minimum(torch.minimum(accepted + 1, remaining), limit)
+    anchor = output.gather(1, (counts - 1).clamp_min(0)[:, None]).squeeze(1)
+    return output, counts, anchor

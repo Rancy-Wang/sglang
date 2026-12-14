@@ -5,8 +5,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import torch
 
@@ -14,8 +12,15 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[4] / "python/sglang/srt/speculative")
 )
 from floodgates.checkpoint import validate
-from floodgates.runner import FloodgatesRunner
-from floodgates.sampling import allocation, draw, nucleus, pack, target_nucleus, verify
+from floodgates.sampling import (
+    allocation,
+    draw,
+    nucleus,
+    pack,
+    publication,
+    target_nucleus,
+    verify,
+)
 
 
 class SamplerTest(unittest.TestCase):
@@ -125,31 +130,32 @@ class SamplerTest(unittest.TestCase):
                 validate(path, path)
 
     def test_publication_truncates_after_verify(self):
-        runner = FloodgatesRunner.__new__(FloodgatesRunner)
-        runner.batch, runner.k, runner.capacity = 2, 2, 40
-        runner.sampling, runner.device = False, "cpu"
-        runner.active = torch.ones(2, dtype=torch.bool)
-        runner.host = torch.empty(2, 5, dtype=torch.long)
-        runner.s = SimpleNamespace(
-            y=torch.zeros(2, dtype=torch.long), prefill=lambda _: torch.eye(8)[[3, 4]]
+        accepted = torch.tensor([2, 1, 2, 0])
+        out, counts, last = publication(
+            torch.tensor([[1, 7], [2, 3], [4, 5], [7, 8]]),
+            accepted,
+            torch.tensor([6, 9, 8, 2]),
+            torch.tensor([3, 3, 1, 0]),
+            torch.tensor([[7], [7], [7], [-1]]),
         )
-        runner.result = torch.tensor([[2, 2, 1, 7, 6], [1, 2, 2, 3, 0]])
-        runner.graphs = {
-            "draft": SimpleNamespace(replay=lambda: None),
-            2: SimpleNamespace(replay=lambda: None),
-        }
-        runner.timings = {"fixed": {"draft_ms": 1, "verify_ms": {2: 3}}}
-        with patch("torch.cuda.synchronize"):
-            stats = runner.generate(
-                [[1], [2, 3]], "fixed", max_new_tokens=4, stop_ids=[7]
-            )
-        self.assertEqual(stats["output_ids"], [[3, 1, 7], [4, 2, 3, 2]])
-        self.assertEqual(stats["accepted_draft_tokens"], 4)
-        self.assertEqual(stats["verified_draft_tokens"], 6)
-        self.assertEqual(stats["active_row_cycles"], 3)
-        self.assertEqual(stats["verify_cycles"], 2)
-        self.assertEqual(stats["live_B_tokens"], 4)
-        self.assertAlmostEqual(stats["accept_length"], 5 / 3)
+        self.assertEqual(
+            [row[:n] for row, n in zip(out.tolist(), counts.tolist())],
+            [[1, 7], [2, 9], [4], []],
+        )
+        self.assertEqual(counts.tolist(), [2, 2, 1, 0])
+        self.assertEqual(last[:3].tolist(), [7, 9, 4])
+        self.assertEqual(accepted.tolist(), [2, 1, 2, 0])
+
+    def test_zero_budget_samples_target(self):
+        q = torch.tensor([[[0.0, 1.0], [0.0, 1.0]]])
+        n, last = verify(
+            torch.tensor([[20.0, -20.0]]),
+            torch.zeros(1, 3, dtype=torch.long),
+            torch.zeros(1, dtype=torch.long),
+            torch.ones(1, 2, dtype=torch.long),
+            q,
+        )
+        self.assertEqual((n.item(), last.item()), (0, 0))
 
 
 if __name__ == "__main__":

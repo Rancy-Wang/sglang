@@ -96,6 +96,9 @@ class CustomSpecAlgo:
     def is_ngram(self) -> bool:
         return False
 
+    def is_floodgates(self) -> bool:
+        return False
+
     def is_lcs(self) -> bool:
         return False
 

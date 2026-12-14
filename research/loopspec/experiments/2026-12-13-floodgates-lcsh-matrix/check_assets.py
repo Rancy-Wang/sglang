@@ -55,8 +55,15 @@ def check(name):
 
 
 if __name__ == "__main__":
-    from sglang.srt.speculative.floodgates import ouro, raven
+    from sglang.srt.speculative.floodgates import worker, attention
+    from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
+    from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
+    from sglang.srt.server_args import ServerArgs
 
-    print(ouro.__file__, raven.__file__)
+    assert issubclass(worker.FloodgatesWorker, BaseSpecWorker)
+    assert SpeculativeAlgorithm.from_string("FLOODGATES").is_floodgates()
+    assert "floodgates_schedule" in ServerArgs.__struct_fields__
+
+    print(worker.__file__, attention.__file__)
     for target in TARGETS:
         check(target)

@@ -1,1 +1,1 @@
-"""TP1 Floodgates for SGLang offline inference. See runner.FloodgatesRunner."""
+"""Floodgates adapter, packed verification and native recurrent worker."""

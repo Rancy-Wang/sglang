@@ -101,6 +101,19 @@ def counts(method, rows, logs):
             c, emitted, acc, slots = map(int, m.groups())
             if emitted != len(row["output_ids"]) - 1:
                 raise ValueError((row["rid"], emitted, len(row["output_ids"])))
+        elif method in ("fg-fixed", "fg-cost"):
+            m = re.search(rf"FLOODGATES rid={rid} stats=(\{{[^\n]+\}})", logs)
+            if not m:
+                raise LookupError(row["rid"])
+            record = json.loads(m.group(1))
+            if record["emitted"] != len(row["output_ids"]) - 1:
+                raise ValueError("FLOODGATES scheduler/worker output mismatch")
+            row["fg_cycles"] = record["cycles"]
+            c, acc, slots = (
+                len(record["cycles"]),
+                record["accepted"],
+                record["verified"],
+            )
         elif method == "dflash2":
             meta = row["meta"]
             c, acc, slots = [
@@ -143,6 +156,16 @@ def http_metrics(rows, batch, method, stats, stops):
     prefill = [r["meta"].get("prefill_finished_time") for r in rows]
     scheduler = max(prefill) - min(forward) if all(forward + prefill) else None
     n, acc, verified = stats
+    timings = {}
+    if method in ("fg-fixed", "fg-cost"):
+        for row in rows:
+            for cycle, draft_ms, verify_ms in row.get("fg_cycles", []):
+                if timings.setdefault(cycle, (draft_ms, verify_ms)) != (
+                    draft_ms,
+                    verify_ms,
+                ):
+                    raise ValueError("Conflicting CUDA events for one cycle")
+    cycles = len(timings) or (n if batch == 1 else None)
     return dict(
         output_ids=outs,
         stop_reasons=["stop" if o[-1] in stops else "length" for o in outs],
@@ -160,14 +183,16 @@ def http_metrics(rows, batch, method, stats, stops):
         live_B_seconds=live,
         live_B_tokens=tokens,
         live_B_tok_s=tokens / live if live else None,
-        verify_cycles=None,
+        verify_cycles=cycles,
+        draft_ms=sum(x for x, _ in timings.values()) / cycles if timings else None,
+        verify_ms=sum(y for _, y in timings.values()) / cycles if timings else None,
         active_row_cycles=n,
         accepted_draft_tokens=acc,
         verified_draft_tokens=verified,
         accept_rate=acc / verified if verified else None,
         accept_length=decoded / n if n else None,
         emit_per_row=decoded / n if n else None,
-        ms_per_cycle=1000 * t / n if len(rows) == 1 and n else None,
+        ms_per_cycle=1000 * (end - min(firsts)) / cycles if cycles else None,
         raw=rows,
         clock="http-stream",
         counter_source="scheduler"
@@ -197,7 +222,31 @@ def service_command(model, method, port, batch, context):
         draft_model=draft,
         draft_checkpoint=None,
     )
+    if method not in (
+        "ar",
+        "loopspec",
+        "lcs",
+        "lcsh-dflash2",
+        "dflash2",
+        "fg-fixed",
+        "fg-cost",
+    ):
+        raise ValueError("Unknown service method")
     cmd = previous.build_command(config, method, batch)
+    if method in ("fg-fixed", "fg-cost"):
+        from check_assets import paths
+
+        target, adapter = paths(model)
+        if target != config.model:
+            raise ValueError("Wrong adapter target")
+        cmd += [
+            "--speculative-algorithm",
+            "FLOODGATES",
+            "--speculative-draft-model-path",
+            str(adapter),
+            "--floodgates-schedule",
+            method.split("-")[1],
+        ]
     if model == MODELS[-1]:
         cmd.remove("--trust-remote-code")
     if method == "dflash2":
@@ -296,6 +345,10 @@ def server(directory, job, method, context):
                                 )
                             )
                         measured["ar_replay"] = replay(probe, events)
+                        measured["replay_stops"] = [
+                            "stop" if r["output_ids"][-1] in stops else "length"
+                            for r in probe
+                        ]
                 return measured
 
             yield run
@@ -312,13 +365,12 @@ def server(directory, job, method, context):
 
 @contextmanager
 def engine(directory, job, method, length, capacity):
-    if not method.startswith(("fg-", "ref-")):
+    if method not in ("ref-fixed", "ref-cost"):
         with server(directory, job, method, capacity) as run:
             yield run
         return
     import torch
     from check_assets import paths
-    from sglang.srt.speculative.floodgates.runner import FloodgatesRunner
     from reference import Reference
 
     if torch.cuda.device_count() != 1 or str(
@@ -326,31 +378,17 @@ def engine(directory, job, method, length, capacity):
     ).lower().removeprefix("gpu-") != job["uuid"].lower().removeprefix("gpu-"):
         raise RuntimeError("CUDA UUID mismatch")
     target, draft = paths(job["model"])
-    kind, mode = method.split("-")
+    mode = method.split("-")[1]
     b = job["batch"]
     torch.manual_seed(0)
     with torch.no_grad():
-        if kind == "ref":
-            ref = Reference(target, draft, b, length, capacity, job["sampling"], mode)
-        else:
-            fg = FloodgatesRunner(
-                target,
-                draft,
-                batch=b,
-                capacity=capacity,
-                sampling=job["sampling"],
-                seed=0,
-            )
-            fg.prepare(mode, length)
+        ref = Reference(target, draft, b, length, capacity, job["sampling"], mode)
 
         def run(ids, limit, stops):
             if len(ids) != b:
                 raise ValueError("Unexpected partial cohort")
-            if kind == "ref":
-                result = ref.generate(ids, limit, stops)
-            else:
-                result = fg.generate(ids, mode, max_new_tokens=limit, stop_ids=stops)
-            result["clock"] = "engine"
+            result = ref.generate(ids, limit, stops)
+            result["clock"] = "official-engine"
             return result
 
         yield run

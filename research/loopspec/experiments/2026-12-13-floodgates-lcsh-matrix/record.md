@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 3/10、1B 4/10、1C 8/10、2 5/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 5/10、1B 4/10、1C 9/10、2 6/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -214,3 +214,27 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 10:06:08 两机复用原 PTY，$PY $D/dispatch.py stage1 --cycles 2160 --sha d128e16d87bd25fa17dcdc8677e8abfaaccf647a，ROOT/logs/stage1-dec14-1006-{a12,a13}.{pid,log,exit}。A12 3874236/3874238，A13 1084777/1084787。首个共同 tick 179721399（10:06:30）。两版共用设备锁。6 个新组已绑定 A12，0/1/3/4 对应 1.4B、2.6B、Raven、Huginn，6/7 为 2.6B 的 2K、MATH-500、HumanEval B1/B2。2 和 5 的旧组收尾后才可使用这两张卡。未在 A13 使用非空卡。
 
 - 0126f8f63 两监控在 pause 后等在途组结束，A12 matched 52/53、A13 52/54，exit 0；监控成功和验收成功分开。A12 1.4B Greedy、Sampling，Huginn Greedy 无问题；Raven 的 LoopSpec、LCS 各 2/170 个首差，MATH-500 #2 及 MT-Bench #22 均为 AR 精确同分，按当前上限不通过。B4/8/16 原始一一对应重放分别 6/2/5 处未解释。A12 GPU-77884f42-7b1e-cd9f-5040-d63776da5190 的 B2 旧配对组有完整 8 方法结果，唯一两项门禁失败是 2K LCSH 接受长度与吞吐不及 LCS。该 2K 样本五档 93 行共 11,904 个 AR 输出全部为 EOS 2。经变量、UUID 和计数核验，stage1-0126f8f63.csv 导出 230 个已完成方法和数据集组合（含未通过与未审阅），三次中位数与总量口径分列，详见 RESULTS.md。旧组均不带入新对齐门禁或主表。
+
+## 1A 第 4/10 轮（修改前，独立的 Ouro 预填充差分诊断）
+
+- d128e16d8 的窗口测试 A12-1，full/window/*.exit.json exit 0，10 个卷积、候选选择器及 1/2047/2048/2057/4096 上下文 CUDA 对照通过。新版 Greedy 的 fg-plain 和 AR 全深度前检，四模型通过，2.6B 的 B1 0/1152、B2 8/1725（精确同分）、B4 15/3744（至多一 ULP）。B8 MATH-500 第 4 行的输出 #26 为 2026/359，AR 重放 gap 为 .25/.125/.125，ULP=.125，3 次最坏值不通过。B1 ref-fixed 九个结果的 live 与 whole 均一致，越界已修复。B1 HumanEval 的官方与移植版前 18 个完整同前缀周期都接受 36/144，#55 原始 logits 同分后分叉，全段接受率差为 7.88pp，超出 5pp。B2/B4 Fixed 逐行输出相同。两个当前失败均保留。
+1. 目的。检验 B8 全深度分叉是否与预填充的 RMSNorm、RoPE 中间乘积 BF16 舍入有关。
+2. 步骤。在同一个满深度离线引擎中，按组切换原融合预填充与常规 BF16 预填充。重新同 UUID 生成 SGLang AR 与独立 top8 重放，用相同提示、目标权重、图和预算测两路。仅预填充变动，推理仍走非严格高速 CUDA Graph 和普通 GEMM。
+3. 范围。speculative/floodgates/{ouro,gemm}.py 和本目录 probe_prefill.py。默认策略保持原样，不替换正在跑的 d128e16d8，不更新其 checkout。
+4. 标准。保持原首差、停止和一致性门槛。B8 三个数据集完整前检，不以一个 token 的改善推断全量或官方提速。诊断不得签发 Stage 1 验收。
+5. 风险。新舍入可能改善个别位置却损害其他行、改变预填充耗时。保留每次请求和两路结果，记录全体首差及最坏证据。只在新 SHA 独立目录运行，不拼接旧版分数。
+6. 验证。ruff、compileall、test_floodgates.py、本地 diff。已退役旧监控的专用 checkout 经 pull --ff-only 后只做实验。用现有双机快照与物理 UUID 锁复查空卡，执行 probe_prefill.py，保存完整预检、启动和退出日志。
+
+本轮因用户纠正架构而终止，已撤回两处未提交的离线诊断改动。未验证、无退出码，保留 4/10。此前 fg-plain、fg-fixed、fg-cost 全部离线测量及相关结论作废。旧 SHA 目录与 CSV 仅供追溯。12 月 14 日 10:20 北京时间暂停 d128e16d8 的派发。逐一核实用户、命令、父进程、SHA、UUID 及锁后，对 A12 本任务四个旧 align 和两个旧 fg 子任务发出 SIGINT。10:23:37 无对齐锁，仅剩 Ouro-2.6B 标准服务冒烟收尾。两台独立 dry 监控 PID 3904020、1159617，每十秒联查，A12 空闲 0、2–7，A13 无合格卡。
+
+## 原生服务重构计划（修改前，1A 5/10，1C 9/10，Stage 2 脚本 6/10）
+
+1. 目的。按用户最新决定，全部 SGLang 方法共用 Scheduler、原生目标和 /generate 流式时间。删除旧静态执行器、重复目标加载、私有 KV，以及重复字母压力输入。
+2. 步骤。注册 FLOODGATES，校验目标与草稿包、Fixed/Cost 参数。实现 BaseSpecWorker，共用循环预填充、目标模型及池，单次双向 [y,MASK×k] 草拟只叠加 LoRA，按生存概率和本卡耗时分配 packed 验证预算，完整 4/32 圈验证。图内执行 Greedy 或 p/q 接受和正残差抽样，仅发布已物化前缀，交给 Scheduler 停止、回收。更新同卡配对、输入版本与报告。
+3. 范围。spec_info、spec_registry、server_args 的 arg_groups 字段和钩子、recurrent_runner、tokenizer_manager、spec_utils、speculative/floodgates/ 及必要的原生注意力接口。本目录 prompts、bench、campaign、dispatch、report 和对应测试。保留 MATH-500、HumanEval 多 batch，其他五集仅 B1，正式目录 /homes/ruoxi07/local/lcs/data_for_paper。官方与 LCS 仓库只读。
+4. 标准。只有同机同 UUID、同输入的 http-stream 对 SGLang AR 计算提速。官方只作算法及诊断对照，B>1 Sampling 和 B1 Cost Sampling 标注扩展来源。记录接受率、长度、周期、draft/verify 毫秒。比较 Fixed 与 Cost 的接受率和长度，服务吞吐需有相对 AR 的实测收益。相同停止与已复现相同 AR 前缀上的精确同分单列豁免，非零近并列最多 1 BF16 ULP 且不超过可比位置 1%。LCSH 原有长度和吞吐双门槛、采样分布检验保留。
+5. 风险。层和逻辑深度映射、同一页的读写顺序、ragged 尾部越界、请求间污染、EOS 截断、图间暂存、混合批次与服务计时失真。拒绝旧时钟、旧输入、未匹配模型、跨卡及静默回退。
+6. 验证。本地 ruff、compileall、test_floodgates.py、test_bench.py、test_dispatch.py 和矩阵核对。loopspec-test 提交推送，X5 长连接经干净 checkout pull --ff-only，检查实际导入、双机 GPU/进程/端口/内存和 UUID 锁。标准 BF16 快速模式，四模型七集 Greedy 与 Sampling 冒烟、统计检验、Ouro-2.6B 的 e38 真实 2048 token（SHA256 47df8be5bd52db10f68483980e22019a989fe32a9d260bc726e05ef790c0ec40）、MATH-500、HumanEval，B=1/2/4/8/16。全项复核前不签发 Stage 2。
+
+- 1A 5/10、1C 9/10、Stage 2 脚本 6/10，本地候选删除独立执行器、手写目标与私有 KV。spec_info 工厂返回 BaseSpecWorker，ServerArgs 从 Spec 字段构建，Scheduler 和 ModelRunner 拥有循环预填充与目标验证模块。适配器仅载入 drafter.pt，双向草拟只读最终圈前缀，Triton 按 timeline.maps 与请求页表取址。验证仅计算 B+预算个位置，图内按原始接受前缀与停止截断发布，拒绝槽归还原分配器。Fixed 一次整批读回，Cost 另读调度标量。按请求输出实际 CUDA 事件并在整批去重。服务测速使用 /generate，官方仅供核对。服务相对 AR 的整批吞吐中位数比须大于 1，接受率偏差 5 个百分点、长度相对偏差 5% 以外列为待复核。基线改为同一 SGLang AR 的独立非计时全深度日志重放。
+- uvx --offline ruff format --isolated exit 0。ruff check --isolated --select F,E9 首次 exit 1，字段文件 A[类型, 帮助字符串] 被 F722 当成类型前向引用，HEAD 原文件也有 34 处，候选 35 处。未改候选，只对 fields/spec.py 排除此规则后 exit 0，保留远端 ServerArgs 构造与 CLI 实测。compileall、git diff --check、test_dispatch.py -v（10 通过）、dispatch.py matrix（120 组无变化）、uv run --offline --no-project --with torch --with safetensors python test_floodgates.py -v（7 通过）、test_bench.py -v（6 通过、官方一项留远端）均 exit 0。双机旧 watcher 均 exit 0，无旧 GPU 锁。GPU 结果待验。

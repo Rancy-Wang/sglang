@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import torch
 
@@ -52,42 +53,38 @@ def validate(model_path, draft_path):
     return ouro, args
 
 
-def load_stack(model_path, draft_path, batch, capacity, seed):
+def load_adapter(target, model_path, draft_path):
+    """The adapter has no nn.Module reference to the target or writable target state."""
     ouro, args = validate(model_path, draft_path)
+    config = json.loads((Path(model_path) / "config.json").read_text())
+    embedding = target.get_input_embeddings()
+    # Build and check on CPU. load_state_dict is strict even for unused parameters.
+    view = SimpleNamespace(c=config, device="cpu")
     if ouro:
-        from .ouro import OuroStack
-        from .ouro_weights import OuroMin
-
-        model = OuroMin(model_path)
+        view.L = len(target.model.layers)
+        view.embed_tokens = embedding
         draft = LoopFlowDrafter(
-            model,
+            view,
             k=args["k"],
             rank=args["rank"],
             kappa=args["kappa"],
             use_state=False,
             use_noise=False,
         )
-        prefix = "ouro."
     else:
-        from .raven import RavenStack
-        from .raven_weights import RavenMin
-
-        model = RavenMin(model_path)
-        draft = RavenSelfDrafter(model, k=args["k"], rank=args["rank"], shift=True)
-        prefix = "m."
+        view.prelude, view.core, view.coda = target.pre, target.core, target.post
+        view.emb_scale = float(target.config.init_values["embed_scale"])
+        view.wte = embedding
+        draft = RavenSelfDrafter(view, k=args["k"], rank=args["rank"], shift=True)
     state = torch.load(
-        Path(draft_path) / "drafter.pt", map_location="cpu", weights_only=True
+        Path(draft_path) / "drafter.pt",
+        map_location="cpu",
+        weights_only=True,
+        mmap=True,
     )
-    # Never allow a draft file to overwrite a single shared target weight.
-    if any(name.startswith(prefix) for name in state):
-        raise ValueError("Unexpected target tensors in draft checkpoint")
-    missing, extra = draft.load_state_dict(state, strict=False)
-    missing = [
-        name for name in missing if not name.startswith(prefix) and name != "draft_emb"
-    ]
-    if missing or extra:
-        raise ValueError((missing, extra))
-    draft.eval().requires_grad_(False)
-    if ouro:
-        return OuroStack(model, draft, batch, capacity)
-    return RavenStack(model, draft, batch, capacity, seed)
+    draft.load_state_dict(state, strict=True)
+    return (
+        draft.eval()
+        .requires_grad_(False)
+        .to(device=embedding.weight.device, dtype=torch.float32)
+    )

@@ -107,7 +107,7 @@ def eligible(base, job, uuid):
         binding = read(folder / "binding.json")
         if (binding["host"], binding["uuid"]) != (HOST, uuid):
             return False
-    # Greedy align has its own full-depth control at the requested B. This
+    # Greedy align has its own untimed native AR replay at the requested B. This
     # lets its preflight run in parallel with B1 smoke on other free cards.
     # Sampling align and main still require their complete prior evidence.
     if job["stage"] == "main" or (job["stage"] == "align" and not job["sampling"]):
@@ -230,7 +230,9 @@ def watch(args):
         print(
             "input rows",
             n,
-            "2K",
+            "real prefixes",
+            len(inputs(MODELS[0], "2K")),
+            "x",
             len(inputs(MODELS[0], "2K")[0]["input_ids"]),
             "planned",
             len(jobs()),
