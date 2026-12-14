@@ -450,3 +450,8 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。无静态错误、行为不变。
 5. 风险。确认 Path 不参与运算。
 6. 验证。复跑 ruff、compileall、test_reap_detokenizer.py、Git 检查和上轮原定 A13 验证。
+
+- Stage 2 运维第 12 轮 bd48739558f3022cf733eca161f564936de0df2b。本地 ruff、compileall、test_reap_detokenizer.py、git diff --check、commit、push、ls-remote 和独立运维目录 pull --ff-only origin loopspec-test 均 exit 0。已运行的 watch_claims.py 在运维同步前后的 blob 均为 51286c65d66fbd4531be07079a957fa73a9f401a，封版实验目录仍为 f4df24412。A13 只读检查 exit 0，记录本任务父进程已退出、服务进程组 1763927 的 CPU detokenizer 1765667，经二次核验后退出。13:05:37 北京时间从运维副本启动 reap_detokenizer.py --execute，启动 exit 0，父进程 1773768。正式目录下的 reap-a13.log 记录可复核的 PID 和时间戳。
+- 13:13 正式方法快照。使用冻结版本的 report.files、reduce_rows、csv_file，仅选择 done.json 为真且全部请求到齐的分组方法。核对 approval、SHA、输入哈希、逐请求 host 与 UUID、HTTP 启动记录、token 数及 prefill。NFS 正式目录 completed-methods.csv 和 Git 的 completed-methods-f4df24412.csv 内容一致，SHA256 81ad0133639ff522c60aa58809c8d9b76febb559bb60e09bed499b8dbcc537d6。8 项各 500 题。MATH-500 B=4 Greedy 在 A12 GPU-0018860f 的 AR、LoopSpec、LCS 整批吞吐分别为 182.63、288.44、480.23 tok/s。Sampling 在 A12 GPU-70859fd0 分别为 179.40、247.52、396.03 tok/s。LCS 的活跃行吞吐分别为 517.65、429.61 tok/s，接受长度 3.118、3.084，加速 2.630、2.207 倍。B=2 双模式 AR 也已跑完。方法级快照不代替整组验收。
+
+- 13:14 重新核对冻结工作树及 approval 环境后调用 report.aggregate(env, True)，退出 0，16 组已绑定、104 组待领取。A13 存在多轮启动后设备竞争，failed 为让卡到 --retry 之间可能出现的暂态，重试不改变 UUID。账本本轮 SHA256 da0a1ec196b34dd319bd50df3e0738dd20d4c0f5b9f756780932348208bd269c。
