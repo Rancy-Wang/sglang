@@ -10,10 +10,10 @@ Ouro-2.6B-Thinking,MATH-500,4,sampling,500,125,0,1,ar|loopspec|lcs|fg-fixed|fg-c
 Ouro-2.6B-Thinking,MATH-500,8,greedy,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978,checkpoint present
 Ouro-2.6B-Thinking,MATH-500,8,sampling,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02,checkpoint present
 Ouro-2.6B-Thinking,MATH-500,16,greedy,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,checkpoint present
-Ouro-2.6B-Thinking,MATH-500,16,sampling,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,failed,a13,GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978,checkpoint present
+Ouro-2.6B-Thinking,MATH-500,16,sampling,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978,checkpoint present
 Ouro-2.6B-Thinking,AIME25,1,greedy,30,30,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,checkpoint present
 Ouro-2.6B-Thinking,AIME25,1,sampling,30,30,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978,checkpoint present
-Ouro-2.6B-Thinking,HumanEval,1,greedy,164,164,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,failed,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
+Ouro-2.6B-Thinking,HumanEval,1,greedy,164,164,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
 Ouro-2.6B-Thinking,HumanEval,1,sampling,164,164,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,checkpoint present
 Ouro-2.6B-Thinking,HumanEval,2,greedy,164,82,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,complete,a12,GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0,checkpoint present
 Ouro-2.6B-Thinking,HumanEval,2,sampling,164,82,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,complete,a12,GPU-70859fd0-1839-71a2-2ad4-76f495f0d055,checkpoint present
