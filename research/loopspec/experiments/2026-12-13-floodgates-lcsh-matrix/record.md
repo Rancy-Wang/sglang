@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 6/10、1B 4/10、1C 9/10、2 6/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 6/10、1B 4/10、1C 10/10、2 6/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -266,3 +266,18 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 10:44 新双机 dispatch.py stage1 --cycles 2160 --sha 621f004f12682c3a3c1097e56f3cc3d6911bbff9 PID 3940038、1256887，ROOT/logs/native-621f004f1-{a12,a13}.log。切换时的独立只读 dry 因停止时两机快照数量不一致 A13 exit 1，A12 exit 0。新派工有自己的成对快照，逐次验证两机匹配后才可领卡。上轮 watcher 已停派，原锁自然释放。A12 新版承接 8 组。A13 仍无合格卡。
 - 10:50 四个模型的 ar、fg-fixed 冒烟 bench exit 0，均为七集合计 8 请求（MT-Bench 两轮），服务 /generate，CUDA Graph。Ouro-2.6B 的窗口验证 exit 0。A12 的 Ouro-2.6B 记录原生池 48 个物理层、192 个逻辑层，Huginn/Raven 使用同一模型的 pre/core/post。实测全批吞吐为整合窗口 token 总数除以窗口总秒数。原始接受数先于 EOS 和长度截断，表中接受长度按截断后的解码 token 计。
 - 10:54 同一 W，Cost 也完成四模型七集 Greedy 短样本，Fixed、Cost 合计八个方法点各 8 请求，audit_greedy 均无未解决问题。首次轻量快照共 43 行，见 stage1-native-621f004f1.csv 与 RESULTS.md。W/align__Ouro-2.6B-Thinking__2K-MATH-500-HumanEval__{1,2,4}__greedy/full/ 实测 Fixed 已落盘。B1 的 2K 为 5.32 倍，长度与官方 6.68 一致，MATH-500 长度有 7.4% 偏差。B2 首差两次 AR 胜者不能复现，重放虽为精确同分，缺少计时请求原始证据，暂不豁免。上述诊断不签发 Stage 2。
+
+## 1C 第 9 轮观察及第 10/10 轮计划（修改前）
+
+- 621f004f1 的 B2 HumanEval，full/ar/2-0-{1,2}.json 第 2 行位置 43 的计时胜者是 4420。独立重放三次均为 378，原前缀到 42 相同，重放两词均 22.375，无法证明当时 AR 同分。W 下 ar/ 和 fg-fixed/ 均生成原始结果、进程 exit 0，验收未通过。B1 HumanEval Cost，目标原生与参考首差在索引 55，重放一致的 AR 赢家 1138 与 1836 精确同分，之后 37 对 32 轮。B1 单题反复三次导致个别分叉影响整组长度偏差。旧 W 继续按原始程序跑完已有配对，保留所有不利观测，结果不能跨提交合并。
+1. 目的。计时请求自身的 AR logits 用于证明间隔，保留额外全深度重放检查，并让每个 B 的代表集覆盖同一批真实问题。
+2. 步骤。仅在 Stage 1 Greedy AR 启动诊断时标记请求。采样后在设备上异步暂存该次的原始 logits 和 winner，首个独立重放时再做 top8 和主机落盘。验证 rid、逐 token winner、停止与输入，直接使用带证据的计时 AR 作裁判，独立重放也作为一项被比较的生成。计时外保留不记录原始 logits 的原生 AR 控制窗口。每个 B 的 MATH-500 与 HumanEval 均包含原首批并扩至固定前 16 条，2K 覆盖四条真实前缀，B 大于 4 循环排满。每个 batch 保留 3 次重复。
+3. 范围。model_executor/model_runner.py 的默认关闭诊断分支、bench.py、campaign.py、report.py、test_bench.py、test_dispatch.py。仅变更 Stage 1 诊断及代表集，正式矩阵、Stage 2 路径、架构、模型和解码模式不变。1A 仍 6/10，1B 4/10，Stage 2 脚本 6/10。
+4. 标准。所有计时行的原始证据必须与 HTTP 请求逐 token 对应。保持直接 AR 最大值、停止、1 ULP 和 1% 的界限，精确同分单列，缺失、错行或超标阻断。保留两种调度对官方的接受长度与接受率、同卡服务加速、LCSH 和分布检验。原有测量均保留在原 SHA 下。
+5. 风险。复制设备数据增加时延与显存，须限制在一批，计时内禁止 D2H、额外同步和文件操作，并输出无标记控制的耗时。更多样本和 CUDA Graph 校准增加卡时。版本切换使用空闲 checkout 和独立目录，不动训练进程。
+6. 验证。ruff、compileall、test_bench.py、test_dispatch.py、git diff --check，新增精确同分、错配、停止和批量覆盖回归。经 loopspec-test push/pull，在 A12/A13 核验导入、输入、官方算子和同卡短样本、代表集及统计检验。若 10/10 仍不达标则停止修改 1C 并报告，不自动晋升或签发主表。
+
+### 1C 10/10 本地检查
+
+- 在本地运行 uvx --offline ruff format --isolated（仅上述 5 个实验文件）exit 0。uvx --offline ruff check --isolated --select F,E9 覆盖上述文件与 model_runner.py，exit 1，唯一一处 test_dispatch.py:242 的 F402，测试内 for key 局部变量遮蔽模块导入，不在该测试中使用导入的同名函数。保留原候选，不以第 11 轮修改消除告警。
+- 原候选继续运行 python3 -m compileall -q、git diff --check、python3 test_dispatch.py -v（11 项通过）、uv run --offline --no-project --with torch --with safetensors python test_bench.py -v（7 项通过，官方用例待远端），各 exit 0。测试覆盖按 rid 拆分交错计时行、重复与外来请求、真同分、计时证据错位、独立 AR 失败阻断、16 题覆盖和控制窗口。此处不代表 GPU 验收通过。

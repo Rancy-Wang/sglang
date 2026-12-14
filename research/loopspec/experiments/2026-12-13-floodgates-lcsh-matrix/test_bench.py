@@ -49,6 +49,19 @@ class Contract(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(rows, lines[::-1])
 
+    def test_flattened_timed_rows(self):
+        rows = [
+            dict(rid="meter-x", output_ids=[2, 1]),
+            dict(rid="meter-z", output_ids=[4]),
+        ]
+        lines = [
+            '[["meter-x","meter-z","meter-x"],[2,4,1],[[2],[4],[1]],[[25],[23],[21]]]'
+        ]
+        self.assertEqual(replay(rows, lines)[0]["steps"][1]["values"], [21])
+        for bad in (rows[:1], rows + rows):
+            with self.assertRaises(ValueError):
+                replay(bad, lines)
+
     def test_counts(self):
         rows = [
             dict(

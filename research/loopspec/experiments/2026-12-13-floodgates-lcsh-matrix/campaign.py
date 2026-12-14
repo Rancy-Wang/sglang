@@ -178,7 +178,16 @@ def split(specification):
     b = specification["batch"]
     for ds in specification["datasets"]:
         rows = inputs(model, ds)
-        if specification["stage"] != "main":
+        if specification["stage"] == "align":
+            # Compare the same 16 real questions at every B. Prefix fixtures
+            # cover all four trajectories, cycling only to fill larger groups.
+            if ds == "2K":
+                rows = [rows[i % len(rows)] for i in range(max(4, b))]
+            else:
+                rows = rows[:16]
+            if len(rows) % b:
+                raise ValueError("Partial alignment cohort")
+        elif specification["stage"] != "main":
             rows = rows[:b] if ds != "2K" else [rows[i % len(rows)] for i in range(b)]
         for offset in range(0, len(rows), b):
             chosen = rows[offset : offset + b]

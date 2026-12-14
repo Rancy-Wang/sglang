@@ -166,53 +166,109 @@ class Queue(unittest.TestCase):
             values=[16.0, 15.875, 15.874, 12.0, 10.0, 9.0, 8.0, 7.0],
             winner=0,
         )
-        trace = dict(output_ids=[3, 0], steps=[None, step], rid="audit-example")
-        a = dict(output_ids=[[3, 0]], stop_reasons=["length"], ar_replay=[trace])
+
+        def observed(first, ids=None, independent=None):
+            ids = ids or [3, 0]
+            trace = dict(
+                rid="meter-x",
+                output_ids=ids,
+                steps=[dict(winner=3), first] + [dict(winner=k) for k in ids[2:]],
+            )
+            return dict(
+                output_ids=[ids],
+                stop_reasons=["length"],
+                replay_stops=["length"],
+                raw=[dict(rid="meter-x", output_ids=ids)],
+                ar_original=[trace],
+                ar_replay=[dict(trace, rid="audit-y", output_ids=independent or ids)],
+            )
+
+        a = observed(step)
         b = dict(output_ids=[[3, 1]], stop_reasons=["length"])
         self.assertTrue(classify_first(a, b, 0, 1)["near_tie"])
         for token in (2, 8):
-            c = dict(b, output_ids=[[3, token]])
-            self.assertFalse(classify_first(a, c, 0, 1)["near_tie"])
+            self.assertFalse(
+                classify_first(a, dict(b, output_ids=[[3, token]]), 0, 1)["near_tie"]
+            )
         self.assertFalse(
             classify_first(a, dict(b, stop_reasons=["stop"]), 0, 1)["near_tie"]
         )
-        self.assertFalse(classify_first(dict(a, ar_replay=[]), b, 0, 1)["near_tie"])
+        self.assertFalse(classify_first(dict(a, ar_original=[]), b, 0, 1)["near_tie"])
         self.assertFalse(
-            classify_first(
-                dict(a, ar_replay=[dict(trace, output_ids=[1, 0])]), b, 0, 1
-            )["near_tie"]
+            classify_first(dict(a, raw=[dict(rid="meter-z")]), b, 0, 1)["near_tie"]
+        )
+        self.assertFalse(
+            classify_first(observed(dict(step, winner=1)), b, 0, 1)["near_tie"]
+        )
+        self.assertFalse(
+            classify_first(a, dict(b, output_ids=[[7, 1]]), 0, 1)["near_tie"]
         )
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
             sub = folder / "full"
-            spec = dict(jobs()[0], methods=["ar", "fg-fixed"])
-            a["replay_stops"] = ["length"]
-            save(sub / "job.json", spec)
+            job = dict(jobs()[0], methods=["ar", "fg-fixed"])
+            save(sub / "job.json", job)
             save(sub / "cases.json", [dict(dataset="GSM8K")])
             for method, row in (("ar", a), ("fg-fixed", b)):
                 save(sub / method / "done.json", dict(ok=True))
                 save(sub / method / "0-0-0.json", row)
             self.assertTrue(audit_greedy(sub, "fg-fixed")[1])
             tied = dict(step, values=[16.0, 16.0, *step["values"][2:]])
-            save(
-                sub / "ar" / "0-0-0.json",
-                dict(a, ar_replay=[dict(trace, steps=[None, tied])]),
-            )
-            evidence, errors = audit_greedy(sub, "fg-fixed")
-            self.assertEqual(
-                (evidence["exact_ties"], evidence["charged"], errors), (1, 0, [])
-            )
-            save(sub / "ar" / "0-0-0.json", dict(a, output_ids=b["output_ids"]))
+            # An independently decoded winner may differ. Only the original
+            # timed trace may exempt a tie, including for AR-vs-AR.
+            save(sub / "ar/0-0-0.json", observed(tied, independent=[3, 1]))
+            for method in job["methods"]:
+                ev, errors = audit_greedy(sub, method)
+                self.assertEqual((ev["exact_ties"], ev["charged"], errors), (1, 0, []))
+            save(sub / "ar/0-0-0.json", observed(step, independent=[3, 1]))
             with (
                 patch("campaign.bind", return_value=[sub]),
                 self.assertRaisesRegex(RuntimeError, "Unresolved"),
             ):
-                run(folder, spec, {}, "GPU-a")
+                run(folder, job, {}, "GPU-a")
+            save(
+                sub / "ar/0-0-0.json",
+                dict(a, raw=[dict(rid="meter-z", output_ids=[3, 0])]),
+            )
+            with self.assertRaisesRegex(ValueError, "Timed AR"):
+                audit_greedy(sub, "fg-fixed")
             for method, row in (("ar", a), ("fg-fixed", b)):
                 row["output_ids"].append([5] * 98)
                 row["stop_reasons"].append("length")
                 save(sub / method / "0-0-0.json", row)
+            extra = dict(
+                rid="meter-b", output_ids=[5] * 98, steps=[dict(winner=5)] * 98
+            )
+            for key in ("raw", "ar_original", "ar_replay"):
+                a[key].append(extra)
+            a["replay_stops"].append("length")
+            save(sub / "ar/0-0-0.json", a)
             self.assertEqual(audit_greedy(sub, "fg-fixed")[1], [])
+
+    def test_alignment_coverage(self):
+        def rows(model, ds):
+            return [dict(input_ids=[i]) for i in range(4 if ds == "2K" else 24)]
+
+        with patch("campaign.inputs", side_effect=rows):
+            for job in jobs():
+                if job["stage"] != "align":
+                    continue
+                batch = job["batch"]
+                groups = split(job)
+                self.assertEqual(list(groups), [batch])
+                for ds in job["datasets"]:
+                    indices = [
+                        r["input_ids"][0]
+                        for x in groups[batch]
+                        if x["dataset"] == ds
+                        for r in x["rows"]
+                    ]
+                    expected = (
+                        [i % 4 for i in range(max(4, batch))]
+                        if ds == "2K"
+                        else list(range(16))
+                    )
+                    self.assertEqual(indices, expected)
 
     def test_statistics(self):
         a = [[1, 2]] * 128
@@ -248,6 +304,10 @@ class Queue(unittest.TestCase):
         self.assertEqual(result["accept_length"], result["emit_per_row"])
         self.assertIsNone(result["verify_cycles"])
         self.assertAlmostEqual(result["accept_rate"], 1 / 3)
+        control = reduce_rows([dict(x, whole_decode_tok_s=15, ar_control_tok_s=16), y])
+        self.assertEqual(control["ar_meter_over_control"], 15 / 16)
+        self.assertEqual(control["ar_control_tok_s_median"], 16)
+        self.assertAlmostEqual(control["whole_decode_tok_s"], 10)
         with (
             tempfile.TemporaryDirectory() as root,
             patch("campaign.inputs", return_value=[{"input_ids": [4, 5, 6]}]),

@@ -56,11 +56,16 @@ def classify_first(ar, other, i, pos):
     x, y = ar["output_ids"][i], other["output_ids"][i]
     if len(x) != len(y) or ar["stop_reasons"][i] != other["stop_reasons"][i]:
         return dict(near_tie=False, reason="stop position or reason")
-    if pos >= len(x) or not ar.get("ar_replay"):
-        return dict(near_tie=False, reason="missing AR logit replay")
-    trace = ar["ar_replay"][i]
-    if trace["output_ids"][: pos + 1] != x[: pos + 1] or x[:pos] != y[:pos]:
-        return dict(near_tie=False, reason="AR prefix or winner did not replay")
+    if pos >= len(x) or not ar.get("ar_original"):
+        return dict(near_tie=False, reason="missing timed AR logits")
+    trace = ar["ar_original"][i]
+    if (
+        trace["rid"] != ar["raw"][i]["rid"]
+        or trace["output_ids"] != x
+        or x[:pos] != y[:pos]
+        or pos >= len(trace["steps"])
+    ):
+        return dict(near_tie=False, reason="timed AR request or prefix mismatch")
     step = trace["steps"][pos]
     top = dict(zip(step["ids"], step["values"], strict=True))
     if (
@@ -89,33 +94,31 @@ def classify_first(ar, other, i, pos):
 def audit_greedy(sub, method):
     result = []
     comparable = 0
-    job = read(sub / "job.json")
-    repeats = {}
     for ds, file in files(sub):
         ar = read(sub / "ar" / file)
-        other = read(sub / method / file)
+        # The independent full-depth replay is a separate comparator. Its
+        # logits can never stand in for those of the measured AR request.
         if method == "ar":
-            # Compare a timed full-depth service request to the independent,
-            # untimed full-depth replay, whose winner has raw logits.
-            ar = dict(
-                ar,
+            other = dict(
                 output_ids=[r["output_ids"] for r in ar["ar_replay"]],
                 stop_reasons=ar["replay_stops"],
             )
-        # All three traces have the same fixture, turn, batch and row mapping.
-        # Never use logits obtained after either branch has diverged.
-        prefix = file.rsplit("-", 1)[0]
-        if prefix not in repeats:
-            repeats[prefix] = [
-                read(sub / "ar" / f"{prefix}-{k}.json") for k in range(job["repeats"])
-            ]
-        probes = repeats[prefix]
-        if any(
-            p.get(k) != ar.get(k)
-            for p in probes
-            for k in ("host", "uuid", "dataset", "index", "turn", "method")
+        else:
+            other = read(sub / method / file)
+        if len(ar["ar_original"]) != len(ar["output_ids"]):
+            raise ValueError("Missing timed AR rows")
+        for raw, original, tokens in zip(
+            ar["raw"], ar["ar_original"], ar["output_ids"], strict=True
         ):
-            raise ValueError("AR replay identity drift")
+            if (
+                original["rid"] != raw["rid"]
+                or original["output_ids"] != tokens
+                or raw["output_ids"] != tokens
+                or [x["winner"] for x in original["steps"]] != tokens
+            ):
+                raise ValueError("Timed AR trace does not match the HTTP request")
+        if len(ar["ar_replay"]) != len(ar["output_ids"]):
+            raise ValueError("Missing independent AR replay")
         for i, (x, y) in enumerate(
             zip(ar["output_ids"], other["output_ids"], strict=True)
         ):
@@ -125,25 +128,7 @@ def audit_greedy(sub, method):
                     min(len(x), len(y)),
                 )
                 comparable += min(pos + 1, len(x), len(y))
-                matches = []
-                for p in probes:
-                    if (
-                        not p.get("ar_replay")
-                        or p["ar_replay"][i]["output_ids"][: pos + 1] != x[: pos + 1]
-                    ):
-                        continue
-                    matches.append(
-                        classify_first(
-                            dict(ar, ar_replay=p["ar_replay"]), other, i, pos
-                        )
-                    )
-                decision = next((d for d in matches if not d["near_tie"]), None)
-                if decision is None:
-                    decision = (
-                        max(matches, key=lambda d: d["gap"] / d["bf16_ulp"])
-                        if matches
-                        else classify_first(ar, other, i, pos)
-                    )
+                decision = classify_first(ar, other, i, pos)
                 result.append(
                     dict(
                         dataset=ds,
@@ -153,7 +138,7 @@ def audit_greedy(sub, method):
                         pos=pos,
                         ar=x[pos : pos + 1],
                         candidate=y[pos : pos + 1],
-                        matching_replays=len(matches),
+                        source="timed-ar-top8",
                         **decision,
                     )
                 )
@@ -248,6 +233,15 @@ def reduce_rows(items):
                     k + "_max": max(vals),
                 }
             )
+    controls = [row["ar_control_tok_s"] for row in items if row.get("ar_control_tok_s")]
+    if controls:
+        out["ar_control_tok_s_median"] = median(controls)
+        relative = [
+            row["whole_decode_tok_s"] / row["ar_control_tok_s"]
+            for row in items
+            if row.get("ar_control_tok_s") and row.get("whole_decode_tok_s") is not None
+        ]
+        out["ar_meter_over_control"] = median(relative) if relative else None
     return out
 
 
@@ -270,7 +264,7 @@ def table(sub, binding):
             raise ValueError(method)
         if method == "window":
             continue
-        if not job["sampling"] and method != "ar" and job["stage"] != "main":
+        if not job["sampling"] and job["stage"] != "main":
             evidence, unresolved = audit_greedy(sub, method)
             save(sub / method / "greedy-audit.json", evidence)
             problems += unresolved
@@ -312,7 +306,15 @@ def table(sub, binding):
                     k: v
                     for k, v in row.items()
                     if k
-                    not in ("output_ids", "raw", "trace", "calibration", "ar_replay")
+                    not in (
+                        "output_ids",
+                        "raw",
+                        "trace",
+                        "calibration",
+                        "ar_replay",
+                        "ar_original",
+                        "ar_control",
+                    )
                 }
             )
         for ds, items in data.items():
@@ -336,7 +338,7 @@ def table(sub, binding):
             )
             if method == "ar":
                 baseline[ds] = rec
-            elif not job["sampling"] and job["stage"] != "main":
+            if not job["sampling"] and job["stage"] != "main":
                 diffs = [x for x in evidence["differences"] if x["dataset"] == ds]
                 rec["strict_first_differences"] = len(diffs)
                 rec["exact_ties"] = sum(d.get("exact_tie", False) for d in diffs)

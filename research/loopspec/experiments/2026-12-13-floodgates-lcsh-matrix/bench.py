@@ -34,8 +34,8 @@ def params(sampling, limit, stops):
     )
 
 
-def stream(url, ids, options, *, audit=False):
-    rid = ("audit-" if audit else "") + uuid.uuid4().hex
+def stream(url, ids, options, *, audit=False, record=False):
+    rid = ("audit-" if audit else "meter-" if record else "") + uuid.uuid4().hex
     start = time.perf_counter()
     events = []
     out = []
@@ -263,9 +263,13 @@ def service_command(model, method, port, batch, context):
 
 def replay(rows, events):
     by_rid = {r["rid"]: [] for r in rows}
+    if len(by_rid) != len(rows):
+        raise ValueError("Duplicate AR request id")
     for line in events:
         rids, winners, ids, vals = json.loads(line)
         for rid, winner, tokens, values in zip(rids, winners, ids, vals, strict=True):
+            if rid not in by_rid:
+                raise ValueError("Unrelated AR request")
             by_rid[rid].append(dict(winner=winner, ids=tokens, values=values))
     result = []
     for row in rows:
@@ -290,6 +294,8 @@ def server(directory, job, method, context):
     trace = path.with_suffix(".jsonl")
     if audit:
         trace.touch(exist_ok=False)
+        timed_trace = Path(str(trace) + ".timed")
+        timed_trace.touch(exist_ok=False)
         env["SGLANG_LOOPSPEC_AR_AUDIT"] = str(trace)
     with path.open("w") as log:
         proc = subprocess.Popen(
@@ -317,11 +323,14 @@ def server(directory, job, method, context):
                 break
             time.sleep(1)
         with path.open(errors="replace") as logs:
+            controls = set()
 
             def run(ids, limit, stops):
                 opts = params(job["sampling"], limit, stops)
                 with ThreadPoolExecutor(max_workers=len(ids)) as pool:
-                    rows = list(pool.map(lambda x: stream(url, x, opts), ids))
+                    rows = list(
+                        pool.map(lambda x: stream(url, x, opts, record=audit), ids)
+                    )
                 text = logs.read()
                 for attempt in range(101):
                     try:
@@ -334,21 +343,39 @@ def server(directory, job, method, context):
                         text += logs.read()
                 measured = http_metrics(rows, job["batch"], method, stats, stops)
                 if audit:
-                    # Separate untimed AR requests on the same live server.
-                    # A prefix that cannot be reproduced is never excused.
-                    with trace.open() as events:
+                    # The first independent probe flushes the timed GPU trace.
+                    with trace.open() as events, timed_trace.open() as recorded:
                         events.seek(0, os.SEEK_END)
+                        recorded.seek(0, os.SEEK_END)
                         with ThreadPoolExecutor(max_workers=len(ids)) as pool:
                             probe = list(
                                 pool.map(
                                     lambda x: stream(url, x, opts, audit=True), ids
                                 )
                             )
+                        measured["ar_original"] = replay(rows, recorded)
                         measured["ar_replay"] = replay(probe, events)
                         measured["replay_stops"] = [
                             "stop" if r["output_ids"][-1] in stops else "length"
                             for r in probe
                         ]
+                    # One uninstrumented HTTP observation per distinct batch
+                    # for quantifying overhead, never selected as the winner.
+                    key = (limit, tuple(sorted(stops)), tuple(map(tuple, ids)))
+                    if key not in controls:
+                        with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+                            clean = list(pool.map(lambda x: stream(url, x, opts), ids))
+                        control = http_metrics(
+                            clean,
+                            job["batch"],
+                            method,
+                            counts(method, clean, ""),
+                            stops,
+                        )
+                        validate(control, ids, stops, limit)
+                        measured["ar_control"] = control
+                        measured["ar_control_tok_s"] = control["whole_decode_tok_s"]
+                        controls.add(key)
                 return measured
 
             yield run

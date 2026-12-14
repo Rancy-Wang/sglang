@@ -401,8 +401,9 @@ class ModelRunner:
         # space and must not construct a second sparse coordinator.
         self.enable_hisparse = get_memory().enable_hisparse and not is_draft_worker
         self._sampling_observer: Optional[SamplingObserver] = None
-        # Opt-in diagnostics for a paired, non-overlapped TP1 AR replay only.
+        # Opt-in diagnostics for paired, non-overlapped TP1 AR requests.
         self._loopspec_audit = os.environ.get("SGLANG_LOOPSPEC_AR_AUDIT")
+        self._loopspec_pending = []
         self.sampling_prewarm_result = SamplingPrewarmResult()
 
         self.init_startup_observability()
@@ -2159,10 +2160,37 @@ class ModelRunner:
             ),
         )
         if self._loopspec_audit and forward_batch.rids and all(
+            rid.startswith("meter-") for rid in forward_batch.rids
+        ):
+            # Snapshot this exact sample before graph replay overwrites its
+            # storage. No host read or top-k in the timed streaming window.
+            self._loopspec_pending.append(
+                (
+                    tuple(forward_batch.rids),
+                    next_token_ids.clone(),
+                    logits_output.next_token_logits.clone(),
+                )
+            )
+        elif self._loopspec_audit and forward_batch.rids and all(
             rid.startswith("audit-") for rid in forward_batch.rids
         ):
             import json
 
+            # The benchmark sends the probe only after all timed rows finish.
+            # One flat transfer keeps the trace in request/step order even
+            # when requests entered in different scheduler iterations.
+            if self._loopspec_pending:
+                batches, winners, snapshots = zip(*self._loopspec_pending)
+                recorded_values, recorded_ids = torch.cat(snapshots).topk(8, dim=-1)
+                record = [
+                    [rid for group in batches for rid in group],
+                    torch.cat(winners).view(-1).tolist(),
+                    recorded_ids.tolist(),
+                    recorded_values.tolist(),
+                ]
+                with open(self._loopspec_audit + ".timed", "a") as f:
+                    f.write(json.dumps(record, allow_nan=False) + "\n")
+                self._loopspec_pending.clear()
             values, ids = logits_output.next_token_logits.topk(8, dim=-1)
             event = [
                 forward_batch.rids,
