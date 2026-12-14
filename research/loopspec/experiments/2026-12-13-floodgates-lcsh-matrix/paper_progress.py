@@ -187,7 +187,7 @@ def snapshot(report, env, cache, publish):
         aggregate = report.aggregate(env, True)
         if aggregate["issues"]:
             raise ValueError("Group audit failed")
-        with (PAPER / ".summary.lock").open("a") as lock:
+        with (PAPER / ".summary.lock").open("a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
             now = list(matrix(PAPER, approved=True))
             with (PAPER / "matrix-status.csv").open(newline="") as stream:

@@ -483,3 +483,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。行为不变，静态检查和测试通过。
 5. 风险。逐项核对清理后临时租约归属及汇总分母。
 6. 验证。ruff check、compileall、8 项单测、git diff --check。独立运维副本同步后按第 13 轮计划做现场只读核对和部署。
+
+- 第 14 轮 3b9558e61d779280f076063004a48f72de22ddcb，ruff、compileall、8 项单测、diff、commit、push、ls-remote、独立运维目录 pull --ff-only 均 exit 0。A12、A13 只读检查 exit 0。14:13 补充监控 A12 209466、A13 2038806，A12 另启现有 CPU 清理器 209485，A13 沿用 1773772。共享记录 pmon-a12.json、pmon-a13.json 正常。GPU 控制器和 watch_claims 沿用原启动环境。
+- 只读汇总核对 6 个完整分组，63 个方法点，另 6 个 full 已跑完但尾批未齐。CPU 只读进程起初没有继承控制器的兼容库路径，导入时出现 CUDA 警告。已对照两机控制器核实 CUDA_HOME 和 LD_LIBRARY_PATH，后续汇总使用相同路径且无可见 GPU。首次正式发布因 NFS 对只写描述符的 LOCK_SH 报 EBADF，日志 progress-3b9558e61.log。14:14 通过 pidfd、UID、命令行、目录、stdout 和空 CUDA 掩码核验后仅停止本任务的 CPU 汇总进程 210541。现场用 a+ 打开同一锁文件后共享锁验证 exit 0。
+
+## Stage 2 运维第 15 轮（15/10，本窗口不限轮）
+1. 目的。修复 NFS 共享锁的读权限。
+2. 步骤。只把 .summary.lock 打开模式由 a 调整为 a+。
+3. 范围。仅 paper_progress.py。
+4. 标准。原共享锁读写互斥有效，生成轻量汇总与哈希，方法点不重复计算。
+5. 风险。避免重复汇总者及不一致的同组绑定，维持已有锁和原始文件。
+6. 验证。复跑第 14 轮检查、独立运维树只读核验、后台发布及本地复算。
