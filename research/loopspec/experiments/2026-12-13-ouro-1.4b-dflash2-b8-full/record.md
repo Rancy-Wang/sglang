@@ -6,7 +6,7 @@
 - 状态：阻塞（Phase 1 无卡准备与全部 CPU/分词器/W&B 鉴权门禁已通过；Phase 2 GPU 门禁与 8 卡正式训练等待 A10 释放）
 - 代码基线 SHA、参考 LoopSpec SHA：上游 SGLang `v0.5.22` (`baa9befa381511cd4d56f83980951e5a45fffc6d`)；任务起始 `HEAD=185f46a0cc32217fbe1b52052f25c53aea4838bb`；当前实现提交 `0d3beff579221f339e130d2f52ed006e69e35f07`；参考 SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156`
 - 分支：`loopspec-test`
-- 已用轮次：`3/10`
+- 已用轮次：`4/10`
 - 用户新增预算或正式分支批准：无（仅使用 `loopspec-test`）
 
 ## 修改前计划
@@ -88,5 +88,17 @@
 
 - 轮次：3/10
 - 修改前证据与假设：`r2-target` 已通过 24×4 5-tap 逐位对齐与 `specforge export --converter sglang`；`ouro-reference-fixture.json` 现场核验 `input_ids` 为 `{'2048': list[4], '4096': list[4]}`。
-- 具体修改：`preflight.py` 的 `load_first_fixture_prompt` 支持按 `str(length)` 读取字典并去除 `float(result.loss)` detach 告警。
+- 本地提交 SHA / origin SHA / 所选实验机 SHA：Round 3 提交 `d7be6c6508a05a9d59d05bfad011fa67ac1341ef`（两端同步一致）。
+- 命令与退出码：
+  - `preflight.py serving --gpu 0 --draft-dir "$D2_ROOT/evidence/r2-target/serving" --output "$D2_ROOT/evidence/r2-serving"` -> exit `0`（`L=2048, gen_len=16, greedy`：AR 与 DFlash2 输出 `16/16` token 及 `length` 停止原因逐位一致，`spec_verify_ct=15`）。
+  - `preflight.py nccl`（`--rdzv_backend=c10d --rdzv_endpoint=10.0.1.170:29671`）-> exit `1`（主机名 `a10.mit.edu` 与 IP 不匹配导致 `c10d` 双方均作 client 超时）。
+  - `preflight.py nccl`（`--rdzv_backend=static --master_addr=10.0.1.170 --master_port=29671`，`A10` GPU `0–3` + `A11` GPU `4–7`）-> 两端均 exit `0`（8 rank 全部 `passed=true`，`socket_ifname=ibp169s0f1`，`hca=mlx5_1`，64 MiB allreduce 约 `11.4 ms`）。
+- 验证结论：通过（Gate 2 与 Gate 3 全部通过）；同时发现 `run_a10_a11_8gpu.sh` 需同步将 `c10d` 改为 `static`。
+- 下一步：进入第 `4/10` 轮更新 `run_a10_a11_8gpu.sh` 为 `--rdzv_backend=static`，随后跑 Gate 4（8 卡 2 步冒烟 + 断点恢复到 8 步 SHA 校验）并启动全量正式训练。
+
+---
+
+- 轮次：4/10
+- 修改前证据与假设：Gate 1–3 全部通过；`--rdzv_backend=static --master_addr=10.0.1.170 --master_port=<port>` 在 `A10`+`A11` 已验证连通 `ibp169s0f1` / `mlx5_1`。
+- 具体修改：`run_a10_a11_8gpu.sh` 将 `torchrun` rendezvous 参数改为 `--rdzv_backend=static --master_addr=10.0.1.170 --master_port="$rdzv_port"`。
 - 验证结论：进行中。

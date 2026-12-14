@@ -78,7 +78,7 @@ export MASTER_ADDR=10.0.1.170
 rdzv_port=${D2_RDZV_PORT:-29671}
 "$D2_PYTHON" -u -m torch.distributed.run \
   --nnodes=2 --nproc_per_node=4 --node_rank="$node_rank" \
-  --rdzv_backend=c10d --rdzv_endpoint="10.0.1.170:$rdzv_port" --rdzv_id="$run_name" \
+  --rdzv_backend=static --master_addr=10.0.1.170 --master_port="$rdzv_port" \
   "$D2_SCRIPT_DIR/train_epoch.py" "${args[@]}" "$@" 2>&1 | tee "$log"
 
 if [[ "$mode" == full && "$node_rank" == 0 ]]; then
