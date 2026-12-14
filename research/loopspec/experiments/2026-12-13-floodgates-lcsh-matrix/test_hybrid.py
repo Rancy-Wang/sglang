@@ -169,7 +169,10 @@ def cuda_window():
     from sglang.srt.layers.attention.lcs_v2 import PagedMQAttention
 
     with torch.device("cuda"):
-        for length in (1, 2047, 2048, 2057, 4096):
+        # Small synthetic tensors for the standalone attention unit test.
+        # No generation, model input, or additional benchmark dataset.
+        window = 64
+        for length in (1, window - 1, window, window + 9, 2 * window):
             width = 8
             q = torch.randn(1, width, 1, 128, dtype=torch.bfloat16)
             k = torch.randn(length, 1, 128, dtype=q.dtype)
@@ -178,7 +181,7 @@ def cuda_window():
             mask = torch.zeros(1, width, 2 * width, dtype=torch.bool)
             mask[:, :, :width] = True
             att = PagedMQAttention(
-                1, width, 1, 128, length, "cuda", sliding_window=2048
+                1, width, 1, 128, length, "cuda", sliding_window=window
             )
             out = torch.empty_like(q)
             table = torch.arange(length).flip(0)[None].contiguous()
@@ -199,7 +202,7 @@ def cuda_window():
             )
             att(*args)
             for j in range(width):
-                ix = table[0, max(0, length + j - 2047) :]
+                ix = table[0, max(0, length + j - window + 1) :]
                 kk = torch.cat((k[ix, 0], tail[0, :, 0])).float()
                 vv = torch.cat((v[ix, 0], tail[0, :, 0])).float()
                 expected = ((kk @ q[0, j, 0].float()) / (128**0.5)).softmax(0) @ vv

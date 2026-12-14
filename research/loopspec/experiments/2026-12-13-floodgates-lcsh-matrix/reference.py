@@ -138,7 +138,17 @@ def clip(row, stops, n):
 
 
 class Reference:
-    def __init__(self, model_path, draft_path, batch, length, capacity, sampling, mode):
+    def __init__(
+        self,
+        model_path,
+        draft_path,
+        batch,
+        calibration_prompt,
+        capacity,
+        sampling,
+        mode,
+    ):
+        length = len(calibration_prompt)
         ops = check_reference()
         from floodgates.models.ouro_min import OuroMin
         from floodgates.drafters.drafter import LoopFlowDrafter
@@ -186,7 +196,7 @@ class Reference:
             e.warmup(capacity - 1)
             self.timing = {}
             # Calibration outside timed calls. Reset position before each pair.
-            y = e.prefill([1] * length)
+            y = e.prefill(calibration_prompt)
             for _ in range(8):
                 e.ids[0, 0] = y
                 e.sid[0, 0] = y

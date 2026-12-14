@@ -46,7 +46,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(sizes, [1, 2, 4, 8, 16])
         self.assertTrue(
             all(
-                j["datasets"] == ["2K", "MATH-500", "HumanEval"]
+                j["datasets"] == ["MATH-500", "HumanEval"]
                 for j in jobs()
                 if j["stage"] == "align"
             )
@@ -239,15 +239,15 @@ class Queue(unittest.TestCase):
             extra = dict(
                 rid="meter-b", output_ids=[5] * 98, steps=[dict(winner=5)] * 98
             )
-            for key in ("raw", "ar_original", "ar_replay"):
-                a[key].append(extra)
+            for field in ("raw", "ar_original", "ar_replay"):
+                a[field].append(extra)
             a["replay_stops"].append("length")
             save(sub / "ar/0-0-0.json", a)
             self.assertEqual(audit_greedy(sub, "fg-fixed")[1], [])
 
     def test_alignment_coverage(self):
         def rows(model, ds):
-            return [dict(input_ids=[i]) for i in range(4 if ds == "2K" else 24)]
+            return [dict(input_ids=[i]) for i in range(24)]
 
         with patch("campaign.inputs", side_effect=rows):
             for job in jobs():
@@ -263,12 +263,23 @@ class Queue(unittest.TestCase):
                         if x["dataset"] == ds
                         for r in x["rows"]
                     ]
-                    expected = (
-                        [i % 4 for i in range(max(4, batch))]
-                        if ds == "2K"
-                        else list(range(16))
-                    )
-                    self.assertEqual(indices, expected)
+                    self.assertEqual(indices, list(range(16)))
+                    self.assertTrue(all(x["stops"] for x in groups[batch]))
+
+    def test_stage_one_inputs(self):
+        seven = {"GSM8K", "MATH-500", "AIME25", "HumanEval", "MBPP", "BBH", "MT-Bench"}
+        for job in jobs():
+            self.assertLessEqual(set(job["datasets"]), seven)
+            if job["stage"] == "smoke":
+                self.assertEqual(set(job["datasets"]), seven)
+                self.assertEqual(job["batch"], 1)
+            if job["stage"] == "law":
+                self.assertEqual((job["datasets"], job["batch"]), (["GSM8K"], 1))
+        for datasets in (["outside", "MATH-500", "HumanEval"], ["AIME25"], []):
+            with self.assertRaises(ValueError):
+                spec("align", MODELS[0], datasets, 1, "greedy")
+        with self.assertRaises(ValueError):
+            spec("smoke", MODELS[0], sorted(seven), 2, "greedy")
 
     def test_statistics(self):
         a = [[1, 2]] * 128

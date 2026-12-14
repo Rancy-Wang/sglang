@@ -11,15 +11,19 @@ import socket
 import subprocess
 import sys
 import time
-from types import SimpleNamespace
+from urllib.request import Request, urlopen
 import uuid
 
-from prompts import MODELS, model_path, render, save, tokenizer
+from prompts import DATASETS, MODELS, model_path, render, save, tokenizer
 from safety import HOST, REPO, preflight
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "2026-12-03-lcs-opt-and-6method-2k"))
-import bench_sglang_4methods as previous
+
+def http(url, route, payload=None, timeout=1800):
+    body = None if payload is None else json.dumps(payload).encode()
+    request = Request(
+        url + route, data=body, headers={"Content-Type": "application/json"}
+    )
+    return urlopen(request, timeout=timeout)
 
 
 def params(sampling, limit, stops):
@@ -40,7 +44,7 @@ def stream(url, ids, options, *, audit=False, record=False):
     events = []
     out = []
     final = None
-    with previous.http(
+    with http(
         url,
         "/generate",
         dict(rid=rid, input_ids=ids, stream=True, sampling_params=options),
@@ -209,19 +213,8 @@ def service_command(model, method, port, batch, context):
         model != MODELS[0] or not (draft / "config.json").exists()
     ):
         raise RuntimeError("Pending DFlash2 training or missing checkpoint")
-    config = SimpleNamespace(
-        python=sys.executable,
-        model=model_path(model),
-        port=port,
-        context_length=context,
-        memory_fraction=0.88,
-        chunked_prefill_size=4096,
-        model_kind="ouro" if model.startswith("Ouro") else "raven",
-        init_mode="position",
-        loopspec_depths=None,
-        draft_model=draft,
-        draft_checkpoint=None,
-    )
+    path = model_path(model)
+    ouro = model.startswith("Ouro")
     if method not in (
         "ar",
         "loopspec",
@@ -232,12 +225,87 @@ def service_command(model, method, port, batch, context):
         "fg-cost",
     ):
         raise ValueError("Unknown service method")
-    cmd = previous.build_command(config, method, batch)
+    graph_sizes = sorted({batch, *(1 << n for n in range(batch.bit_length()))})
+    # All methods share this serving contract. The datasets supply token IDs.
+    cmd = [
+        sys.executable,
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        str(path),
+        "--trust-remote-code",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--tp-size",
+        "1",
+        "--dtype",
+        "bfloat16",
+        "--context-length",
+        str(context),
+        "--max-running-requests",
+        str(batch + 1),
+        "--mem-fraction-static",
+        "0.88",
+        "--disable-radix-cache",
+        "--page-size",
+        "1",
+        "--chunked-prefill-size",
+        "4096",
+        "--attention-backend",
+        "triton",
+        "--sampling-backend",
+        "pytorch",
+        "--disable-overlap-schedule",
+        "--return-output-ids",
+        "--incremental-streaming-output",
+        "--stream-interval",
+        "1",
+        "--random-seed",
+        "0",
+        "--cuda-graph-backend-decode",
+        "full",
+        "--cuda-graph-bs-decode",
+        *map(str, graph_sizes),
+        "--cuda-graph-backend-prefill",
+        "disabled",
+    ]
+    if ouro:
+        cmd += [
+            "--ouro-decode-profile",
+            "optimized",
+            "--triton-attention-num-kv-splits",
+            "8",
+        ]
+    else:
+        overrides = {"recurrent_init_mode": "position"}
+        if method == "loopspec":
+            overrides["post_kv_repeats"] = 32
+        cmd += ["--json-model-override-args", json.dumps(overrides)]
+    if method == "loopspec":
+        cmd += [
+            "--speculative-algorithm",
+            "LOOPSPEC",
+            "--speculative-draft-depth",
+            "1" if ouro else "4",
+        ]
+    elif method == "lcs":
+        cmd += ["--speculative-algorithm", "LCS"]
+    elif method == "lcsh-dflash2":
+        cmd += [
+            "--speculative-algorithm",
+            "LCSH",
+            "--lcs-draft-variant",
+            "dflash2",
+            "--speculative-draft-model-path",
+            str(draft),
+        ]
     if method in ("fg-fixed", "fg-cost"):
         from check_assets import paths
 
         target, adapter = paths(model)
-        if target != config.model:
+        if target != path:
             raise ValueError("Wrong adapter target")
         cmd += [
             "--speculative-algorithm",
@@ -318,7 +386,7 @@ def server(directory, job, method, context):
             if "The server is fired up and ready to roll!" in path.read_text(
                 errors="replace"
             ):
-                with previous.http(url, "/get_server_info", timeout=30) as response:
+                with http(url, "/get_server_info", timeout=30) as response:
                     save(directory / "info.json", json.load(response))
                 break
             time.sleep(1)
@@ -391,7 +459,7 @@ def server(directory, job, method, context):
 
 
 @contextmanager
-def engine(directory, job, method, length, capacity):
+def engine(directory, job, method, calibration_prompt, capacity):
     if method not in ("ref-fixed", "ref-cost"):
         with server(directory, job, method, capacity) as run:
             yield run
@@ -409,7 +477,9 @@ def engine(directory, job, method, length, capacity):
     b = job["batch"]
     torch.manual_seed(0)
     with torch.no_grad():
-        ref = Reference(target, draft, b, length, capacity, job["sampling"], mode)
+        ref = Reference(
+            target, draft, b, calibration_prompt, capacity, job["sampling"], mode
+        )
 
         def run(ids, limit, stops):
             if len(ids) != b:
@@ -467,7 +537,12 @@ def measure(job_dir, method):
     if digest(payload) != job["input_sha256"]:
         raise ValueError("Input contract changed")
     cases = json.loads(payload)
-    max_len = max(len(row["input_ids"]) for case in cases for row in case["rows"])
+    if not cases or any(c["dataset"] not in DATASETS or not c["stops"] for c in cases):
+        raise ValueError("Only paper prompts with checkpoint stops can be served")
+    calibration_prompt = max(
+        (row["input_ids"] for case in cases for row in case["rows"]), key=len
+    )
+    max_len = len(calibration_prompt)
     # MT-Bench needs additional room for the AR answer and second question.
     if any(c["dataset"] == "MT-Bench" for c in cases):
         max_len = max(max_len, 2048)
@@ -475,21 +550,8 @@ def measure(job_dir, method):
     if job["model"] == MODELS[2] and cap > 4096:
         raise RuntimeError("Huginn context overflow")
     preflight(directory, job["uuid"], job["env"], main=job["stage"] == "main")
-    if method == "window":
-        subprocess.run(
-            [
-                sys.executable,
-                str(HERE / "test_hybrid.py"),
-                "--cuda",
-                "--checkpoint",
-                str(Path.home() / "models" / (MODELS[0] + "-DFlash2")),
-            ],
-            check=True,
-        )
-        save(directory / "done.json", dict(ok=True))
-        return
     batch = job["batch"]
-    with engine(directory, job, method, max_len, cap) as run:
+    with engine(directory, job, method, calibration_prompt, cap) as run:
         warm = [r["input_ids"] for r in cases[0]["rows"]]
         run(warm, min(32, job["limit"]), set())
         if any(c["dataset"] == "MT-Bench" for c in cases) and method == "ar":

@@ -230,10 +230,8 @@ def watch(args):
         print(
             "input rows",
             n,
-            "real prefixes",
-            len(inputs(MODELS[0], "2K")),
-            "x",
-            len(inputs(MODELS[0], "2K")[0]["input_ids"]),
+            "paper datasets",
+            list(DATASETS),
             "planned",
             len(jobs()),
             len(jobs(True)),

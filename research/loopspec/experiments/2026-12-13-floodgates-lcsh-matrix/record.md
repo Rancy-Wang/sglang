@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 6/10、1B 4/10、1C 10/10、2 6/10（仅脚本及干跑）。测试脚本和运行配置随所属候选计轮。
+任务 2026-12-13-floodgates-lcsh-matrix。仅 loopspec-test，起点与 origin 均为 185f46a0cc32217fbe1b52052f25c53aea4838bb，SGLang v0.5.22 基线 baa9befa381511cd4d56f83980951e5a45fffc6d。未批准晋升。既有未跟踪证据 7 项不纳入提交。参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56，LCS/test 3cc6569878b032365f3e93542e76ec3f3ef10b58，Floodgates/main 351b77a66f18b7e0bd1eee1c651e49345e34fe04，三者只读。独立于 12-04 已用尽预算的训练/导出任务，本次不改训练或旧评测。本记录截至下方最后一节，1A 第 6 轮、1B 第 4 轮、1C 第 11 轮、2 第 6 轮（仅脚本及干跑）。原 10 轮上限经用户明确授权在本窗口取消，保留各阶段累计轮数。测试脚本和运行配置随所属候选计轮。
 
 ## Stage 0 实查（2026-12-13 UTC）
 
@@ -295,3 +295,23 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 本轮四模型短样本原始 AR 共 746 个 token。Raven 的 LoopSpec 和 LCS 各 2/170 精确同分，非零 0，停止一致，分别通过。B=2、4 的全深度 AR 独立重放与原始计时比较，分别 2 个同分和 5 个非零近并列 / 13,286 位置、9 个同分和 4 个非零近并列 / 12,736 位置，bench exit 0。代表集目录 align__Ouro-2.6B-Thinking__2K-MATH-500-HumanEval__2__greedy/full/ar，10-0-0.json 第 2 行位置 43 计时请求中 4420、378 为 22.5、22.375，重放 22.375、22.375。按计时证据计 1 ULP。5-0-1.json 第 2 行位置 58 的 1048、11495 均为 20.75，计精确同分。
 - 旧 621f004f1 两机监控退出码 0，匹配快照 A12 122/122、A13 122/124。实际完成 13 个组，8 个短样本组均通过。5 个 Greedy 对齐组各有未决项，未签发主表。最终全方法摘要 149 行。B16 UUID GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6 的 Fixed 和 Cost 三项均未超接受统计与首差界限。LCSH 在 B=8 MATH-500 和 B=16 两项短输入的整批中位吞吐低于 LCS。B=8 MATH-500 首批 LCSH 行结束事件数为 33、27、29、27、42、33、25、34，最长行解码 1382 ms，活跃行吞吐约 1006 对 844 tok/s，整批仅 736 对 789 tok/s。保留整批门槛不变。B=8 和 B=16 的新版复核仍需完成，尚无结论。
 - 只读分解 621f004f1 的 2K 计时。B8 Fixed 单周期未截断 HTTP 为 144.39 ms，CUDA 草拟+验证 48.37 ms，各行首 token 间隔折算 96.73 ms。B16 分别为 288.53、64.84、229.86 ms。区间有重叠。不能把 prefill 交错或等待尾行的时间直接归为验证算子耗时。
+
+### 1C 10/10 结论与新约束
+
+- 394d5b2d7 的 B=4 Fixed，候选和参考各有两次 2 ULP 首差。A12 GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e，原始计时 AR 已核实。服务 MATH-500 样本索引 15（4-0-0.json、4-0-1.json 行 3）位置 34，35457 与 288 的分数分别 21.875、21.625。官方 MATH-500 索引 6（2-0-1.json 行 2）位置 34，1303 与 253 为 23.0、22.75。官方 HumanEval 索引 5（6-0-1.json 行 1）位置 77，7964 与 354 为 25.0、24.75。均为 0.25，ULP 为 0.125。原生 27/10952、官方 26/10025 非豁免首差虽低于 1%，仍因间隔超限阻断。原生与官方 B=2 Fixed 均在界限内。建议排查短上下文验证的 QK 和 PV 归约次序、批量 GEMM 和独立参考分叉。原 10 轮内未签发主表。
+- 用户取消所有额外长前缀后，11:29:54 北京时间暂停该 SHA 新派工。11:30:13 两台 dispatch.py dry --cycles 2160 --sha 394d5b2d76b8a6f022b989d6d893c71bb88460a8，PID 4055673、1452086，仅成对轮询，日志 ROOT/logs/cohort-change-394d5b2d7-{a12,a13}.log。首次停止检查因未导出 shell 变量 H 提前退出，未发送信号。复核用户、任务、父进程、锁、命令、SHA、UUID 和 cwd 后，仅 pidfd SIGINT A12 该版本含废弃前缀的 4 个 align 子进程 4052113、4053974、4051093、4056403，命令 exit 0。对应任务按取消记失败，不采纳残缺组。未停止真实七集冒烟、分布检验、训练或其他任务。此前结果仅作历史追溯。
+- 用户原话“本窗口不再限制预算”。本窗口后续累计计轮，保留所有历史计数，不改变正确性和效率门槛。
+
+## 1C 第 11 轮计划（修改前，用户已取消本窗口轮数上限）
+
+1. 目的。整个 Stage 1 只使用主表七集，彻底删除额外合成与真实 2048 前缀的构建、调度、加载和验收。
+2. 步骤。隔离新的冻结目录，白名单限制输入、绑定和启动。仅 MATH-500、HumanEval 分五档使用前 16 题，冒烟七集 B1，分布检验仍用 GSM8K B1。删除额外窗口冒烟任务和旧压测模块依赖。官方单行校准用当前最长真实请求。独立算子单元测试仅以小张量验证窗口边界，不接入调度。生产 DFlash2 的滑动窗口、模型维度及 MT-Bench 上下文容量不变。
+3. 范围。本任务 prompts.py、campaign.py、dispatch.py、bench.py、reference.py、report.py、test_dispatch.py、test_hybrid.py 及轻量记录。不改目标模型、算法和只读官方代码。
+4. 标准。输入仅 4×7 份数据及各自契约，旧混合计划不能提交。Stage 1 仍 22 组，主表仍 120 组和 660 个方法点，来源、提示、同卡和准确性门槛不变。
+5. 风险。旧缓存或混合任务误入，新最大长度改变校准耗时。按 SHA 隔离，逐份核对输入哈希，分开保留历史。不同 SHA 不拼表。
+6. 验证。ruff、compileall、test_dispatch.py、test_bench.py、git diff --check，核对服务启动参数、矩阵、方法和输入。提交推送 loopspec-test 后共享空闲 checkout pull --ff-only，重建输入，两机 audit 和 A12 官方算子测试，恢复原生服务短样本及配对。
+
+### 第 11 轮本地验证
+
+- uvx --offline ruff format --isolated、ruff check --isolated --select F,E9、python3 -m compileall -q、git diff --check 均 exit 0。test_dispatch.py -v 12 项通过，含额外数据集拦截与真实样本覆盖，上一轮测试变量 F402 已修复。uv 离线环境 torch、safetensors 下 test_bench.py -v 7 项通过、跳过 1 个待远端的官方用例，test_hybrid.py CPU 通过，均 exit 0。dispatch.py matrix 重新生成与 git diff --exit-code 均 exit 0，主表 120 组未变化。
+- 生产模型宽度和滑动窗口未修改。MT-Bench 留出的第二轮容量没有添加任何测试输入。输入和调度脚本不再引用历史长输入工具。输入改用 ROOT/inputs-paper-v3，不删除旧 SHA 或旧数据。

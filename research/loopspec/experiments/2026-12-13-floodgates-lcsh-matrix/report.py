@@ -262,8 +262,6 @@ def table(sub, binding):
     for method in job["methods"]:
         if read(sub / method / "done.json") != {"ok": True}:
             raise ValueError(method)
-        if method == "window":
-            continue
         if not job["sampling"] and job["stage"] != "main":
             evidence, unresolved = audit_greedy(sub, method)
             save(sub / method / "greedy-audit.json", evidence)

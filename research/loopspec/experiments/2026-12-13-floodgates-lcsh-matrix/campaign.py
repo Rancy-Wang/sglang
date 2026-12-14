@@ -6,7 +6,7 @@ import time
 import sys
 import subprocess
 
-from prompts import FIXTURE_SHA, DATASETS, INPUTS, MODELS, ROOT, STOPS, digest, save
+from prompts import DATASETS, INPUTS, MODELS, ROOT, STOPS, digest, save
 from safety import HOST, fast_env, inventory
 
 HERE = Path(__file__).resolve().parent
@@ -35,6 +35,12 @@ def key(spec):
 
 
 def spec(stage, model, datasets, b, mode):
+    if not datasets or any(ds not in DATASETS for ds in datasets):
+        raise ValueError("Only paper datasets are supported")
+    if stage == "align" and (tuple(datasets) != SCALED or b not in BATCHES):
+        raise ValueError("Alignment requires the two scaled paper datasets")
+    if stage in ("smoke", "law") and b != 1:
+        raise ValueError("Smoke and distribution checks require batch one")
     if stage == "main" and (
         len(datasets) != 1
         or datasets[0] not in DATASETS
@@ -52,8 +58,6 @@ def spec(stage, model, datasets, b, mode):
         ]
     reps, limit = 1, 128
     if stage == "smoke":
-        if model == MODELS[0] and mode == "greedy":
-            m.insert(1, "window")
         limit = 24
     elif stage == "align":
         m = [
@@ -96,9 +100,7 @@ def jobs(main=False):
     smoke = [spec("smoke", m, DATASETS, 1, mode) for m in MODELS for mode in MODES]
     law = [spec("law", m, ["GSM8K"], 1, "sampling") for m in MODELS]
     align = [
-        spec("align", MODELS[0], ["2K", *SCALED], b, mode)
-        for b in BATCHES
-        for mode in MODES
+        spec("align", MODELS[0], SCALED, b, mode) for b in BATCHES for mode in MODES
     ]
     return smoke + law + align
 
@@ -152,20 +154,14 @@ def read(file):
 
 
 def inputs(model, ds):
+    if ds not in DATASETS:
+        raise ValueError("Unknown benchmark dataset")
     folder = INPUTS / model
     if read(folder / "contract.json")["stop_ids"] != STOPS[model]:
         raise ValueError("Stop conditions changed")
     payload = read(folder / (ds + ".json"))
     rows = payload["rows"]
-    if ds == "2K":
-        if (
-            model != MODELS[0]
-            or payload.get("sha256") != FIXTURE_SHA
-            or len(rows) != 4
-            or any(len(r["input_ids"]) != 2048 for r in rows)
-        ):
-            raise ValueError("Wrong 2K fixture")
-    elif len(rows) != DATASETS[ds][2]:
+    if len(rows) != DATASETS[ds][2]:
         raise ValueError("Expected full source split")
     return rows
 
@@ -179,23 +175,19 @@ def split(specification):
     for ds in specification["datasets"]:
         rows = inputs(model, ds)
         if specification["stage"] == "align":
-            # Compare the same 16 real questions at every B. Prefix fixtures
-            # cover all four trajectories, cycling only to fill larger groups.
-            if ds == "2K":
-                rows = [rows[i % len(rows)] for i in range(max(4, b))]
-            else:
-                rows = rows[:16]
-            if len(rows) % b:
+            # The same 16 questions at every size, in source order.
+            rows = rows[:16]
+            if len(rows) != 16 or len(rows) % b:
                 raise ValueError("Partial alignment cohort")
         elif specification["stage"] != "main":
-            rows = rows[:b] if ds != "2K" else [rows[i % len(rows)] for i in range(b)]
+            rows = rows[:b]
         for offset in range(0, len(rows), b):
             chosen = rows[offset : offset + b]
             cohorts.setdefault(len(chosen), []).append(
                 dict(
                     dataset=ds,
                     start=offset,
-                    stops=[] if ds == "2K" else STOPS[model],
+                    stops=STOPS[model],
                     rows=chosen,
                 )
             )
