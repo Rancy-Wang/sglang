@@ -39,6 +39,29 @@ def handle_loopvq_compatibility(server_args: Any) -> None:
     profile = getattr(cfg, "ouro_decode_profile", "hf_reference")
     if profile not in ("hf_reference", "optimized"):
         raise ValueError("Unknown Ouro decode profile.")
+    if getattr(cfg, "ouro_fused_sandwich", False):
+        if (
+            profile != "optimized"
+            or not cfg.device.startswith("cuda")
+            or cfg.tp_size != 1
+            or cfg.loopvq_codebook_dir
+            or cfg.enable_lora
+            or cfg.quantization
+        ):
+            raise ValueError(
+                "Fused Ouro sandwich requires optimized CUDA TP1 without "
+                "LoopVQ, serving LoRA or quantization."
+            )
+        hf = model_config_of(cfg).hf_config
+        if (
+            hf.hidden_size != 2048
+            or hf.num_attention_heads != 16
+            or hf.num_key_value_heads != 16
+            or getattr(hf, "head_dim", 128) != 128
+            or hf.rope_scaling
+            or hf.hidden_act != "silu"
+        ):
+            raise ValueError("Fused Ouro sandwich requires 16x128 MHA and SiLU.")
     if profile == "optimized":
         hf = model_config_of(cfg).hf_config
         if "OuroForCausalLM" not in hf.architectures:

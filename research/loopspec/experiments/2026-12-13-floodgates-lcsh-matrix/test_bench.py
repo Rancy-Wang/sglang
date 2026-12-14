@@ -55,6 +55,7 @@ class Contract(unittest.TestCase):
                 for method in ["ar", "loopspec", "lcs", "fg-fixed", "fg-cost"]:
                     cmd = service_command(model, method, 12345, 4, 768, 323)
                     assert ("--enable-fp32-lm-head" in cmd) == model.startswith("Ouro")
+                    assert ("--ouro-fused-sandwich" in cmd) == model.startswith("Ouro")
                     if method.startswith("fg-"):
                         self.assertEqual(
                             cmd[cmd.index("--floodgates-calibration-length") + 1], "323"

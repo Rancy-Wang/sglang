@@ -27,6 +27,14 @@ from sglang.srt.utils import add_prefix
 from sglang.srt.utils.recurrent_trace import span
 
 
+def _fused_ops():
+    if getattr(get_model(), "ouro_fused_sandwich", False):
+        from sglang.kernels.ops.layernorm import ouro
+
+        return ouro
+    return None
+
+
 def _norm(config):
     # HF Ouro rounds normalized activations before multiplying by the weight.
     return RMSNorm(
@@ -43,11 +51,12 @@ class OuroRotaryEmbedding(nn.Module):
     def __init__(self, rotary):
         super().__init__()
         self.rotary = rotary
+        self.fused_ops = _fused_ops()
         self.optimized = get_model().ouro_decode_profile == "optimized"
         self.decode_key_scratch = {}
 
     def decode(self, positions, query, key, preserve_key):
-        if not self.optimized:
+        if self.fused_ops or not self.optimized:
             return self.forward(positions, query, key)
         if preserve_key:
             # The fused op writes both outputs. LoopVQ stores unrotated K.
@@ -60,6 +69,10 @@ class OuroRotaryEmbedding(nn.Module):
         return self.rotary(positions, query, key)
 
     def forward(self, positions, query, key):
+        if self.fused_ops:
+            return self.fused_ops.rope(
+                positions, query, key, self.rotary.cos_sin_cache
+            )
         # The native torch path casts cos/sin and each product to input dtype.
         # CUDA's generic fused RoPE instead keeps the cache/products in FP32.
         return self.rotary.forward_native(positions, query, key)
@@ -68,12 +81,22 @@ class OuroRotaryEmbedding(nn.Module):
 class OuroMLP(LlamaMLP):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fused_ops = _fused_ops()
         self.optimized = get_model().ouro_decode_profile == "optimized"
+
+    def activate(self, gate_up):
+        if self.fused_ops:
+            return self.fused_ops.silu_mul(gate_up)
+        return self.act_fn(gate_up)
 
     def forward(self, hidden, forward_batch=None):
         gate_up, _ = self.gate_up_proj(hidden)
-        if self.optimized and forward_batch is not None and forward_batch.forward_mode.is_decode_or_idle():
-            return self.down_proj(self.act_fn(gate_up))[0]
+        if self.fused_ops or (
+            self.optimized
+            and forward_batch is not None
+            and forward_batch.forward_mode.is_decode_or_idle()
+        ):
+            return self.down_proj(self.activate(gate_up))[0]
         gate, up = gate_up.chunk(2, dim=-1)
         # HF rounds SiLU to BF16 before multiplying by up. Neither fused
         # SiLU-and-mul nor dual-GEMM preserves that intermediate rounding.
@@ -110,7 +133,7 @@ class OuroAttention(LlamaAttention):
         )
 
         for attention in self.attn:
-            attention.ouro_bf16_rounding = True
+            attention.ouro_bf16_rounding = self.rotary_emb.fused_ops is None
 
     def forward(self, positions, hidden_states, forward_batch, depth):
         pool = get_token_to_kv_pool()
@@ -167,14 +190,40 @@ class OuroDecoderLayer(nn.Module):
         self.input_layernorm_2 = _norm(config)
         self.post_attention_layernorm = _norm(config)
         self.post_attention_layernorm_2 = _norm(config)
+        self.fused_ops = _fused_ops()
+        self.eps = config.rms_norm_eps
+
+    def prepare_attention(self, hidden):
+        if self.fused_ops:
+            return self.fused_ops.sandwich(
+                hidden, self.eps, pre=self.input_layernorm.weight
+            )[1]
+        return self.input_layernorm(hidden)
+
+    def prepare_mlp(self, hidden, attention):
+        if self.fused_ops:
+            return self.fused_ops.sandwich(
+                hidden, self.eps, branch=attention,
+                post=self.input_layernorm_2.weight,
+                pre=self.post_attention_layernorm.weight,
+            )
+        hidden = hidden + self.input_layernorm_2(attention)
+        return hidden, self.post_attention_layernorm(hidden)
+
+    def finish_mlp(self, hidden, mlp):
+        if self.fused_ops:
+            return self.fused_ops.sandwich(
+                hidden, self.eps, branch=mlp,
+                post=self.post_attention_layernorm_2.weight,
+            )[0]
+        return hidden + self.post_attention_layernorm_2(mlp)
 
     def forward(self, positions, hidden, forward_batch, depth):
         attention = self.self_attn(
-            positions, self.input_layernorm(hidden), forward_batch, depth
+            positions, self.prepare_attention(hidden), forward_batch, depth
         )
-        hidden = hidden + self.input_layernorm_2(attention)
-        mlp = self.mlp(self.post_attention_layernorm(hidden), forward_batch)
-        return hidden + self.post_attention_layernorm_2(mlp)
+        hidden, normalized = self.prepare_mlp(hidden, attention)
+        return self.finish_mlp(hidden, self.mlp(normalized, forward_batch))
 
 
 class OuroModel(nn.Module):
@@ -262,7 +311,7 @@ class OuroModel(nn.Module):
         if getattr(get_token_to_kv_pool(), "specvq_enabled", False):
             raise ValueError("SpecVQ requires one full mixed Timeline core view")
         for layer in self.layers:
-            normalized = layer.input_layernorm(hidden)
+            normalized = layer.prepare_attention(hidden)
             q, k, v = layer.self_attn.forward_prepare_native(positions, normalized)
             parts = []
             for depth, start, end, batch, backend in groups:
@@ -274,9 +323,8 @@ class OuroModel(nn.Module):
                     )
             joined = parts[0] if len(parts) == 1 else torch.cat(parts, dim=0)
             attention = layer.self_attn.o_proj(joined)[0]
-            hidden = hidden + layer.input_layernorm_2(attention)
-            mlp = layer.mlp(layer.post_attention_layernorm(hidden))
-            hidden = hidden + layer.post_attention_layernorm_2(mlp)
+            hidden, normalized = layer.prepare_mlp(hidden, attention)
+            hidden = layer.finish_mlp(hidden, layer.mlp(normalized))
         return self.norm(hidden)
 
 

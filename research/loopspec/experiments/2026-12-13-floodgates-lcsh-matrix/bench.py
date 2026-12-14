@@ -278,6 +278,7 @@ def service_command(model, method, port, batch, context, calibration_length=None
             # CUDA BF16 operands with an FP32 output. Avoid collapsing
             # neighboring candidate scores before the top-p threshold.
             "--enable-fp32-lm-head",
+            "--ouro-fused-sandwich",
             "--ouro-decode-profile",
             "optimized",
             "--triton-attention-num-kv-splits",

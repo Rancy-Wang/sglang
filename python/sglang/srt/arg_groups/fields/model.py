@@ -252,6 +252,11 @@ class Model(msgspec.Struct):
             choices=["hf_reference", "optimized"],
         ),
     ] = "hf_reference"
+    ouro_fused_sandwich: A[
+        bool,
+        "Use fused BF16 sandwich norms, RoPE and SiLU with optimized Ouro "
+        "and standard Triton prefill attention on a single CUDA device.",
+    ] = False
     qsa_indexer_dtype: A[
         str,
         Arg(

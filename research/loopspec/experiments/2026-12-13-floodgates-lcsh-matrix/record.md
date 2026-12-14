@@ -377,3 +377,16 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 12:17:32 核实 203016a32 已在两机同时接管后给 3466201c6 写入 pause，仅停止继续派发。原有 B2 和 2.6B law 自然完成，A12 与 A13 的进程分别 249/251 和 249/254 双端采样，均 exit 0。最后一组完结后的最终快照为 17/22，12 通过，5 未通过；Greedy B2 通过，LCSH 整批中位吞吐比 LCS 提高 19.8% 和 10.6%。2.6B 分布检验最小 p 为 0.058，包含 B1 原生官方 Sampling 及 Cost 的扩展参考。旧调度因 1.4B 分布失败未派五个 Sampling 对齐组。Git 保存 138 行方法表和 402 行逐集表（SHA256 23d3a4cbf8b719c256f77f03aa4570e7999030fd598879e5b766420c192411b6）。203016a32 独立的首四组 154 行 SHA256 7308b9ec7ebdb801fc25dcb77840dac320f63b95071244a2c1f010ff80a1bd79，逐组均通过；见 RESULTS.md。
 - 第 14 轮诊断提交 659fec17fcf65c13d0cf06221dbe0a6e5756b29e，git commit、push、ls-remote exit 0。两端 3466201c6 均已退出，无组锁且 Git 工作树干净，再由 A12 在 /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper 执行 pull --ff-only origin loopspec-test，exit 0。两机 HEAD 核对一致。两端 dispatch.py audit 通过，12:20:14、12:20:20 两端分别启动 dispatch.py profile --cycles 2160 --sha 659fec17fcf65c13d0cf06221dbe0a6e5756b29e，启动命令 exit 0。PID 4170818、1616708，日志 ROOT/logs/profile-659fec17f-{a12,a13}.log，未占用已锁定的验收 GPU。
+
+- 12:28 北京时间，203016a32 完成并通过全部 8 组冒烟。1.4B 的相同前六个生成词后，AR、LoopSpec、LCS、Fixed 在 128 次采样中各有 38、47、40、43 次命中 38615。659fec17f 的 B1 诊断正常，AR、原生 Fixed 归一化内核分别占 12.4%、11.5%。只读核对官方 engine_batch.py、fused_gemm.py 和 SGLang models/ouro.py。官方批量内核将四个 sandwich norm 的乘权和分支相加保留在 FP32，逐支写回 BF16，循环末 norm 仍按 HF 舍入。SGLang 现有层内归一化先将标准化值转 BF16，随后还会物化乘权分支。
+
+## 1A 第 8 轮、1C 第 15 轮、2 第 8 轮（仅脚本，本窗口不限轮，修改前）
+
+1. 目的。减小官方批量引擎与共享 Ouro target 的舍入差及归一化开销，对先前官方 B2、B4 的首差做端到端复核。
+2. 步骤。增加显式可选的高速 BF16 路径。分支归一化后在 FP32 完成加法再落 BF16，同时准备下一投影输入。保留循环末 HF norm，使用 BF16 相位、FP32 旋转与分步 SiLU 舍入，复用常规 Triton Paged Attention 和所有 target 投影。所有 Ouro AR 和加速方法统一开启，草拟用同一层接口，保留默认行为与非 Ouro 配置。
+3. 范围。sglang/kernels/ops 中新增 Triton 算子，srt/models/ouro.py、speculative/floodgates/proposal.py、arg_groups/fields/model.py 与 kv_cache_hook.py，实验 bench.py 和相应测试。不改官方、训练文件、请求集、判断阈值、任何计时边界。
+4. 标准。新参数仅支持兼容的 optimized BF16，保留四圈、深度隔离 KV 和 DFlash2 层末特征。核验 AR 与各算法同配置、同机同 UUID；精确同分单列，其他首差不超过 1% 和 1 ULP 且停止一致；采样分布、官方长度/接受率和 HTTP 速度门槛照旧。22 组同 SHA 全过前禁止启动主表。
+5. 风险。标准快速注意力、GEMM 分块和 B1 官方独立内核仍可能导致数值分歧。新内核可能影响输出统计、小批量延迟或图捕获。保留旧版本原始数据并独立复测，遇到回退记录具体位置。
+6. 验证。本地 ruff、compileall、test_bench.py、test_dispatch.py 和 diff 检查。经 Git 推送并在空闲工作树 pull 后进行无卡 Triton 解释器数值测试、sm80 编译、ServerArgs CLI、dispatch.py audit 和 paper-check。A12/A13 实时配对监控后按新提交独立跑 stage1，仅使用 7 个任务数据集。
+
+- 第 15 轮本地 ruff --isolated --select F,E9、compileall、test_dispatch.py（15 项）、test_bench.py（10 项通过，远端官方项跳过）、dispatch.py matrix、git diff --exit-code -- matrix-status.csv、git diff --check 全部 exit 0。Triton 解释器测试会先探测 CPU 转 BF16 是否为截断，按该转换核对三类归一化、SiLU 与分列 Q/K，仅验证索引及运算顺序，CUDA 舍入另以服务结果检验。203016a32 新增 1.4B law 通过，Cost 同样命中 43 次。

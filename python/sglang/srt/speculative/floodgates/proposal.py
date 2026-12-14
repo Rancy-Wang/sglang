@@ -80,14 +80,14 @@ class Proposal:
                 target.model.layers, self.projections, strict=True
             ):
                 a = block.self_attn
-                packed = linear(block.input_layernorm(hidden), qkv)
+                packed = linear(block.prepare_attention(hidden), qkv)
                 q, k, v = packed.split([a.q_size, a.kv_size, a.kv_size], dim=-1)
                 q, k = a.rotary_emb.decode(fb.positions, q, k, preserve_key=False)
                 output = attention(q, k, v, a.attn[depth])
-                hidden = hidden + block.input_layernorm_2(linear(output, o))
-                gate_up = linear(block.post_attention_layernorm(hidden), gu)
-                hidden = hidden + block.post_attention_layernorm_2(
-                    linear(block.mlp.act_fn(gate_up), down)
+                hidden, normalized = block.prepare_mlp(hidden, linear(output, o))
+                gate_up = linear(normalized, gu)
+                hidden = block.finish_mlp(
+                    hidden, linear(block.mlp.activate(gate_up), down)
                 )
             hidden = target.model.norm(hidden)
         else:
