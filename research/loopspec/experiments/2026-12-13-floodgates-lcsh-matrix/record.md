@@ -751,3 +751,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。双机校验通过，30 个原组共 60 个新增方法点，保持两模式和原批量。只允许相同 host、UUID、原输入与目标，完整 AR 及 LCS 之前不记补测成功。
 5. 风险。拒绝变更或未训完的权重、缺少原始 AR 的比值和跨设备拼接。冻结账本内的 pending DFlash2 training 是封版时状态，新增资格单独标注，避免改写已有 660 个点及防重跑约束。
 6. 验证。ruff、compileall、unittest 及 git diff --check，远端在 A12/A13 脱离 GPU 的进程检查清单、原组绑定、/generate 参数与输出状态。保留同卡控制器和现有监控。
+
+- 21/10 提交 ed3095adda91939ba1e3d3fc8b775aa3610e6953，ruff、compileall、19 项本地测试、diff、push、NFS 运维副本 pull --ff-only exit 0。两机运行 python -m unittest test_paper_ouro14 后执行 paper_ouro14.py --write，A13 exit 0（29 组待绑定，1 组待 AR），A12 临时文件相同字节数快速覆盖反例失败，测试 exit 1，未执行写入。元数据缓存不可靠，尚不启用补测。真实权重全程只读。
+
+## Stage 2 运维第 22 轮（22/10，本窗口不限轮）
+
+1. 目的。防止同尺寸、时间戳相同的文件改写沿用旧摘要。
+2. 步骤。移除元数据索引缓存，每次从文件流计算 SHA256 并核对前后文件标识与时间。
+3. 范围。仅 paper_ouro14.py 校验逻辑，原有反例及准入标准不变。
+4. 标准。两机等长替换反例必须被拒，正式文件通过，全量 30 组原始状态落盘。
+5. 风险。多次读取权重仅在准备和启动时发生，计时区间不变。
+6. 验证。重跑 21/10 的全部命令，检查 NFS 产物及原监控，双机均验证后再推进新增方法。

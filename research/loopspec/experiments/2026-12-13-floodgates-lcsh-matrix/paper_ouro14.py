@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 from collections import Counter
-from functools import lru_cache
 from pathlib import Path
 
 from campaign import jobs, key, read
@@ -21,16 +20,18 @@ TARGET = "6730581fd366f6d1689728c61637520228385cdfc17c0b24f19aa840b00565fb"
 EXTRA = PAPER / ("ouro14-dflash2-" + WEIGHT[:12])
 
 
-@lru_cache(maxsize=64)
-def _sha(path, inode, size, modified, changed):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
 def checksum(path):
     tag = path.stat()
-    value = _sha(path, tag.st_ino, tag.st_size, tag.st_mtime_ns, tag.st_ctime_ns)
-    if tag.st_ctime_ns != path.stat().st_ctime_ns:
+    with path.open("rb") as stream:
+        value = hashlib.file_digest(stream, "sha256").hexdigest()
+    end = path.stat()
+    if (
+        tag.st_ino != end.st_ino
+        or tag.st_dev != end.st_dev
+        or tag.st_size != end.st_size
+        or tag.st_mtime_ns != end.st_mtime_ns
+        or tag.st_ctime_ns != end.st_ctime_ns
+    ):
         raise ValueError("Changed during verification")
     return value
 
