@@ -408,3 +408,18 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。本地 ruff、compileall、test_dispatch.py、test_bench.py、git diff --check 和单行运行时代码差异。commit/push、远端空闲 checkout pull、双机 audit、NFS paper-check。dispatch.py stage1 最小冒烟、report.py --check 与 --reviewed-digest，之后双端 dispatch.py main，按实际进度更新 NFS 和 Git 轻量账本。
 
 - 本地 ruff format/check --isolated --select F,E9、compileall、git diff --check、test_dispatch.py 16 项、test_bench.py 10 项通过及远端官方项本地跳过、dispatch.py matrix 与原 120 组账本 diff 均 exit 0。测试覆盖 32/33 MiB、9/10 MiB、计算及图形进程、摘要篡改、2 ULP 审计和 660 方法点。git diff --numstat d587dccda -- python 仅 triton_backend.py 1 加 1 删。双端旧监控均已退出，UUID 锁已释放。复核两端 findmnt 为 s1-ib:/data_raid5/NFS/home nfs4。
+
+### 封版部署及旧验收截止
+
+- 封版实验提交 f4df24412d13df3fed18efb5ce4325cfb342a71f。本地 commit、push origin HEAD:refs/heads/loopspec-test、ls-remote、A12 共享空闲树 git pull --ff-only origin loopspec-test 均 exit 0。A13 复核同一 HEAD。两个旧版双机 watcher 均 exit 0，最终 A12/A13 上 203016a32 匹配 232/232、232/234 次，d587dccda 匹配 51/52、51/51 次。停止信号只发给已经经由 pidfd 核验的本任务 bench.py，4 个中止记录没有作为完整验收点。
+- 203016a32 截止后完整 16 组，按旧门槛 12 组通过。四模型七集双模式冒烟全部通过，四模型独立 Sampling 128 次检验均通过，最小 p=0.029。Greedy 20 个 Fixed/Cost 配对点同卡 HTTP 整批加速 1.760 至 3.560 倍，相对官方长度差 −2.814% 到 +1.070%，接受率差 −1.723 至 +4.776 个百分点。B16 在完成 FG 之后取消未完的 LCS。134 行方法汇总及 388 行完整组逐数据集表，后者 SHA256 9e0947e72cf7365c49754c713e5175abef55339318daf1ad760a0fe381d43c26。d587dccda 的四组 Greedy 冒烟通过，154 行逐集表 SHA256 46038645bdff3d293da0b670f6f62e37bfb31d951df740825d8e36c2a7ba4826。
+- 新提交 A12、A13 分别执行 dispatch.py audit --sha f4df24412… 均 exit 0。36416 行，5 组最小检查和 120 组正式计划。A12 test_bench.py --official -v 全部 11 项通过，dispatch.py paper-check --sha f4df24412… exit 0。12:48:29/32 北京时间两端启动 dispatch.py stage1 --cycles 2160 --sha f4df24412…，启动 exit 0，PID 39787/1716271，日志 ROOT/logs/release-f4df24412-{a12,a13}.log。12:48:53 实时核实 A13 GPU 1（GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02）显存 10 MiB、0%、persistence Enabled、display Disabled、compute-apps 无该卡、pmon 1 - -，已进入可派集合。五组由 A12 先取得原子组锁。
+
+## Stage 2 第 10 轮（只做运行管理，封版工作树和实测 SHA 不动，修改前）
+
+1. 目的。A13 的 9–11 MiB、0%、无进程快照真实存在，但出现其他应用在领取后的模型导入阶段接入同卡。防止竞争、避免仅因暂不可用永久丢失组。
+2. 步骤。沿用 f4df24412 原有双端十秒配对、锁与 --retry。另从空闲的独立工作树运行监控，只有在新进程与本任务有冲突时，才经 PID 文件描述符向本任务的 bench.py 请求中断，交给既有清理路径。只重排可确认的空闲检查失败和本任务因竞争让卡的请求，保留失败记录、已完成的请求、主机和 UUID，不能放宽任何准入条件。
+3. 范围。仅在实验目录加入独立 watch_claims.py 和回归测试。运行 checkout /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper 固定 f4df24412，不 pull，不更改服务、内核、启动参数、请求、计时和主表脚本。监控从 /homes/ruoxi07/repo/sglang-fg-01a26ffa 经 Git 同步，使用同一封版账本。
+4. 标准。任何未核实的 PID 均不触碰；未确认是显卡竞争的错误原样报告；重试必须由封版控制器重新通过双端实时检查和同 UUID 原子锁。不把正在运行的组或部分 AR 计作完成。
+5. 风险。其他进程在探测后启动、PID 回收、NFS 可见性延迟、同用户其他项目、启动期间无服务子进程。核对命令、父进程、UID、启动记录、绑定、CUDA_VISIBLE_DEVICES 与进程组。只向核准的本次 bench.py 发送 SIGINT，保留原始证据。
+6. 验证。离线模拟非本项目、进程消失、冲突和未决错误。本地 ruff、compileall、单测、Git 边界核查后从空闲副本部署。先查看候选判定，再监控 A12/A13 日志、每组状态、全量账本和 NFS 结果，不改 f4df24412。
