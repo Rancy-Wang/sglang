@@ -6,7 +6,7 @@
 - 状态：阻塞（Phase 1 无卡准备与全部 CPU/分词器/W&B 鉴权门禁已通过；Phase 2 GPU 门禁与 8 卡正式训练等待 A10 释放）
 - 代码基线 SHA、参考 LoopSpec SHA：上游 SGLang `v0.5.22` (`baa9befa381511cd4d56f83980951e5a45fffc6d`)；任务起始 `HEAD=185f46a0cc32217fbe1b52052f25c53aea4838bb`；当前实现提交 `0d3beff579221f339e130d2f52ed006e69e35f07`；参考 SpecForge SHA `f13a31bf0f0209c0c06a7b8928b3d126ae879156`
 - 分支：`loopspec-test`
-- 已用轮次：`2/10`
+- 已用轮次：`3/10`
 - 用户新增预算或正式分支批准：无（仅使用 `loopspec-test`）
 
 ## 修改前计划
@@ -77,5 +77,16 @@
   - 在 `train_epoch.py` 支持 `{'a10', 'a11'}` 8 卡正式校验、跨机 NFS checkpoint 目录同步及 `two_node_ib_nccl` 门禁检查；
   - 新增 `run_a10_a11_8gpu.sh` 严格隔离并检验 `A10` GPU `0–3` 与 `A11` GPU `4–7`，在各自专属 `tmux` 会话中以 `--nnodes=2 --nproc_per_node=4` 启动训练与训后导出。
 - 所选实验机、账户、跳转方式、跳过高优先级机器的原因：`A10`（GPU `0–3`）+ `A11`（GPU `4–7`），均经 `X5` 持久 ControlMaster 访问；按机内空闲四卡拼接零冲突 8 卡。
-- 本地提交 SHA / origin SHA / 所选实验机 SHA：待推送后记录。
-- 验证结论：进行中（待本地测试、同步、运行 4 项 GPU 门禁并在双机 `tmux` 启动全量训练）。
+- 本地提交 SHA / origin SHA / 所选实验机 SHA：Round 2 提交 `c45e1c4a8d7db22b580b0cc41aefb92abc7437e0`（两端同步一致）。
+- 命令与退出码：
+  - `preflight.py target --gpu 0 --output "$D2_ROOT/evidence/r2-target"` -> exit `0`（`transport_exact=true`, `embedding_exact=true`, `head_exact=true`, `layer_hook_exact=true`, `layer_calls={1:4, 6:4, 11:4, 16:4, 21:4}`, `capture_logits_unchanged=true`, `smoke_loss=12.718872`, `specforge export --converter sglang` 通过）
+  - `preflight.py serving --gpu 0` -> exit `1`（`ouro-reference-fixture.json` 的 `input_ids` 为按长度索引的字典 `{'2048': [...], '4096': [...]}`，`load_first_fixture_prompt` 直接下标 `0` 触发 `KeyError: 0`）。
+- 验证结论：部分通过（Target 5-tap/export 门禁通过；Serving 门禁因 fixture schema 解析失败）
+- 下一步：进入第 `3/10` 轮，修复 `preflight.py` 中 `load_first_fixture_prompt` 对字典键 `str(length)` 的解析并复测 Gate 2–4。
+
+---
+
+- 轮次：3/10
+- 修改前证据与假设：`r2-target` 已通过 24×4 5-tap 逐位对齐与 `specforge export --converter sglang`；`ouro-reference-fixture.json` 现场核验 `input_ids` 为 `{'2048': list[4], '4096': list[4]}`。
+- 具体修改：`preflight.py` 的 `load_first_fixture_prompt` 支持按 `str(length)` 读取字典并去除 `float(result.loss)` detach 告警。
+- 验证结论：进行中。

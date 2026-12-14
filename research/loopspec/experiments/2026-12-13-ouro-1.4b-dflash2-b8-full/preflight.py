@@ -55,7 +55,9 @@ def verify_tokenizer_parity():
 def load_first_fixture_prompt(length=2048):
     assert sha(FIXTURE_PATH) == FIXTURE_SHA
     data = json.loads(Path(FIXTURE_PATH).read_text())
-    seq = data['input_ids'][0] if isinstance(data['input_ids'][0], list) else data['input_ids']
+    inp = data['input_ids']
+    seqs = inp[str(length)] if isinstance(inp, dict) else inp
+    seq = seqs[0] if isinstance(seqs[0], list) else seqs
     assert len(seq) >= length
     return seq[:length]
 
@@ -257,7 +259,7 @@ def main():
                 'layer_hook_exact': reference['hook_exact'], 'layer_calls': reference['calls'],
                 'capture_logits_unchanged': reference['capture_logits_unchanged'], 'taps': TAPS,
                 'physical_layers': PHYSICAL_LAYERS, 'total_ut_steps': 4,
-                'input_ids': ids, 'smoke_loss': float(result.loss), 'export_command': command,
+                'input_ids': ids, 'smoke_loss': float(result.loss.detach()), 'export_command': command,
                 'artifacts': {str(f.relative_to(a.output)): sha(f) for d in ['canonical', 'serving'] for f in (a.output / d).iterdir() if f.is_file()},
             }
             save(a.output / 'target.json', report)
