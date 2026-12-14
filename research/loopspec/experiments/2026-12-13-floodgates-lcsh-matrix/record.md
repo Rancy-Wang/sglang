@@ -616,3 +616,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，16 组执行中或等待原卡，2 组处于中断状态，96 组待领取。共 65/660 个完整方法点，包含结算组的 42 个，另有 16 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 10 组，结算 0 组，累计派发 534 次，竞争告警 506 次，自动恢复 508 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c72f2d3d8eea74fd1b2b5b97372342dedd06658c89c0746dfa6525c3643ce10d`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `1268c151f1f8ac86b1f6cae1f787c6a94c44aff38c3a8ed8e39ec2e55582cda2`。
+
+- 18:34 继续核验。额外恢复日志 rearm-main__*.log 共 21 份，均有冻结版环境校验。A12 早先 2 次，A13 MATH-500 Greedy B=8、16 各 8、11 次。A13 从 17:36 至 18:33 的 17 次补充恢复均由已核验的中断记录进入原调度 --retry，exit 0。主表仍以结果和行数为准。A13 HumanEval B=1 Greedy 的 LoopSpec 已完成，整方法共 65 项。
+
+## Stage 2 运维第 18 轮（18/10，本窗口不限轮）
+1. 目的。消除启动时因让卡获得 exit 1 造成的待恢复间隔。既有 watch_claims 已处理 -2 和预检占用，保持运行。
+2. 步骤。仅补充处理原监控不接管的 exit 1 键盘中断。交叉核验 failed、binding、launch、exit、yield、具体服务器启动栈、原主机和 UUID，已结算、持锁、非中断或证据不完整时跳过。只调用原 dispatch.py main --retry。
+3. 范围。新增 paper_rearm.py 及 test_paper_rearm.py。仅运维目录拉取，独立日志，不修改原调度、已运行的任何监控或计时方法。
+4. 标准。两机控制器、监控及数据通道不中断。不发送进程信号，不重写原始请求，不改组绑定。普通错误不恢复。
+5. 风险。竞争重复恢复、旧日志误匹配、异常掩盖。按精确文件名、PID、时间和返回码限制，重试由原组独占锁保护，非零退出保留并提示。
+6. 验证。模拟缺失证据、普通异常、错误 PID、过期及异卡。ruff、compileall、单测、git diff。历史中断只读重放后在 A12/A13 检查实际进程、恢复日志和 NFS 发布状态。
