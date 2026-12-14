@@ -101,4 +101,13 @@
 - 轮次：4/10
 - 修改前证据与假设：Gate 1–3 全部通过；`--rdzv_backend=static --master_addr=10.0.1.170 --master_port=<port>` 在 `A10`+`A11` 已验证连通 `ibp169s0f1` / `mlx5_1`。
 - 具体修改：`run_a10_a11_8gpu.sh` 将 `torchrun` rendezvous 参数改为 `--rdzv_backend=static --master_addr=10.0.1.170 --master_port="$rdzv_port"`。
-- 验证结论：进行中。
+- 验证结论：
+  - Gate 4a（`r4-smoke-s2`：`A10` GPU 0–3 + `A11` GPU 4–7，`D2_RDZV_PORT=29672`）：双机 exit `0`，step 1 `loss=11.529515`、step 2 `loss=11.437072`（`step_seconds=2.2929`），已保存 `step-0000002`（`canonical/`、`model.pt`、`rank0..7.pt`）。
+  - Gate 4b（`r4-smoke-s8`：从 `r4-smoke-s2/step-0000002` `--resume` 至 step 8，`D2_RDZV_PORT=29673`）：双机 exit `0`，`resume-check.json` `passed: true`（`consumed_samples=128`，`weight_tensor_sha256=70a04f496f914510d8b4a9523d43d0269776cb2a1313e77463c778d072157f20`），`outcome.json` `step=8, consumed_samples=512`；热态 steps 4–8 均步耗时 `2.7782 s/step`。
+  - 正式门禁文件：`/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/evidence/a10-a11-8gpu-full-gates.json` 已校验全部 6 项门禁为 `true`（`sglang_sha=e4f6bb48b57efef32573b1de6db474f78fa9cbb0`，`specforge_sha=f13a31bf0f0209c0c06a7b8928b3d126ae879156`）。
+  - 正式 1-epoch 全量训练已于各自持久 `tmux` 启动：
+    - `A10`（GPUs `0,1,2,3`，未触及 `ruitaol` GPUs `4–7`）：`tmux` 会话 `ouro-1_4b-dflash2-train-a10`，命令 `D2_RDZV_PORT=29675 bash /homes/ruoxi07/repo/sglang-ouro14b-dflash2/research/loopspec/experiments/2026-12-13-ouro-1.4b-dflash2-b8-full/run_a10_a11_8gpu.sh full full-epoch1-a10-a11-wandb a10`，日志 `/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/logs/full-epoch1-a10-a11-wandb-a10.log`。
+    - `A11`（GPUs `4,5,6,7`，与 `ruoxi07` 常驻 `retriever.py` 2,445 MiB 共存、显存余量 >57 GiB，未触及 `ruitaol` GPUs `0–3`）：`tmux` 会话 `ouro-1_4b-dflash2-train-a11`，命令 `D2_RDZV_PORT=29675 bash /homes/ruoxi07/repo/sglang-ouro14b-dflash2/research/loopspec/experiments/2026-12-13-ouro-1.4b-dflash2-b8-full/run_a10_a11_8gpu.sh full full-epoch1-a10-a11-wandb a11`，日志 `/homes/ruoxi07/experiments/loopspec/2026-12-13-ouro-1.4b-dflash2-b8-full/logs/full-epoch1-a10-a11-wandb-a11.log`。
+    - 实测启动监控：已运行至 step `24 / 13961`（`consumed_samples=1536`，`loss=8.4082`，`ce_loss=7.6383`，`acc=0.0425`），steps 2–24 热态均步耗时 `2.6745 s/step`（`23.93 samples/s`，预估剩余耗时约 `10.35 h`）；A10 GPUs 0–3 显存占用 `21,505–21,959 MiB`（95–100% util），A11 GPUs 4–7 显存占用 `23,726–24,828 MiB`（100% util）。
+    - W&B 在线运行：`https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-1.4b-thinking-dflash2/runs/2d3d9de1`（`wandb_run_id=2d3d9de1`，`status=online`）。
+    - 下一步：等待 Epoch 1 完成（`13961` steps）后执行 `export_epoch.py` 导出 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2` 并完成 SGLang 评测。
