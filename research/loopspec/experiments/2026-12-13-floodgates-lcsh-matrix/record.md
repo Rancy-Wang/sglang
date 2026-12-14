@@ -315,3 +315,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - uvx --offline ruff format --isolated、ruff check --isolated --select F,E9、python3 -m compileall -q、git diff --check 均 exit 0。test_dispatch.py -v 12 项通过，含额外数据集拦截与真实样本覆盖，上一轮测试变量 F402 已修复。uv 离线环境 torch、safetensors 下 test_bench.py -v 7 项通过、跳过 1 个待远端的官方用例，test_hybrid.py CPU 通过，均 exit 0。dispatch.py matrix 重新生成与 git diff --exit-code 均 exit 0，主表 120 组未变化。
 - 生产模型宽度和滑动窗口未修改。MT-Bench 留出的第二轮容量没有添加任何测试输入。输入和调度脚本不再引用历史长输入工具。输入改用 ROOT/inputs-paper-v3，不删除旧 SHA 或旧数据。
+
+### 1C 第 11 轮远端验证与派工
+
+- 实验提交 3466201c6b0a5ed9eaee4e1a11bb4a16f7c2918e。git commit、push、ls-remote、A12 共享空闲 checkout /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper 的 pull --ff-only origin loopspec-test 均 exit 0。A13 核实同一 HEAD。A12 离线 prompts.py、两机 dispatch.py audit、A12 paper-check 和 test_bench.py --official -v（8 项）均 exit 0。ROOT/logs 下 inputs-3466201c6、audit-3466201c6-{a12,a13}、official-3466201c6、paper-3466201c6 各有 .log 和 .exit。正式路径仍仅计划。
+- ROOT/inputs-paper-v3 为独立七集目录。逐模型验证只有契约和 7 份数据。28/28 份 SHA256 与原冻结输入及 input-audit.csv 均相同，总计 36416 行。检查所有 22 个计划，10 个 align 的输入均为 MATH-500 和 HumanEval 各前 16 题，最长 423 token。七种方法抽取在上版运行过的 29 种实际服务组合，给定相同模型、端口、上下文、B 时 launch_server 命令逐参数一致，exit 0。
+- 11:35:35、11:35:55 A12 PID 4065038、A13 PID 1472232 执行 dispatch.py stage1 --cycles 2160 --sha 3466201c6b0a5ed9eaee4e1a11bb4a16f7c2918e，ROOT/logs/native-3466201c6-{a12,a13}.log。A13 第一次启动检查时审计未完成，未启动进程，退出 1；审计完成后再启动 exit 0。新控制器配对成功后停掉旧只读 dry，dry A12 匹配 37/38 exit 0、A13 37/41 exit 1（启停错位），两机新监控继续每 10 秒成对观测。11:36 新版首批 6 个组清单检查 exit 0，另有旧版两个仅真实数据的分布检验收尾。
+- 11:44，ROOT/stage1/3466201c6b0a5ed9eaee4e1a11bb4a16f7c2918e 下 4 个模型的 AR 和两种原生 Floodgates 七集 Greedy 各 8 请求，bench 均 exit 0。首差均在原门槛内。A12 GPU-5a664f81 与 GPU-25a02b46 在切换方法后被其他计算进程占用，两个 Ouro 的 LoopSpec 启动前检查退出 1，未启动服务。dispatch.py stage1 --sha 同提交 --retry 对应两个组 exit 0，日志 ROOT/logs/retry-3466201c6-{1.4B,2.6B}-1797219839.log。保持原主机、UUID 和已完成数据，等待原卡，不终止其他任务。
+- 前版 394d5b2d7 的纯 GSM8K B1 检验独立留存。Huginn 全方法通过，1.4B 的 LoopSpec、Fixed、Cost 在 token7 的 p=0.0005，LCS p=0.906。位置 0 至 5 序列完全一致，索引 6 的 AR 128 次中 39 次出现 378，LCS 35 次，LoopSpec、Fixed、Cost 均为 0，后三者 38615 分别 38、43、43 次。原始 Greedy AR 两词均为 19.75。不能用 Greedy 同分豁免 Sampling 分布检验，仍需核查各服务当时的候选概率。四个主动取消的混合组子进程 4051093、4052113、4053974、4056403 对应 exit 1、1、1、-2。
