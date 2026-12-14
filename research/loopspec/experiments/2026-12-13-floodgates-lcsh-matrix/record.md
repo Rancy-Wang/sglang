@@ -541,3 +541,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 第 17 轮运维提交 21d725607d108a9a4a7e2a5c6a6425cf539f1948。ruff format --check、ruff check、compileall 和 11 项单测（含临时本地 bare 仓库端到端提交、脏改动、分支和远端拒绝测试）、diff、commit、push、ls-remote 均 exit 0。独立运维副本在 A12 pull --ff-only exit 0，paper_follow.py --send --once 经只读接收端 exit 0。运行树仍为 f4df24412。15:07 先检查 X5 与 A12 的 ControlMaster 52580、57582 和 X5 -W 子通道 57583，再经此连接保留额外轻量数据通道 25342，禁止独立认证回退。A12 发送进程 293736 和本地接收进程 61024 只传输 NFS 压缩汇总与双机统计，无原始 JSON。
 - 15:07:34 的首个正式快照由该通道完成本地复算，发布 9e1ab185a1d67b3a39ec0ebaf945de602609d95a，已核对唯一推送目标 loopspec-test、远端提交以及三份 CSV 的 SHA256。新组或方法行到齐时立即处理，若只有重试事件则合并为每小时进度。应用或连接中断时需复核通道状态，NFS 控制器、监控和本地接收独立运行。
+
+### Stage 2 双机快照，12 月 14 日 15:41:00 北京时间
+
+- 已完成 6/120 组，14 组执行中或等待原卡，2 组处于中断状态，98 组待领取。共 63/660 个完整方法点，包含结算组的 42 个，另有 7 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 8 组，结算 0 组，累计派发 312 次，竞争告警 296 次，自动恢复 303 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `34e52b6339d594bc5faa16899858f6004e31ce7ff05867c250bdd591920b375a`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `39b3e50864f054acb89f85cb05821e04f3472fbd628d03b07cd7195b3d45a012`。
