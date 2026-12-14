@@ -1,0 +1,208 @@
+"""Finish releasing only this campaign's proven, abandoned startup schedulers."""
+
+import argparse
+import fcntl
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from watch_claims import HERE, HOST, PAPER, PROC, REPO, SHA, argv, read
+
+
+def evidence(log, group):
+    if not log.is_relative_to(PAPER) or log.resolve(strict=True) != log:
+        return None
+    parts = log.relative_to(PAPER).parts
+    if (
+        len(parts) != 4
+        or not parts[0].startswith("main__")
+        or parts[1] not in ("full", "tail")
+        or not re.fullmatch(r"server-[0-9]+\.log", log.name)
+    ):
+        return None
+    folder, sub, d = log.parents[2], log.parents[1], log.parent
+    if any(
+        p.exists()
+        for p in (
+            PAPER / "locks" / folder.name,
+            folder / "result.json",
+            d / "done.json",
+        )
+    ):
+        return None
+    binding = read(folder / "binding.json")
+    job = read(sub / "job.json")
+    launch = read(d / "launch.json")
+    uuid = job["uuid"]
+    if (
+        not re.fullmatch(r"GPU-[a-f0-9-]{36}", uuid)
+        or job["stage"] != "main"
+        or job["env"]["sha"] != SHA
+        or job["env"]["python"] != sys.executable
+        or any(
+            job[k] != binding[k]
+            for k in (
+                "model",
+                "datasets",
+                "sampling",
+                "stage",
+                "host",
+                "uuid",
+                "env",
+                "methods",
+            )
+        )
+        or job["requested_batch"] != binding["batch"]
+        or d.name not in job["methods"]
+        or not HOST == job["host"] == launch["host"]
+        or launch["uuid"] != uuid
+        or launch["pid"] != group
+        or launch["command"][:3] != [sys.executable, "-m", "sglang.launch_server"]
+    ):
+        return None
+    start = int(log.stem[7:]) / 1e9
+    notice = max(d.glob("*.launch.json"))
+    bench = read(notice)
+    result = read(notice.with_name(notice.name.replace(".launch.", ".exit.")))
+    event = read(notice.with_suffix(".yield.json"))
+    trace = notice.with_name(notice.name.replace(".launch.json", ".log"))
+    if (
+        bench["cmd"] != [sys.executable, str(HERE / "bench.py"), str(sub), d.name]
+        or bench["host"] != HOST
+        or bench["uuid"] != uuid
+        or bench["log"] != str(trace)
+        or event["bench"] != bench["pid"]
+        or not event["other"]
+        or (PROC / str(bench["pid"])).exists()
+        or not bench["start"]
+        <= start
+        <= event["time"]
+        <= result["end"]
+        < time.time() - 6
+        or result["exit"] not in (-2, 1)
+        or result != {**bench, "exit": result["exit"], "end": result["end"]}
+    ):
+        return None
+    failure = trace.read_text(errors="replace").rstrip()
+    if not failure.endswith("\nKeyboardInterrupt") or not re.search(
+        re.escape(str(HERE / "bench.py")) + r'", line \d+, in server\n', failure
+    ):
+        return None
+    return uuid, group, str(log), str(notice), bench["pid"], result["end"]
+
+
+def orphan(pid):
+    proc = PROC / str(pid)
+    group = os.getpgid(pid)
+    if (
+        pid <= 1
+        or group <= 1
+        or group != os.getsid(pid)
+        or (PROC / str(group)).exists()
+        or proc.stat().st_uid != os.getuid()
+        or (proc / "stat").read_text().rsplit(")", 1)[1].split()[1] != "1"
+        or argv(proc) != ["sglang::scheduler"]
+        or (proc / "cwd").resolve() != REPO
+        or (proc / "exe").resolve() != Path(sys.executable).resolve()
+    ):
+        return None
+    log = (proc / "fd/1").resolve(strict=True)
+    if (proc / "fd/2").resolve(strict=True) != log:
+        return None
+    data = evidence(log, group)
+    if data and ("CUDA_VISIBLE_DEVICES=" + data[0]).encode() in (
+        proc / "environ"
+    ).read_bytes().split(b"\0"):
+        return data
+    return None
+
+
+def check(pid, sent, execute):
+    proof = orphan(pid)
+    if not proof or (pid, proof) in sent:
+        return
+    fd = os.pidfd_open(pid)
+    try:
+        apps = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-compute-apps=gpu_uuid,pid",
+                "--format=csv,noheader,nounits",
+            ],
+            text=True,
+            timeout=8,
+        )
+        if [s.strip() for s in apps.splitlines() if s.endswith(f", {pid}")] != [
+            f"{proof[0]}, {pid}"
+        ]:
+            return
+        if orphan(pid) != proof:
+            return
+        print(time.time(), "verified", HOST, pid, proof, "execute", execute, flush=True)
+        if execute:
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            sent.add((pid, proof))
+            print(time.time(), "sent TERM", pid, flush=True)
+    finally:
+        os.close(fd)
+
+
+def sweep(sent, execute):
+    output = subprocess.check_output(
+        ["ps", "-u", str(os.getuid()), "-o", "pid=,ppid=,comm="],
+        text=True,
+        timeout=8,
+    )
+    for line in output.splitlines():
+        fields = line.split()
+        if (
+            len(fields) == 3
+            and fields[1] == "1"
+            and fields[2].startswith("sglang::schedul")
+        ):
+            try:
+                check(int(fields[0]), sent, execute)
+            except (
+                OSError,
+                ValueError,
+                IndexError,
+                KeyError,
+                TypeError,
+                subprocess.SubprocessError,
+            ):
+                continue
+
+
+def main(execute):
+    if (
+        HOST not in ("a12", "a13")
+        or PAPER.resolve() != PAPER
+        or Path.cwd() != REPO
+        or os.environ.get("CUDA_VISIBLE_DEVICES") != ""
+        or read(PAPER / "approval.json")["env"]["sha"] != SHA
+        or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        != SHA
+    ):
+        raise RuntimeError("Not the approved paper environment")
+    sent = set()
+    if not execute:
+        sweep(sent, False)
+        return
+    with (PAPER / (".release-" + HOST + ".lock")).open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while (PAPER / ("watch-" + HOST)).is_dir() and not (PAPER / "pause").exists():
+            try:
+                sweep(sent, True)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(time.time(), "inventory unavailable", error, flush=True)
+            time.sleep(3)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--execute", action="store_true")
+    main(parser.parse_args().execute)

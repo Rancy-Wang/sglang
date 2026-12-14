@@ -667,3 +667,23 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 在 A13 的 Ouro-2.6B-Thinking Greedy 生成阶段，HumanEval B=1 的 fg-fixed 进程 3580216、3783971、3829856 和 MATH-500 B=8 的 fg-fixed 进程 3653748、3711138 因让卡中断。已逐项核对相同主机、UUID、启动和让卡记录、退出日志中的 KeyboardInterrupt 与未锁定状态，用冻结版 dispatch.py main --retry 将原组恢复到原卡队列，五次返回 0。重试日志在正式根目录 rearm-main__*.log，原始批记录保留。20:47:09 HumanEval 已写入 74/164 题，MATH-500 已完成整批 496 题，888.70 tok/s，余 4 题未结算。独立启动中断恢复器累计 A13 79 次成功，A12 0 次，均无非零返回。
 - A13 的 MATH-500 B=8 Greedy full/fg-cost 在让卡后的两次启动残留了已被 PID 1 接管、仍占用 GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978 的本任务 scheduler。逐项核实 UID、工作目录、命令、GPU 掩码、PGID/SID、服务 stdout、冻结 SHA、绑定与 launch/exit/yield、父进程消失、无活跃锁，再经 pidfd 分别仅向 3851830（服务 3850649，批记录 1797252032433271240）和 3866384（服务 3865569，批记录 1797252252403175895）发单进程 TERM。20:44:03、20:47:36 返回 0，复查两进程已消失，原卡先后重新派发 3864530、3876452。没有向其他任务或进程组发信号。A12 仍全部有其他计算进程，继续等待原卡。
 - 只做运行恢复与证据记录，沿用冻结版 f4df24412，不改变推理、门禁或正式样本。继续检查两机所有 GPU、子进程和分组日志。
+
+## Stage 2 运维第 19 轮（19/10，本窗口不限轮）
+
+1. 目的。20:44、20:47 两个脱离服务的 scheduler 仍在占卡。21:04:56 A13 MATH-500 B=8 Sampling 的 LCS 也有同类残留 3949133，在批进程退出约 64 秒后自行结束。缩短本任务主动让卡后仍在初始化的遗留占用。
+2. 步骤。独立检查 bench 的 launch、yield 和 exit、冻结绑定、服务日志及 /proc，仅在服务和批进程都已退出、scheduler 被 PID 1 接管、无活动组锁、GPU 进程身份匹配时，经过两次复验以 pidfd 单发 TERM。无 KILL、进程组信号、GPU 管理操作或自动修改账本。
+3. 范围。本实验目录新增 paper_release.py 与 test_paper_release.py，仅在独立运维副本部署。保留 watch_claims、reap_detokenizer、控制器、原卡续跑和推理版本 f4df24412。
+4. 标准。完整归属证据的遗留子进程可被识别，缺证、其他 UID、不同 UUID、活动进程、已完成组及未让卡服务一律不处理。每个匹配事件在正式目录保留时间、PID、服务、退出记录和绑定。
+5. 风险。防 PID 重用、过期 launch、跨机同 PID 与 NFS 状态竞态。校验 PGID、SID、父进程、UID、路径、命令、掩码和 GPU PID。留出退出宽限期，任一检查失败跳过。禁止操作其他作业或训练进程。
+6. 验证。先在本地运行 ruff、compileall、unittest（合成进程树正反例、重复动作和二次核验）及 git diff --check，再由 loopspec-test push、运维副本 pull --ff-only，A12/A13 先运行只读模式，确认冻结树、原监控和 GPU 状态后部署。检查真实让卡日志及退出时间，不为验证占用任何 GPU。
+
+- 运维 19/10 本地候选未提交或上线。ruff format --check exit 0，ruff check exit 1，限于 test_paper_release.py 的 15 项 C408。单独执行 python3 -m unittest test_paper_release test_paper_rearm test_paper_follow test_paper_progress test_watch_claims test_reap_detokenizer，15 项通过，exit 0。进入下一轮处理测试代码格式。
+
+## Stage 2 运维第 20 轮（20/10，本窗口不限轮）
+
+1. 目的。消除第 19 轮测试静态检查 C408。
+2. 步骤。只将 15 处构造字典的调用替换为字典字面量，检查实际差异。
+3. 范围。仅改 test_paper_release.py，保留第 19 轮新增的巡检脚本原样。
+4. 标准。保持测试数据、断言和巡检行为，静态检查与全部 15 项测试通过。
+5. 风险。检查字段遗漏，继续执行上一轮的所有身份和锁限制。
+6. 验证。ruff format --check、ruff check、compileall、unittest、git diff --check，通过后按第 19 轮的双机只读、核实后部署和日志复核计划执行。
