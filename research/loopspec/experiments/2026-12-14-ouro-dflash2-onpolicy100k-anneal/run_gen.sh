@@ -43,7 +43,7 @@ PY
 
 mem_frac="0.82"
 if [[ "$host" == a11 ]]; then
-  mem_frac="0.78"
+  mem_frac="0.85"
 fi
 
 if [[ "$split" == smoke ]]; then

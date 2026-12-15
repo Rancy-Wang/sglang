@@ -55,4 +55,15 @@
 - 轮次：3/10
 - 修改前证据与假设：Gate 0 报错 `json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 196`，原因系 `read_text().splitlines()` 对 Unicode 行分隔符拆行。
 - 具体修改：将 `generate_onpolicy.py`、`build_onpolicy_cache.py`、`prepare_prompts.py`、`eval_compare.py`、`wandb_tracking.py` 中所有 JSONL 读取改为按 `\n` 逐行流式读取（`with path.open(encoding='utf-8')`）。
-- 验证结论：待运行本地测试、同步后重启双模型 Gate 0 冒烟。
+- 验证结论：
+  - 提交 `8824bce47` 同步后，按用户要求释放 `A10` GPUs 0–3（`0 MiB`）并将全部生成/训练/评测收敛至 **`A11` 全 8 卡**；
+  - `A11` GPU 0（`ouro-2.6b`）与 GPU 1（`ouro-1.4b`）Gate 0（100 train + 32 val）全部 exit `0`：
+    - `Ouro-2.6B`：`100/100` 清洁无丢弃，`close_think_ratio=0.85`（train）/ `0.8333`（val），`eos_ratio=0.80` / `0.8333`，`mean_total_tokens=1739.7`，`max=4002`；因 `mem_fraction_static=0.78` 留空 16.5 GiB 导致 8 次 KV 回收，均速 `301.64 tok/s`（`507.05 s`，含末尾 3 条 3072 长尾抽空）；
+    - `Ouro-1.4B`：`100/100` 清洁无丢弃，`close_think_ratio=0.825`（train）/ `0.875`（val），`eos_ratio=0.7875` / `0.8333`，`mean_total_tokens=1771.6`，`max=4042`；0 次 KV 回收，均速 `594.09 tok/s`（`261.18 s`）。
+
+---
+
+- 轮次：4/10
+- 修改前证据与假设：`Ouro-2.6B` 100 条冒烟在 `mem_fraction_static=0.78, concurrency=32` 触发 KV 回收使 8 卡粗估达 ~18.7h；实测仍剩 16.5 GiB 空闲显存（GPUs 1–7 扣除 `retriever.py` 2.4 GiB 仍余 ~14 GiB）。
+- 具体修改：`run_gen.sh` 将 `A11` 的 `mem_fraction_static` 提升至 `0.85`；`generate_onpolicy.py` 将日志/进度刷新步距从 `100` 改为 `25` 条；正式全量生成按 `ouro-2.6b`（`--concurrency 26`）→ `ouro-1.4b`（`--concurrency 56`）先后独占 `A11` 全 8 卡执行，不触碰 `A10`/`A12`/`A13`。
+- 验证结论：待推送同步后启动 `A11` 8 卡 `Ouro-2.6B` 全量生成并检查 4 分钟稳态吞吐与 ETA。

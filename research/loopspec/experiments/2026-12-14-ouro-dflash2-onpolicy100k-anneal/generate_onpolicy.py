@@ -171,7 +171,7 @@ def worker_shard(
                         nxt = next(it, None)
                         if nxt is not None:
                             inflight[pool.submit(generate_one, url, nxt, sampling_params)] = nxt['prompt_id']
-                    if completed % 100 == 0 or not inflight:
+                    if completed % 25 == 0 or not inflight:
                         out_f.flush()
                         elapsed = max(1e-6, time.perf_counter() - t_start)
                         save(status_path, {
