@@ -1842,3 +1842,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `e65d9ba0acb561c37f722a190009347b10fb18a390c284d46021826e1df3f963`，summary.csv `0bbe65b912e6f0b59396d7a2bd2b3dc14b1cd3e5098c0bf92a6fe6076e688a2e`，completed-methods.csv `69f5265a859ae5794fbfdb73d39a37b62ba0452127cdab4fce0587aaf43c19d4`。
 
 - 12:31:32 `main__Raven-Llama-3.2__MATH-500__16__sampling` 复现同样问题。A10 GPU-82009e07 同卡的 AR 和 LoopSpec 各 31 个完整批次已写入，0.88 的 LCS 在 `full/lcs/server-1797308978434707258.log` 记录同一 torch.sort 显存错误，申请 110 MiB、剩余 60.19 MiB，无完整 LCS 批次。保留 `full/lcs/1797308967293675748.log` 及其 exit=1 证据，不自动重试这两项 OOM。5 号卡已开始另一个未启动组 Raven HumanEval B=4 Sampling。
+
+### Stage 2 主表快照，12 月 15 日 12:33:19 北京时间
+
+- 已完成 34/120 组，34 组执行中或等待原卡，4 组处于中断状态，48 组待领取。共 215/660 个完整方法点，包含结算组的 182 个，另有 32 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3239 次，竞争告警 2322 次，自动恢复 1988 次。A10 绑定 38 组，结算 28 组，累计派发 87 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `a0fbbc0d2a635749fa363ea4361f807259c8b2ab885de55a17b25d35ae577c86`，summary.csv `0bbe65b912e6f0b59396d7a2bd2b3dc14b1cd3e5098c0bf92a6fe6076e688a2e`，completed-methods.csv `9ada5fe9f436b735cce10f02f922bfb03849bc3b43a8c387bfbdb0d5260f917f`。
