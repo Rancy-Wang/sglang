@@ -4,7 +4,9 @@ import argparse
 import os
 import signal
 import subprocess
+import sys
 import time
+from pathlib import Path
 
 from watch_claims import (
     guard_directory,
@@ -20,7 +22,90 @@ from watch_claims import (
 )
 
 
-def matches(proc, log, *, group, session, uid):
+def released(proc, log, group, job):
+    """An old launch.json may have been superseded by a new retry.
+
+    Require the exact server PGID and log from a proven sibling scheduler
+    release, plus the immutable bench receipt and live process identity.
+    """
+    if HOST != "a13" or os.environ.get("LOOPSPEC_QUICK") != "1":
+        return False
+    from watch_claims import HERE
+    from prompts import ROOT
+
+    uuid = job["uuid"]
+    env = (proc / "environ").read_bytes().split(b"\0")
+    cuda = [v for v in env if v.startswith(b"CUDA_VISIBLE_DEVICES=")]
+    # Process titles may overwrite the front of /proc/.../environ. Never
+    # accept a conflicting device, or a missing campaign-specific cache key.
+    if (
+        job["env"]["python"] != sys.executable
+        or (proc / "exe").resolve() != Path(sys.executable).resolve()
+        or (proc / "fd/2").resolve(strict=True) != log
+        or not os.path.samefile(proc / "fd/1", log)
+        or not os.path.samefile(proc / "fd/2", log)
+        or (cuda and cuda != [f"CUDA_VISIBLE_DEVICES={uuid}".encode()])
+        or f"SGLANG_CACHE_DIR={ROOT}/cache/a13/{uuid}".encode() not in env
+    ):
+        return False
+    binding = read(log.parents[2] / "binding.json")
+    if (
+        any(job[k] != v for k, v in binding.items() if k != "batch")
+        or job["requested_batch"] != binding["batch"]
+    ):
+        return False
+    boot = next(
+        int(s.split()[1])
+        for s in (PROC / "stat").read_text().splitlines()
+        if s.startswith("btime ")
+    )
+    ticks = int((proc / "stat").read_text().rsplit(")", 1)[1].split()[19])
+    born = boot + ticks / os.sysconf("SC_CLK_TCK")
+    start = int(log.stem.removeprefix("server-")) / 1e9
+    lines = (PAPER / "release-quick-a13.log").read_text().splitlines()
+    for notice in log.parent.glob("*.launch.yield.json"):
+        event = read(notice)
+        launch = notice.with_name(notice.name.replace(".yield.", "."))
+        bench = read(launch)
+        if not bench["start"] <= start <= event["time"]:
+            continue
+        receipt = read(
+            notice.with_name(notice.name.replace(".launch.yield.", ".exit."))
+        )
+        if (
+            bench["cmd"]
+            != [
+                sys.executable,
+                str(HERE / "bench.py"),
+                str(log.parents[1]),
+                log.parent.name,
+            ]
+            or bench["host"] != HOST
+            or bench["uuid"] != uuid
+            or bench["pid"] != event["bench"]
+            or not event["other"]
+            or (PROC / str(bench["pid"])).exists()
+            or not start - 1 <= born <= event["time"] + 1
+            or not event["time"] <= receipt["end"] < time.time() - 6
+            or receipt["exit"] not in (-2, 1)
+            or receipt != {**bench, "exit": receipt["exit"], "end": receipt["end"]}
+        ):
+            return False
+        proof = (uuid, group, str(log), str(launch), bench["pid"], receipt["end"])
+        for row in lines:
+            parts = row.split(maxsplit=4)
+            if (
+                len(parts) == 5
+                and parts[1:3] == ["verified", "a13"]
+                and parts[3].isdigit()
+                and parts[4] == repr(proof) + " execute True"
+                and any(l.endswith(" sent TERM " + parts[3]) for l in lines)
+            ):
+                return True
+    return False
+
+
+def matches(proc, log, *, group, session, uid, historical=False):
     root = guard_directory(PAPER)
     if not log.is_relative_to(root) or log.resolve() != log:
         return False
@@ -43,6 +128,13 @@ def matches(proc, log, *, group, session, uid):
     if argv(proc) != ["sglang::detokenizer"] or (proc / "cwd").resolve() != REPO:
         return False
     job = read(log.parents[1] / "job.json")
+    if historical:
+        return (
+            job["stage"] == "main"
+            and job["host"] == HOST
+            and job["env"]["sha"] == SHA
+            and released(proc, log, group, job)
+        )
     launch = read(log.parent / "launch.json")
     if (
         job["stage"] != "main"
@@ -75,7 +167,7 @@ def matches(proc, log, *, group, session, uid):
     return False
 
 
-def orphan(pid):
+def orphan(pid, historical=False):
     p = PROC / str(pid)
     if (p / "stat").read_text().rsplit(")", 1)[1].split()[1] != "1":
         return False
@@ -85,10 +177,11 @@ def orphan(pid):
         group=os.getpgid(pid),
         session=os.getsid(pid),
         uid=p.stat().st_uid,
+        historical=historical,
     )
 
 
-def sweep(execute):
+def sweep(execute, historical=False):
     output = subprocess.check_output(
         ["ps", "-u", str(os.getuid()), "-o", "pid=,ppid=,comm="], text=True, timeout=10
     )
@@ -102,7 +195,7 @@ def sweep(execute):
             continue
         pid = int(fields[0])
         try:
-            if not orphan(pid):
+            if not orphan(pid, historical):
                 continue
             fd = os.pidfd_open(pid)
             try:
@@ -118,7 +211,7 @@ def sweep(execute):
                 if (
                     not all(s.isdigit() for s in gpu_pids)
                     or str(pid) in gpu_pids
-                    or not orphan(pid)
+                    or not orphan(pid, historical)
                 ):
                     continue
                 print(
@@ -128,17 +221,25 @@ def sweep(execute):
                     signal.pidfd_send_signal(fd, signal.SIGTERM)
             finally:
                 os.close(fd)
-        except (ValueError, KeyError, OSError, IndexError, subprocess.SubprocessError):
+        except (
+            ValueError,
+            KeyError,
+            OSError,
+            IndexError,
+            StopIteration,
+            subprocess.SubprocessError,
+        ):
             continue
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--released-only", action="store_true")
     args = parser.parse_args()
     assert HOST in PAPER_HOSTS and read(PAPER / "approval.json")["env"]["sha"] == SHA
     while (PAPER / ("watch-" + HOST)).is_dir():
-        sweep(args.execute)
+        sweep(args.execute, args.released_only)
         if not args.execute:
             break
         time.sleep(10)

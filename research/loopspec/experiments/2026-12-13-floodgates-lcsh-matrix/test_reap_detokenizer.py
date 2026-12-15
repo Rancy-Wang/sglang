@@ -1,5 +1,6 @@
 import os
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -9,6 +10,81 @@ from prompts import save
 
 
 class Orphan(unittest.TestCase):
+    def test_proven_release_after_launch_rotation(self):
+        import prompts
+        import watch_claims
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(r, "HOST", "a13"),
+            patch.object(r, "PAPER", Path(d).resolve()),
+            patch.object(r, "PROC", Path(d) / "proc"),
+            patch.dict(os.environ, {"LOOPSPEC_QUICK": "1"}),
+        ):
+            proc = r.PROC / "99"
+            proc.mkdir(parents=True)
+            log = r.PAPER / "main__test/full/ar/server-2000000000.log"
+            job = dict(
+                stage="main",
+                host="a13",
+                uuid="GPU-ours",
+                env=dict(sha=r.SHA, python=sys.executable),
+                batch=1,
+            )
+            save(log.parents[2] / "binding.json", job)
+            save(log.parents[1] / "job.json", dict(job, requested_batch=1))
+            log.parent.mkdir()
+            log.touch()
+            (proc / "fd").mkdir()
+            for n in ("1", "2"):
+                (proc / "fd" / n).symlink_to(log)
+            (proc / "exe").symlink_to(sys.executable)
+            (proc / "cwd").symlink_to(r.REPO)
+            (proc / "cmdline").write_bytes(b"sglang::detokenizer\0")
+            env = f"SGLANG_CACHE_DIR={prompts.ROOT}/cache/a13/GPU-ours".encode()
+            (proc / "environ").write_bytes(env)
+            (r.PROC / "stat").write_text("btime 2\n")
+            (proc / "stat").write_text("99 (sglang::detoken) S 1 " + "0 " * 18)
+            launch = log.parent / "1.launch.json"
+            b = dict(
+                host="a13",
+                uuid="GPU-ours",
+                pid=11,
+                start=1,
+                cmd=[
+                    sys.executable,
+                    str(watch_claims.HERE / "bench.py"),
+                    str(log.parents[1]),
+                    "ar",
+                ],
+            )
+            save(launch, b)
+            save(log.parent / "1.exit.json", dict(b, exit=-2, end=5))
+            save(log.parent / "1.launch.yield.json", dict(bench=11, time=4, other=[33]))
+            proof = ("GPU-ours", 101, str(log), str(launch), 11, 5)
+            status = r.PAPER / "release-quick-a13.log"
+            status.write_text(f"19 verified a13 98 {proof!r} execute True\n")
+
+            def check(group=101):
+                return r.matches(
+                    proc,
+                    log,
+                    group=group,
+                    session=group,
+                    uid=os.getuid(),
+                    historical=True,
+                )
+
+            self.assertFalse(check())
+            status.write_text(status.read_text() + "19 sent TERM 98\n")
+            self.assertTrue(check())
+            self.assertFalse(check(102))
+            (proc / "environ").write_bytes(env + b"\0CUDA_VISIBLE_DEVICES=GPU-other")
+            self.assertFalse(check())
+            (proc / "environ").write_bytes(env)
+            save(log.parent / "1.exit.json", dict(b, exit=0, end=5))
+            self.assertFalse(check())
+
     def test_full_provenance(self):
         with (
             tempfile.TemporaryDirectory() as d,

@@ -98,7 +98,7 @@ def inventory():
     )
 
 
-def identity():
+def identity(*, verified=None):
     def git(*args):
         return command("git", "--no-optional-locks", "-C", str(REPO), *args)
 
@@ -111,9 +111,17 @@ def identity():
         "git@github.com:Rancy-Wang/sglang.git",
     ):
         raise RuntimeError("Wrong repository")
+    probe = "import sglang; print(sglang.__file__)"
+    if verified is not None:
+        # The paired controllers have already imported the frozen module.
+        # Resolve it again in a fresh interpreter with the server's cwd.
+        probe = (
+            "from importlib.util import find_spec; print(find_spec('sglang').origin)"
+        )
     imported = (
         subprocess.check_output(
-            [sys.executable, "-c", "import sglang; print(sglang.__file__)"],
+            [sys.executable, "-c", probe],
+            cwd=REPO,
             env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},
             text=True,
             timeout=90,
@@ -123,7 +131,7 @@ def identity():
     )
     if Path(imported).resolve() != (REPO / "python/sglang/__init__.py").resolve():
         raise RuntimeError(imported)
-    return dict(
+    current = dict(
         sha=git("rev-parse", "HEAD"),
         python=sys.executable,
         sglang=imported,
@@ -132,11 +140,34 @@ def identity():
             for k in ("torch", "triton", "transformers", "sglang", "flashinfer-python")
         },
     )
+    if verified is not None and current != verified:
+        raise RuntimeError("Controller and worker environment differ")
+    return current
+
+
+def quick_environment(base, expected):
+    from watch_claims import SHA, read
+
+    if HOST != "a13" or os.environ.get("LOOPSPEC_QUICK") != "1":
+        return None
+    if (
+        base != PAPER / SHA
+        or expected["sha"] != SHA
+        or read(base / "watch-a13" / "env.json") != expected
+        or read(base / "approval.json")["env"] != expected
+        or not (base / "quick" / "last-a13").is_file()
+    ):
+        raise RuntimeError("No approved controller environment")
+    return expected
 
 
 def preflight(directory, uuid, expected, *, main=False):
     base = run_root(expected["sha"], main)
-    if not directory.resolve().is_relative_to(base) or identity() != expected:
+    verified = quick_environment(base, expected) if main else None
+    if (
+        not directory.resolve().is_relative_to(base)
+        or identity(verified=verified) != expected
+    ):
         raise RuntimeError("Wrong output location or environment changed")
     info = dict(
         memory=command("free", "-h"),

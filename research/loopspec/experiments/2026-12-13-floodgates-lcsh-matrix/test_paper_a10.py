@@ -10,6 +10,44 @@ from watch_claims import A10_CARDS, approved_device
 
 
 class A10(unittest.TestCase):
+    def test_quick_proof_and_path_match(self):
+        from prompts import save
+        from watch_claims import SHA
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(safety, "HOST", "a13"),
+            patch.dict(safety.os.environ, {"LOOPSPEC_QUICK": "1"}),
+            patch.object(safety, "PAPER", Path(d)),
+        ):
+            base = Path(d) / SHA
+            env = dict(sha=SHA, python="frozen", sglang="/exact")
+            save(base / "approval.json", dict(env=env))
+            save(base / "watch-a13" / "env.json", env)
+            save(base / "quick" / "last-a13", {})
+            self.assertEqual(safety.quick_environment(base, env), env)
+            with self.assertRaises(RuntimeError):
+                safety.quick_environment(base, dict(env, sglang="/other"))
+            with patch.object(safety, "HOST", "a10"):
+                self.assertIsNone(safety.quick_environment(base, env))
+            with (
+                patch.object(
+                    safety,
+                    "command",
+                    side_effect=[
+                        "loopspec-test",
+                        "",
+                        "git@github.com:Rancy-Wang/sglang.git",
+                    ],
+                ),
+                patch.object(
+                    safety.subprocess, "check_output", return_value="/other"
+                ) as probe,
+            ):
+                with self.assertRaises(RuntimeError):
+                    safety.identity(verified=env)
+                self.assertIn("find_spec", probe.call_args.args[0][-1])
+
     def test_fresh_pair_required(self):
         def poll(host, t):
             return dict(host=host, time=t, gpus=dict.fromkeys(range(8)))
