@@ -1783,3 +1783,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3170 次，竞争告警 2296 次，自动恢复 1962 次。A10 绑定 35 组，结算 27 组，累计派发 83 次，竞争告警 0 次，自动恢复 0 次。
 - 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking HumanEval B=2 greedy（a10 · 28724466）最快 LCS 429.85 tok/s，2.41×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `839ad2d6dc20796c01d894f61bf28ea6de3a2a2857e981a4460cd0c497c89f68`，summary.csv `08df905cc92e8aa03111d380f52f7591cf06c8d9a2049c24802b4168bee84dbf`，completed-methods.csv `e58b5669f042af7fa5485d8b0291251df92a02de10690feaf207d18209974319`。
+
+### A10 第 5 卡 Raven B=16 Sampling 显存异常，12 月 15 日 12:22 北京时间
+
+- `main__Raven-Llama-3.2__HumanEval__16__sampling` 仍绑定 `GPU-82009e07-07c1-3a6c-5613-df2e45f63980`。full 的 AR 与 LoopSpec 各 10 批均已保存，LCS 暂无完整批次。NFS 的 `full/lcs/1797308387306692192.log` 退出 1，`server-1797308399317709190.log` 记录静态份额 0.88、KV 约 66.66 GiB、图私有池 5.90 GiB、仅剩 60.19 MiB。捕获时 lcs_utils.py 的 torch.sort 再申请 110 MiB 失败。无让卡通知。保留 failed.json 及日志，未重置或跳过该方法，未调整运行参数。同一张卡已自动接下 Raven MATH-500 B=16 Sampling。
+
+- 12 月 15 日 12:23 A10 GPU-70c9272b 新增 Ouro-1.4B-Thinking MT-Bench B=1 Sampling 补测。同卡 AR 86.90 tok/s，Pure DFlash2 132.76 tok/s（1.53×，接受长度 2.27），LCSH 168.17 tok/s（1.94×，接受长度 2.89）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 28/60 个补测点，含独立尾批共 44 行，NFS 补测 summary.csv SHA256 `f1aaaf38a57c7ca3a9fc59ed9603a659f8280d496e1cee8c1ea011ae2cbb1c24`，base-eligibility.csv SHA256 `b9563a826738736cbb5a7abb46b08a791f04f40710e0e156216abae2fdcb4595`。
