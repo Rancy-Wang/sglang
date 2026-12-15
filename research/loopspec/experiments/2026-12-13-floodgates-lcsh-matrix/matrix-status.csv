@@ -51,8 +51,8 @@ Ouro-1.4B-Thinking,HumanEval,4,greedy,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cos
 Ouro-1.4B-Thinking,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,pending DFlash2 training
 Ouro-1.4B-Thinking,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,pending DFlash2 training
 Ouro-1.4B-Thinking,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,pending DFlash2 training
-Ouro-1.4B-Thinking,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,pending DFlash2 training
-Ouro-1.4B-Thinking,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,pending DFlash2 training
+Ouro-1.4B-Thinking,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,pending DFlash2 training
+Ouro-1.4B-Thinking,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,pending DFlash2 training
 Ouro-1.4B-Thinking,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,pending DFlash2 training
 Ouro-1.4B-Thinking,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,pending DFlash2 training
 Ouro-1.4B-Thinking,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,pending DFlash2 training
