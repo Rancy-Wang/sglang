@@ -962,3 +962,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。46 项测试通过，原证据条件完整。
 5. 风险。避免变更判定与误操作，继续执行先只读、后核实的流程。
 6. 验证。重新运行相同静态检查、测试与 Git 检查，成功后在 A13 验证探测和历史记录。
+
+- 第 29 轮提交 `da7c335a9`。ruff、compileall、unittest 46 项、diff --check、本地 push 和运维树 git pull --ff-only 退出码均为 0。A13 快速控制器启动时完整导入并核对冻结环境，逐次派工在相同解释器及服务 cwd 对照解析路径、版本、SHA 与审批环境，09:45:58 回读 `/homes/ruoxi07/repo/sglang-fg-01a26ffa-paper/python/sglang/__init__.py` 一致，耗时 0.8523 秒。
+- 实测 A13 的 Huginn HumanEval B16，按 bench 的 start 到 server-*.log 的时间戳，原记录为 13.30、14.17 秒等，09:46:08、09:46:19 两次分别为 1.51 和 1.26 秒。此为启动前耗时，未包括服务暖机及测量，不能等同于端到端加速。本批外部作业进入后让卡，尚未计为完成。旧保护、快速派发及 A10 四卡持续运行。
+- A13 `--released-only` 只读核查通过后启用专用回收进程 2731093。四个旧 CPU detokenizer（2693706、2699594、2706792、2722351）均有同一 server 日志、原进程组、已核验的兄弟 scheduler 释放证据、独占任务缓存与完整的让卡退出记录，nvidia-smi 和 pmon 确认无 GPU 占用，pidfd 复核后已回收。未对其他 GPU 任务发信号。该进程日志 `reap-quick-a13.log` 独立，汇总表原 CPU 清理次数不含这四次。
+
+### Stage 2 主表快照，12 月 15 日 09:46:21 北京时间
+
+- 已完成 10/120 组，31 组执行中或等待原卡，2 组处于中断状态，77 组待领取。共 92/660 个完整方法点，包含结算组的 62 个，另有 26 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2148 次，竞争告警 2001 次，自动恢复 1662 次。A10 绑定 9 组，结算 4 组，累计派发 10 次，竞争告警 0 次，自动恢复 0 次。
+- 新结算组按同卡整批吞吐比较。Huginn-3.5B AIME25 B=1 greedy（a10 · 148b5edb）最快 LCS 44.70 tok/s，3.40×。Huginn-3.5B AIME25 B=1 sampling（a10 · 7d4b6573）最快 LCS 39.77 tok/s，3.05×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `4c4de90645e36c89ef398185d903d5ebcaf45f4301b908745886e42d267706ee`，summary.csv `a9c0d4f74cc297c608f0fe44c51052297a7f566ac64f5dfebda785150285a640`，completed-methods.csv `560404cbd3ccc7abd36164dea2b6d857606e2d653ae5d4fb870034e64919a4a5`。
