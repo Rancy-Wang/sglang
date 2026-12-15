@@ -87,7 +87,7 @@ Huginn-3.5B,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,
 Huginn-3.5B,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,BBH,1,sampling,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
-Huginn-3.5B,MT-Bench,1,greedy,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,out of scope
+Huginn-3.5B,MT-Bench,1,greedy,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,out of scope
 Huginn-3.5B,MT-Bench,1,sampling,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,GSM8K,1,greedy,1319,1319,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,GSM8K,1,sampling,1319,1319,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
