@@ -1952,3 +1952,8 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3387 次，竞争告警 2369 次，自动恢复 2037 次。A10 绑定 43 组，结算 34 组，累计派发 96 次，竞争告警 0 次，自动恢复 0 次。
 - 新结算组按同卡整批吞吐比较。Raven-Llama-3.2 HumanEval B=4 sampling（a10 · 82009e07）最快 LCS 336.19 tok/s，2.38×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `ee80902a6247e61a64ca36e3d95d45f8a1b4cd06ce32edccd1c05ff4a413611e`，summary.csv `80da60ebc0d2179470b8110eb76ee1c171bc87f05ccb9eb3476f6815871c6fa1`，completed-methods.csv `baff6f347577c6eeefba0e937e8582d410719d209e1a0c07c62384ab4f8f0cee`。
+
+### A13 新领组完成正式整批 AR，12 月 15 日 12:47 北京时间
+
+- `main__Raven-Llama-3.2__HumanEval__16__greedy` 由快速通道在 6 号卡 `GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906` 自动恢复。成功一轮的证据为 NFS `quick/499252/898654969.json`。A12/A13 各 8 卡，A13 本卡 11 MiB、0%、无 compute app 且 pmon 明确空闲。采样后 2.940 秒锁定，子进程 3606824，bench 3606949，服务端 3607088。
+- `full/ar/1797309942539782218.exit.json` 退出 0，无让卡通知。`full/cases.json` SHA256 为 `23ac8f4a46c5ce49d95f5b7a486118a9c6d84ee73e3a4a722cb8e36ef79ee36a`，与 job 及方法进度 CSV 一致。12:46:55 至 12:47:34 共写 10 批，逐个核对 http-stream、UUID、停止行数、token 和计时。累计 160 条、20,467 个输出 token，整批 decode 521.36 tok/s、活跃行 518.48 tok/s。尚有 4 条尾批及加速方法，标记 full_complete_tail_pending，未列为已结算组。
