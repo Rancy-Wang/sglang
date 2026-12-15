@@ -1,13 +1,17 @@
 # Floodgates 与 LCSH-DFlash2 正式主表
 
-**Ouro-1.4B-Thinking 补测**　新导出的 DFlash2 已通过三机核验（1 epoch，13,961 步）。[补测原组账本](ouro14-base-eligibility-f4df24412.csv)记录当前资格，冻结版的 `pending DFlash2 training` 为启动时状态。新增 60 个方法点沿用原组输入、主机、GPU UUID 和 AR，独立于原 660 点。截至 12 月 15 日 09:58 已结算 4/60 点。[补测明细](ouro14-dflash2-summary-f4df24412.csv)保留双吞吐、时长、计数和接受率。
+**Ouro-1.4B-Thinking 补测**　新导出的 DFlash2 已通过三机核验（1 epoch，13,961 步）。[补测原组账本](ouro14-base-eligibility-f4df24412.csv)记录当前资格，冻结版的 `pending DFlash2 training` 为启动时状态。新增 60 个方法点沿用原组输入、主机、GPU UUID 和 AR，独立于原 660 点。截至 12 月 15 日 10:02 已结算 8/60 点。[补测明细](ouro14-dflash2-summary-f4df24412.csv)保留双吞吐、时长、计数和接受率。
 
-下表为 A10 同卡实测，AIME25 每种模式各 30 题。吞吐为整批 decode tok/s，接受长度为 decode tokens 除以活跃行轮次。
+下表为 A10 同卡实测，AIME25 每种模式各 30 题，HumanEval 每种模式的 B16 整批覆盖 160 题，剩余 4 题按 B4 在明细中单列。吞吐为整批 decode tok/s，接受长度为 decode tokens 除以活跃行轮次。
 
 |数据集|B|模式|GPU UUID 前缀|AR|Pure DFlash2|倍率|接受长度|LCSH|倍率|接受长度|
 |---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
 |AIME25|1|Greedy|28724466|84.42|172.94|2.05×|2.95|262.67|3.11×|3.70|
 |AIME25|1|Sampling|70c9272b|82.97|162.96|1.96×|2.84|212.28|2.56×|3.63|
+|HumanEval|16|Greedy|28724466|1147.01|1294.24|1.13×|2.70|2231.79|1.95×|3.61|
+|HumanEval|16|Sampling|70c9272b|1118.49|1154.16|1.03×|2.47|1042.96|0.93×|3.42|
+
+HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计算时，LCSH 为 1638.31 tok/s，Pure DFlash2 为 1330.49 tok/s。表中的加速比统一使用整批计时。
 
 **Stage 2 已于 12 月 14 日 12:53 北京时间启动。** 封版提交 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A10、A12、A13 均已开始写入实测 JSON。独立离线执行器得到的 fg-plain、fg-fixed、fg-cost 数据和跨时钟比值已作废。
 

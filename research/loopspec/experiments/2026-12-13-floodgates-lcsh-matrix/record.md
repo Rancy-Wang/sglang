@@ -1053,3 +1053,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 13/120 组，29 组执行中或等待原卡，1 组处于中断状态，77 组待领取。共 104/660 个完整方法点，包含结算组的 77 个，另有 24 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2229 次，竞争告警 2023 次，自动恢复 1685 次。A10 绑定 9 组，结算 7 组，累计派发 23 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `29ae324adc8a792ca290ca05824fd5b58f5be615d03931112017ec54caed0c8d`，summary.csv `83901de3c99bd456e50b94d090d3d304c27d35c833ad212fb32f4270818ed6b7`，completed-methods.csv `0afed42d82b8d1769d5264b91ec2fba0477e853b45e4ac6652476630f0a58fce`。
+
+- 12 月 15 日 10:02 A10 两组 1.4B HumanEval B16 补测闭合。每组同卡整批 10×16、尾批 1×4，分别计算 AR 比值。Greedy 下 DFlash2 1.13×、LCSH 1.95×，Sampling 下 DFlash2 1.03×、LCSH 0.93×。已交叉核验输入、AR 和每项接受长度，保留低于 AR 的实测。补测 8/60 个方法点、含尾批共 12 行，NFS summary.csv 的 SHA256 为 `c20f1c9a8e1a17a7af5bb8422b7e545e4a464cb564c0724cc41a5115c02029dc`，资格账本 SHA256 为 `3a71a99cc53c58b39a0a452722edd25013c1be295b4875c246f89403b7d1fcf3`。此前 AIME25 的四行逐项保持不变。
