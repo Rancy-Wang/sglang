@@ -108,6 +108,33 @@ class Orphan(unittest.TestCase):
                 self.assertTrue(failed())
                 peers.return_value = "99 101\n100 101"
                 self.assertFalse(failed())
+                tracker = r.PROC / "100"
+                (tracker / "fd").mkdir(parents=True)
+                for n in ("1", "2"):
+                    (tracker / "fd" / n).symlink_to(log)
+                (tracker / "exe").symlink_to(sys.executable)
+                (tracker / "cwd").symlink_to(r.REPO)
+                (tracker / "stat").write_text("100 (python) S 1 101 101")
+                (tracker / "cmdline").write_bytes(
+                    b"\0".join(
+                        [
+                            sys.executable.encode(),
+                            b"-B",
+                            b"-c",
+                            b"from multiprocessing.resource_tracker import main;main(50)",
+                        ]
+                    )
+                )
+                with (
+                    patch.object(r.os, "getpgid", return_value=101),
+                    patch.object(r.os, "getsid", return_value=101),
+                ):
+                    (tracker / "environ").write_bytes(b"CUDA_VISIBLE_DEVICES=GPU-other")
+                    self.assertFalse(failed())
+                    (tracker / "environ").write_bytes(b"CUDA_VISIBLE_DEVICES=GPU-ours")
+                    self.assertTrue(failed())
+                    (tracker / "cmdline").write_bytes(b"training")
+                    self.assertFalse(failed())
             save(log.parent / "1.exit.json", dict(b, exit=0, end=5))
             self.assertFalse(check())
 

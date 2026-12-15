@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -20,6 +21,32 @@ from watch_claims import (
     argv,
     read,
 )
+
+
+def same_tracker(pid, group, log, uuid):
+    """Recognize Python's passive pipe listener. It is never a signal target."""
+    p = PROC / str(pid)
+    try:
+        cmd = argv(p)
+        return (
+            len(cmd) == 4
+            and cmd[:3] == [sys.executable, "-B", "-c"]
+            and re.fullmatch(
+                r"from multiprocessing\.resource_tracker import main;main\(\d+\)",
+                cmd[3],
+            )
+            is not None
+            and p.stat().st_uid == os.getuid()
+            and os.getpgid(pid) == os.getsid(pid) == group
+            and (p / "stat").read_text().rsplit(")", 1)[1].split()[1] == "1"
+            and (p / "exe").resolve() == Path(sys.executable).resolve()
+            and (p / "cwd").resolve() == REPO
+            and all(os.path.samefile(p / f"fd/{n}", log) for n in (1, 2))
+            and f"CUDA_VISIBLE_DEVICES={uuid}".encode()
+            in (p / "environ").read_bytes().split(b"\0")
+        )
+    except (OSError, ValueError, IndexError):
+        return False
 
 
 def released(proc, log, group, job, *, failed_start=False):
@@ -94,19 +121,24 @@ def released(proc, log, group, job, *, failed_start=False):
         proof = (uuid, group, str(log), str(launch), bench["pid"], receipt["end"])
         if failed_start:
             # Scheduler exited by itself after losing its server parent.
-            # A single launch and a single, CPU-only survivor must remain.
+            # A single launch and no other workers may remain.
             members = subprocess.check_output(
                 ["ps", "-e", "-o", "pid=,pgid="], text=True, timeout=5
             )
             peers = [
                 s.split()[0] for s in members.splitlines() if s.split()[1] == str(group)
             ]
+            if proc.name not in peers:
+                return False
+            peers.remove(proc.name)
+            if peers and (
+                len(peers) != 1 or not same_tracker(int(peers[0]), group, log, uuid)
+            ):
+                return False
             source = Path(bench["log"])
             payload = log.read_text(errors="replace")
             return (
-                peers == [proc.name]
-                and source
-                == launch.with_name(launch.name.replace(".launch.json", ".log"))
+                source == launch.with_name(launch.name.replace(".launch.json", ".log"))
                 and source.read_text(errors="replace")
                 .rstrip()
                 .endswith("KeyboardInterrupt")

@@ -1025,3 +1025,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 12/120 组，31 组执行中或等待原卡，0 组处于中断状态，77 组待领取。共 102/660 个完整方法点，包含结算组的 72 个，另有 23 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2199 次，竞争告警 2015 次，自动恢复 1678 次。A10 绑定 9 组，结算 6 组，累计派发 16 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `a02fdc156913fdfa9d6bd5f0109a7d76d01a40d5c76556a25027b95e421be99c`，summary.csv `93b03a891418c7d9907f79a82901332c56ac08d3349bedd8479eb043942e0cb9`，completed-methods.csv `538f24fa513d63c34da30a47e170d3b054b0bee9c37bf2cbe0fd07d42ba80070`。
+
+- 第 30 轮提交 `ab8c4558f`。ruff、compileall、unittest 47 项、diff 检查、Git push 和运维树 git pull --ff-only 均为 0。A13 两个实际派工 PID 2777182、2777840 确认 subreaper True。只读检查 --failed-start-only 退出 0，未匹配。查明两个旧 CPU detokenizer 的会话各有一个同服务器日志、同 UUID、同解释器的 multiprocessing.resource_tracker，单幸存者条件按设计拒绝，未发信号。
+
+## Stage 2 运维第 31 轮（31/10，本窗口不限轮）
+
+1. 目的。处理 A13 已确定 scheduler 报错退出的两次旧启动，保留所有身份和归属约束。
+2. 步骤。对确有一个额外同组资源跟踪器时，严格校验 Linux 进程组、UID、可执行文件、命令、目录、日志文件与 CUDA 可见设备。只向符合既有全部证据的 CPU detokenizer 发送信号，资源跟踪器自行退出。
+3. 范围。reap_detokenizer.py 及 test_reap_detokenizer.py，更新原组与补测轻量汇总。
+4. 标准。只读结果与现场交叉核验一致，任何未知同组成员、错卡、错误解释器、其他任务一律跳过。
+5. 风险。PID 复用、训练及旧进程混淆。仅限 A13 专用开关，不发进程组信号，不操作 tracker。
+6. 验证。静态检查、完整测试集、远端 git pull，先只读核对 nvidia-smi / pmon 与 PID，再复查进程退出、同卡主表和补测结果。
