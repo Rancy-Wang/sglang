@@ -3332,3 +3332,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - A13 GPU-9fea3133 的 Ouro-2.6B-Thinking MATH-500 B=16 Greedy 完成测量。01:28:08 冻结版双机入口在全局汇总 A10 记录时抛出 Hardware provenance missing，调用链为 dispatch.py:175、report.py:544、report.py:568。01:29:05 前新版 CPU 发布端已取得原组锁并逐批复算匹配。异常原文以同目录 `failure-legacy-report-95b5a40249c868c76cafbb6f1db6862f165ab895fc05c5445e7ece34b554d2e5.json` 归档。前后 `result.json` SHA256 均为 `f88c81b7414f801b9682b82c2996dab66a7ddee96ba7904275e55392bb9c1cbf`，没有重启推理。
 - 01:29:15 完整结算并在 `638f79d7f295520b6d44fc25f5348c6d8853308f` 同步。31 个 B=16 整批和 B=4 尾批共 500 条，每方法各两行，7 方法共 14 行。现场仅两项已知 OOM 仍为 failed。
+
+### Stage 2 主表快照，12 月 16 日 01:31:20 北京时间
+
+- 已完成 82/120 组，35 组执行中或等待原卡，2 组处于中断状态，1 组待领取。共 520/720 个完整方法点，包含结算组的 478 个，另有 31 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 27/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 54/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 1 组，累计派发 4328 次，竞争告警 2616 次，自动恢复 2285 次。A10 绑定 85 组，结算 75 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `e7e4df35b178e54a4a340e89ca6b3b5419fbfa7f9c9cc1936a65d5cc7a2edc8b`，summary.csv `7d95818614188cfab9ae216869a1c99dca37a3f6d207107c997280f693a2dcbf`，completed-methods.csv `5241f1a33595e81ffe3de9f99635114ac7b48132d01e4e8ff2c4bc32885aa3fd`。
