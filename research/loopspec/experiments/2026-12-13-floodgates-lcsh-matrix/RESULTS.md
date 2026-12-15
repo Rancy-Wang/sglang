@@ -28,21 +28,21 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。
 
-## 正式队列，12 月 15 日 12:34:19 北京时间
+## 正式队列，12 月 15 日 12:36:20 北京时间
 
-已完成 34/120 组，35 组执行中或等待原卡，3 组处于中断状态，48 组待领取。共 217/660 个完整方法点，包含结算组的 182 个，另有 31 个方法等待尾批。
+已完成 34/120 组，36 组执行中或等待原卡，2 组处于中断状态，48 组待领取。共 220/660 个完整方法点，包含结算组的 182 个，另有 30 个方法等待尾批。
 
-[已结算主表](main-summary-f4df24412.csv) 共 252 行，[方法进度](completed-methods-f4df24412.csv) 共 320 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+[已结算主表](main-summary-f4df24412.csv) 共 252 行，[方法进度](completed-methods-f4df24412.csv) 共 323 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 15 日 12:34:22 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 15 日 12:36:22 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
 |A12|14|6|0|16|9|8|0|
-|A13|20|0|0|3244|2326|1993|493|
-|A10|38|28|2|87|0|0|0|
+|A13|20|0|2|3267|2329|1997|493|
+|A10|38|28|3|87|0|0|0|
 
 空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，12 月 15 日获准追加 4–7 号卡，两个控制器分别管理 0–3 和 4–7 号卡。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。
 
@@ -293,11 +293,13 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Raven-Llama-3.2|AIME25|1|sampling|FG Cost|a10 · 7d4b6573|30|89.58|89.58|3.02|29.99|2.47|
 |Raven-Llama-3.2|HumanEval|2|greedy|AR|a10 · 7d4b6573|164|73.81|73.58|1.00|—|1.00|
 |Raven-Llama-3.2|HumanEval|2|greedy|LoopSpec|a10 · 7d4b6573|164|163.38|165.05|0.20|97.55|2.21|
+|Raven-Llama-3.2|HumanEval|2|greedy|LCS|a10 · 7d4b6573|164|317.48|330.02|6.83|92.44|4.30|
 |Raven-Llama-3.2|HumanEval|4|greedy|AR|a10 · 7d4b6573|164|145.08|144.37|1.00|—|1.00|
 |Raven-Llama-3.2|HumanEval|4|greedy|LoopSpec|a10 · 7d4b6573|164|263.27|272.88|0.20|97.46|1.81|
 |Raven-Llama-3.2|HumanEval|4|greedy|LCS|a10 · 7d4b6573|164|596.32|636.04|6.81|92.01|4.11|
 |Raven-Llama-3.2|HumanEval|4|greedy|FG Fixed|a10 · 7d4b6573|164|352.79|450.59|3.83|24.35|2.43|
 |Raven-Llama-3.2|HumanEval|4|greedy|FG Cost|a10 · 7d4b6573|164|363.45|458.03|3.80|35.22|2.51|
+|Raven-Llama-3.2|HumanEval|4|sampling|AR|a10 · 82009e07|164|141.19|141.14|1.00|—|1.00|
 |Raven-Llama-3.2|HumanEval|8|greedy|AR|a10 · 7d4b6573|160|273.01|271.47|1.00|—|1.00|
 |Raven-Llama-3.2|HumanEval|8|greedy|LoopSpec|a10 · 7d4b6573|160|377.12|408.13|0.20|97.49|1.38|
 |Raven-Llama-3.2|HumanEval|8|greedy|LCS|a10 · 7d4b6573|160|1009.89|1092.89|6.87|93.07|3.70|
@@ -305,6 +307,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Raven-Llama-3.2|HumanEval|8|greedy|FG Cost|a10 · 7d4b6573|160|626.86|842.29|3.81|43.05|2.30|
 |Raven-Llama-3.2|HumanEval|8|sampling|AR|a10 · e6c98e24|160|266.15|266.05|1.00|—|1.00|
 |Raven-Llama-3.2|HumanEval|8|sampling|LoopSpec|a10 · e6c98e24|160|308.09|326.49|0.19|96.35|1.16|
+|Raven-Llama-3.2|HumanEval|8|sampling|LCS|a10 · e6c98e24|160|521.13|706.34|6.46|94.22|1.96|
 |Raven-Llama-3.2|MT-Bench|1|greedy|AR|a10 · 7d4b6573|160|36.80|36.80|1.00|—|1.00|
 |Raven-Llama-3.2|MT-Bench|1|greedy|LoopSpec|a10 · 7d4b6573|160|118.52|118.52|0.19|96.26|3.22|
 |Raven-Llama-3.2|MT-Bench|1|greedy|LCS|a10 · 7d4b6573|160|161.41|161.41|6.58|89.98|4.39|
