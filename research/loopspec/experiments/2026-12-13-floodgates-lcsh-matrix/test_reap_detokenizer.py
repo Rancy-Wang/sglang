@@ -10,6 +10,23 @@ from prompts import save
 
 
 class Orphan(unittest.TestCase):
+    def test_a10_pmon_requires_complete_sample_without_pid(self):
+        empty = "\n".join(f"{i} - -" for i in range(8))
+        for lines, want in (
+            (empty, True),
+            (empty + "\n2 99 C", False),
+            (empty + "\n7 99 G", False),
+            (empty + "\n7 100 G", True),
+            (empty[:-6], False),
+            (empty + "\n2 ?", False),
+            ("", False),
+        ):
+            with (
+                self.subTest(sample=lines),
+                patch.object(r.subprocess, "check_output", return_value=lines),
+            ):
+                self.assertEqual(r.pmon_excludes(99), want)
+
     def test_proven_release_after_launch_rotation(self):
         import prompts
         import watch_claims
@@ -137,6 +154,44 @@ class Orphan(unittest.TestCase):
                     self.assertFalse(failed())
             save(log.parent / "1.exit.json", dict(b, exit=0, end=5))
             self.assertFalse(check())
+
+            for extra, index in ((False, 2), (True, 6)):
+                with (
+                    self.subTest(extra=extra),
+                    patch.object(r, "HOST", "a10"),
+                    patch.object(r, "A10_EXTRA", extra),
+                    patch.object(watch_claims, "A10_EXTRA", extra),
+                    patch.dict(
+                        os.environ, {"LOOPSPEC_QUICK": "0", "LOOPSPEC_ADDENDUM": "0"}
+                    ),
+                ):
+                    uuid = watch_claims.A10_CARDS[index]
+                    own = dict(job, host="a10", uuid=uuid)
+                    save(log.parents[2] / "binding.json", own)
+                    save(log.parents[1] / "job.json", dict(own, requested_batch=1))
+                    rec = dict(b, host="a10", uuid=uuid)
+                    save(launch, rec)
+                    save(log.parent / "1.exit.json", dict(rec, exit=-2, end=5))
+                    token = f"SGLANG_CACHE_DIR={prompts.ROOT}/cache/a10/{uuid}".encode()
+                    (proc / "environ").write_bytes(token)
+                    proof = (uuid, 101, str(log), str(launch), 11, 5)
+                    receipt = r.PAPER / (
+                        "release-extra-a10.log" if extra else "release-a10.log"
+                    )
+                    receipt.write_text(f"19 verified a10 98 {proof!r} execute True\n")
+                    self.assertFalse(check())
+                    receipt.write_text(receipt.read_text() + "19 sent TERM 98\n")
+                    self.assertTrue(check())
+                    self.assertFalse(failed())
+                    self.assertFalse(check(102))
+                    with patch.object(watch_claims, "A10_EXTRA", not extra):
+                        self.assertFalse(check())
+                    (proc / "environ").write_bytes(
+                        token + b"\0CUDA_VISIBLE_DEVICES=GPU-other"
+                    )
+                    self.assertFalse(check())
+                    (proc / "environ").write_bytes(token.replace(b"a10", b"a13"))
+                    self.assertFalse(check())
 
     def test_full_provenance(self):
         with (

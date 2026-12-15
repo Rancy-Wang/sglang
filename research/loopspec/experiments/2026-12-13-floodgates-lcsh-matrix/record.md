@@ -2332,3 +2332,15 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 53/120 组，37 组执行中或等待原卡，2 组处于中断状态，28 组待领取。共 321/660 个完整方法点，包含结算组的 277 个，另有 28 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 58 组，结算 47 组，累计派发 125 次，竞争告警 8 次，自动恢复 7 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `f73fb1d2bd60a3a79b634cef6b5cbdc06219ef03ff01c48f62534c9f97f2bca8`，summary.csv `6a41bf77229ea13db8d9c4dd4c341e6c7dc0e98c44234886cd6e3961613b5f9c`，completed-methods.csv `b5faac1b4c19a09f9f18b2a2ab5aef1b98e0a7d39c321244e160394b1b65525e`。
+
+## Stage 2 运维第 35 轮（35/10，本窗口不限轮）
+
+1. 目的。A10 原四卡遇到竞争，补齐与 A13 相同的 CPU detokenizer 严格归属核验。A10 2 号卡 Raven MATH-500 B=2 Greedy 受让卡影响，调度器 3317858 已确认退出，CPU 进程 3317859 的进程标题覆盖 CUDA_VISIBLE_DEVICES，日志和本任务 UUID 缓存路径可核验。常规回收保守跳过此进程。
+2. 步骤。保持主表守护和调度在线，扩展 --released-only 的历史凭证检查到 A10 两个授权分区，逐卡匹配 release-a10.log 或 release-extra-a10.log。先只读列出匹配，再部署额外 CPU 守护，不改在跑 worker。
+3. 范围。仅本实验的 reap_detokenizer.py、test_reap_detokenizer.py 与轻量报告文件，冻结引擎不动。
+4. 成功标准。A10 两个分区能且只能认出本卡有完整服务释放证据的孤立 CPU detokenizer，无启动失败豁免、不会误认其他主机或补测任务。A13 语义不变。
+5. 风险。PID 复用、CUDA 环境被覆盖、不同分区日志重名、让卡与下次启动交错。要求 owner、ppid、exe、cmdline、cwd、sid/pgid、fd 1/2、出生时间、独有 cache 路径、原绑定、退出码、让卡通知、对应 scheduler 的释放凭证全部一致，拒绝 CUDA 冲突或任一 GPU compute PID，仅通过 pidfd 二次核验。
+6. 验证。运行 ruff、compileall 和原调度测试，加入 A10 正反例及跨分区拒绝测试。只向 loopspec-test 提交并同步，确认远端 --released-only 只读命中、nvidia-smi、pmon、现有各进程与新日志。保持原始文件。
+- 运行证据。14:01:23 在既有 --retry 机制下核实 1797314310025398926.log、launch、yield 和 exit 后原卡重排返回 0。A10 GPU-70c9272b 的 Ouro-1.4B-Thinking MATH-500 B=2 Sampling full/fg-fixed 本次已写 0–10 号批次，末批 1797314398.149780，早于让卡通知 1797314398.721397 约 0.572 秒。1797314390.634 的快照仅有本服务，1797314401.026 的快照只有外部 PID。无法排除最后几批与外部任务启动短暂重叠，保留所有数据与此注释。复核时该组已完成。14:14 补测侧旧 CPU reap-add 2304807 在延迟导入白名单时退出。确认无该进程、无同分区同职责实例后归档 pid 并从已部署的 23ef5004e 恢复为 3324061，guards_live 检查退出 0。
+
+- 14:16 `uvx --offline ruff format`、`uvx --offline ruff check --isolated --select F,E9`、compileall、与 34 轮相同的 9 组 unittest 及 git diff --check 均返回 0，52 个测试通过。A10 额外核对 8 卡 pmon 的完整性和 PID，缺行、图形进程占用、本机错误分区、错误 cache、CUDA 冲突、缺实际释放记录均不触发回收。

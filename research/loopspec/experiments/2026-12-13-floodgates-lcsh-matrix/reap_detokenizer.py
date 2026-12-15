@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from watch_claims import (
+    A10_EXTRA,
     guard_directory,
     PAPER_HOSTS,
     local_device,
@@ -55,12 +56,24 @@ def released(proc, log, group, job, *, failed_start=False):
     Require the exact server PGID and log from a proven sibling scheduler
     release, plus the immutable bench receipt and live process identity.
     """
-    if HOST != "a13" or os.environ.get("LOOPSPEC_QUICK") != "1":
-        return False
     from watch_claims import HERE
     from prompts import ROOT
 
     uuid = job["uuid"]
+    if HOST == "a10":
+        # Require a sibling scheduler release in this exact main partition.
+        if (
+            failed_start
+            or not local_device(HOST, uuid)
+            or os.environ.get("LOOPSPEC_ADDENDUM") == "1"
+            or os.environ.get("LOOPSPEC_QUICK") == "1"
+        ):
+            return False
+        receipt_log = "release-extra-a10.log" if A10_EXTRA else "release-a10.log"
+    elif HOST == "a13" and os.environ.get("LOOPSPEC_QUICK") == "1":
+        receipt_log = "release-quick-a13.log"
+    else:
+        return False
     env = (proc / "environ").read_bytes().split(b"\0")
     cuda = [v for v in env if v.startswith(b"CUDA_VISIBLE_DEVICES=")]
     # Process titles may overwrite the front of /proc/.../environ. Never
@@ -72,7 +85,8 @@ def released(proc, log, group, job, *, failed_start=False):
         or not os.path.samefile(proc / "fd/1", log)
         or not os.path.samefile(proc / "fd/2", log)
         or (cuda and cuda != [f"CUDA_VISIBLE_DEVICES={uuid}".encode()])
-        or f"SGLANG_CACHE_DIR={ROOT}/cache/a13/{uuid}".encode() not in env
+        or [v for v in env if v.startswith(b"SGLANG_CACHE_DIR=")]
+        != [f"SGLANG_CACHE_DIR={ROOT}/cache/{HOST}/{uuid}".encode()]
     ):
         return False
     binding = read(log.parents[2] / "binding.json")
@@ -89,7 +103,7 @@ def released(proc, log, group, job, *, failed_start=False):
     ticks = int((proc / "stat").read_text().rsplit(")", 1)[1].split()[19])
     born = boot + ticks / os.sysconf("SC_CLK_TCK")
     start = int(log.stem.removeprefix("server-")) / 1e9
-    lines = (PAPER / "release-quick-a13.log").read_text().splitlines()
+    lines = (PAPER / receipt_log).read_text().splitlines()
     for notice in log.parent.glob("*.launch.yield.json"):
         event = read(notice)
         launch = notice.with_name(notice.name.replace(".yield.", "."))
@@ -156,8 +170,9 @@ def released(proc, log, group, job, *, failed_start=False):
             parts = row.split(maxsplit=4)
             if (
                 len(parts) == 5
-                and parts[1:3] == ["verified", "a13"]
+                and parts[1:3] == ["verified", HOST]
                 and parts[3].isdigit()
+                and parts[3] != proc.name
                 and parts[4] == repr(proof) + " execute True"
                 and any(l.endswith(" sent TERM " + parts[3]) for l in lines)
             ):
@@ -241,6 +256,21 @@ def orphan(pid, historical=False):
     )
 
 
+def pmon_excludes(pid):
+    sample = subprocess.check_output(
+        ["nvidia-smi", "pmon", "-c", "1"], text=True, timeout=8
+    )
+    rows = [
+        s.split()
+        for s in sample.splitlines()
+        if s.strip() and not s.lstrip().startswith("#")
+    ]
+    return {r[0] for r in rows} == set("01234567") and all(
+        len(r) >= 3 and (r[1:3] == ["-", "-"] or (r[1].isdigit() and int(r[1]) != pid))
+        for r in rows
+    )
+
+
 def sweep(execute, historical=False):
     output = subprocess.check_output(
         ["ps", "-u", str(os.getuid()), "-o", "pid=,ppid=,comm="], text=True, timeout=10
@@ -271,6 +301,7 @@ def sweep(execute, historical=False):
                 if (
                     not all(s.isdigit() for s in gpu_pids)
                     or str(pid) in gpu_pids
+                    or (HOST == "a10" and historical and not pmon_excludes(pid))
                     or not orphan(pid, historical)
                 ):
                     continue
