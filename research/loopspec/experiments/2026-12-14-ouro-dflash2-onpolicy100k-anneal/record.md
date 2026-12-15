@@ -66,4 +66,15 @@
 - 轮次：4/10
 - 修改前证据与假设：`Ouro-2.6B` 100 条冒烟在 `mem_fraction_static=0.78, concurrency=32` 触发 KV 回收使 8 卡粗估达 ~18.7h；实测仍剩 16.5 GiB 空闲显存（GPUs 1–7 扣除 `retriever.py` 2.4 GiB 仍余 ~14 GiB）。
 - 具体修改：`run_gen.sh` 将 `A11` 的 `mem_fraction_static` 提升至 `0.85`；`generate_onpolicy.py` 将日志/进度刷新步距从 `100` 改为 `25` 条；正式全量生成按 `ouro-2.6b`（`--concurrency 26`）→ `ouro-1.4b`（`--concurrency 56`）先后独占 `A11` 全 8 卡执行，不触碰 `A10`/`A12`/`A13`。
-- 验证结论：待推送同步后启动 `A11` 8 卡 `Ouro-2.6B` 全量生成并检查 4 分钟稳态吞吐与 ETA。
+- 验证结论：
+  - **`Ouro-2.6B` 10 万条 on-policy `<think>` 生成与缓存（`datasets/ouro-2.6b-onpolicy100k`）已完成**：
+    - `train`：精确 `100,000` 条（`173,614,604` tokens，`mean=1,736.15, p95=3,293, max=5,096`），`close_think_ratio=0.8442`，`eos_ratio=0.8047`，`drop_tail_repetition=263`；域分布 `math=30,004 / reasoning=25,142 / chat=24,969 / code=19,885`；
+    - `val`：精确 `1,024` 条（`1,815,982` tokens，`mean=1,773.42`），`close_think_ratio=0.8369`，`eos_ratio=0.7881`；
+  - **Gate 4a & 4b（`A11` 8 卡 `127.0.0.1`）全部通过**：`r4-26b-smoke-s2`（exit `0`，`init-check.json` 校验 `seed_step=13961` 权重 SHA `5d88b098db4c722e74ae593ee33777ee69191c77586fd49f4a220a28341b0451` 精确一致）与 `r4-26b-smoke-s6`（exit `0`，`resume-check.json` `passed=true`，steps 3–6 Cosine warmup LR `5.13e-6 -> 8.97e-6`）；正式门禁 `evidence/ouro-2.6b-onpolicy100k-gates.json` 已落盘；
+  - **`Ouro-2.6B` 3 epoch Cosine 退火正式续训已于持久 `tmux` 启动**：
+    - 会话：`ouro-2_6b-anneal-a11`（`A11` GPUs `0–7`，run_name `ouro-2_6b-onpolicy100k-cosine-e3`，`4,689` steps，`GBS=64`，`lr=3e-4 -> 0`，5% warmup）；
+    - **Step-0 双验证基线**：
+      - `validation-legacy-step-0.json`（1,232 条原验证集）：`acc=47.565%`、`accepted_draft_tokens=2.8218`、`ce_loss=2.3972`、`loss=3.0031`（与 Epoch 1 `step-13961` 逐位一致，证明种子权重加载精确）；
+      - `validation-step-0.json`（1,024 条 on-policy `<think>` 验证集）：`acc=41.855%`、`accepted_draft_tokens=2.4252`、`ce_loss=2.7189`、`loss=3.4488`；
+    - 实测进度（截至 `step 13 / 4689`）：`lr=1.795e-5`、`loss=3.2332`、`ce_loss=2.5178`、`acc=43.93%`；热态 steps 2–13 均步耗时 **`10.581 s/step`**（预估总耗时约 **`13.74 h`**），每卡显存 `33.5–34.3 GiB / 81.9 GiB`；
+    - W&B 在线运行：`https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/f0cd41cb`（`wandb_run_id=f0cd41cb`，`status=online`）。
