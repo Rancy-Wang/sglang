@@ -81,7 +81,7 @@ Huginn-3.5B,HumanEval,4,greedy,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,compl
 Huginn-3.5B,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,out of scope
 Huginn-3.5B,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,out of scope
 Huginn-3.5B,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,out of scope
-Huginn-3.5B,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,out of scope
+Huginn-3.5B,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,failed,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,out of scope
 Huginn-3.5B,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,out of scope
 Huginn-3.5B,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,out of scope
 Huginn-3.5B,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,out of scope
