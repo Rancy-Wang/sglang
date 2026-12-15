@@ -12,6 +12,7 @@ import sys
 import time
 
 from prompts import ROOT, save
+from watch_claims import A10_CARDS, PAPER_HOSTS
 
 REPO = Path(os.environ["REPO"])
 HOST = socket.gethostname().split(".")[0].lower()
@@ -22,7 +23,7 @@ NFS = "s1-ib:/data_raid5/NFS/home"
 def run_root(sha, main=False):
     if not main:
         return ROOT / "stage1" / sha
-    if HOST not in ("a12", "a13") or not re.fullmatch("[a-f0-9]{40}", sha):
+    if HOST not in PAPER_HOSTS or not re.fullmatch("[a-f0-9]{40}", sha):
         raise RuntimeError("Unverified formal host or commit")
     dst = PAPER / sha
     if not PAPER.is_dir() or dst.resolve() != dst:
@@ -73,14 +74,20 @@ def inventory():
     # A13 has a per-device 9-11 MiB idle floor. Check the process monitor
     # too, including graphics clients and processes starting between queries.
     pmon = []
-    if any(by_id[gpu]["memory"] > 4 for gpu in idle):
+    if HOST == "a10":
+        idle = [
+            gpu
+            for i, gpu in enumerate(A10_CARDS)
+            if gpu in idle and by_id[gpu]["index"] == i
+        ]
+    if HOST == "a10" or any(by_id[gpu]["memory"] > 4 for gpu in idle):
         pmon = [
             line.split()[:3]
             for line in command("nvidia-smi", "pmon", "-c", "1").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         ]
         empty = {r[0] for r in pmon if len(r) == 3 and r[1:] == ["-", "-"]}
-        busy = {r[0] for r in pmon if len(r) > 1 and r[1] != "-"}
+        busy = {r[0] for r in pmon if r[1:] != ["-", "-"]}
         idle = [gpu for gpu in idle if str(by_id[gpu]["index"]) in empty - busy]
     return dict(
         host=HOST, time=time.time(), gpus=by_id, apps=processes, pmon=pmon, idle=idle

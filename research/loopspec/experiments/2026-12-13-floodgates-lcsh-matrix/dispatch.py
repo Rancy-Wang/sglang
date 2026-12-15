@@ -1,4 +1,4 @@
-"""Paired NFS queue. Run the same watcher in the A12 and A13 persistent shells."""
+"""Shared paper leases with paired A12/A13 and independent A10 polls."""
 
 import argparse
 from contextlib import contextmanager
@@ -22,9 +22,10 @@ from campaign import (
     release_jobs,
     run,
 )
-from prompts import MODELS, ROOT, save
+from prompts import DATASETS, MODELS, ROOT, save
 from report import aggregate, csv_file, paper_report, require_gate
 from safety import HOST, REPO, command, identity, inventory, run_root
+from watch_claims import A10_CARDS, PAPER_HOSTS, approved_device
 
 PERIOD = 10
 PAIR = ("a12", "a13")
@@ -63,6 +64,44 @@ def pair_valid(states, tick, now):
     )
 
 
+def poll_valid(host, states, tick, now):
+    if host in PAIR:
+        return pair_valid(states, tick, now)
+    if host != "a10" or len(states) != 1:
+        return False
+    s = states[0]
+    return (
+        s["host"] == host
+        and len(s["gpus"]) == 8
+        and int(s["time"] // PERIOD) == tick
+        and -0.5 <= now - s["time"] <= 6
+        and all(
+            u in A10_CARDS and s["gpus"][u]["index"] == A10_CARDS.index(u)
+            for u in s["idle"]
+        )
+    )
+
+
+def ordered_plan(base, plan, uuid):
+    if HOST != "a10":
+        return plan
+    slot = A10_CARDS.index(uuid)
+    preferred = (MODELS[1], MODELS[2], MODELS[3], MODELS[1])[slot]
+
+    def priority(j):
+        (ds,) = j["datasets"]
+        return (
+            not (base / key(j) / "binding.json").is_file(),
+            ds != "AIME25",
+            j["model"] != preferred,
+            j["sampling"] != (slot == 3),
+            (DATASETS[ds][2] + j["batch"] - 1) // j["batch"],
+            j["batch"] > 4,
+        )
+
+    return sorted(plan, key=priority)
+
+
 def mailbox(base, host, state=None):
     # Stable inodes avoid NFS caching ENOENT on a fresh per-tick path.
     # Close-to-open plus locking cover this read/write transaction.
@@ -80,8 +119,8 @@ def mailbox(base, host, state=None):
 
 
 def paired(base, tick):
-    if HOST not in PAIR:
-        raise RuntimeError("A12/A13 only")
+    if HOST not in PAPER_HOSTS:
+        raise RuntimeError("Unapproved host")
     here = base / "polls" / str(tick // 360)
     state = inventory()
     state["dflash2"] = [
@@ -91,6 +130,23 @@ def paired(base, tick):
     ]
     save(here / f"{tick}-{HOST}.json", state)
     mailbox(base, HOST, state)
+    if HOST == "a10":
+        if not poll_valid(HOST, [state], tick, time.time()):
+            return None
+        save(here / f"{tick}-{HOST}-paired.json", [state])
+        print(tick, [(HOST, state["idle"])], state["dflash2"], flush=True)
+        guard = base / "pmon-a10.json"
+        if not guard.is_file():
+            return None
+        monitor = read(guard)
+        if (
+            monitor["host"] != HOST
+            or monitor["error"]
+            or not 0 <= time.time() - monitor["time"] < 8
+        ):
+            return None
+        state["idle"] = [u for u in state["idle"] if u not in monitor["blocked"]]
+        return state
     peer = next(h for h in PAIR if h != HOST)
     while time.time() < tick * PERIOD + 6:
         other = mailbox(base, peer)
@@ -153,12 +209,14 @@ def completed(base, planned):
 
 
 def launch(base, env, plan, uuid):
+    if HOST == "a10" and uuid not in A10_CARDS:
+        raise RuntimeError("Excluded A10 device")
     # A separate child owns both locks for the full group, including AR and
     # all methods. On failure only the original UUID can resume the ledger.
     with lease(ROOT / "locks" / uuid) as acquired:
         if not acquired or uuid not in inventory()["idle"]:
             return
-        for item in plan:
+        for item in ordered_plan(base, plan, uuid):
             if not eligible(base, item, uuid):
                 continue
             name = key(item)
@@ -199,15 +257,17 @@ def watch(args):
         csv_file(HERE / "matrix-status.csv", list(matrix()))
         return
     main = args.mode == "main"
+    if HOST == "a10" and args.mode not in ("main", "audit", "dry"):
+        raise RuntimeError("A10 admission is limited to the paper run")
     if args.worker:
-        if not args.sha or not args.tick or HOST not in PAIR:
+        if not args.sha or not args.tick or HOST not in PAPER_HOSTS:
             raise RuntimeError("No paired controller")
         base = run_root(args.sha, main)
         env = read(base / ("watch-" + HOST) / "env.json")
         pair = read(
             base / "polls" / str(args.tick // 360) / f"{args.tick}-{HOST}-paired.json"
         )
-        if not pair_valid(pair, args.tick, time.time()) or not any(
+        if not poll_valid(HOST, pair, args.tick, time.time()) or not any(
             s["host"] == HOST and args.worker in s["idle"] for s in pair
         ):
             raise RuntimeError("No live simultaneous dispatch evidence")
@@ -231,10 +291,13 @@ def watch(args):
         return
     base = run_root(env["sha"], main)
     if main:
-        if HOST not in PAIR:
-            raise RuntimeError("Main requires both hosts")
+        if HOST not in PAPER_HOSTS:
+            raise RuntimeError("Unapproved host")
         gate = require_gate(env)
-        if not args.worker and not args.retry:
+        if HOST == "a10":
+            if read(base / "approval.json") != gate:
+                raise RuntimeError("Existing approval required")
+        elif not args.worker and not args.retry:
             with lease(base / "plan.lock") as writer:
                 if writer:
                     save(base / "approval.json", gate)
@@ -247,7 +310,7 @@ def watch(args):
     else:
         plan = jobs(True) if main else release_jobs()
     if args.mode == "audit":
-        from campaign import inputs, DATASETS
+        from campaign import inputs
 
         n = 0
         for m in MODELS:
@@ -287,6 +350,8 @@ def watch(args):
                 raise RuntimeError("Already running or complete")
             binding = read(folder / "binding.json")
             failure = read(folder / "failed.json")
+            if HOST == "a10" and not approved_device(HOST, binding["uuid"]):
+                raise RuntimeError("Excluded A10 device")
             if (binding["host"], binding["env"], failure["host"], failure["uuid"]) != (
                 HOST,
                 env,

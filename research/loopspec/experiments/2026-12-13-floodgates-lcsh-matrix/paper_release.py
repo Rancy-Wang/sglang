@@ -10,7 +10,18 @@ import sys
 import time
 from pathlib import Path
 
-from watch_claims import HERE, HOST, PAPER, PROC, REPO, SHA, argv, read
+from watch_claims import (
+    PAPER_HOSTS,
+    approved_device,
+    HERE,
+    HOST,
+    PAPER,
+    PROC,
+    REPO,
+    SHA,
+    argv,
+    read,
+)
 
 
 def evidence(log, group):
@@ -40,6 +51,7 @@ def evidence(log, group):
     uuid = job["uuid"]
     if (
         not re.fullmatch(r"GPU-[a-f0-9-]{36}", uuid)
+        or (HOST == "a10" and not approved_device(HOST, uuid))
         or job["stage"] != "main"
         or job["env"]["sha"] != SHA
         or job["env"]["python"] != sys.executable
@@ -179,7 +191,7 @@ def sweep(sent, execute):
 
 def main(execute):
     if (
-        HOST not in ("a12", "a13")
+        HOST not in PAPER_HOSTS
         or PAPER.resolve() != PAPER
         or Path.cwd() != REPO
         or os.environ.get("CUDA_VISIBLE_DEVICES") != ""

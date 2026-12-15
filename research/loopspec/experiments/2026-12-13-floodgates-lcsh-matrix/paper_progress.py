@@ -5,13 +5,12 @@ import base64
 import csv
 import fcntl
 import json
-import sys
 import time
 import traceback
 import zlib
 from collections import Counter
 
-from watch_claims import HERE, HOST, PAPER, REPO, SHA, read
+from watch_claims import PAPER_HOSTS, approved_device, HOST, PAPER, REPO, SHA, read
 
 
 def validate(row, job, method):
@@ -155,11 +154,7 @@ def snapshot(report, env, cache, publish):
             continue
         folder = PAPER / key(spec)
         b = read(folder / "binding.json")
-        if (
-            b["env"] != env
-            or b["host"] not in ("a12", "a13")
-            or not b["uuid"].startswith("GPU-")
-        ):
+        if b["env"] != env or not approved_device(b["host"], b["uuid"]):
             raise ValueError("Wrong binding")
         if cell["status"] == "needs_review":
             raise ValueError("Pending audit: " + folder.name)
@@ -227,13 +222,12 @@ def snapshot(report, env, cache, publish):
 
 
 def run(watch):
-    sys.path.insert(0, str(HERE))
     import report
     import safety
 
     env = safety.identity()
     if (
-        HOST not in ("a12", "a13")
+        HOST not in PAPER_HOSTS
         or env["sha"] != SHA
         or safety.REPO != REPO
         or safety.run_root(SHA, True) != PAPER
@@ -247,7 +241,7 @@ def run(watch):
     with (PAPER / ".progress.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while True:
-            running = any((PAPER / ("watch-" + h)).is_dir() for h in ("a12", "a13"))
+            running = any((PAPER / ("watch-" + h)).is_dir() for h in PAPER_HOSTS)
             try:
                 published = snapshot(report, env, cache, True)
             except (OSError, ValueError, KeyError):

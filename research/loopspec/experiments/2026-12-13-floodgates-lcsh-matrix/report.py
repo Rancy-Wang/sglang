@@ -13,6 +13,7 @@ from statistics import median
 from campaign import jobs, key, read, matrix, release_jobs
 from prompts import ROOT, digest, save
 from safety import identity, run_root
+from watch_claims import approved_device
 
 SUM = (
     "prompt_tokens",
@@ -561,10 +562,7 @@ def _aggregate(base, env, main, strict):
         binding = item["binding"]
         if binding["env"] != env or any(binding[k] != v for k, v in j.items()):
             raise ValueError("Configuration changed")
-        if not binding["uuid"].startswith("GPU-") or binding["host"] not in (
-            "a12",
-            "a13",
-        ):
+        if not approved_device(binding["host"], binding["uuid"]):
             raise ValueError("Hardware provenance missing")
         if strict and summarize(folder, env) != item:
             raise ValueError("Raw results changed")

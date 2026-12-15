@@ -839,3 +839,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，25 组执行中或等待原卡，0 组处于中断状态，89 组待领取。共 68/660 个完整方法点，包含结算组的 42 个，另有 20 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1972 次，竞争告警 1884 次，自动恢复 1540 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2db11617952f1569a4345ac29964d3804f7b758f577c76165fc8168276d96123`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `6b787dc4d5db6cd0d9ddaaad70c838147748a6aae350955dfce975ad282079b4`。
+
+## Stage 2 运维第 23 轮（23/10，本窗口不限轮）
+
+- 12 月 15 日 09:17 复用 X5 ControlMaster 52580 经 -W 52583 和 A10 master 52582 建立本对话 PTY 68916，远端 shell 2234397。8 张 NVIDIA A100-SXM4-80GB，0–3 均为 0 MiB、0%、无 compute 且 pmon 空，4–7 均有训练进程，永久排除后四张卡。NFS s1-ib:/data_raid5/NFS/home nfs4 同挂载。首次分页器截断 export，补全环境后 identity 和四模型、适配器、七套冻结输入检查 exit 0，sglang.__file__ 为 /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper/python/sglang/__init__.py，与正式 approval.json 完全一致。
+1. 目的。按新指令将 A10 只加到 Stage 2，保持冻结 SHA、原门禁和 120 组、660 点及后续补测。
+2. 步骤。A10 每次独立查 8 卡并验证同 tick 证据，限定现场确认的 0–3 号卡物理 UUID，A12/A13 保持双机配对。先部署让卡、pmon 和残留保护，再放行四卡。优先 1.4B、Huginn、Raven 短组。三机汇总沿用 NFS 快照及防回退校验。
+3. 范围。实验目录 safety.py、dispatch.py、report.py、watch_claims.py、paper_monitor.py、paper_follow.py、paper_progress.py、paper_rearm.py、paper_release.py、reap_detokenizer.py、paper_ouro14.py 及相应测试和记录。运行时仅使用原冻结树 f4df24412，无 python/sglang 修改。
+4. 标准。仅四个授权 UUID 可承接 A10 任务，保持组内同机同卡，新增组都来自未领取组。原 6 组、68 方法点、20 个待尾批方法和全部绑定不可变，已有 A12/A13 控制与保护继续工作。
+5. 风险。跨主机竞领、旧版汇总拒绝 A10、过期设备快照、占用中途变化。复用共享排他锁并在启动前复查；仅本任务经身份校验的进程可让卡。禁止触碰另外四卡及其他作业。
+6. 验证。单测、静态检查、diff、Git 同步，三机查核 frozen env 和保护进程，核对新 claim、日志、同 UUID 和三机汇总，持续对应主表与 1.4B 的同卡补测。

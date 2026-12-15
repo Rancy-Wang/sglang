@@ -6,7 +6,17 @@ import signal
 import subprocess
 import time
 
-from watch_claims import HOST, PAPER, PROC, REPO, SHA, argv, read
+from watch_claims import (
+    PAPER_HOSTS,
+    approved_device,
+    HOST,
+    PAPER,
+    PROC,
+    REPO,
+    SHA,
+    argv,
+    read,
+)
 
 
 def matches(proc, log, *, group, session, uid):
@@ -35,6 +45,7 @@ def matches(proc, log, *, group, session, uid):
     if (
         job["stage"] != "main"
         or job["env"]["sha"] != SHA
+        or (HOST == "a10" and not approved_device(HOST, job["uuid"]))
         or job["host"] != HOST
         or launch["host"] != HOST
         or job["uuid"] != launch["uuid"]
@@ -123,7 +134,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
-    assert HOST in ("a12", "a13") and read(PAPER / "approval.json")["env"]["sha"] == SHA
+    assert HOST in PAPER_HOSTS and read(PAPER / "approval.json")["env"]["sha"] == SHA
     while (PAPER / ("watch-" + HOST)).is_dir():
         sweep(args.execute)
         if not args.execute:

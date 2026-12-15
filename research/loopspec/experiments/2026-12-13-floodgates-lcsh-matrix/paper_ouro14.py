@@ -8,7 +8,7 @@ from pathlib import Path
 from campaign import jobs, key, read
 from prompts import DATASETS, MODELS, model_path, save
 from safety import HOST, identity, run_root
-from watch_claims import PAPER, SHA
+from watch_claims import PAPER, SHA, approved_device
 
 MODEL = MODELS[1]
 METHODS = ("dflash2", "lcsh-dflash2")
@@ -94,8 +94,7 @@ def paired(base, spec, env):
     host, uuid = binding["host"], binding["uuid"]
     if (
         binding != {**spec, "host": host, "uuid": uuid, "env": env}
-        or host not in ("a12", "a13")
-        or not uuid.startswith("GPU-")
+        or not approved_device(host, uuid)
         or env["sha"] != SHA
     ):
         raise ValueError("Unapproved pairing")

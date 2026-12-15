@@ -9,7 +9,16 @@ import sys
 import time
 from pathlib import Path
 
-from watch_claims import HERE, HOST, PAPER, REPO, SHA, read
+from watch_claims import (
+    PAPER_HOSTS,
+    approved_device,
+    HERE,
+    HOST,
+    PAPER,
+    REPO,
+    SHA,
+    read,
+)
 
 
 def evidence(folder, failure):
@@ -21,6 +30,7 @@ def evidence(folder, failure):
         not folder.name.startswith("main__")
         or binding["stage"] != "main"
         or binding["env"]["sha"] != SHA
+        or (HOST == "a10" and not approved_device(HOST, binding["uuid"]))
         or binding["host"] != HOST
         or binding["uuid"] != failure["uuid"]
     ):
@@ -94,7 +104,7 @@ def candidates():
 
 def run(execute):
     if (
-        HOST not in ("a12", "a13")
+        HOST not in PAPER_HOSTS
         or PAPER.resolve() != PAPER
         or Path.cwd() != REPO
         or os.environ.get("CUDA_VISIBLE_DEVICES") != ""

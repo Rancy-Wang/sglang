@@ -11,11 +11,29 @@ import sys
 import time
 
 SHA = "f4df24412d13df3fed18efb5ce4325cfb342a71f"
+PAPER_HOSTS = ("a12", "a13", "a10")
+# The remaining four A10 devices are excluded even when temporarily idle.
+A10_CARDS = (
+    "GPU-28724466-676c-013c-747a-ae88ed3f11ec",
+    "GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f",
+    "GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd",
+    "GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c",
+)
 HOST = socket.gethostname().split(".")[0].lower()
 PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper") / SHA
 REPO = Path(os.environ.get("REPO", ".")).resolve()
 HERE = REPO / "research/loopspec/experiments/2026-12-13-floodgates-lcsh-matrix"
+if HOST == "a10":
+    HERE = Path(__file__).resolve().parent
 PROC = Path("/proc")
+
+
+def approved_device(host, uuid):
+    return (
+        host in PAPER_HOSTS
+        and uuid.startswith("GPU-")
+        and (host != "a10" or uuid in A10_CARDS)
+    )
 
 
 def read(p):
@@ -28,6 +46,8 @@ def argv(p):
 
 def valid_worker(cmd, parent, job, launch, directory):
     uuid = job["uuid"]
+    if HOST == "a10" and not approved_device(HOST, uuid):
+        return False
     return (
         cmd
         == [
@@ -134,7 +154,7 @@ def lost_card(folder, failure):
 
 
 def run(execute):
-    assert HOST in ("a12", "a13") and PAPER.resolve() == PAPER
+    assert HOST in PAPER_HOSTS and PAPER.resolve() == PAPER
     assert read(PAPER / "approval.json")["env"]["sha"] == SHA
     assert (
         subprocess.check_output(
@@ -175,6 +195,7 @@ def run(execute):
                 gpu = info["uuid"]
                 if (
                     info["host"] != HOST
+                    or not approved_device(HOST, gpu)
                     or info["env"]["sha"] != SHA
                     or not apps.get(gpu)
                 ):

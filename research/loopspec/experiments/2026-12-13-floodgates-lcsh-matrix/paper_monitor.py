@@ -9,7 +9,7 @@ import threading
 import time
 from contextlib import ExitStack
 
-from watch_claims import HERE, HOST, PAPER, REPO, SHA, read
+from watch_claims import A10_CARDS, PAPER_HOSTS, HERE, HOST, PAPER, REPO, SHA, read
 
 
 def occupied(raw, devices):
@@ -47,7 +47,7 @@ def run(execute):
     from safety import command, run_root
 
     if (
-        HOST not in ("a12", "a13")
+        HOST not in PAPER_HOSTS
         or command("git", "-C", str(REPO), "rev-parse", "HEAD") != SHA
         or run_root(SHA, True) != PAPER
         or read(PAPER / "approval.json")["env"]["sha"] != SHA
@@ -81,6 +81,8 @@ def run(execute):
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 blocked = set(devices.values())
                 error = str(e)
+            if HOST == "a10":
+                blocked.intersection_update(A10_CARDS)
             if execute:
                 reconcile(blocked, held, ROOT, lease)
             stamp = {

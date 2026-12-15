@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from paper_progress import progress_rows
-from watch_claims import HOST, PAPER, SHA, read
+from watch_claims import HOST, PAPER, PAPER_HOSTS, SHA, approved_device, read
 
 DIR = Path(__file__).resolve().parent
 REPO = DIR.parents[3]
@@ -51,14 +51,17 @@ def require(condition, reason):
 def telemetry(now):
     """Only aggregate counts leave NFS. Never ship raw requests or process lists."""
     result = {}
-    for host in ("a12", "a13"):
+    for host in PAPER_HOSTS:
+        if host == "a10" and not (PAPER / "watch-a10").is_dir():
+            continue
         monitor = read(PAPER / f"pmon-{host}.json")
         log = (PAPER / f"controller-{host}.log").read_text().splitlines()
         guard = (PAPER / f"guard-{host}.log").read_text().splitlines()
         tick = next(int(s.split()[0]) for s in reversed(log) if s[:1].isdigit())
         pair = read(PAPER / "polls" / str(tick // 360) / f"{tick}-{host}-paired.json")
         require(
-            {s["host"] for s in pair} == {"a12", "a13"}
+            {s["host"] for s in pair} == ({"a10"} if host == "a10" else {"a12", "a13"})
+            and len(pair) == (1 if host == "a10" else 2)
             and all(len(s["gpus"]) == 8 for s in pair),
             "missing pair",
         )
@@ -110,7 +113,12 @@ def unpack(frame):
     )
     require(all(frame[k] == v for k, v in info.items()), "changed metadata")
     sample = frame["survey"]
-    require(set(sample["hosts"]) == {"a12", "a13"}, "missing host")
+    expected = (
+        set(PAPER_HOSTS)
+        if any(r["host"] == "a10" for r in parse(files[MATRIX]))
+        else {"a12", "a13"}
+    )
+    require(expected <= set(sample["hosts"]) <= set(PAPER_HOSTS), "missing host")
     for state in sample["hosts"].values():
         require(
             all(type(v) in (float, int) and math.isfinite(v) for v in state.values()),
@@ -168,7 +176,7 @@ def check_ledger(old, new):
             require(n["status"] == "complete", "lost settlement")
         if n["status"] != "queued":
             require(
-                n["host"] in ("a12", "a13") and n["gpu_uuid"].startswith("GPU-"),
+                approved_device(n["host"], n["gpu_uuid"]),
                 "bad device",
             )
         else:
@@ -306,7 +314,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         "### 占卡与重试",
         "",
         (
-            f"{stamp(survey['time'])} 读取双机巡检。空闲候选取最近配对采样和 pmon 无占用的交集。"
+            f"{stamp(survey['time'])} 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。"
             "派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。"
         ),
         "",
@@ -314,7 +322,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     observations = []
-    for h in ("a12", "a13"):
+    for h in survey["hosts"]:
         s = survey["hosts"][h]
         here = [r for r in ledger if r["host"] == h]
         n = sum(r["status"] == "complete" for r in here)
@@ -337,7 +345,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         "",
         (
             "空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。"
-            "控制器每 10 秒检查 A12 和 A13。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
+            "A12 和 A13 每 10 秒配对检查，A10 独立检查八卡，仅开放原 0–3 号卡的四个 UUID。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
             "部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。"
         ),
         "",
@@ -408,13 +416,13 @@ def render(info, survey, ledger, main, full, old, files, previous):
         )
     lines += [
         "",
-        f"正式数据位于 A12 和 A13 共享的 `{PAPER}`。原始 JSON、任务日志和中断记录均保留在 NFS。",
+        f"正式数据位于 A10、A12、A13 共享的 `{PAPER}`。原始 JSON、任务日志和中断记录均保留在 NFS。",
         "",
     ]
     begin, end = previous.index("## 正式队列，"), previous.index("## 封版冒烟，")
     require(begin < end, "report headings")
     note = [
-        f"\n### Stage 2 双机快照，{when} 北京时间",
+        f"\n### Stage 2 主表快照，{when} 北京时间",
         "",
         "- " + state,
         "- " + "。".join(observations) + "。",
@@ -488,7 +496,7 @@ def publish(contents, prior):
         "commit",
         "--only",
         "-m",
-        "Sync verified Stage 2 paper results and dual-host progress",
+        "Sync verified Stage 2 paper results and host progress",
         "--",
         *paths,
     )
