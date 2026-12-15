@@ -908,3 +908,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。静态检查和单测覆盖未启动组、原卡续跑、拒绝过期样本及跨卡补测；运维树 git pull --ff-only，三机只读核对，后台启动后跟踪真实 UUID、PID、日志与汇总。
 
 - 执行顺序补充。09:34 先验收 A13 快速通道，连同 paper_follow.py 的计数分开发布。1.4B 原始 AIME25 两组已于本轮期间完成，第二批候选单独计第 27 轮，以免补测逻辑延迟 A13 部署。
+
+- 第 26 轮首批验收。提交 `61d6504a9`，本地 ruff format、ruff check F/E9、compileall、九组 unittest 共 41 项、git diff --check 均退出 0。共享运维树通过 git pull --ff-only 同步成功，冻结目录及 python/sglang 与 `f4df24412` 无差异。12 月 15 日 09:35 北京时间 A12 与 A13 快速进程分别为 2268459、2685638，A13 另有 2685567、2685602、2685617 分别核对让卡、启动期重试和孤立服务回收，旧三机控制器保持运行。
+- A13 于 09:35:55、09:35:58、09:36 先后在 7、6、3 号卡领取了此前未绑定的 HumanEval B16 Huginn Greedy、Raven Greedy、Huginn Sampling。证据见正式目录 `quick/499249/`、`quick/GPU-*.json` 和各组 binding.json。7 号卡遇竞争后只通知了已核明的本组 bench 2686498，原 UUID 自动再领。认领只表示进入实验，完成以验收账本为准。A10 1.4B AIME25 两组各 5 个方法已结算。
+
+### Stage 2 主表快照，12 月 15 日 09:36:18 北京时间
+
+- 已完成 8/120 组，33 组执行中或等待原卡，1 组处于中断状态，78 组待领取。共 83/660 个完整方法点，包含结算组的 52 个，另有 24 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2086 次，竞争告警 1979 次，自动恢复 1641 次。A10 绑定 8 组，结算 2 组，累计派发 8 次，竞争告警 0 次，自动恢复 0 次。
+- 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking AIME25 B=1 greedy（a10 · 28724466）最快 FG Fixed 284.48 tok/s，3.37×。Ouro-1.4B-Thinking AIME25 B=1 sampling（a10 · 70c9272b）最快 FG Fixed 266.49 tok/s，3.21×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `fb710a1f14de9267e10fbcc49146964be6b28b1b05f09ca0d7e11d49f4411f5b`，summary.csv `70276dcbf0d375c440699f6edd0055d7c5fa6740aaada28fb601c28e2a5200bf`，completed-methods.csv `d2ab95b4998727b0b82fa8493dfff741107de7f86619a6595124a05dab45afc3`。
