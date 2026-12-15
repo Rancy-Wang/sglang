@@ -147,11 +147,13 @@ def adopted_child(pid, folder, uuid):
         return None
     cmd = argv(proc)
     if cmd not in (["sglang::scheduler"], ["sglang::detokenizer"]) and not (
-        len(cmd) >= 3
-        and cmd[:2] == [sys.executable, "-c"]
-        and cmd[2].startswith(
-            "from multiprocessing.spawn import spawn_main; spawn_main("
+        cmd[:-2] in ([sys.executable, "-c"], [sys.executable, "-B", "-c"])
+        and cmd[-1] == "--multiprocessing-fork"
+        and re.fullmatch(
+            r"from multiprocessing\.spawn import spawn_main; spawn_main\(tracker_fd=\d+, pipe_handle=\d+\)",
+            cmd[-2],
         )
+        is not None
     ):
         return None
     log = (proc / "fd/1").resolve(strict=True)

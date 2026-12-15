@@ -1197,3 +1197,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 17/120 组，29 组执行中或等待原卡，2 组处于中断状态，72 组待领取。共 126/660 个完整方法点，包含结算组的 97 个，另有 24 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2378 次，竞争告警 2066 次，自动恢复 1729 次。A10 绑定 14 组，结算 11 组，累计派发 37 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2c503caa1d84954b15bb57eb34421eafb2b02dd8837c27dfae7845964a52bd60`，summary.csv `a92cd4d08e2cb252f3f3d3f9b9ff06d2c7fa4fcac14a5bb7d73b3357239a0865`，completed-methods.csv `a92f60dc3aed4b80c204ae432c9231360bb50dfc2939c02377408945e3b9f3fd`。
+
+## Stage 2 运维第 32 轮（32/10，本窗口不限轮）
+
+1. 目的。缩短 A13 竞争时进程仍在初始化的残留时间。10:29 快速派发被中断后，原 release-quick 兜底回收了 scheduler 2918019。核验本任务启动命令发现 Python 带 -B，原匹配仅识别 -c 直接接解释器的形式。
+2. 步骤。按实际 Python spawn 的两种参数形式完整核验，要求数字 FD、管道参数及 multiprocessing-fork 结尾，不识别其他 Python 进程。
+3. 范围。paper_release.py 和 test_paper_release.py。继续沿用现有 A13 快速派工内的子进程托管逻辑。
+4. 标准。允许已验证父子关系和确切服务证据的两种 spawn 命令，其他命令、tracker 与训练进程不得匹配。现场若发生相同竞争，检查子进程退出记录。
+5. 风险。保留同卡、所有者、同一会话、双日志、当前组租约、bench 让卡和 pidfd 复核，任何匹配失败都跳过，不向其他任务发送信号。
+6. 验证。ruff、compileall、测试套件与远端只读检查，核对 A13 真实中断和 A10 新补测结果。

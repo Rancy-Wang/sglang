@@ -117,6 +117,21 @@ class Release(unittest.TestCase):
             owner(me, 0.5)
             (self.proc / "cmdline").write_bytes(b"train\0")
             self.assertIsNone(check())
+            spawn = "from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=51, pipe_handle=53)"
+            for flags in ([], ["-B"]):
+                for stmt, tail, expected in (
+                    (spawn, "--multiprocessing-fork", True),
+                    (spawn, "--other", False),
+                    (spawn + ";extra()", "--multiprocessing-fork", False),
+                    (
+                        "from multiprocessing.resource_tracker import main;main(50)",
+                        "--multiprocessing-fork",
+                        False,
+                    ),
+                ):
+                    command = [sys.executable, *flags, "-c", stmt, tail]
+                    (self.proc / "cmdline").write_bytes("\0".join(command).encode())
+                    self.assertEqual(bool(check()), expected)
             (self.proc / "cmdline").write_bytes(b"sglang::detokenizer\0")
             self.assertTrue(check())
             (self.proc / "environ").write_bytes(
