@@ -1789,3 +1789,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - `main__Raven-Llama-3.2__HumanEval__16__sampling` 仍绑定 `GPU-82009e07-07c1-3a6c-5613-df2e45f63980`。full 的 AR 与 LoopSpec 各 10 批均已保存，LCS 暂无完整批次。NFS 的 `full/lcs/1797308387306692192.log` 退出 1，`server-1797308399317709190.log` 记录静态份额 0.88、KV 约 66.66 GiB、图私有池 5.90 GiB、仅剩 60.19 MiB。捕获时 lcs_utils.py 的 torch.sort 再申请 110 MiB 失败。无让卡通知。保留 failed.json 及日志，未重置或跳过该方法，未调整运行参数。同一张卡已自动接下 Raven MATH-500 B=16 Sampling。
 
 - 12 月 15 日 12:23 A10 GPU-70c9272b 新增 Ouro-1.4B-Thinking MT-Bench B=1 Sampling 补测。同卡 AR 86.90 tok/s，Pure DFlash2 132.76 tok/s（1.53×，接受长度 2.27），LCSH 168.17 tok/s（1.94×，接受长度 2.89）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 28/60 个补测点，含独立尾批共 44 行，NFS 补测 summary.csv SHA256 `f1aaaf38a57c7ca3a9fc59ed9603a659f8280d496e1cee8c1ea011ae2cbb1c24`，base-eligibility.csv SHA256 `b9563a826738736cbb5a7abb46b08a791f04f40710e0e156216abae2fdcb4595`。
+
+### Stage 2 主表快照，12 月 15 日 12:24:14 北京时间
+
+- 已完成 33/120 组，35 组执行中或等待原卡，1 组处于中断状态，51 组待领取。共 207/660 个完整方法点，包含结算组的 177 个，另有 28 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3177 次，竞争告警 2297 次，自动恢复 1965 次。A10 绑定 35 组，结算 27 组，累计派发 83 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `e516037f7efc35db07ae5c95aa614f2e58583030d4e03f64619a4808702fafcd`，summary.csv `08df905cc92e8aa03111d380f52f7591cf06c8d9a2049c24802b4168bee84dbf`，completed-methods.csv `ec459d6d29f0f35dd92fac1634736278570bb37015a0011f577af3d9b184e5e9`。
