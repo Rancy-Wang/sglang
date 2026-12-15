@@ -2499,3 +2499,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 46/60 点，均计入上述主表。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 66 组，结算 54 组，累计派发 150 次，竞争告警 21 次，自动恢复 18 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `65808772b9feb53aabccac5b3b5fe01fd0364ff9ff229aa88313df4e6888544b`，summary.csv `58e29b3abec6fb071e24401cb3a2717b9cea175a20b49871b627a2d1b19b8e5b`，completed-methods.csv `ccc42a3cb2d05c8a666d1e31754f58cd2b3f7c570cf13f6b47ad98333342894b`。
+
+- 37/10 部署完成。提交 `57d9822a5f5f763b2b3a11cccbddd0ca29812643` 的 commit、push、ls-remote、共享运维树 pull --ff-only、与 f4df24412 的 python/sglang 比较均退出 0。A12 原 venv 上执行 python -m unittest test_paper_progress test_paper_ouro14，13 项通过，退出 0。15:02 在原 CPU 汇总休眠且无子进程、无 GPU 后，仅轮换该进程至 2894185。15:03 新版首次发布 60 组、398/720 点，三机四个原卡接续进程及其保护进程全部通过复检。原两项 OOM 均保留，无未知 GPU 或进程操作。下一步持续同卡派工及核对七项结算。
