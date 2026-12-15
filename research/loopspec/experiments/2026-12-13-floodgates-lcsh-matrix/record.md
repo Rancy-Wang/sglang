@@ -1036,3 +1036,7 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。只读结果与现场交叉核验一致，任何未知同组成员、错卡、错误解释器、其他任务一律跳过。
 5. 风险。PID 复用、训练及旧进程混淆。仅限 A13 专用开关，不发进程组信号，不操作 tracker。
 6. 验证。静态检查、完整测试集、远端 git pull，先只读核对 nvidia-smi / pmon 与 PID，再复查进程退出、同卡主表和补测结果。
+
+- 第 31 轮提交 `161a5eaa7`，ruff、compileall、unittest 47 项、diff --check、Git push、运维树 git pull --ff-only 退出码均为 0。09:57 A13 --failed-start-only 只读命中 2745551、2753575，确认同组剩余进程分别是 2745549、2753573 两个匹配的 Python resource_tracker。nvidia-smi、pmon 复核无 GPU 占用，二次检查后仅向两个本实验旧 detokenizer 发信号，退出码 0，资源跟踪器自动结束，四 PID 均已消失。09:58 复核 A13 无本账号孤立 SGLang 进程。
+- A13 快速通道首次确认的三个新组分别为 3 号卡 Huginn HumanEval B=16 Sampling、6 号卡 Raven HumanEval B=16 Greedy、7 号卡 Huginn HumanEval B=16 Greedy。从双机证据中 A13 采样时间到 claim 日志相隔 2.063、1.905、2.581 秒，显存 11、11、10 MiB，均 0%、无 compute 或 pmon 活跃行。实际首批结果须等原卡有足够长的空闲窗口，短暂认领与让卡不算完成。
+- 09:58 前 A10 0、3 号卡在 1.4B 原组结算后接续两个 AIME25 补测组，4 个方法点各 30 个 http-stream 样本。核对单个 cohort 的 host、UUID、input_hash、samples、prompt_tokens、提交、AR 与倍率和接受长度公式均一致。NFS `ouro14-dflash2-b0425e9305dc/summary.csv` SHA256 为 `cffefbac953617e7da78549cf718431461ca44602efceee6152dc32c9dc11f14`，已同步到 [补测明细](ouro14-dflash2-summary-f4df24412.csv)。HumanEval B16 原组也已闭合，补测两模式进行中。
