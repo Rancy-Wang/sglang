@@ -37,7 +37,7 @@ class Queue(unittest.TestCase):
             {j["sampling"] for j in plan if "dflash2" in j["methods"]}, {True, False}
         )
         self.assertEqual(len(jobs(True)), 120)
-        self.assertEqual(sum(len(j["methods"]) for j in jobs(True)), 660)
+        self.assertEqual(sum(len(j["methods"]) for j in jobs(True)), 720)
         with tempfile.TemporaryDirectory() as root, patch("report.ROOT", Path(root)):
             for job in plan:
                 self.assertTrue(eligible(Path(root), job, "card"))
@@ -100,11 +100,11 @@ class Queue(unittest.TestCase):
         plan = jobs(True)
         self.assertEqual(len(set(map(key, plan))), 120)
         self.assertEqual(len(plan), 120)
-        self.assertEqual(sum(len(j["methods"]) for j in plan), 660)
+        self.assertEqual(sum(len(j["methods"]) for j in plan), 720)
         self.assertEqual(len(jobs()), 22)
         for j in plan:
             self.assertEqual(j["methods"][0], "ar")
-            self.assertEqual("lcsh-dflash2" in j["methods"], j["model"] == MODELS[0])
+            self.assertEqual("lcsh-dflash2" in j["methods"], j["model"] in MODELS[:2])
         sizes = [
             x["batch"]
             for x in plan

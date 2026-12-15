@@ -1,4 +1,4 @@
-"""Pin the newly exported drafter without editing the frozen 120-group queue."""
+"""Run and validate the last two methods of each seven-method Ouro-1.4B group."""
 
 import argparse
 import fcntl
@@ -11,18 +11,24 @@ from collections import Counter
 from pathlib import Path
 
 from campaign import HERE, bind, jobs, key, read
+from paper_schema import METHODS, WEIGHT, SEGMENT, base_spec
 from prompts import DATASETS, MODELS, model_path, save
 from safety import HOST, identity, run_root, fast_env, inventory
-from watch_claims import A10_EXTRA, PAPER, SHA, approved_device, local_device
+from watch_claims import (
+    A10_EXTRA,
+    PAPER,
+    PAPER_HOSTS,
+    SHA,
+    approved_device,
+    local_device,
+)
 
 MODEL = MODELS[1]
-METHODS = ("dflash2", "lcsh-dflash2")
 DRAFT = Path.home() / "models" / (MODEL + "-DFlash2")
 TRAIN_TARGET = Path.home() / "models" / MODEL
 MANIFEST = "0586e851d1d3aca313f7cb45001337a9422e649f0d32ef460e02cde8481fa6ec"
-WEIGHT = "b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2"
 TARGET = "6730581fd366f6d1689728c61637520228385cdfc17c0b24f19aa840b00565fb"
-EXTRA = PAPER / ("ouro14-dflash2-" + WEIGHT[:12])
+EXTRA = PAPER / SEGMENT
 
 
 def checksum(path):
@@ -98,7 +104,7 @@ def paired(base, spec, env):
     binding = read(folder / "binding.json")
     host, uuid = binding["host"], binding["uuid"]
     if (
-        binding != {**spec, "host": host, "uuid": uuid, "env": env}
+        binding != {**base_spec(spec), "host": host, "uuid": uuid, "env": env}
         or not approved_device(host, uuid)
         or env["sha"] != SHA
     ):
@@ -177,8 +183,7 @@ def paired_row(row, original):
         or row["clock"] != "http-stream"
         or row["sha"] != SHA
         or row["model"] != MODEL
-        or row["host"] != HOST
-        or not approved_device(HOST, row["uuid"])
+        or not approved_device(row["host"], row["uuid"])
         or any(row[k] != original[k] for k in fields)
         or not (original["whole_decode_tok_s"] > 0 and row["whole_decode_tok_s"] > 0)
     ):
@@ -191,7 +196,7 @@ def paired_row(row, original):
     }
 
 
-def sync_inputs(source, sub):
+def sync_inputs(source, sub, *, readonly=False):
     job = read(sub / "job.json")
     if (
         job["methods"] != list(METHODS)
@@ -204,7 +209,7 @@ def sync_inputs(source, sub):
         for i in range(len(read(source / "cases.json"))):
             name = f"history-{i}.json"
             history = read(source / name)
-            if not (sub / name).exists():
+            if not readonly and not (sub / name).exists():
                 save(sub / name, history)
             if read(sub / name) != history:
                 raise ValueError("Second-turn history changed")
@@ -261,19 +266,86 @@ def measure_method(sub, method, uuid, guards):
                 print("supplement preempted", method, uuid, log, flush=True)
                 return False
             raise RuntimeError((method, code, str(log)))
-    cmd = read(directory / "launch.json")["command"]
+    check_service(directory, method, HOST, uuid)
+    return True
+
+
+def check_service(directory, method, host, uuid):
+    service = read(directory / "launch.json")
+    cmd = service["command"]
     algo = "DFLASH" if method == "dflash2" else "LCSH"
-    if read(done) != {"ok": True} or any(
-        cmd[cmd.index(flag) + 1] != wanted
-        for flag, wanted in (
-            ("--model-path", str(model_path(MODEL))),
-            ("--speculative-algorithm", algo),
-            ("--speculative-draft-model-path", str(DRAFT)),
-            ("--ouro-decode-profile", "optimized"),
+    if (
+        (service["host"], service["uuid"]) != (host, uuid)
+        or cmd[1:3] != ["-m", "sglang.launch_server"]
+        or read(directory / "done.json") != {"ok": True}
+        or any(
+            cmd[cmd.index(flag) + 1] != wanted
+            for flag, wanted in (
+                ("--model-path", str(model_path(MODEL))),
+                ("--speculative-algorithm", algo),
+                ("--speculative-draft-model-path", str(DRAFT)),
+                ("--ouro-decode-profile", "optimized"),
+            )
         )
     ):
         raise ValueError("Unexpected addendum service")
-    return True
+
+
+def check_segment(source, original):
+    b = original["binding"]
+    folder = source.parent / SEGMENT / source.name
+    host = b["host"]
+    if (
+        original["issues"]
+        or b != read(source / "binding.json")
+        or b != base_spec(b)
+        or key(b) != source.name
+        or b["env"]["sha"] != SHA
+        or b["model"] != MODEL
+        or b["stage"] != "main"
+        or not approved_device(host, b["uuid"])
+        or read(folder / "binding.json") != dict(b, methods=list(METHODS))
+        or read(folder.parent / f"verified-{host}.json")
+        != dict(env=b["env"], host=host, draft=WEIGHT, target=TARGET, export=MANIFEST)
+    ):
+        raise ValueError("Unverified v1 binding or checkpoint")
+    return folder
+
+
+def checked_rows(source, original):
+    """Read the two immutable segments on any reporting host. Never rewrite either."""
+    folder = check_segment(source, original)
+    data = read(folder / "result.json")
+    b = original["binding"]
+    ar = {r["cohort"]: r for r in original["rows"] if r["method"] == "ar"}
+    cohorts = {"full"}
+    if DATASETS[b["datasets"][0]][2] % b["batch"]:
+        cohorts.add("tail")
+    expected = {(k, m) for k in cohorts for m in METHODS}
+    if (
+        data["issues"]
+        or data["binding"] != dict(b, methods=list(METHODS))
+        or data["source_sha256"] != checksum(source / "result.json")
+        or ar.keys() != cohorts
+        or len(data["rows"]) != len(expected)
+        or {(r["cohort"], r["method"]) for r in data["rows"]} != expected
+    ):
+        raise ValueError("Incomplete or changed v1 evidence")
+    for part, baseline in ar.items():
+        job = sync_inputs(source / part, folder / part, readonly=True)
+        if (baseline["host"], baseline["uuid"], baseline["input_hash"]) != (
+            b["host"],
+            b["uuid"],
+            job["input_sha256"],
+        ):
+            raise ValueError("AR and v1 inputs or GPU differ")
+    for row in data["rows"]:
+        check_service(
+            folder / row["cohort"] / row["method"], row["method"], b["host"], b["uuid"]
+        )
+        if paired_row(row, ar[row["cohort"]]) != row:
+            raise ValueError("Incorrect paired v1 speedup or weight")
+    return data["rows"]
 
 
 def refresh(env):
@@ -289,46 +361,28 @@ def refresh(env):
             path = EXTRA / name / "result.json"
             if not path.is_file():
                 continue
-            data = read(path)
             original = read(PAPER / name / "result.json")
-            if (
-                item["base"] != "base_ready"
-                or original["issues"]
-                or data["issues"]
-                or data["binding"] != {**original["binding"], "methods": list(METHODS)}
-                or data["source_sha256"] != checksum(PAPER / name / "result.json")
-            ):
-                raise ValueError("Supplement evidence changed")
-            ar = {r["cohort"]: r for r in original["rows"] if r["method"] == "ar"}
-            expected = {(k, m) for k in ar for m in METHODS}
-            if (
-                not ar
-                or len(data["rows"]) != len(expected)
-                or {(r["cohort"], r["method"]) for r in data["rows"]} != expected
-            ):
-                raise ValueError("Incomplete supplement")
-            for row in data["rows"]:
-                if paired_row(row, ar[row["cohort"]]) != row:
-                    raise ValueError("Incorrect paired speedup")
-                rows.append(row)
+            if item["base"] != "base_ready":
+                raise ValueError("Original AR/LCS incomplete")
+            rows.extend(checked_rows(PAPER / name, original))
         if rows:
             csv_file(EXTRA / "summary.csv", rows)
 
 
 def supplement(base, env, uuid, plan, lease, guards):
-    """Run addenda only under the existing A10 controller's UUID lease."""
+    """Finish a seven-method group under the original controller's UUID lease."""
     import report
     from paper_progress import measure
 
     if (
-        HOST != "a10"
+        HOST not in PAPER_HOSTS
         or not local_device(HOST, uuid)
         or base != PAPER
         or env["sha"] != SHA
         or EXTRA.resolve() != EXTRA
     ):
         raise ValueError("Wrong addendum host or path")
-    guard_pid = "guard-add-extra-a10.pid" if A10_EXTRA else "guard-add-a10.pid"
+    guard_pid = "guard-add-extra-a10.pid" if A10_EXTRA else f"guard-add-{HOST}.pid"
     if not (PAPER / guard_pid).is_file() or (EXTRA / "pause").exists():
         return False
     for spec in plan:
@@ -358,10 +412,10 @@ def supplement(base, env, uuid, plan, lease, guards):
                 original = read(result)
                 if (
                     original["binding"]
-                    != {**spec, "host": HOST, "uuid": uuid, "env": env}
+                    != {**base_spec(spec), "host": HOST, "uuid": uuid, "env": env}
                     or original["issues"]
                     or spec not in jobs(True)
-                    or read(EXTRA / "verified-a10.json")
+                    or read(EXTRA / f"verified-{HOST}.json")
                     != dict(
                         env=env, host=HOST, draft=WEIGHT, target=TARGET, export=MANIFEST
                     )
@@ -372,7 +426,6 @@ def supplement(base, env, uuid, plan, lease, guards):
                     return True
                 print("supplement", name, HOST, uuid, flush=True)
                 verify_draft(DRAFT)
-                refresh(env)
                 rows = []
                 parts = bind(folder, {**spec, "methods": list(METHODS)}, env, uuid)
                 for sub in parts:
@@ -386,6 +439,7 @@ def supplement(base, env, uuid, plan, lease, guards):
                         if not measure_method(sub, method, uuid, guards):
                             return True
                         rows.append(paired_row(measure(sub, job, method, report), ar))
+                verify_draft(DRAFT)
                 if read(result) != original:
                     raise ValueError("Original evidence changed")
                 report.csv_file(folder / "summary.csv", rows)

@@ -83,6 +83,7 @@ def inventory():
     if (
         HOST == "a10"
         or os.environ.get("LOOPSPEC_QUICK") == "1"
+        or os.environ.get("LOOPSPEC_ADDENDUM") == "1"
         or any(by_id[gpu]["memory"] > 4 for gpu in idle)
     ):
         pmon = [

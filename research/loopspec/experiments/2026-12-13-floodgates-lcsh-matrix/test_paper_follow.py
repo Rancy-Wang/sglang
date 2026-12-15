@@ -1,4 +1,5 @@
 import copy
+import csv
 import hashlib
 import io
 import json
@@ -12,9 +13,34 @@ from unittest.mock import patch
 import paper_follow as p
 
 
+def csv_text(rows):
+    out = io.StringIO()
+    writer = csv.DictWriter(
+        out, fieldnames=list(dict.fromkeys(k for row in rows for k in row))
+    )
+    writer.writeheader()
+    writer.writerows(rows)
+    return out.getvalue()
+
+
 def example():
     old = {f: (p.DIR / v).read_text() for f, v in p.FILES.items()}
     ledger, main, methods = (p.parse(old[f]) for f in (p.MATRIX, p.MAIN, p.METHODS))
+    if sum(len(r["methods"].split("|")) for r in ledger) == 660:
+        v1 = p.parse((p.DIR / "ouro14-dflash2-summary-f4df24412.csv").read_text())
+        done = {p.group(r) for r in v1}
+        for row in ledger:
+            if row["model"] == p.OURO14:
+                row.update(
+                    methods="|".join(p.BASE_METHODS + p.V1_METHODS), dflash2=p.V1_LABEL
+                )
+                if row["status"] == "complete" and p.group(row) not in done:
+                    row["status"] = "running"
+        main = [r for r in main if r["model"] != p.OURO14 or p.group(r) in done] + v1
+        methods += [dict(r, status="method_complete") for r in v1]
+        old = dict(
+            zip((p.MATRIX, p.MAIN, p.METHODS), map(csv_text, (ledger, main, methods)))
+        )
     points = sum(
         r["status"] == "method_complete" and r["cohort"] == "full" for r in methods
     )
@@ -23,6 +49,7 @@ def example():
         "groups": p.Counter(r["status"] for r in ledger),
         "time": 50,
         "points": points,
+        "total_points": p.POINTS,
         "summary": len(main),
         "cohorts": len(methods),
     }
@@ -49,6 +76,43 @@ def example():
 
 
 class TestFeed(unittest.TestCase):
+    def test_promote_only_paired_v1(self):
+        info, files, survey = p.unpack(example())
+        old = {f: (p.DIR / v).read_text() for f, v in p.FILES.items()}
+        ledger, main, full = p.verify(info, files, old)
+        md, _ = p.render(
+            info,
+            survey,
+            ledger,
+            main,
+            full,
+            old,
+            files,
+            (p.DIR / "RESULTS.md").read_text(),
+        )
+        self.assertIn(p.WEIGHT, md)
+        self.assertNotIn("pending DFlash2 training", md)
+        self.assertIn("/720", md)
+        table = md.split("### 已结算组的整批吞吐")[1].split("### 完整方法点")[0]
+        rows = [
+            line.split("|")[1:-1]
+            for line in table.splitlines()
+            if line.startswith("|" + p.OURO14 + "|")
+        ]
+        self.assertGreaterEqual(len(rows), 22)
+        for row in rows:
+            rates = [float(v) for v in row[5:12]]
+            self.assertAlmostEqual(
+                float(row[-1].rstrip("×")), max(rates) / rates[0], delta=0.01
+            )
+        points = p.parse(files[p.METHODS])
+        hit = next(
+            r for r in points if r["model"] == p.OURO14 and r["method"] == "dflash2"
+        )
+        hit["draft_sha256"] = "wrong"
+        with self.assertRaises(ValueError):
+            p.verify(info, {**files, p.METHODS: csv_text(points)}, old)
+
     def test_empty_live_interval_only_for_zero_over_zero(self):
         def check(seconds, tokens, rate):
             return p.check_live_interval(

@@ -2443,3 +2443,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 63 组，结算 52 组，累计派发 146 次，竞争告警 21 次，自动恢复 18 次。
 - 新结算组按同卡整批吞吐比较。Huginn-3.5B MT-Bench B=1 sampling（a10 · e6c98e24）最快 LCS 32.99 tok/s，2.48×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `7afd3256275716e97fa3ff88ffa487522d48c70a96eebb38d1708fb13a28d145`，summary.csv `5d2d564f5056b58a8335cbb7314725bd2871d9e8a852e5833a4c4ded234d43d0`，completed-methods.csv `afeb00fe9d36648d61da9dfe4f79d78f6b240d57c5a61a40bc0ad8fb4b24915a`。
+
+### Stage 2 运维 36/10，2026-12-15 14:50 北京时间，Ouro-1.4B 初版正式并表（本窗口不限轮次）
+
+1. 目的。七方法覆盖全部 30 个 Ouro-1.4B-Thinking 主表组，120 组总计 720 点，取消该模型待训练占位。保留 Stage 1 与 f4df24412 冻结运行时。
+2. 步骤。将既有五方法原组与同卡两方法 v1 结果按原始绑定及源文件摘要连接。只读校验 22 组 44 点及新进展，8 个 B=1 组按原卡接续缺项。按七项结算并重算最快方法、倍率。
+3. 范围。仅本实验目录 campaign.py、paper_ouro14.py、dispatch.py、watch_claims.py 等运维保护、report.py、paper_progress.py、paper_follow.py、相关单测、轻量 CSV、RESULTS.md 和本记录。NFS 原始结果和独立 v1 凭证保留。
+4. 成功标准。120 组 720 点，1.4B 30 组七方法，老的已完成测量逐值一致、无重跑，完整组含 full 与所需 tail，拒绝异卡、异输入、异提交或错误权重。v1 为 1 epoch，13,961 steps，SHA256 b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2。
+5. 风险。五方法旧进程写回、汇总时结果跨时刻、重复派工及误用续训权重。保持原始文件和同 UUID 租约，单独核验 v1，保护进程和双机配对轮询继续有效。用户明确维持 0.88，A10 5 号卡 Raven B=16 Sampling 的 HumanEval、MATH-500 两个 LCS OOM 保留，不重试、不改配置。
+6. 验证。离线 ruff、python3 -m unittest、git diff --exit-code f4df24412 -- python/sglang。经 X5 在冻结环境只读核对 NFS 绑定、输入、结果与已发布行，再切换 CPU 汇总和同卡接续，复核三机四项判空、已发布 CSV 的 SHA256、同卡 whole_decode_tok_s/AR、计时与接受计数。仅推送 loopspec-test。
+
+- 36/10 本地候选检查。uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall 和 python3 -m unittest test_paper_a10 test_dispatch test_paper_ouro14 test_paper_release test_paper_rearm test_paper_follow test_paper_progress test_watch_claims test_reap_detokenizer 均退出 0，54 项通过。以归档五方法快照 + v1 实测为测试输入，复核七列、点数、原机原卡续跑、缺尾批、关联摘要和权重漂移拒绝。git diff --check 与冻结运行时比较退出 0。下一步远端只读验证与上线。

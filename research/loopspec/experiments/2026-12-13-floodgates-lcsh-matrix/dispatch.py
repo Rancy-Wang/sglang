@@ -23,6 +23,7 @@ from campaign import (
     run,
 )
 from prompts import DATASETS, MODELS, ROOT, save
+from paper_schema import SEGMENT, split_group
 from report import aggregate, csv_file, paper_report, require_gate
 from safety import HOST, REPO, command, identity, inventory, run_root
 from watch_claims import (
@@ -157,7 +158,7 @@ def fresh_pair(states, tick, now):
 def guards_live(base, *, addendum=False):
     """Require the expected owner, command and scope of each local guard."""
     scope, flag = (
-        ("add-a10", b"LOOPSPEC_ADDENDUM=1")
+        (f"add-{HOST}", b"LOOPSPEC_ADDENDUM=1")
         if addendum
         else ("quick-a13", b"LOOPSPEC_QUICK=1")
     )
@@ -360,9 +361,30 @@ def extra_ready(base, monitor):
         return False
 
 
+def needs_v1(base, job, uuid):
+    if not split_group(job) or not local_device(HOST, uuid):
+        return False
+    name = key(job)
+    source, extra = base / name, base / SEGMENT / name
+    if (
+        not (source / "result.json").is_file()
+        or (source / "failed.json").exists()
+        or (extra / "result.json").exists()
+        or (extra / "failed.json").exists()
+        or (base / "locks" / name).exists()
+        or (extra.parent / "locks" / name).exists()
+        or (extra.parent / "pause").exists()
+    ):
+        return False
+    binding = read(source / "binding.json")
+    return (binding["host"], binding["uuid"]) == (HOST, uuid)
+
+
 def eligible(base, job, uuid):
     folder = base / key(job)
-    if (folder / "result.json").exists() or (folder / "failed.json").exists():
+    if (folder / "result.json").exists():
+        return needs_v1(base, job, uuid)
+    if (folder / "failed.json").exists():
         return False
     if (folder / "binding.json").exists():
         binding = read(folder / "binding.json")
@@ -400,10 +422,95 @@ def eligible(base, job, uuid):
 
 
 def completed(base, planned):
-    return all((base / key(j) / "result.json").is_file() for j in planned)
+    return all(
+        (base / key(j) / "result.json").is_file()
+        and (not split_group(j) or (base / SEGMENT / key(j) / "result.json").is_file())
+        for j in planned
+    )
 
 
-def launch(base, env, plan, uuid, quick=False):
+def finish_watch(base, env, plan):
+    """Use the live controller's evidence, never issue competing device polls."""
+    root = base / SEGMENT
+    tag = "extra-a10" if A10_EXTRA else HOST
+    children = {}
+    last = None
+    plan = [j for j in plan if split_group(j)]
+    with (root / f"finish-{tag}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while (base / ("watch-" + HOST)).is_dir() and not (base / "pause").exists():
+            time.sleep(0.5)
+            for gpu, proc in list(children.items()):
+                if proc.poll() is not None:
+                    print("worker exit", gpu, proc.pid, proc.returncode, flush=True)
+                    del children[gpu]
+            tick = int(time.time() // PERIOD)
+            path = (
+                poll_root(base)
+                / "polls"
+                / str(tick // 360)
+                / f"{tick}-{HOST}-paired.json"
+            )
+            if tick == last or not path.is_file() or (root / "pause").exists():
+                continue
+            last = tick
+            try:
+                pair = read(path)
+                if not poll_valid(HOST, pair, tick, time.time()):
+                    continue
+                if not children and completed(base, plan):
+                    break
+                state = next(s for s in pair if s["host"] == HOST)
+                for gpu in state["idle"]:
+                    if gpu in children or (ROOT / "locks" / gpu).exists():
+                        continue
+                    if not any(
+                        needs_v1(base, j, gpu) for j in plan
+                    ) or not finish_ready(base, gpu):
+                        continue
+                    with (root / f"{HOST}-{gpu}-{tick}.log").open("x") as log:
+                        proc = subprocess.Popen(
+                            [
+                                sys.executable,
+                                str(HERE / "dispatch.py"),
+                                "main",
+                                "--finish-ouro14",
+                                "--worker",
+                                gpu,
+                                "--sha",
+                                env["sha"],
+                                "--tick",
+                                str(tick),
+                            ],
+                            cwd=base,
+                            stdout=log,
+                            stderr=subprocess.STDOUT,
+                        )
+                    children[gpu] = proc
+                    print("dispatch", tick, gpu, proc.pid, flush=True)
+            except (OSError, KeyError, ValueError):
+                traceback.print_exc()
+    for proc in children.values():
+        proc.wait()
+
+
+def finish_ready(base, gpu):
+    tag = "extra-a10" if A10_EXTRA else HOST
+    pmon = read(base / f"pmon-{tag}.json")
+    return (
+        local_device(HOST, gpu)
+        and pmon["host"] == HOST
+        and not pmon["error"]
+        and pmon["pid"] == int((base / f"pmon-{tag}.pid").read_text())
+        and -0.5 <= time.time() - pmon["time"] < 6
+        and gpu not in pmon["blocked"]
+        and not (base / "pause").exists()
+        and not (poll_root(base) / "pause").exists()
+        and guards_live(base, addendum=True)
+    )
+
+
+def launch(base, env, plan, uuid, quick=False, *, finish_only=False):
     if HOST == "a10" and not local_device(HOST, uuid):
         raise RuntimeError("Excluded A10 device")
     # A separate child owns both locks for the full group, including AR and
@@ -423,16 +530,24 @@ def launch(base, env, plan, uuid, quick=False):
                 or (poll_root(base) / "pause").exists()
             ):
                 return
-        if HOST == "a10" and plan and plan[0]["stage"] == "main":
+        if plan and plan[0]["stage"] == "main":
             from paper_ouro14 import supplement
 
-            if supplement(base, env, uuid, plan, lease, guards_live):
+            if any(needs_v1(base, j, uuid) for j in plan):
+                if finish_ready(base, uuid) and supplement(
+                    base, env, uuid, plan, lease, guards_live
+                ):
+                    aggregate(env, True)
+                return
+            if finish_only:
                 return
         ordered = (
             fresh_plan(base, plan, uuid) if quick else ordered_plan(base, plan, uuid)
         )
         for item in ordered:
-            if not eligible(base, item, uuid):
+            if (base / key(item) / "result.json").exists() or not eligible(
+                base, item, uuid
+            ):
                 continue
             name = key(item)
             folder = base / name
@@ -466,7 +581,12 @@ def launch(base, env, plan, uuid, quick=False):
                         with lease(base / "aggregate.lock") as writer:
                             if writer:
                                 aggregate(env)
-                    print("group complete", name, len(result["issues"]), flush=True)
+                    print(
+                        "source complete" if split_group(item) else "group complete",
+                        name,
+                        len(result["issues"]),
+                        flush=True,
+                    )
                 except Exception:
                     if quick and adopted:
                         finish_attempt(folder, uuid)
@@ -482,10 +602,26 @@ def launch(base, env, plan, uuid, quick=False):
                     if item["stage"] == "main":
                         aggregate(env, True)
                     raise
-                return
+            # Preserve the UUID lease across the two evidence trees, but release
+            # the source lock first. A preemption can resume only the missing work.
+            if (
+                split_group(item)
+                and needs_v1(base, item, uuid)
+                and finish_ready(base, uuid)
+            ):
+                if supplement(base, env, uuid, [item], lease, guards_live):
+                    aggregate(env, True)
+            return
 
 
 def watch(args):
+    if args.finish_ouro14 and (
+        args.mode != "main"
+        or args.quick
+        or args.retry
+        or os.environ.get("LOOPSPEC_ADDENDUM") != "1"
+    ):
+        raise RuntimeError("Only a guarded paper controller can finish Ouro-1.4B")
     if A10_EXTRA and (HOST != "a10" or args.mode != "main" or args.quick):
         raise RuntimeError("Extra A10 leases require the active main run")
     if args.mode == "matrix":
@@ -543,13 +679,17 @@ def watch(args):
         if HOST not in PAPER_HOSTS:
             raise RuntimeError("Unapproved host")
         gate = require_gate(env)
-        if HOST == "a10" or args.quick:
+        if HOST == "a10" or args.quick or args.finish_ouro14:
             if read(base / "approval.json") != gate:
                 raise RuntimeError("Existing approval required")
             if A10_EXTRA and read(base / "watch-a10" / "env.json") != env:
                 raise RuntimeError("Original A10 environment changed")
             if args.quick and not args.worker:
                 return quick_watch(base, env)
+            if args.finish_ouro14 and not args.worker:
+                if read(base / ("watch-" + HOST) / "env.json") != env:
+                    raise RuntimeError("Original environment changed")
+                return finish_watch(base, env, jobs(True))
         elif not args.worker and not args.retry:
             with lease(base / "plan.lock") as writer:
                 if writer:
@@ -587,7 +727,7 @@ def watch(args):
     if args.worker:
         if args.mode not in ("main", "stage1", "nucleus", "profile") or not args.sha:
             raise RuntimeError("No dry-run worker")
-        launch(base, env, plan, args.worker, args.quick)
+        launch(base, env, plan, args.worker, args.quick, finish_only=args.finish_ouro14)
         return
     if args.retry:
         if args.mode not in (
@@ -711,6 +851,7 @@ if __name__ == "__main__":
     parser.add_argument("--cycles", type=int, default=0)
     parser.add_argument("--worker")
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--finish-ouro14", action="store_true")
     parser.add_argument("--retry")
     parser.add_argument("--tick", type=int)
     parser.add_argument("--sha")

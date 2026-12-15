@@ -11,6 +11,15 @@ import random
 from statistics import median
 
 from campaign import jobs, key, read, matrix, release_jobs
+from paper_schema import (
+    POINTS,
+    SEGMENT,
+    WEIGHT,
+    BASE_METHODS,
+    METHODS,
+    base_spec,
+    split_group,
+)
 from prompts import ROOT, digest, save
 from safety import identity, run_root
 from watch_claims import approved_device
@@ -466,7 +475,7 @@ def csv_file(path, rows):
     tmp.replace(path)
 
 
-def summarize(folder, env):
+def summarize(folder, env, *, write=True):
     binding = read(folder / "binding.json")
     if binding["env"] != env:
         raise ValueError("Environment changed")
@@ -479,9 +488,10 @@ def summarize(folder, env):
         issues.extend(bad)
     if not rows:
         raise ValueError("No measurements")
-    csv_file(folder / "summary.csv", rows)
     summary = dict(binding=binding, rows=rows, issues=issues)
-    save(folder / "result.json", summary)
+    if write:
+        csv_file(folder / "summary.csv", rows)
+        save(folder / "result.json", summary)
     return summary
 
 
@@ -493,6 +503,7 @@ def paper_report(base, rows, *, approved):
         "# LCS 与 LCSH 主表",
         "",
         f"实验提交 `{base.name}`。已完成 {count['complete']}/{len(status)} 组。待复核 {count['needs_review']} 组，失败 {count['failed']} 组。",
+        f"主表 {POINTS} 点。Ouro-1.4B-Thinking 的 30 组均测七项，Pure DFlash2 与 LCSH 采用 v1（1 epoch，13,961 步），SHA256 `{WEIGHT}`。原始凭证位于 `{SEGMENT}/`。",
         "MATH-500 和 HumanEval 各测 B=1、2、4、8、16，其他五集只测 B=1。每组固定一台主机和一个 GPU UUID。",
         "",
         "详见 [分组账本](matrix-status.csv)。正式结果按组保留完整 JSON、配对输入、计时与设备信息。",
@@ -500,6 +511,33 @@ def paper_report(base, rows, *, approved):
     if not approved:
         lines += ["", "Stage 1 尚未通过，未启动主表。"]
     if rows:
+        by_group = defaultdict(dict)
+        for r in rows:
+            if r["cohort"] == "full":
+                g = (r["model"], r["dataset"], r["requested_batch"], r["mode"])
+                by_group[g][r["method"]] = r
+        lines += [
+            "",
+            "## 已结算组的整批吞吐",
+            "",
+            "|模型|数据集|B|模式|主机 · UUID|AR|LoopSpec|LCS|FG Fixed|FG Cost|Pure DFlash2|LCSH|最快方法|同卡倍率|",
+            "|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+        ]
+        for g, methods in by_group.items():
+            ref = methods["ar"]
+            best = max(methods.values(), key=lambda r: r["whole_decode_tok_s"])
+            rates = [
+                f"{methods[m]['whole_decode_tok_s']:.2f}" if m in methods else "—"
+                for m in BASE_METHODS + METHODS
+            ]
+            fields = [
+                *g,
+                f"{ref['host']} · {ref['uuid'][4:12]}",
+                *rates,
+                best["method"],
+                f"{best['speedup_over_ar']:.2f}×",
+            ]
+            lines.append("|" + "|".join(map(str, fields)) + "|")
         lines += [
             "",
             "[测量明细](summary.csv) 按实际批量分列尾批。whole 和 live 均为 decode tok/s，接受长度为 decode tokens 除以活跃行轮次。",
@@ -560,14 +598,33 @@ def _aggregate(base, env, main, strict):
             continue
         item = read(path)
         binding = item["binding"]
-        if binding["env"] != env or any(binding[k] != v for k, v in j.items()):
+        if binding["env"] != env or any(
+            binding[k] != v for k, v in base_spec(j).items()
+        ):
             raise ValueError("Configuration changed")
         if not approved_device(binding["host"], binding["uuid"]):
             raise ValueError("Hardware provenance missing")
-        if strict and summarize(folder, env) != item:
+        if strict and summarize(folder, env, write=False) != item:
             raise ValueError("Raw results changed")
-        rows.extend(item["rows"])
-        evidence[name] = digest(path.read_bytes())
+        group_rows = list(item["rows"])
+        fingerprint = digest(path.read_bytes())
+        if split_group(j):
+            from paper_ouro14 import checked_rows
+
+            extra = base / SEGMENT / name
+            if (
+                not (extra / "result.json").is_file()
+                or (extra / "failed.json").exists()
+            ):
+                if strict:
+                    raise ValueError("Missing v1 " + name)
+                continue
+            group_rows.extend(checked_rows(folder, item))
+            fingerprint = digest(
+                (fingerprint + digest((extra / "result.json").read_bytes())).encode()
+            )
+        rows.extend(group_rows)
+        evidence[name] = fingerprint
         if item["issues"]:
             issues.append(name)
     if rows:

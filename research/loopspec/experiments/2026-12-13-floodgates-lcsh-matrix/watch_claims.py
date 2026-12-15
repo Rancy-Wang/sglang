@@ -30,7 +30,11 @@ if A10_EXTRA and HOST != "a10":
 PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper") / SHA
 REPO = Path(os.environ.get("REPO", ".")).resolve()
 HERE = REPO / "research/loopspec/experiments/2026-12-13-floodgates-lcsh-matrix"
-if HOST == "a10" or os.environ.get("LOOPSPEC_QUICK") == "1":
+if (
+    HOST == "a10"
+    or os.environ.get("LOOPSPEC_QUICK") == "1"
+    or os.environ.get("LOOPSPEC_ADDENDUM") == "1"
+):
     HERE = Path(__file__).resolve().parent
 PROC = Path("/proc")
 
@@ -40,7 +44,7 @@ def guard_directory(base):
         return base
     from paper_ouro14 import EXTRA
 
-    if HOST != "a10" or EXTRA.resolve() != EXTRA or EXTRA.parent != base:
+    if HOST not in PAPER_HOSTS or EXTRA.resolve() != EXTRA or EXTRA.parent != base:
         raise RuntimeError("Bad addendum location")
     return EXTRA
 

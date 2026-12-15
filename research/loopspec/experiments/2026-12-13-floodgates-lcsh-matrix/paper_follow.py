@@ -17,6 +17,14 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from paper_progress import progress_rows
+from paper_schema import (
+    OURO14,
+    POINTS,
+    BASE_METHODS,
+    METHODS as V1_METHODS,
+    V1_LABEL,
+    WEIGHT,
+)
 from watch_claims import A10_CARDS, HOST, PAPER, PAPER_HOSTS, SHA, approved_device, read
 
 DIR = Path(__file__).resolve().parent
@@ -190,11 +198,21 @@ def check_ledger(old, new):
     rows = {group(r): r for r in new}
     require(
         len(rows) == len(new) == len(old) == 120
-        and sum(len(x["methods"].split("|")) for x in new) == 660,
+        and sum(len(x["methods"].split("|")) for x in new) == POINTS
+        and sum(x["model"] == OURO14 for x in new) == 30,
         "wrong matrix",
     )
     for r in old:
         n = rows[group(r)]
+        migrating = r["model"] == OURO14 and r["methods"] == "|".join(BASE_METHODS)
+        if r["model"] == OURO14:
+            require(
+                n["methods"] == "|".join(BASE_METHODS + V1_METHODS)
+                and n["dflash2"] == V1_LABEL,
+                "wrong seven-method contract",
+            )
+        if migrating:
+            r = dict(r, methods=n["methods"], dflash2=V1_LABEL)
         require(
             n["status"] in {"queued", "running", "failed", "complete"}, "unreviewed row"
         )
@@ -211,7 +229,11 @@ def check_ledger(old, new):
                 (r["host"], r["gpu_uuid"]) == (n["host"], n["gpu_uuid"]), "moved group"
             )
         if r["status"] == "complete":
-            require(n["status"] == "complete", "lost settlement")
+            require(
+                n["status"] == "complete"
+                or (migrating and n["status"] in ("running", "failed")),
+                "lost settlement",
+            )
         if n["status"] != "queued":
             require(
                 approved_device(n["host"], n["gpu_uuid"]),
@@ -243,15 +265,22 @@ def check_live_interval(row):
 def verify(info, files, old):
     ledger, main, methods = (parse(files[f]) for f in (MATRIX, MAIN, METHODS))
     cells = check_ledger(parse(old[MATRIX]), ledger)
+    require(info.get("total_points") == POINTS, "stale five-method snapshot")
     by_key = {key(r): r for r in methods}
     require(
         len(by_key) == len(methods) == info["cohorts"] and len(main) == info["summary"],
         "row count",
     )
     require(Counter(r["status"] for r in ledger) == info["groups"], "group count")
-    for r in parse(old[METHODS]):
+    # No migration can retract previously verified observations. This includes
+    # full batches whose tail has not yet finished, and both v1 cohorts.
+    preserved = parse(old[METHODS]) + parse(
+        (DIR / "ouro14-dflash2-summary-f4df24412.csv").read_text()
+    )
+    for r in preserved:
         require(
-            all(by_key[key(r)][k] == v for k, v in r.items() if k != "status"),
+            key(r) in by_key
+            and all(by_key[key(r)][k] == v for k, v in r.items() if k != "status"),
             "published values changed",
         )
     observed = defaultdict(list)
@@ -260,6 +289,13 @@ def verify(info, files, old):
             row["stage"] == "main" and row["method"] in TITLES, "unrecognized method"
         )
         ar = by_key[(*group(row), row["cohort"], "ar")]
+        if row["model"] == OURO14 and row["method"] in V1_METHODS:
+            require(
+                row.get("draft_sha256") == WEIGHT
+                and row["ar_whole_decode_tok_s"] == ar["whole_decode_tok_s"]
+                and row["prompt_tokens"] == ar["prompt_tokens"],
+                "unpaired v1 checkpoint",
+            )
         require(
             row["input_hash"] == ar["input_hash"] and len(row["input_hash"]) == 64,
             "unpaired prompts",
@@ -354,13 +390,18 @@ def render(info, survey, ledger, main, full, old, files, previous):
     state = (
         f"已完成 {count['complete']}/120 组，{count['running']} 组执行中或等待原卡，"
         f"{count['failed']} 组处于中断状态，{count['queued']} 组待领取。"
-        f"共 {len(full)}/660 个完整方法点，包含结算组的 {len(paired)} 个，另有 {pending} 个方法等待尾批。"
+        f"共 {len(full)}/{POINTS} 个完整方法点，包含结算组的 {len(paired)} 个，另有 {pending} 个方法等待尾批。"
     )
     when = stamp(info["time"])
+    v1 = [r for r in full if r["model"] == OURO14 and r["method"] in V1_METHODS]
+    joined = sum(g[0] == OURO14 for g in settled)
+    v1_state = f"Ouro-1.4B-Thinking 七方法已结算 {joined}/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 {len(v1)}/60 点，均计入上述主表。"
     lines = [
         f"## 正式队列，{when} 北京时间",
         "",
         state,
+        "",
+        v1_state,
         "",
         (
             f"[已结算主表]({FILES[MAIN]}) 共 {len(main)} 行，[方法进度]({FILES[METHODS]}) 共 {info['cohorts']} 行，含独立尾批。"
@@ -481,6 +522,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         f"\n### Stage 2 主表快照，{when} 北京时间",
         "",
         "- " + state,
+        "- " + v1_state,
         "- " + "。".join(observations) + "。",
     ]
     if winners:
@@ -491,9 +533,25 @@ def render(info, survey, ledger, main, full, old, files, previous):
     note.append(
         f"- 沿用 {SHA[:9]}，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 {signatures}。"
     )
-    return previous[:begin] + "\n".join(lines) + "\n" + previous[end:], "\n".join(
-        note
-    ) + "\n"
+    prefix = previous[:begin]
+    if "**Ouro-1.4B-Thinking 补测**" in prefix:
+        prefix = (
+            prefix[: prefix.index("**Ouro-1.4B-Thinking 补测**")]
+            + (
+                f"**Ouro-1.4B-Thinking 已并入七方法主表。** Pure DFlash2 与 LCSH 使用初版 v1（1 epoch，13,961 步），权重 SHA256 为 `{WEIGHT}`。"
+                "独立阶段的 [v1 测量](ouro14-dflash2-summary-f4df24412.csv) 和 [原组绑定](ouro14-base-eligibility-f4df24412.csv) 留作追溯。"
+                "后续进度统一列在主表，两项均复用原卡 AR、输入及尾批。\n\n"
+            )
+            + prefix[prefix.index("**Stage 2 已于") :]
+        )
+        prefix = prefix.replace(
+            "未按完整组结算。",
+            "未按完整组结算。维持 0.88，保留 OOM，不自动重试这两点。",
+        )
+    suffix = previous[end:].replace(
+        "共 660 个模型、数据集", f"共 {POINTS} 个模型、数据集"
+    )
+    return prefix + "\n".join(lines) + "\n" + suffix, "\n".join(note) + "\n"
 
 
 def git(*args):

@@ -42,7 +42,7 @@ class Supplemental(unittest.TestCase):
             patch.object(p, "measure_method", return_value=True) as run,
             patch("paper_progress.measure") as measure,
         ):
-            (sub,) = campaign.bind(folder, spec, env, uuid)
+            (sub,) = campaign.bind(folder, p.base_spec(spec), env, uuid)
             ar = dict(
                 host="a10",
                 uuid=uuid,
@@ -88,12 +88,39 @@ class Supplemental(unittest.TestCase):
             measure.side_effect = [
                 dict(ar, method=m, whole_decode_tok_s=84) for m in p.METHODS
             ]
+
+            def service(sub, method, gpu, guards):
+                save(sub / method / "done.json", {"ok": True})
+                save(
+                    sub / method / "launch.json",
+                    dict(
+                        host="a10",
+                        uuid=gpu,
+                        command=service_command(p.MODEL, method, 12345, 1, 768),
+                    ),
+                )
+                return True
+
+            run.side_effect = service
             self.assertTrue(take(uuid))
             self.assertFalse(take(uuid))
             self.assertEqual(run.call_count, 2)
             rows = p.read(extra / folder.name / "result.json")["rows"]
             self.assertEqual([r["speedup_over_ar"] for r in rows], [2, 2])
             self.assertEqual(p.checksum(original), digest)
+            with patch.object(p, "HOST", "a12"):
+                self.assertEqual(p.checked_rows(folder, p.read(original)), rows)
+            path = extra / folder.name / "result.json"
+            data = p.read(path)
+            for invalid in (
+                dict(data, source_sha256="0" * 64),
+                dict(data, rows=rows[:1]),
+                dict(data, rows=[dict(rows[0], draft_sha256="v2"), rows[1]]),
+            ):
+                save(path, invalid)
+                with self.assertRaises(ValueError):
+                    p.checked_rows(folder, p.read(original))
+            save(path, data)
             for k in (
                 "uuid",
                 "host",
@@ -158,7 +185,50 @@ class Supplemental(unittest.TestCase):
             {"MATH-500", "HumanEval"},
         )
         self.assertEqual(sum(len(r["methods"].split("|")) for r in rows), 60)
-        self.assertEqual(sum(len(r["methods"]) for r in p.jobs(True)), 660)
+        self.assertEqual(sum(len(r["methods"]) for r in p.jobs(True)), 720)
+        self.assertEqual(sum(len(p.base_spec(r)["methods"]) for r in p.jobs(True)), 660)
+        self.assertFalse(
+            any("dflash2" in j["methods"] for j in p.jobs() if j["model"] == p.MODEL)
+        )
+
+    def test_resume_only_the_original_card(self):
+        import dispatch
+        import campaign
+
+        spec = next(j for j in p.jobs(True) if j["model"] == p.MODEL)
+        base = self.root / p.SHA
+        path = base / p.key(spec)
+        extra = base / p.SEGMENT / path.name
+        b = dict(p.base_spec(spec), host="a13", uuid="GPU-first", env=self.env)
+        save(path / "binding.json", b)
+        save(path / "result.json", dict(binding=b, rows=[], issues=[]))
+        row = next(
+            r for r in campaign.matrix(base, approved=True) if r["model"] == p.MODEL
+        )
+        self.assertEqual(row["status"], "running")
+        self.assertEqual(row["methods"].split("|"), spec["methods"])
+        self.assertIn(p.WEIGHT, row["dflash2"])
+        self.assertFalse(dispatch.completed(base, [spec]))
+        with patch.object(dispatch, "HOST", "a12"):
+            self.assertFalse(dispatch.eligible(base, spec, "GPU-first"))
+        with patch.object(dispatch, "HOST", "a13"):
+            self.assertFalse(dispatch.eligible(base, spec, "GPU-other"))
+            self.assertTrue(dispatch.eligible(base, spec, "GPU-first"))
+            with dispatch.lease(base / "locks" / path.name):
+                self.assertFalse(dispatch.eligible(base, spec, "GPU-first"))
+            with (
+                patch.object(dispatch, "ROOT", self.root),
+                patch.object(
+                    dispatch, "inventory", return_value={"idle": ["GPU-first"]}
+                ),
+                patch.object(dispatch, "finish_ready", return_value=False),
+                patch.object(dispatch, "run") as run,
+            ):
+                dispatch.launch(base, self.env, [spec], "GPU-first", finish_only=True)
+                run.assert_not_called()
+            save(extra / "result.json", {})
+            self.assertFalse(dispatch.eligible(base, spec, "GPU-first"))
+            self.assertTrue(dispatch.completed(base, [spec]))
 
     def test_pinned_checkpoint(self):
         d = self.root / "draft"
@@ -207,7 +277,12 @@ class Supplemental(unittest.TestCase):
             and j["batch"] == 8
         )
         folder = self.root / p.key(spec)
-        binding = {**spec, "host": "a13", "uuid": "GPU-one", "env": self.env}
+        binding = {
+            **p.base_spec(spec),
+            "host": "a13",
+            "uuid": "GPU-one",
+            "env": self.env,
+        }
         save(folder / "binding.json", binding)
 
         def state():

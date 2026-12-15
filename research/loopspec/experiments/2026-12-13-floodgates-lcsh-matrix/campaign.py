@@ -8,6 +8,14 @@ import subprocess
 
 from prompts import DATASETS, INPUTS, MODELS, ROOT, STOPS, digest, save
 from safety import HOST, fast_env, inventory
+from paper_schema import (
+    BASE_METHODS,
+    METHODS,
+    SEGMENT,
+    V1_LABEL,
+    base_spec,
+    split_group,
+)
 
 HERE = Path(__file__).resolve().parent
 BATCHES = (1, 2, 4, 8, 16)
@@ -15,10 +23,10 @@ SCALED = ("MATH-500", "HumanEval")
 MODES = ("greedy", "sampling")
 
 
-def methods(model):
-    result = ["ar", "loopspec", "lcs", "fg-fixed", "fg-cost"]
-    if model == MODELS[0]:
-        result += ["dflash2", "lcsh-dflash2"]
+def methods(model, *, main=True):
+    result = list(BASE_METHODS)
+    if model == MODELS[0] or (main and model == MODELS[1]):
+        result += METHODS
     return result
 
 
@@ -48,7 +56,7 @@ def spec(stage, model, datasets, b, mode):
         or (b > 1 and datasets[0] not in SCALED)
     ):
         raise ValueError("Invalid paper matrix cell")
-    m = methods(model)
+    m = methods(model, main=stage == "main")
     if stage == "smoke":
         m = [
             "ar",
@@ -159,7 +167,7 @@ def matrix(base=None, *, approved=False):
             if (folder / "binding.json").is_file():
                 binding = read(folder / "binding.json")
                 if (
-                    any(binding[k] != v for k, v in j.items())
+                    any(binding[k] != v for k, v in base_spec(j).items())
                     or binding["env"]["sha"] != base.name
                 ):
                     raise ValueError("Ledger binding drift")
@@ -171,6 +179,16 @@ def matrix(base=None, *, approved=False):
                     if res["binding"] != binding:
                         raise ValueError("Result and binding disagree")
                     state = "needs_review" if res["issues"] else "complete"
+                    if split_group(j) and state == "complete":
+                        from paper_ouro14 import checked_rows
+
+                        extra = base / SEGMENT / folder.name
+                        if (extra / "failed.json").exists():
+                            state = "failed"
+                        elif not (extra / "result.json").exists():
+                            state = "running"
+                        else:
+                            checked_rows(folder, res)
         yield dict(
             model=model,
             dataset=ds,
@@ -186,7 +204,7 @@ def matrix(base=None, *, approved=False):
             gpu_uuid=binding.get("uuid", ""),
             dflash2={
                 MODELS[0]: "checkpoint present",
-                MODELS[1]: "pending DFlash2 training",
+                MODELS[1]: V1_LABEL,
             }.get(model, "out of scope"),
         )
 
@@ -286,6 +304,9 @@ def run(folder, specification, env, uuid):
             env["sha"], True
         ) / key(specification):
             raise ValueError("Invalid formal job or result destination")
+        if (folder / "result.json").exists():
+            raise ValueError("Refusing to re-run a settled source")
+        specification = base_spec(specification)
     paths = bind(folder, specification, env, uuid)
     for sub in paths:
         for method in specification["methods"]:

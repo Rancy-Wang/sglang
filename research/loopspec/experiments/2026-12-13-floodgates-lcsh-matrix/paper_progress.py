@@ -11,6 +11,7 @@ import zlib
 from collections import Counter
 
 from watch_claims import PAPER_HOSTS, approved_device, HOST, PAPER, REPO, SHA, read
+from paper_schema import POINTS, SEGMENT, V1_LABEL, split_group, base_spec
 
 
 def validate(row, job, method):
@@ -111,7 +112,13 @@ def progress_rows(cell, rows):
         yield result
 
 
-def partial(folder, binding, cache, report):
+def partial(folder, binding, cache, report, *, source=None, original=None):
+    if source is not None:
+        from paper_ouro14 import check_segment, paired_row, sync_inputs, check_service
+
+        if folder != check_segment(source, original):
+            raise ValueError("Wrong v1 path")
+        ar = {r["cohort"]: r for r in original["rows"] if r["method"] == "ar"}
     for part in ("full", "tail"):
         sub = folder / part
         if not (sub / "job.json").is_file():
@@ -130,10 +137,16 @@ def partial(folder, binding, cache, report):
                 break
             if read(marker) != {"ok": True}:
                 raise ValueError("Bad completion marker")
+            if source is not None:
+                sync_inputs(source / part, sub, readonly=True)
+                check_service(sub / method, method, binding["host"], binding["uuid"])
             key = (marker, marker.stat().st_mtime_ns, job["input_sha256"], job["uuid"])
             if key not in cache:
                 cache[key] = measure(sub, job, method, report)
             row = dict(cache[key])
+            if source is not None:
+                yield paired_row(row, ar[part])
+                continue
             if method == "ar":
                 baseline = row["whole_decode_tok_s"]
             row["speedup_over_ar"] = row["whole_decode_tok_s"] / baseline
@@ -147,23 +160,49 @@ def snapshot(report, env, cache, publish):
     groups = jobs(True)
     ledger = list(matrix(PAPER, approved=True))
     rows, results = [], []
-    if len(groups) != len(ledger) or len(groups) != 120:
+    if (
+        len(groups) != len(ledger)
+        or len(groups) != 120
+        or sum(len(j["methods"]) for j in groups) != POINTS
+    ):
         raise ValueError("Matrix changed")
     for spec, cell in zip(groups, ledger):
         if cell["status"] == "queued":
             continue
         folder = PAPER / key(spec)
         b = read(folder / "binding.json")
-        if b["env"] != env or not approved_device(b["host"], b["uuid"]):
+        if (
+            b["env"] != env
+            or not approved_device(b["host"], b["uuid"])
+            or any(b[k] != v for k, v in base_spec(spec).items())
+        ):
             raise ValueError("Wrong binding")
         if cell["status"] == "needs_review":
             raise ValueError("Pending audit: " + folder.name)
-        if cell["status"] == "complete":
+        if (folder / "result.json").is_file():
             data = read(folder / "result.json")
             if data["issues"] or data["binding"] != b:
                 raise ValueError("Unapproved result")
-            part = data["rows"]
-            results.extend(part)
+            part = list(data["rows"])
+            if split_group(spec):
+                from paper_ouro14 import checked_rows
+
+                extra = PAPER / SEGMENT / folder.name
+                if cell["status"] == "complete":
+                    part.extend(checked_rows(folder, data))
+                elif (extra / "binding.json").is_file():
+                    part.extend(
+                        partial(
+                            extra,
+                            read(extra / "binding.json"),
+                            cache,
+                            report,
+                            source=folder,
+                            original=data,
+                        )
+                    )
+            if cell["status"] == "complete":
+                results.extend(part)
         else:
             part = list(partial(folder, b, cache, report))
         rows.extend(progress_rows(cell, part))
@@ -173,6 +212,7 @@ def snapshot(report, env, cache, publish):
         "sha": SHA,
         "groups": Counter(x["status"] for x in ledger),
         "points": n,
+        "total_points": POINTS,
         "cohorts": len(rows),
         "summary": len(results),
     }
@@ -249,7 +289,15 @@ def run(watch):
                 published = False
             if not running:
                 return
-            time.sleep(60 if published else 10)
+            # Older, already running workers can still publish their five-method
+            # view. Restore the seven-method view promptly without restarting them.
+            for _ in range(12 if published else 2):
+                time.sleep(5)
+                if (
+                    published
+                    and V1_LABEL not in (PAPER / "matrix-status.csv").read_text()
+                ):
+                    break
 
 
 if __name__ == "__main__":
