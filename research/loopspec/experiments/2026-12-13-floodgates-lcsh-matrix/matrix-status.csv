@@ -25,7 +25,7 @@ Ouro-2.6B-Thinking,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-co
 Ouro-2.6B-Thinking,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02,checkpoint present
 Ouro-2.6B-Thinking,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
 Ouro-2.6B-Thinking,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,checkpoint present
-Ouro-2.6B-Thinking,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906,checkpoint present
+Ouro-2.6B-Thinking,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,failed,a13,GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906,checkpoint present
 Ouro-2.6B-Thinking,BBH,1,sampling,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-ed8ecaa8-e2c4-e1a2-f2ab-31ea2406b5f5,checkpoint present
 Ouro-2.6B-Thinking,MT-Bench,1,greedy,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,checkpoint present
 Ouro-2.6B-Thinking,MT-Bench,1,sampling,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-ed8ecaa8-e2c4-e1a2-f2ab-31ea2406b5f5,checkpoint present
@@ -82,7 +82,7 @@ Huginn-3.5B,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,que
 Huginn-3.5B,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,out of scope
 Huginn-3.5B,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,out of scope
-Huginn-3.5B,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,failed,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,out of scope
+Huginn-3.5B,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,out of scope
 Huginn-3.5B,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
