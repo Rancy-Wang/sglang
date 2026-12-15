@@ -2097,3 +2097,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 ### A13 原卡续接，12 月 15 日 13:19 北京时间
 
 - 3 号卡 GPU-5c246b45 的 Huginn HumanEval B=16 Sampling 保留上午 0–3 号 AR 批次，13:15:57 至 13:16:46 补入 4–8 号。逐一核对 full/cases.json 的 SHA256 `f4b9a2f60f04983f994f10526140c5dbf6777393201694ab4d16f1ca71e48a57`、主机、UUID、冻结版本、http-stream、停止行数和 token 总数。共 9 批、144 条、12,586 个输出 token。两次保存的最后一批分别早于让卡通知 6.202 秒和 6.601 秒，已归档 `1797304009468206402.exit.json` 与 `1797311674584252577.exit.json`，后者 bench PID 3745139。原组已重新排队。尚未产生完整 AR 方法点。
+
+### Stage 2 主表快照，12 月 15 日 13:19:57 北京时间
+
+- 已完成 45/120 组，35 组执行中或等待原卡，3 组处于中断状态，37 组待领取。共 270/660 个完整方法点，包含结算组的 237 个，另有 32 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3607 次，竞争告警 2427 次，自动恢复 2097 次。A10 绑定 49 组，结算 39 组，累计派发 106 次，竞争告警 0 次，自动恢复 0 次。
+- 新结算组按同卡整批吞吐比较。Huginn-3.5B HumanEval B=4 sampling（a10 · 575dd5f1）最快 LCS 100.20 tok/s，2.64×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `01569844277421cc4fe03c1c2125648512030bbf1a678928f5bbd5b143d0925c`，summary.csv `d0d85244bdfa44ced8d91a004ef255266484dc4e84866ffbd958c18f249176af`，completed-methods.csv `851d55328273dd46b7f3d6dba04f0eb6ba6e816d0f57c118c348f0b67fad161b`。
