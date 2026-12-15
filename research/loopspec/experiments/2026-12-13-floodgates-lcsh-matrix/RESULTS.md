@@ -1,8 +1,8 @@
 # Floodgates 与 LCSH-DFlash2 正式主表
 
-**Ouro-1.4B-Thinking 补测**　12 月 14 日 23:45 北京时间，双机已核验新导出的 DFlash2（完整 1 epoch，13,961 步）。冻结版 matrix-status.csv 中的 `pending DFlash2 training` 是启动时状态。当前以[补测原组账本](ouro14-base-eligibility-f4df24412.csv)为准。Pure DFlash2 与 LCSH 沿用原 30 个分组的输入、主机、GPU UUID 和 AR，新增 60 个方法点单列，尚无实测值。原 660 个方法点的分母保持不变。
+**Ouro-1.4B-Thinking 补测**　A10、A12、A13 已核验 DFlash2 的完整导出（1 epoch，13,961 步）。冻结版 matrix-status.csv 中的 `pending DFlash2 training` 是启动时状态。当前以[补测原组账本](ouro14-base-eligibility-f4df24412.csv)为准。Pure DFlash2 与 LCSH 沿用原 30 个分组的输入、主机、GPU UUID 和 AR，新增 60 个方法点单列。12 月 15 日 09:40，A10 两个 AIME25 原组已满足补测条件，补测尚未结算。原 660 个方法点的分母保持不变。
 
-**Stage 2 已于 12 月 14 日 12:53 北京时间启动。** 封版提交 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A12、A13 均已开始写入实测 JSON。独立离线执行器得到的 fg-plain、fg-fixed、fg-cost 数据和跨时钟比值已作废。
+**Stage 2 已于 12 月 14 日 12:53 北京时间启动。** 封版提交 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A10、A12、A13 均已开始写入实测 JSON。独立离线执行器得到的 fg-plain、fg-fixed、fg-cost 数据和跨时钟比值已作废。
 
 ## 正式队列，12 月 15 日 09:36:18 北京时间
 

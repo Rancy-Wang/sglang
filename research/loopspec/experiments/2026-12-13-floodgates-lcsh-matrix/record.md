@@ -927,3 +927,6 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。主表仍为 120 组、660 方法，原绑定和结果不变。新增 30 组 60 方法独立计数，输入、环境、设备和原始 AR 配对逐项校验。每次启动仍要求四项空闲条件。
 5. 风险。跨卡或混用权重、重复挂载主表、尾批漏算、外部作业进入。仅认已核验清单及闭合组，使用独立组锁与相同全局 UUID 锁，启动保护进程且确认身份才派发。保留所有中断日志和非竞争故障，严禁向外部进程发送信号。
 6. 验证。ruff、compileall、原有单测与新增补测约束测试。本地 commit、push 后仅运维树 git pull --ff-only，核对三机冻结 SHA、A13 让卡及续派日志、A10 1.4B 原组与补测设备及服务实测。
+
+- 第 27 轮 `1a17d3ce4`。本地 ruff format、ruff check --isolated --select F,E9、compileall、九组 unittest（44 项）及 diff --check 均为 0。单测覆盖绑定不同 UUID 不启动、已结算不重复跑、复用 MT-Bench 二轮历史、原始结果摘要不变和保护缺失不启动。仅运维树 git pull --ff-only 成功，A10 补测保护进程 reap 2304807、release 2304827、guard 2304847 均通过命令行、账户及专用环境核验。
+- 09:40 北京时间更新补测资格，30 组账本中 A10 两组 AIME25 已 base_ready，HumanEval B16 两组等待尾批。当前四张 A10 均有主表分组在执行，0/3 号卡分别在当前原组结束后优先接对应 AIME25 补测。补测路径为正式目录下 `ouro14-dflash2-b0425e9305dc/`，独立计数，不重写 660 点主表。
