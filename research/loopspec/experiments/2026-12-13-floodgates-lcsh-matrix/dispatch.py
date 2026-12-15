@@ -29,6 +29,7 @@ from watch_claims import A10_CARDS, PAPER_HOSTS, approved_device
 
 PERIOD = 10
 PAIR = ("a12", "a13")
+FAST_PERIOD = 2
 
 
 @contextmanager
@@ -100,6 +101,156 @@ def ordered_plan(base, plan, uuid):
         )
 
     return sorted(plan, key=priority)
+
+
+def fresh_plan(base, plan, uuid):
+    """Reserve one new group per released card, then resume it on that card."""
+    directory = base / "quick"
+    pin = directory / (uuid + ".json")
+    if pin.is_file():
+        name = read(pin)["group"]
+        group = base / name
+        if (group / "binding.json").exists() and not (group / "result.json").exists():
+            return [j for j in plan if key(j) == name and eligible(base, j, uuid)]
+
+    def cost(j):
+        (dataset,) = j["datasets"]
+        rows = DATASETS[dataset][2] * (2 if dataset == "MT-Bench" else 1)
+        return (rows / j["batch"], j["batch"], j["sampling"])
+
+    return sorted(
+        (
+            j
+            for j in plan
+            if not (base / key(j) / "binding.json").exists() and eligible(base, j, uuid)
+        ),
+        key=cost,
+    )
+
+
+def fresh_pair(states, tick, now):
+    return (
+        len(states) == 2
+        and {s["host"] for s in states} == set(PAIR)
+        and all(
+            len(s["gpus"]) == 8
+            and int(s["time"] // FAST_PERIOD) == tick
+            and -0.5 <= now - s["time"] <= 4
+            for s in states
+        )
+    )
+
+
+def guards_live(base):
+    """Only the three local guards with the expected command line qualify."""
+    for label, script in (
+        ("guard", "watch_claims"),
+        ("interrupt", "paper_rearm"),
+        ("release", "paper_release"),
+    ):
+        pid = int((base / (label + "-quick-a13.pid")).read_text())
+        proc = Path("/proc") / str(pid)
+        if (
+            proc.stat().st_uid != os.getuid()
+            or (proc / "cmdline").read_bytes().decode().strip("\0").split("\0")
+            != [sys.executable, "-u", str(HERE / (script + ".py")), "--execute"]
+            or b"LOOPSPEC_QUICK=1" not in (proc / "environ").read_bytes().split(b"\0")
+        ):
+            return False
+    return True
+
+
+def quick_watch(base, env):
+    """A12 supplies the paired census. A13 launches only on an actual idle poll."""
+    from paper_monitor import occupied
+
+    if (
+        HOST not in PAIR
+        or os.environ.get("LOOPSPEC_QUICK") != "1"
+        or read(base / ("watch-" + HOST) / "env.json") != env
+    ):
+        raise RuntimeError("Missing active paired controller")
+    root = base / "quick"
+    root.mkdir(exist_ok=True)
+    children = {}
+    plan = jobs(True)
+    with (root / (HOST + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while all((base / ("watch-" + h)).is_dir() for h in PAIR) and not (
+            (base / "pause").exists() or (root / "pause").exists()
+        ):
+            for gpu, proc in list(children.items()):
+                if proc.poll() is not None:
+                    print("worker exit", gpu, proc.pid, proc.returncode, flush=True)
+                    del children[gpu]
+            tick = int(time.time() // FAST_PERIOD) + 1
+            time.sleep(max(0, tick * FAST_PERIOD + 0.03 - time.time()))
+            try:
+                state = inventory()
+                if not state["pmon"]:
+                    raw = command("nvidia-smi", "pmon", "-c", "1")
+                    state["pmon"] = [
+                        r.split()[:3]
+                        for r in raw.splitlines()
+                        if r.strip() and not r.lstrip().startswith("#")
+                    ]
+                devices = {str(v["index"]): u for u, v in state["gpus"].items()}
+                busy = occupied("\n".join(" ".join(x) for x in state["pmon"]), devices)
+                state["idle"] = [u for u in state["idle"] if u not in busy]
+                state["time"] = time.time()
+                mailbox(root, HOST, state)
+                if HOST == "a12":
+                    continue
+                other = mailbox(root, "a12")
+                while time.time() < tick * FAST_PERIOD + 1.85 and (
+                    not other or int(other["time"] // FAST_PERIOD) < tick
+                ):
+                    time.sleep(0.05)
+                    other = mailbox(root, "a12")
+                if not other or not fresh_pair([other, state], tick, time.time()):
+                    continue
+                monitor = read(base / "pmon-a13.json")
+                if (
+                    monitor["host"] != HOST
+                    or monitor["error"]
+                    or not -0.5 <= time.time() - monitor["time"] < 6
+                    or not guards_live(base)
+                ):
+                    continue
+                for gpu in state["idle"]:
+                    if (
+                        gpu in children
+                        or gpu in monitor["blocked"]
+                        or (ROOT / "locks" / gpu).exists()
+                        or not fresh_plan(base, plan, gpu)
+                    ):
+                        continue
+                    proof = root / str(tick // 1800) / f"{tick}.json"
+                    save(proof, [other, state])
+                    with (root / f"{gpu}-{tick}.log").open("x") as log:
+                        proc = subprocess.Popen(
+                            [
+                                sys.executable,
+                                str(HERE / "dispatch.py"),
+                                "main",
+                                "--worker",
+                                gpu,
+                                "--quick",
+                                "--sha",
+                                env["sha"],
+                                "--tick",
+                                str(tick),
+                            ],
+                            cwd=base,
+                            stdout=log,
+                            stderr=subprocess.STDOUT,
+                        )
+                    children[gpu] = proc
+                    print("dispatch", tick, gpu, proc.pid, flush=True)
+            except (ValueError, KeyError, OSError, subprocess.SubprocessError) as e:
+                print("skipped", tick, str(e), flush=True)
+        for child in children.values():
+            child.wait()
 
 
 def mailbox(base, host, state=None):
@@ -208,7 +359,7 @@ def completed(base, planned):
     return all((base / key(j) / "result.json").is_file() for j in planned)
 
 
-def launch(base, env, plan, uuid):
+def launch(base, env, plan, uuid, quick=False):
     if HOST == "a10" and uuid not in A10_CARDS:
         raise RuntimeError("Excluded A10 device")
     # A separate child owns both locks for the full group, including AR and
@@ -216,7 +367,10 @@ def launch(base, env, plan, uuid):
     with lease(ROOT / "locks" / uuid) as acquired:
         if not acquired or uuid not in inventory()["idle"]:
             return
-        for item in ordered_plan(base, plan, uuid):
+        ordered = (
+            fresh_plan(base, plan, uuid) if quick else ordered_plan(base, plan, uuid)
+        )
+        for item in ordered:
             if not eligible(base, item, uuid):
                 continue
             name = key(item)
@@ -224,6 +378,19 @@ def launch(base, env, plan, uuid):
             with lease(base / "locks" / name) as group:
                 if not group or not eligible(base, item, uuid):
                     continue
+                if quick:
+                    if (
+                        HOST != "a13"
+                        or not guards_live(base)
+                        or uuid not in inventory()["idle"]
+                        or (base / "pause").exists()
+                        or (base / "quick" / "pause").exists()
+                    ):
+                        return
+                    save(
+                        base / "quick" / (uuid + ".json"),
+                        {"group": name, "uuid": uuid, "time": time.time()},
+                    )
                 if item["stage"] == "main":
                     require_gate(env)
                 print("claim", name, HOST, uuid, time.time(), flush=True)
@@ -257,6 +424,8 @@ def watch(args):
         csv_file(HERE / "matrix-status.csv", list(matrix()))
         return
     main = args.mode == "main"
+    if args.quick and (not main or HOST not in PAIR or args.retry):
+        raise RuntimeError("Quick dispatch requires the active pair")
     if HOST == "a10" and args.mode not in ("main", "audit", "dry"):
         raise RuntimeError("A10 admission is limited to the paper run")
     if args.worker:
@@ -264,10 +433,22 @@ def watch(args):
             raise RuntimeError("No paired controller")
         base = run_root(args.sha, main)
         env = read(base / ("watch-" + HOST) / "env.json")
-        pair = read(
-            base / "polls" / str(args.tick // 360) / f"{args.tick}-{HOST}-paired.json"
-        )
-        if not poll_valid(HOST, pair, args.tick, time.time()) or not any(
+        if args.quick:
+            pair = read(base / "quick" / str(args.tick // 1800) / f"{args.tick}.json")
+            valid = (
+                HOST == "a13"
+                and os.environ.get("LOOPSPEC_QUICK") == "1"
+                and fresh_pair(pair, args.tick, time.time())
+            )
+        else:
+            pair = read(
+                base
+                / "polls"
+                / str(args.tick // 360)
+                / f"{args.tick}-{HOST}-paired.json"
+            )
+            valid = poll_valid(HOST, pair, args.tick, time.time())
+        if not valid or not any(
             s["host"] == HOST and args.worker in s["idle"] for s in pair
         ):
             raise RuntimeError("No live simultaneous dispatch evidence")
@@ -294,9 +475,11 @@ def watch(args):
         if HOST not in PAPER_HOSTS:
             raise RuntimeError("Unapproved host")
         gate = require_gate(env)
-        if HOST == "a10":
+        if HOST == "a10" or args.quick:
             if read(base / "approval.json") != gate:
                 raise RuntimeError("Existing approval required")
+            if args.quick and not args.worker:
+                return quick_watch(base, env)
         elif not args.worker and not args.retry:
             with lease(base / "plan.lock") as writer:
                 if writer:
@@ -334,7 +517,7 @@ def watch(args):
     if args.worker:
         if args.mode not in ("main", "stage1", "nucleus", "profile") or not args.sha:
             raise RuntimeError("No dry-run worker")
-        launch(base, env, plan, args.worker)
+        launch(base, env, plan, args.worker, args.quick)
         return
     if args.retry:
         if args.mode not in (
@@ -451,6 +634,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--cycles", type=int, default=0)
     parser.add_argument("--worker")
+    parser.add_argument("--quick", action="store_true")
     parser.add_argument("--retry")
     parser.add_argument("--tick", type=int)
     parser.add_argument("--sha")

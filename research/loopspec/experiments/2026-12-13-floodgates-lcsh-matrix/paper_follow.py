@@ -66,6 +66,9 @@ def telemetry(now):
             "missing pair",
         )
         state = next(r for r in pair if r["host"] == host)
+        if host == "a13" and (PAPER / "quick-a13.log").is_file():
+            log.extend((PAPER / "quick-a13.log").read_text().splitlines())
+            guard.extend((PAPER / "guard-quick-a13.log").read_text().splitlines())
         require(not monitor["error"] and monitor["host"] == host, "pmon unavailable")
         result[host] = {
             "tick": tick,
@@ -345,7 +348,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         "",
         (
             "空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。"
-            "A12 和 A13 每 10 秒配对检查，A10 独立检查八卡，仅开放原 0–3 号卡的四个 UUID。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
+            "A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，仅开放原 0–3 号卡的四个 UUID。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
             "部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。"
         ),
         "",

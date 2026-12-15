@@ -116,7 +116,8 @@ def run(execute):
     if not execute:
         print("verified", list(candidates()))
         return
-    with (PAPER / (".interrupt-" + HOST + ".lock")).open("a+") as lock:
+    suffix = "-quick" if os.environ.get("LOOPSPEC_QUICK") == "1" else ""
+    with (PAPER / (".interrupt-" + HOST + suffix + ".lock")).open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         pending = {}
         attempted = set()

@@ -80,7 +80,11 @@ def inventory():
             for i, gpu in enumerate(A10_CARDS)
             if gpu in idle and by_id[gpu]["index"] == i
         ]
-    if HOST == "a10" or any(by_id[gpu]["memory"] > 4 for gpu in idle):
+    if (
+        HOST == "a10"
+        or os.environ.get("LOOPSPEC_QUICK") == "1"
+        or any(by_id[gpu]["memory"] > 4 for gpu in idle)
+    ):
         pmon = [
             line.split()[:3]
             for line in command("nvidia-smi", "pmon", "-c", "1").splitlines()

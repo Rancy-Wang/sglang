@@ -23,7 +23,7 @@ HOST = socket.gethostname().split(".")[0].lower()
 PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper") / SHA
 REPO = Path(os.environ.get("REPO", ".")).resolve()
 HERE = REPO / "research/loopspec/experiments/2026-12-13-floodgates-lcsh-matrix"
-if HOST == "a10":
+if HOST == "a10" or os.environ.get("LOOPSPEC_QUICK") == "1":
     HERE = Path(__file__).resolve().parent
 PROC = Path("/proc")
 
@@ -207,6 +207,12 @@ def run(execute):
                         check(launch.parent, launch, apps[gpu], execute)
             except (OSError, ValueError, KeyError, IndexError):
                 continue
+        if os.environ.get("LOOPSPEC_QUICK") == "1":
+            # The original host-wide retry loop also handles these yields.
+            if not execute:
+                return
+            time.sleep(1)
+            continue
         for name, proc in list(pending.items()):
             if proc.poll() is not None:
                 print("rearm", name, proc.returncode, flush=True)

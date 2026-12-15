@@ -204,7 +204,8 @@ def main(execute):
     if not execute:
         sweep(sent, False)
         return
-    with (PAPER / (".release-" + HOST + ".lock")).open("a+") as lock:
+    suffix = "-quick" if os.environ.get("LOOPSPEC_QUICK") == "1" else ""
+    with (PAPER / (".release-" + HOST + suffix + ".lock")).open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while (PAPER / ("watch-" + HOST)).is_dir() and not (PAPER / "pause").exists():
             try:

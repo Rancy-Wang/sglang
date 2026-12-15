@@ -10,6 +10,41 @@ from watch_claims import A10_CARDS, approved_device
 
 
 class A10(unittest.TestCase):
+    def test_fresh_pair_required(self):
+        def poll(host, t):
+            return dict(host=host, time=t, gpus=dict.fromkeys(range(8)))
+
+        a, b = poll("a12", 20.1), poll("a13", 20.5)
+        self.assertTrue(dispatch.fresh_pair([a, b], 10, 21))
+        for states, now in (
+            ([a, b], 25),
+            ([a], 21),
+            ([a, a], 21),
+            ([a, poll("a13", 19.9)], 21),
+            ([a, dict(b, gpus={})], 21),
+        ):
+            self.assertFalse(dispatch.fresh_pair(states, 10, now))
+
+    def test_a13_one_unstarted_group_per_card(self):
+        from prompts import save
+
+        with tempfile.TemporaryDirectory() as d, patch.object(dispatch, "HOST", "a13"):
+            root = Path(d)
+            plan = jobs(True)
+            old = plan[0]
+            save(root / key(old) / "binding.json", dict(host="a13", uuid="GPU-a"))
+            pending = dispatch.fresh_plan(root, plan, "GPU-a")
+            self.assertNotIn(old, pending)
+            new = pending[0]
+            save(root / "quick" / "GPU-a.json", dict(group=key(new)))
+            save(root / key(new) / "binding.json", dict(host="a13", uuid="GPU-a"))
+            self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-a"), [new])
+            self.assertNotIn(new, dispatch.fresh_plan(root, plan, "GPU-b"))
+            save(root / key(new) / "failed.json", {})
+            self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-a"), [])
+            save(root / key(new) / "result.json", {})
+            self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-a"), pending[1:])
+
     def test_compiler_environment(self):
         with patch.object(safety, "HOST", "a10"):
             env = safety.fast_env(A10_CARDS[0])
