@@ -2359,3 +2359,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c2376aa52d88cb89771b6ac144efba8a1e1e9e4cc377539f78096406750e61c9`，summary.csv `031289a5179dde9dc64e3ffd6e8e657a2b4a9c511c23a6399c559a85107cfb49`，completed-methods.csv `c2311a4200d9c2b8aa1d3dc40fd04a7a36482d2d4ec894fcdf6b995b2e21e971`。
 
 - 第 35 轮 `e36c4e453` 本地提交、push 和经 A12 对共享运维仓库的 `git pull --ff-only origin loopspec-test` 均返回 0，冻结运行时未变。14:17:41 在 A10 用两套分区分别运行 `reap_detokenizer.py --released-only`，只读命中本项目 3317859，4–7 分区为空，命令退出 0。核对 /proc 的 PGID=SID=3315748、原日志 server-1797315153607165057.log、bench 3314667 和 `release-a10.log` 中同服务的 3317858 已释放证明。该进程无 GPU 计算或 pmon 占用。启用 --released-only --execute 的两个保护进程 3341073、3341093，14:17:58 仅回收 3317859，14:18:36 三项 CPU 保护均在线，A10 无本实验孤立调度器或 detokenizer。A10 1 号卡目前由外部作业使用，维持空闲否决。主表 54/120 组、326/660 点，3 号卡的 B=2 Sampling 补测已完成 Pure DFlash2 250 批，LCSH 继续执行。
+
+### Stage 2 主表快照，12 月 15 日 14:19:05 北京时间
+
+- 已完成 54/120 组，37 组执行中或等待原卡，2 组处于中断状态，27 组待领取。共 327/660 个完整方法点，包含结算组的 282 个，另有 26 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 59 组，结算 48 组，累计派发 129 次，竞争告警 10 次，自动恢复 9 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c2376aa52d88cb89771b6ac144efba8a1e1e9e4cc377539f78096406750e61c9`，summary.csv `031289a5179dde9dc64e3ffd6e8e657a2b4a9c511c23a6399c559a85107cfb49`，completed-methods.csv `d2bbdd50243d692ba0e2ef0d9d253e64ad33239b3f756363dc8876e9d3caecfb`。
