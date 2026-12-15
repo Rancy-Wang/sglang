@@ -28,21 +28,21 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。
 
-## 正式队列，12 月 15 日 12:40:43 北京时间
+## 正式队列，12 月 15 日 12:41:44 北京时间
 
-已完成 35/120 组，35 组执行中或等待原卡，2 组处于中断状态，48 组待领取。共 228/660 个完整方法点，包含结算组的 187 个，另有 29 个方法等待尾批。
+已完成 36/120 组，35 组执行中或等待原卡，2 组处于中断状态，47 组待领取。共 231/660 个完整方法点，包含结算组的 192 个，另有 27 个方法等待尾批。
 
-[已结算主表](main-summary-f4df24412.csv) 共 257 行，[方法进度](completed-methods-f4df24412.csv) 共 332 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+[已结算主表](main-summary-f4df24412.csv) 共 267 行，[方法进度](completed-methods-f4df24412.csv) 共 335 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 15 日 12:40:53 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 15 日 12:41:53 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
 |A12|14|6|0|16|9|8|0|
-|A13|20|0|0|3300|2344|2012|493|
-|A10|38|29|1|89|0|0|0|
+|A13|20|0|3|3306|2344|2012|494|
+|A10|39|30|3|90|0|0|0|
 
 空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，12 月 15 日获准追加 4–7 号卡，两个控制器分别管理 0–3 和 4–7 号卡。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。
 
@@ -86,6 +86,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Raven-Llama-3.2|AIME25|1|sampling|a10 · 7d4b6573|36.29|99.48|140.88|94.42|89.58|—|—|LCS|3.88×|
 |Raven-Llama-3.2|HumanEval|4|greedy|a10 · 7d4b6573|145.08|263.27|596.32|352.79|363.45|—|—|LCS|4.11×|
 |Raven-Llama-3.2|HumanEval|8|greedy|a10 · 7d4b6573|273.01|377.12|1009.89|572.75|626.86|—|—|LCS|3.70×|
+|Raven-Llama-3.2|HumanEval|8|sampling|a10 · e6c98e24|266.15|308.09|521.13|418.79|426.41|—|—|LCS|1.96×|
 |Raven-Llama-3.2|MT-Bench|1|greedy|a10 · 7d4b6573|36.80|118.52|161.41|99.09|103.44|—|—|LCS|4.39×|
 
 ### 完整方法点
@@ -265,6 +266,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|AIME25|1|sampling|LCS|a10 · 7d4b6573|30|39.77|39.77|4.03|69.19|3.05|
 |Huginn-3.5B|AIME25|1|sampling|FG Fixed|a10 · 7d4b6573|30|33.40|33.40|2.80|15.28|2.56|
 |Huginn-3.5B|AIME25|1|sampling|FG Cost|a10 · 7d4b6573|30|33.83|33.83|2.80|25.73|2.60|
+|Huginn-3.5B|HumanEval|2|greedy|AR|a10 · 148b5edb|164|21.54|26.83|1.00|—|1.00|
 |Huginn-3.5B|HumanEval|4|greedy|AR|a10 · 148b5edb|164|39.28|52.52|1.00|—|1.00|
 |Huginn-3.5B|HumanEval|4|greedy|LoopSpec|a10 · 148b5edb|164|83.11|101.97|0.13|88.09|2.12|
 |Huginn-3.5B|HumanEval|4|greedy|LCS|a10 · 148b5edb|164|131.46|166.25|4.89|66.08|3.35|
@@ -276,6 +278,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|HumanEval|8|greedy|FG Fixed|a10 · 148b5edb|160|175.75|262.89|3.75|23.23|2.38|
 |Huginn-3.5B|HumanEval|8|greedy|FG Cost|a10 · 148b5edb|160|188.89|285.27|3.70|44.20|2.56|
 |Huginn-3.5B|HumanEval|8|sampling|AR|a10 · 575dd5f1|160|71.77|100.19|1.00|—|1.00|
+|Huginn-3.5B|HumanEval|8|sampling|LoopSpec|a10 · 575dd5f1|160|102.24|132.05|0.11|84.13|1.42|
 |Huginn-3.5B|MT-Bench|1|greedy|AR|a10 · cb6f61c7|160|13.25|13.25|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|8|greedy|AR|a10 · 7d4b6573|496|241.81|274.74|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|8|greedy|LoopSpec|a10 · 7d4b6573|496|383.59|425.85|0.21|97.86|1.59|
@@ -317,6 +320,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Raven-Llama-3.2|HumanEval|8|sampling|LoopSpec|a10 · e6c98e24|160|308.09|326.49|0.19|96.35|1.16|
 |Raven-Llama-3.2|HumanEval|8|sampling|LCS|a10 · e6c98e24|160|521.13|706.34|6.46|94.22|1.96|
 |Raven-Llama-3.2|HumanEval|8|sampling|FG Fixed|a10 · e6c98e24|160|418.79|524.34|2.98|16.94|1.57|
+|Raven-Llama-3.2|HumanEval|8|sampling|FG Cost|a10 · e6c98e24|160|426.41|580.63|2.89|29.06|1.60|
 |Raven-Llama-3.2|MT-Bench|1|greedy|AR|a10 · 7d4b6573|160|36.80|36.80|1.00|—|1.00|
 |Raven-Llama-3.2|MT-Bench|1|greedy|LoopSpec|a10 · 7d4b6573|160|118.52|118.52|0.19|96.26|3.22|
 |Raven-Llama-3.2|MT-Bench|1|greedy|LCS|a10 · 7d4b6573|160|161.41|161.41|6.58|89.98|4.39|
