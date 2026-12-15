@@ -1728,3 +1728,20 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 31/120 组，35 组执行中或等待原卡，0 组处于中断状态，54 组待领取。共 199/660 个完整方法点，包含结算组的 167 个，另有 24 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3114 次，竞争告警 2281 次，自动恢复 1949 次。A10 绑定 32 组，结算 25 组，累计派发 78 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c0b138f11c43cf88811621f0f260bef0e39fe40e45dd9c1152298272a7aeebb0`，summary.csv `996d7bbec8c645d81aad7a0806874d4be2be21bb23b7210017fceb59e51a973e`，completed-methods.csv `2b7acf64213ac49daf22def61c9669f45fe5ad80efc3e40f4d1d151168c8931a`。
+
+### 第 34 轮上线与新增四卡实际领组，12 月 15 日 12:17 北京时间
+
+- `23ef5004e` 提交、push 和运维目录 `git pull --ff-only origin loopspec-test` 退出 0。四项判空及服务路径复核退出 0，`sglang.__file__` 对应 /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper/python/sglang/__init__.py，运行时仍为 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。经 uid、会话、命令行、空 CUDA 可见集、日志、cwd、睡眠状态、无子进程和无 GPU 进程核查，用 pidfd 仅更换 A12 上的 CPU 汇总进程 2226609 → 2637131。A10 原控制器 2245274 和 A12/A13 派工均保留。
+- A10 额外控制器 2832739，主表 pmon 2831349、guard 2831371、interrupt 2831399、release 2831435、reap 2831455，补测保护 2831506、2831555、2831587。主表与补测分区使用 `LOOPSPEC_A10_EXTRA=1`，补测另加 `LOOPSPEC_ADDENDUM=1`。两套派工各自读取 8 张卡，共用 UUID 和组锁。先前主表进程集中重排已确认让卡的组，新增独立保护进程检查启动期中断。
+- NFS `extra-a10/polls/499252/179730812-a10-paired.json` 记录 12:15:20 的 8 卡快照，4–7 均为 0 MiB、0%、无 compute app，pmon 各有明确空行。12:15:21 领取以下 4 个新组。12:17:03 逐组核对绑定、冻结环境、首批 full/ar/0-0-0.json 的 http-stream、方法、UUID、输出及停止行数和时间。首批数据不代表整组结算。
+
+|A10 卡|UUID 前缀|模型|数据集|B|模式|采样到认领秒|首批输出 token|首批 decode token|
+|---:|---|---|---|---:|---|---:|---:|---:|
+|4|575dd5f1|Huginn-3.5B|HumanEval|8|Sampling|1.153|452|444|
+|5|82009e07|Raven-Llama-3.2|HumanEval|16|Sampling|1.150|2048|2032|
+|6|cb6f61c7|Huginn-3.5B|MT-Bench|1|Greedy|1.187|128|127|
+|7|e6c98e24|Raven-Llama-3.2|HumanEval|8|Sampling|1.189|1024|1016|
+
+- 12:17:11 汇总已纳入四卡绑定（`a6c0ce5fa`）。31/120 组已完成，35 组执行中或等待原卡，54 组待领，199/660 个完整方法点。继续按原卡和原组恢复、结算。
+
+- 12 月 15 日 12:17 A10 GPU-28724466 新增 Ouro-1.4B-Thinking MT-Bench B=1 Greedy，原 AR 88.53 tok/s，Pure DFlash2 148.00 tok/s（1.67×，接受长度 2.46），LCSH 196.34 tok/s（2.22×，接受长度 2.77）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 26/60 个补测点，含独立尾批共 42 行，NFS 补测 summary.csv SHA256 `61c71fb237f0ef708bbec4d8fcf64b5756928508f0e79fba42b61a942f16bd3b`，base-eligibility.csv SHA256 `361fd8b2c4ce7ea838adeb97f9b826e2544c3c2ac33f9c2ffed25463611cf0fa`。
