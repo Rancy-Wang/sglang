@@ -1,55 +1,28 @@
 # Floodgates 与 LCSH-DFlash2 正式主表
 
-**Ouro-1.4B-Thinking 补测**　新导出的 DFlash2 已通过三机核验（1 epoch，13,961 步）。[补测原组账本](ouro14-base-eligibility-f4df24412.csv)记录当前资格，冻结版的 `pending DFlash2 training` 为启动时状态。新增 60 个方法点沿用原组输入、主机、GPU UUID 和 AR，独立于原 660 点。截至 12 月 15 日 14:23 已结算 44/60 点。[补测明细](ouro14-dflash2-summary-f4df24412.csv)保留双吞吐、时长、计数和接受率。
-
-下表为同卡实测，按整批 decode tok/s 计算倍率，接受长度为 decode tokens 除以活跃行轮次。仅展示整批数据，实际尾批另列在明细中。
-
-|数据集|B|模式|主机 · UUID 前缀|AR|Pure DFlash2|倍率|接受长度|LCSH|倍率|接受长度|
-|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
-|AIME25|1|Greedy|A10 · 28724466|84.42|172.94|2.05×|2.95|262.67|3.11×|3.70|
-|AIME25|1|Sampling|A10 · 70c9272b|82.97|162.96|1.96×|2.84|212.28|2.56×|3.63|
-|HumanEval|1|Greedy|A10 · 28724466|88.28|163.09|1.85×|2.71|260.09|2.95×|3.64|
-|HumanEval|1|Sampling|A10 · 70c9272b|86.61|144.66|1.67×|2.46|202.33|2.34×|3.45|
-|HumanEval|2|Greedy|A10 · 28724466|178.10|296.72|1.67×|2.71|459.97|2.58×|3.62|
-|HumanEval|2|Sampling|A10 · 70c9272b|172.26|263.71|1.53×|2.48|322.86|1.87×|3.50|
-|HumanEval|4|Greedy|A10 · 28724466|342.75|546.76|1.60×|2.71|807.07|2.35×|3.61|
-|HumanEval|4|Sampling|A10 · 70c9272b|333.32|486.86|1.46×|2.49|558.04|1.67×|3.46|
-|HumanEval|8|Greedy|A10 · 28724466|639.81|864.89|1.35×|2.72|1398.50|2.19×|3.57|
-|HumanEval|8|Sampling|A10 · 70c9272b|620.73|765.51|1.23×|2.49|935.02|1.51×|3.43|
-|HumanEval|16|Greedy|A10 · 28724466|1147.01|1294.24|1.13×|2.70|2231.79|1.95×|3.61|
-|HumanEval|16|Sampling|A10 · 70c9272b|1118.49|1154.16|1.03×|2.47|1042.96|0.93×|3.42|
-|MATH-500|2|Greedy|A10 · 28724466|178.40|325.81|1.83×|2.92|465.38|2.61×|3.70|
-|MATH-500|2|Sampling|A10 · 70c9272b|173.30|292.97|1.69×|2.70|336.58|1.94×|3.66|
-|MATH-500|4|Greedy|A10 · 28724466|346.07|585.50|1.69×|2.92|836.24|2.42×|3.72|
-|MATH-500|4|Sampling|A10 · 70c9272b|336.11|528.43|1.57×|2.71|585.40|1.74×|3.66|
-|MATH-500|8|Greedy|A10 · 28724466|653.96|942.22|1.44×|2.92|1442.01|2.21×|3.67|
-|MATH-500|8|Sampling|A10 · 70c9272b|635.37|830.47|1.31×|2.68|991.37|1.56×|3.60|
-|MATH-500|16|Greedy|A10 · 28724466|1192.07|1444.38|1.21×|2.93|2277.91|1.91×|3.66|
-|MATH-500|16|Sampling|A10 · 70c9272b|1156.78|1258.21|1.09×|2.69|1203.19|1.04×|3.60|
-|MT-Bench|1|Greedy|A10 · 28724466|88.53|148.00|1.67×|2.46|196.34|2.22×|2.77|
-|MT-Bench|1|Sampling|A10 · 70c9272b|86.90|132.76|1.53×|2.27|168.17|1.94×|2.89|
-
-HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计算时，LCSH 为 1638.31 tok/s，Pure DFlash2 为 1330.49 tok/s。表中的加速比统一使用整批计时。
+**Ouro-1.4B-Thinking 已并入七方法主表。** Pure DFlash2 与 LCSH 使用初版 v1（1 epoch，13,961 步），权重 SHA256 为 `b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2`。独立阶段的 [v1 测量](ouro14-dflash2-summary-f4df24412.csv) 和 [原组绑定](ouro14-base-eligibility-f4df24412.csv) 留作追溯。后续进度统一列在主表，两项均复用原卡 AR、输入及尾批。
 
 **Stage 2 已于 12 月 14 日 12:53 北京时间启动。** 封版提交 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A10、A12、A13 均已开始写入实测 JSON。独立离线执行器得到的 fg-plain、fg-fixed、fg-cost 数据和跨时钟比值已作废。
 
-**Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。
+**Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。维持 0.88，保留 OOM，不自动重试这两点。
 
-## 正式队列，12 月 15 日 14:48:24 北京时间
+## 正式队列，12 月 15 日 14:57:16 北京时间
 
-已完成 58/120 组，37 组执行中或等待原卡，2 组处于中断状态，23 组待领取。共 342/660 个完整方法点，包含结算组的 302 个，另有 25 个方法等待尾批。
+已完成 59/120 组，38 组执行中或等待原卡，2 组处于中断状态，21 组待领取。共 393/720 个完整方法点，包含结算组的 353 个，另有 25 个方法等待尾批。
 
-[已结算主表](main-summary-f4df24412.csv) 共 397 行，[方法进度](completed-methods-f4df24412.csv) 共 462 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 46/60 点，均计入上述主表。
+
+[已结算主表](main-summary-f4df24412.csv) 共 464 行，[方法进度](completed-methods-f4df24412.csv) 共 529 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 15 日 14:48:29 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 15 日 14:58:13 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
 |A12|14|6|0|16|9|8|0|
 |A13|20|0|0|3943|2538|2212|508|
-|A10|63|52|2|146|21|18|0|
+|A10|65|53|1|149|21|18|0|
 
 空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，12 月 15 日获准追加 4–7 号卡，两个控制器分别管理 0–3 和 4–7 号卡。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。
 
@@ -65,29 +38,30 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Ouro-2.6B-Thinking|MATH-500|4|sampling|a12 · 70859fd0|179.40|247.52|396.03|484.91|480.57|297.73|408.26|FG Fixed|2.70×|
 |Ouro-2.6B-Thinking|HumanEval|2|greedy|a12 · 0018860f|93.24|183.58|255.31|236.36|236.96|167.11|293.99|LCSH|3.15×|
 |Ouro-2.6B-Thinking|HumanEval|2|sampling|a12 · 70859fd0|91.54|154.55|212.33|220.79|221.74|148.18|217.27|FG Cost|2.42×|
-|Ouro-1.4B-Thinking|MATH-500|1|greedy|a10 · 28724466|88.75|167.94|237.59|296.33|294.99|—|—|FG Fixed|3.34×|
-|Ouro-1.4B-Thinking|MATH-500|2|greedy|a10 · 28724466|178.40|262.96|435.84|523.58|519.60|—|—|FG Fixed|2.93×|
-|Ouro-1.4B-Thinking|MATH-500|2|sampling|a10 · 70c9272b|173.30|193.07|316.00|475.92|478.56|—|—|FG Cost|2.76×|
-|Ouro-1.4B-Thinking|MATH-500|4|greedy|a10 · 28724466|346.07|380.62|806.68|935.08|930.97|—|—|FG Fixed|2.70×|
-|Ouro-1.4B-Thinking|MATH-500|4|sampling|a10 · 70c9272b|336.11|287.82|558.78|841.87|832.36|—|—|FG Fixed|2.50×|
-|Ouro-1.4B-Thinking|MATH-500|8|greedy|a10 · 28724466|653.96|527.15|1467.94|1584.15|1645.70|—|—|FG Cost|2.52×|
-|Ouro-1.4B-Thinking|MATH-500|8|sampling|a10 · 70c9272b|635.37|424.56|1007.26|1387.66|1427.80|—|—|FG Cost|2.25×|
-|Ouro-1.4B-Thinking|MATH-500|16|greedy|a10 · 28724466|1192.07|643.30|2397.50|2348.91|2614.01|—|—|FG Cost|2.19×|
-|Ouro-1.4B-Thinking|MATH-500|16|sampling|a10 · 70c9272b|1156.78|545.43|1466.28|1970.18|2217.42|—|—|FG Cost|1.92×|
-|Ouro-1.4B-Thinking|AIME25|1|greedy|a10 · 28724466|84.42|163.48|237.38|284.48|283.55|—|—|FG Fixed|3.37×|
-|Ouro-1.4B-Thinking|AIME25|1|sampling|a10 · 70c9272b|82.97|121.89|199.94|266.49|266.17|—|—|FG Fixed|3.21×|
-|Ouro-1.4B-Thinking|HumanEval|1|greedy|a10 · 28724466|88.28|167.51|235.86|234.14|233.16|—|—|LCS|2.67×|
-|Ouro-1.4B-Thinking|HumanEval|1|sampling|a10 · 70c9272b|86.61|124.18|196.24|215.91|216.01|—|—|FG Cost|2.49×|
-|Ouro-1.4B-Thinking|HumanEval|2|greedy|a10 · 28724466|178.10|263.81|429.85|422.03|425.33|—|—|LCS|2.41×|
-|Ouro-1.4B-Thinking|HumanEval|2|sampling|a10 · 70c9272b|172.26|192.53|320.63|392.47|390.57|—|—|FG Fixed|2.28×|
-|Ouro-1.4B-Thinking|HumanEval|4|greedy|a10 · 28724466|342.75|376.45|794.68|758.77|761.17|—|—|LCS|2.32×|
-|Ouro-1.4B-Thinking|HumanEval|4|sampling|a10 · 70c9272b|333.32|290.60|574.02|682.17|697.78|—|—|FG Cost|2.09×|
-|Ouro-1.4B-Thinking|HumanEval|8|greedy|a10 · 28724466|639.81|513.26|1413.05|1279.43|1331.64|—|—|LCS|2.21×|
-|Ouro-1.4B-Thinking|HumanEval|8|sampling|a10 · 70c9272b|620.73|407.03|844.02|1142.03|1193.54|—|—|FG Cost|1.92×|
-|Ouro-1.4B-Thinking|HumanEval|16|greedy|a10 · 28724466|1147.01|598.45|2344.20|1883.74|2132.60|—|—|LCS|2.04×|
-|Ouro-1.4B-Thinking|HumanEval|16|sampling|a10 · 70c9272b|1118.49|518.55|1020.74|1607.78|1822.81|—|—|FG Cost|1.63×|
-|Ouro-1.4B-Thinking|MT-Bench|1|greedy|a10 · 28724466|88.53|142.37|200.60|205.36|205.33|—|—|FG Fixed|2.32×|
-|Ouro-1.4B-Thinking|MT-Bench|1|sampling|a10 · 70c9272b|86.90|97.68|154.41|193.36|191.53|—|—|FG Fixed|2.22×|
+|Ouro-1.4B-Thinking|MATH-500|1|greedy|a10 · 28724466|88.75|167.94|237.59|296.33|294.99|182.16|264.68|FG Fixed|3.34×|
+|Ouro-1.4B-Thinking|MATH-500|2|greedy|a10 · 28724466|178.40|262.96|435.84|523.58|519.60|325.81|465.38|FG Fixed|2.93×|
+|Ouro-1.4B-Thinking|MATH-500|2|sampling|a10 · 70c9272b|173.30|193.07|316.00|475.92|478.56|292.97|336.58|FG Cost|2.76×|
+|Ouro-1.4B-Thinking|MATH-500|4|greedy|a10 · 28724466|346.07|380.62|806.68|935.08|930.97|585.50|836.24|FG Fixed|2.70×|
+|Ouro-1.4B-Thinking|MATH-500|4|sampling|a10 · 70c9272b|336.11|287.82|558.78|841.87|832.36|528.43|585.40|FG Fixed|2.50×|
+|Ouro-1.4B-Thinking|MATH-500|8|greedy|a10 · 28724466|653.96|527.15|1467.94|1584.15|1645.70|942.22|1442.01|FG Cost|2.52×|
+|Ouro-1.4B-Thinking|MATH-500|8|sampling|a10 · 70c9272b|635.37|424.56|1007.26|1387.66|1427.80|830.47|991.37|FG Cost|2.25×|
+|Ouro-1.4B-Thinking|MATH-500|16|greedy|a10 · 28724466|1192.07|643.30|2397.50|2348.91|2614.01|1444.38|2277.91|FG Cost|2.19×|
+|Ouro-1.4B-Thinking|MATH-500|16|sampling|a10 · 70c9272b|1156.78|545.43|1466.28|1970.18|2217.42|1258.21|1203.19|FG Cost|1.92×|
+|Ouro-1.4B-Thinking|AIME25|1|greedy|a10 · 28724466|84.42|163.48|237.38|284.48|283.55|172.94|262.67|FG Fixed|3.37×|
+|Ouro-1.4B-Thinking|AIME25|1|sampling|a10 · 70c9272b|82.97|121.89|199.94|266.49|266.17|162.96|212.28|FG Fixed|3.21×|
+|Ouro-1.4B-Thinking|HumanEval|1|greedy|a10 · 28724466|88.28|167.51|235.86|234.14|233.16|163.09|260.09|LCSH|2.95×|
+|Ouro-1.4B-Thinking|HumanEval|1|sampling|a10 · 70c9272b|86.61|124.18|196.24|215.91|216.01|144.66|202.33|FG Cost|2.49×|
+|Ouro-1.4B-Thinking|HumanEval|2|greedy|a10 · 28724466|178.10|263.81|429.85|422.03|425.33|296.72|459.97|LCSH|2.58×|
+|Ouro-1.4B-Thinking|HumanEval|2|sampling|a10 · 70c9272b|172.26|192.53|320.63|392.47|390.57|263.71|322.86|FG Fixed|2.28×|
+|Ouro-1.4B-Thinking|HumanEval|4|greedy|a10 · 28724466|342.75|376.45|794.68|758.77|761.17|546.76|807.07|LCSH|2.35×|
+|Ouro-1.4B-Thinking|HumanEval|4|sampling|a10 · 70c9272b|333.32|290.60|574.02|682.17|697.78|486.86|558.04|FG Cost|2.09×|
+|Ouro-1.4B-Thinking|HumanEval|8|greedy|a10 · 28724466|639.81|513.26|1413.05|1279.43|1331.64|864.89|1398.50|LCS|2.21×|
+|Ouro-1.4B-Thinking|HumanEval|8|sampling|a10 · 70c9272b|620.73|407.03|844.02|1142.03|1193.54|765.51|935.02|FG Cost|1.92×|
+|Ouro-1.4B-Thinking|HumanEval|16|greedy|a10 · 28724466|1147.01|598.45|2344.20|1883.74|2132.60|1294.24|2231.79|LCS|2.04×|
+|Ouro-1.4B-Thinking|HumanEval|16|sampling|a10 · 70c9272b|1118.49|518.55|1020.74|1607.78|1822.81|1154.16|1042.96|FG Cost|1.63×|
+|Ouro-1.4B-Thinking|MT-Bench|1|greedy|a10 · 28724466|88.53|142.37|200.60|205.36|205.33|148.00|196.34|FG Fixed|2.32×|
+|Ouro-1.4B-Thinking|MT-Bench|1|sampling|a10 · 70c9272b|86.90|97.68|154.41|193.36|191.53|132.76|168.17|FG Fixed|2.22×|
+|Huginn-3.5B|MATH-500|4|greedy|a10 · 148b5edb|49.47|73.97|128.31|105.79|115.13|—|—|LCS|2.59×|
 |Huginn-3.5B|MATH-500|8|greedy|a10 · 148b5edb|95.65|120.30|213.51|177.33|197.13|—|—|LCS|2.23×|
 |Huginn-3.5B|MATH-500|8|sampling|a10 · 575dd5f1|93.77|104.83|177.35|161.57|179.79|—|—|FG Cost|1.92×|
 |Huginn-3.5B|MATH-500|16|greedy|a10 · 148b5edb|179.21|166.89|312.45|236.83|315.96|—|—|FG Cost|1.76×|
@@ -197,122 +171,170 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Ouro-1.4B-Thinking|MATH-500|1|greedy|LCS|a10 · 28724466|500|237.59|237.59|2.87|72.71|2.68|
 |Ouro-1.4B-Thinking|MATH-500|1|greedy|FG Fixed|a10 · 28724466|500|296.33|296.33|4.21|41.09|3.34|
 |Ouro-1.4B-Thinking|MATH-500|1|greedy|FG Cost|a10 · 28724466|500|294.99|294.99|4.20|50.55|3.32|
+|Ouro-1.4B-Thinking|MATH-500|1|greedy|Pure DFlash2|a10 · 28724466|500|182.16|182.16|2.92|28.01|2.05|
+|Ouro-1.4B-Thinking|MATH-500|1|greedy|LCSH|a10 · 28724466|500|264.68|264.68|3.70|39.84|2.98|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|AR|a10 · 28724466|500|178.40|177.74|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|LoopSpec|a10 · 28724466|500|262.96|273.60|0.69|85.50|1.47|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|LCS|a10 · 28724466|500|435.84|456.61|2.87|72.90|2.44|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|FG Fixed|a10 · 28724466|500|523.58|569.58|4.21|41.07|2.93|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|FG Cost|a10 · 28724466|500|519.60|564.28|4.20|50.70|2.91|
+|Ouro-1.4B-Thinking|MATH-500|2|greedy|Pure DFlash2|a10 · 28724466|500|325.81|354.08|2.92|28.08|1.83|
+|Ouro-1.4B-Thinking|MATH-500|2|greedy|LCSH|a10 · 28724466|500|465.38|505.71|3.70|39.85|2.61|
 |Ouro-1.4B-Thinking|MATH-500|2|sampling|AR|a10 · 70c9272b|500|173.30|172.65|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|2|sampling|LoopSpec|a10 · 70c9272b|500|193.07|204.52|0.63|81.27|1.11|
 |Ouro-1.4B-Thinking|MATH-500|2|sampling|LCS|a10 · 70c9272b|500|316.00|335.49|2.81|81.58|1.82|
 |Ouro-1.4B-Thinking|MATH-500|2|sampling|FG Fixed|a10 · 70c9272b|500|475.92|515.95|4.02|38.54|2.75|
 |Ouro-1.4B-Thinking|MATH-500|2|sampling|FG Cost|a10 · 70c9272b|500|478.56|515.84|4.01|44.76|2.76|
+|Ouro-1.4B-Thinking|MATH-500|2|sampling|Pure DFlash2|a10 · 70c9272b|500|292.97|317.45|2.70|24.74|1.69|
+|Ouro-1.4B-Thinking|MATH-500|2|sampling|LCSH|a10 · 70c9272b|500|336.58|355.58|3.66|39.28|1.94|
 |Ouro-1.4B-Thinking|MATH-500|4|greedy|AR|a10 · 28724466|500|346.07|344.19|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|4|greedy|LoopSpec|a10 · 28724466|500|380.62|402.79|0.69|85.44|1.10|
 |Ouro-1.4B-Thinking|MATH-500|4|greedy|LCS|a10 · 28724466|500|806.68|877.64|2.87|72.92|2.33|
 |Ouro-1.4B-Thinking|MATH-500|4|greedy|FG Fixed|a10 · 28724466|500|935.08|1084.19|4.21|41.13|2.70|
 |Ouro-1.4B-Thinking|MATH-500|4|greedy|FG Cost|a10 · 28724466|500|930.97|1082.73|4.20|53.44|2.69|
+|Ouro-1.4B-Thinking|MATH-500|4|greedy|Pure DFlash2|a10 · 28724466|500|585.50|674.62|2.92|28.06|1.69|
+|Ouro-1.4B-Thinking|MATH-500|4|greedy|LCSH|a10 · 28724466|500|836.24|970.15|3.72|40.12|2.42|
 |Ouro-1.4B-Thinking|MATH-500|4|sampling|AR|a10 · 70c9272b|500|336.11|334.26|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|4|sampling|LoopSpec|a10 · 70c9272b|500|287.82|314.22|0.63|81.26|0.86|
 |Ouro-1.4B-Thinking|MATH-500|4|sampling|LCS|a10 · 70c9272b|500|558.78|631.27|2.80|81.29|1.66|
 |Ouro-1.4B-Thinking|MATH-500|4|sampling|FG Fixed|a10 · 70c9272b|500|841.87|967.46|4.03|38.71|2.50|
 |Ouro-1.4B-Thinking|MATH-500|4|sampling|FG Cost|a10 · 70c9272b|500|832.36|965.97|3.98|46.73|2.48|
+|Ouro-1.4B-Thinking|MATH-500|4|sampling|Pure DFlash2|a10 · 70c9272b|500|528.43|604.29|2.71|24.93|1.57|
+|Ouro-1.4B-Thinking|MATH-500|4|sampling|LCSH|a10 · 70c9272b|500|585.40|655.47|3.66|39.25|1.74|
 |Ouro-1.4B-Thinking|MATH-500|8|greedy|AR|a10 · 28724466|496|653.96|649.93|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|8|greedy|LoopSpec|a10 · 28724466|496|527.15|558.62|0.69|85.53|0.81|
 |Ouro-1.4B-Thinking|MATH-500|8|greedy|LCS|a10 · 28724466|496|1467.94|1630.94|2.88|73.08|2.24|
 |Ouro-1.4B-Thinking|MATH-500|8|greedy|FG Fixed|a10 · 28724466|496|1584.15|1910.43|4.22|41.15|2.42|
 |Ouro-1.4B-Thinking|MATH-500|8|greedy|FG Cost|a10 · 28724466|496|1645.70|1992.31|4.19|55.77|2.52|
+|Ouro-1.4B-Thinking|MATH-500|8|greedy|Pure DFlash2|a10 · 28724466|496|942.22|1104.37|2.92|28.02|1.44|
+|Ouro-1.4B-Thinking|MATH-500|8|greedy|LCSH|a10 · 28724466|496|1442.01|1727.32|3.67|45.78|2.21|
 |Ouro-1.4B-Thinking|MATH-500|8|sampling|AR|a10 · 70c9272b|496|635.37|631.49|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|8|sampling|LoopSpec|a10 · 70c9272b|496|424.56|468.02|0.64|81.85|0.67|
 |Ouro-1.4B-Thinking|MATH-500|8|sampling|LCS|a10 · 70c9272b|496|1007.26|1129.19|2.79|81.11|1.59|
 |Ouro-1.4B-Thinking|MATH-500|8|sampling|FG Fixed|a10 · 70c9272b|496|1387.66|1646.10|4.01|38.52|2.18|
 |Ouro-1.4B-Thinking|MATH-500|8|sampling|FG Cost|a10 · 70c9272b|496|1427.80|1718.54|4.00|49.12|2.25|
+|Ouro-1.4B-Thinking|MATH-500|8|sampling|Pure DFlash2|a10 · 70c9272b|496|830.47|966.59|2.68|24.57|1.31|
+|Ouro-1.4B-Thinking|MATH-500|8|sampling|LCSH|a10 · 70c9272b|496|991.37|1156.10|3.60|44.50|1.56|
 |Ouro-1.4B-Thinking|MATH-500|16|greedy|AR|a10 · 28724466|496|1192.07|1184.95|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|16|greedy|LoopSpec|a10 · 28724466|496|643.30|679.10|0.69|85.52|0.54|
 |Ouro-1.4B-Thinking|MATH-500|16|greedy|LCS|a10 · 28724466|496|2397.50|2686.87|2.87|72.62|2.01|
 |Ouro-1.4B-Thinking|MATH-500|16|greedy|FG Fixed|a10 · 28724466|496|2348.91|2819.11|4.22|41.15|1.97|
 |Ouro-1.4B-Thinking|MATH-500|16|greedy|FG Cost|a10 · 28724466|496|2614.01|3195.74|4.15|60.61|2.19|
+|Ouro-1.4B-Thinking|MATH-500|16|greedy|Pure DFlash2|a10 · 28724466|496|1444.38|1731.22|2.93|28.13|1.21|
+|Ouro-1.4B-Thinking|MATH-500|16|greedy|LCSH|a10 · 28724466|496|2277.91|2786.62|3.66|45.53|1.91|
 |Ouro-1.4B-Thinking|MATH-500|16|sampling|AR|a10 · 70c9272b|496|1156.78|1149.79|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|16|sampling|LoopSpec|a10 · 70c9272b|496|545.43|596.43|0.63|81.38|0.47|
 |Ouro-1.4B-Thinking|MATH-500|16|sampling|LCS|a10 · 70c9272b|496|1466.28|1811.41|2.81|81.58|1.27|
 |Ouro-1.4B-Thinking|MATH-500|16|sampling|FG Fixed|a10 · 70c9272b|496|1970.18|2347.53|4.03|38.74|1.70|
 |Ouro-1.4B-Thinking|MATH-500|16|sampling|FG Cost|a10 · 70c9272b|496|2217.42|2658.33|4.00|54.55|1.92|
+|Ouro-1.4B-Thinking|MATH-500|16|sampling|Pure DFlash2|a10 · 70c9272b|496|1258.21|1497.42|2.69|24.60|1.09|
+|Ouro-1.4B-Thinking|MATH-500|16|sampling|LCSH|a10 · 70c9272b|496|1203.19|1709.49|3.60|44.60|1.04|
 |Ouro-1.4B-Thinking|AIME25|1|greedy|AR|a10 · 28724466|30|84.42|84.42|1.00|—|1.00|
 |Ouro-1.4B-Thinking|AIME25|1|greedy|LoopSpec|a10 · 28724466|30|163.48|163.48|0.69|85.59|1.94|
 |Ouro-1.4B-Thinking|AIME25|1|greedy|LCS|a10 · 28724466|30|237.38|237.38|2.89|73.46|2.81|
 |Ouro-1.4B-Thinking|AIME25|1|greedy|FG Fixed|a10 · 28724466|30|284.48|284.48|4.07|39.12|3.37|
 |Ouro-1.4B-Thinking|AIME25|1|greedy|FG Cost|a10 · 28724466|30|283.55|283.55|4.06|48.94|3.36|
+|Ouro-1.4B-Thinking|AIME25|1|greedy|Pure DFlash2|a10 · 28724466|30|172.94|172.94|2.95|28.37|2.05|
+|Ouro-1.4B-Thinking|AIME25|1|greedy|LCSH|a10 · 28724466|30|262.67|262.67|3.70|40.10|3.11|
 |Ouro-1.4B-Thinking|AIME25|1|sampling|AR|a10 · 70c9272b|30|82.97|82.97|1.00|—|1.00|
 |Ouro-1.4B-Thinking|AIME25|1|sampling|LoopSpec|a10 · 70c9272b|30|121.89|121.89|0.64|82.07|1.47|
 |Ouro-1.4B-Thinking|AIME25|1|sampling|LCS|a10 · 70c9272b|30|199.94|199.94|2.88|83.26|2.41|
 |Ouro-1.4B-Thinking|AIME25|1|sampling|FG Fixed|a10 · 70c9272b|30|266.49|266.49|3.98|37.96|3.21|
 |Ouro-1.4B-Thinking|AIME25|1|sampling|FG Cost|a10 · 70c9272b|30|266.17|266.17|3.98|44.59|3.21|
+|Ouro-1.4B-Thinking|AIME25|1|sampling|Pure DFlash2|a10 · 70c9272b|30|162.96|162.96|2.84|26.68|1.96|
+|Ouro-1.4B-Thinking|AIME25|1|sampling|LCSH|a10 · 70c9272b|30|212.28|212.28|3.63|38.73|2.56|
 |Ouro-1.4B-Thinking|HumanEval|1|greedy|AR|a10 · 28724466|164|88.28|88.28|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|1|greedy|LoopSpec|a10 · 28724466|164|167.51|167.51|0.69|85.68|1.90|
 |Ouro-1.4B-Thinking|HumanEval|1|greedy|LCS|a10 · 28724466|164|235.86|235.86|2.86|72.61|2.67|
 |Ouro-1.4B-Thinking|HumanEval|1|greedy|FG Fixed|a10 · 28724466|164|234.14|234.14|3.33|29.65|2.65|
 |Ouro-1.4B-Thinking|HumanEval|1|greedy|FG Cost|a10 · 28724466|164|233.16|233.16|3.32|38.94|2.64|
+|Ouro-1.4B-Thinking|HumanEval|1|greedy|Pure DFlash2|a10 · 28724466|164|163.09|163.09|2.71|24.87|1.85|
+|Ouro-1.4B-Thinking|HumanEval|1|greedy|LCSH|a10 · 28724466|164|260.09|260.09|3.64|39.09|2.95|
 |Ouro-1.4B-Thinking|HumanEval|1|sampling|AR|a10 · 70c9272b|164|86.61|86.61|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|1|sampling|LoopSpec|a10 · 70c9272b|164|124.18|124.18|0.63|81.35|1.43|
 |Ouro-1.4B-Thinking|HumanEval|1|sampling|LCS|a10 · 70c9272b|164|196.24|196.24|2.82|82.03|2.27|
 |Ouro-1.4B-Thinking|HumanEval|1|sampling|FG Fixed|a10 · 70c9272b|164|215.91|215.91|3.21|28.16|2.49|
 |Ouro-1.4B-Thinking|HumanEval|1|sampling|FG Cost|a10 · 70c9272b|164|216.01|216.01|3.21|33.70|2.49|
+|Ouro-1.4B-Thinking|HumanEval|1|sampling|Pure DFlash2|a10 · 70c9272b|164|144.66|144.66|2.46|21.20|1.67|
+|Ouro-1.4B-Thinking|HumanEval|1|sampling|LCSH|a10 · 70c9272b|164|202.33|202.33|3.45|36.29|2.34|
 |Ouro-1.4B-Thinking|HumanEval|2|greedy|AR|a10 · 28724466|164|178.10|177.43|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|2|greedy|LoopSpec|a10 · 28724466|164|263.81|274.58|0.69|85.65|1.48|
 |Ouro-1.4B-Thinking|HumanEval|2|greedy|LCS|a10 · 28724466|164|429.85|451.42|2.84|71.63|2.41|
 |Ouro-1.4B-Thinking|HumanEval|2|greedy|FG Fixed|a10 · 28724466|164|422.03|449.52|3.31|29.45|2.37|
 |Ouro-1.4B-Thinking|HumanEval|2|greedy|FG Cost|a10 · 28724466|164|425.33|451.41|3.33|38.53|2.39|
+|Ouro-1.4B-Thinking|HumanEval|2|greedy|Pure DFlash2|a10 · 28724466|164|296.72|316.80|2.71|24.80|1.67|
+|Ouro-1.4B-Thinking|HumanEval|2|greedy|LCSH|a10 · 28724466|164|459.97|496.94|3.62|38.82|2.58|
 |Ouro-1.4B-Thinking|HumanEval|2|sampling|AR|a10 · 70c9272b|164|172.26|171.63|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|2|sampling|LoopSpec|a10 · 70c9272b|164|192.53|202.29|0.63|81.15|1.12|
 |Ouro-1.4B-Thinking|HumanEval|2|sampling|LCS|a10 · 70c9272b|164|320.63|336.28|2.81|81.75|1.86|
 |Ouro-1.4B-Thinking|HumanEval|2|sampling|FG Fixed|a10 · 70c9272b|164|392.47|415.14|3.24|28.56|2.28|
 |Ouro-1.4B-Thinking|HumanEval|2|sampling|FG Cost|a10 · 70c9272b|164|390.57|414.93|3.23|34.50|2.27|
+|Ouro-1.4B-Thinking|HumanEval|2|sampling|Pure DFlash2|a10 · 70c9272b|164|263.71|282.66|2.48|21.49|1.53|
+|Ouro-1.4B-Thinking|HumanEval|2|sampling|LCSH|a10 · 70c9272b|164|322.86|339.65|3.50|36.87|1.87|
 |Ouro-1.4B-Thinking|HumanEval|4|greedy|AR|a10 · 28724466|164|342.75|340.88|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|4|greedy|LoopSpec|a10 · 28724466|164|376.45|397.50|0.69|85.69|1.10|
 |Ouro-1.4B-Thinking|HumanEval|4|greedy|LCS|a10 · 28724466|164|794.68|863.32|2.85|72.20|2.32|
 |Ouro-1.4B-Thinking|HumanEval|4|greedy|FG Fixed|a10 · 28724466|164|758.77|851.98|3.32|29.64|2.21|
 |Ouro-1.4B-Thinking|HumanEval|4|greedy|FG Cost|a10 · 28724466|164|761.17|852.91|3.31|42.47|2.22|
+|Ouro-1.4B-Thinking|HumanEval|4|greedy|Pure DFlash2|a10 · 28724466|164|546.76|613.55|2.71|24.93|1.60|
+|Ouro-1.4B-Thinking|HumanEval|4|greedy|LCSH|a10 · 28724466|164|807.07|945.50|3.61|38.74|2.35|
 |Ouro-1.4B-Thinking|HumanEval|4|sampling|AR|a10 · 70c9272b|164|333.32|331.48|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|4|sampling|LoopSpec|a10 · 70c9272b|164|290.60|314.18|0.63|80.82|0.87|
 |Ouro-1.4B-Thinking|HumanEval|4|sampling|LCS|a10 · 70c9272b|164|574.02|628.61|2.79|81.53|1.72|
 |Ouro-1.4B-Thinking|HumanEval|4|sampling|FG Fixed|a10 · 70c9272b|164|682.17|755.35|3.18|27.75|2.05|
 |Ouro-1.4B-Thinking|HumanEval|4|sampling|FG Cost|a10 · 70c9272b|164|697.78|774.40|3.21|36.94|2.09|
+|Ouro-1.4B-Thinking|HumanEval|4|sampling|Pure DFlash2|a10 · 70c9272b|164|486.86|543.58|2.49|21.68|1.46|
+|Ouro-1.4B-Thinking|HumanEval|4|sampling|LCSH|a10 · 70c9272b|164|558.04|625.01|3.46|36.37|1.67|
 |Ouro-1.4B-Thinking|HumanEval|8|greedy|AR|a10 · 28724466|160|639.81|635.94|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|8|greedy|LoopSpec|a10 · 28724466|160|513.26|544.43|0.69|85.94|0.80|
 |Ouro-1.4B-Thinking|HumanEval|8|greedy|LCS|a10 · 28724466|160|1413.05|1599.69|2.85|72.09|2.21|
 |Ouro-1.4B-Thinking|HumanEval|8|greedy|FG Fixed|a10 · 28724466|160|1279.43|1478.32|3.35|29.98|2.00|
 |Ouro-1.4B-Thinking|HumanEval|8|greedy|FG Cost|a10 · 28724466|160|1331.64|1537.28|3.31|45.82|2.08|
+|Ouro-1.4B-Thinking|HumanEval|8|greedy|Pure DFlash2|a10 · 28724466|160|864.89|997.68|2.72|25.06|1.35|
+|Ouro-1.4B-Thinking|HumanEval|8|greedy|LCSH|a10 · 28724466|160|1398.50|1671.57|3.57|44.16|2.19|
 |Ouro-1.4B-Thinking|HumanEval|8|sampling|AR|a10 · 70c9272b|160|620.73|616.92|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|8|sampling|LoopSpec|a10 · 70c9272b|160|407.03|448.32|0.63|81.23|0.66|
 |Ouro-1.4B-Thinking|HumanEval|8|sampling|LCS|a10 · 70c9272b|160|844.02|1123.73|2.80|81.29|1.36|
 |Ouro-1.4B-Thinking|HumanEval|8|sampling|FG Fixed|a10 · 70c9272b|160|1142.03|1298.55|3.23|28.54|1.84|
 |Ouro-1.4B-Thinking|HumanEval|8|sampling|FG Cost|a10 · 70c9272b|160|1193.54|1367.94|3.24|39.63|1.92|
+|Ouro-1.4B-Thinking|HumanEval|8|sampling|Pure DFlash2|a10 · 70c9272b|160|765.51|862.90|2.49|21.60|1.23|
+|Ouro-1.4B-Thinking|HumanEval|8|sampling|LCSH|a10 · 70c9272b|160|935.02|1087.35|3.43|41.70|1.51|
 |Ouro-1.4B-Thinking|HumanEval|16|greedy|AR|a10 · 28724466|160|1147.01|1140.16|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|16|greedy|LoopSpec|a10 · 28724466|160|598.45|640.68|0.69|85.73|0.52|
 |Ouro-1.4B-Thinking|HumanEval|16|greedy|LCS|a10 · 28724466|160|2344.20|2687.71|2.87|73.00|2.04|
 |Ouro-1.4B-Thinking|HumanEval|16|greedy|FG Fixed|a10 · 28724466|160|1883.74|2162.39|3.34|29.85|1.64|
 |Ouro-1.4B-Thinking|HumanEval|16|greedy|FG Cost|a10 · 28724466|160|2132.60|2494.20|3.31|48.97|1.86|
+|Ouro-1.4B-Thinking|HumanEval|16|greedy|Pure DFlash2|a10 · 28724466|160|1294.24|1571.41|2.70|24.76|1.13|
+|Ouro-1.4B-Thinking|HumanEval|16|greedy|LCSH|a10 · 28724466|160|2231.79|2749.41|3.61|44.87|1.95|
 |Ouro-1.4B-Thinking|HumanEval|16|sampling|AR|a10 · 70c9272b|160|1118.49|1112.02|1.00|—|1.00|
 |Ouro-1.4B-Thinking|HumanEval|16|sampling|LoopSpec|a10 · 70c9272b|160|518.55|571.34|0.64|81.63|0.46|
 |Ouro-1.4B-Thinking|HumanEval|16|sampling|LCS|a10 · 70c9272b|160|1020.74|1808.51|2.82|82.16|0.91|
 |Ouro-1.4B-Thinking|HumanEval|16|sampling|FG Fixed|a10 · 70c9272b|160|1607.78|1812.17|3.24|28.44|1.44|
 |Ouro-1.4B-Thinking|HumanEval|16|sampling|FG Cost|a10 · 70c9272b|160|1822.81|2100.88|3.21|44.02|1.63|
+|Ouro-1.4B-Thinking|HumanEval|16|sampling|Pure DFlash2|a10 · 70c9272b|160|1154.16|1330.49|2.47|21.41|1.03|
+|Ouro-1.4B-Thinking|HumanEval|16|sampling|LCSH|a10 · 70c9272b|160|1042.96|1638.31|3.42|41.59|0.93|
 |Ouro-1.4B-Thinking|MBPP|1|sampling|AR|a10 · 70c9272b|500|87.48|87.48|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MBPP|1|sampling|LoopSpec|a10 · 70c9272b|500|117.95|117.95|0.59|76.97|1.35|
+|Ouro-1.4B-Thinking|MBPP|1|sampling|LCS|a10 · 70c9272b|500|185.77|185.77|2.65|78.25|2.12|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|AR|a10 · 28724466|160|88.53|88.53|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|LoopSpec|a10 · 28724466|160|142.37|142.37|0.57|75.01|1.61|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|LCS|a10 · 28724466|160|200.60|200.60|2.45|58.08|2.27|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|FG Fixed|a10 · 28724466|160|205.36|205.36|2.92|24.48|2.32|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|FG Cost|a10 · 28724466|160|205.33|205.33|2.92|35.78|2.32|
+|Ouro-1.4B-Thinking|MT-Bench|1|greedy|Pure DFlash2|a10 · 28724466|160|148.00|148.00|2.46|21.27|1.67|
+|Ouro-1.4B-Thinking|MT-Bench|1|greedy|LCSH|a10 · 28724466|160|196.34|196.34|2.77|26.25|2.22|
 |Ouro-1.4B-Thinking|MT-Bench|1|sampling|AR|a10 · 70c9272b|160|86.90|86.90|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MT-Bench|1|sampling|LoopSpec|a10 · 70c9272b|160|97.68|97.68|0.46|61.60|1.12|
 |Ouro-1.4B-Thinking|MT-Bench|1|sampling|LCS|a10 · 70c9272b|160|154.41|154.41|2.23|68.08|1.78|
 |Ouro-1.4B-Thinking|MT-Bench|1|sampling|FG Fixed|a10 · 70c9272b|160|193.36|193.36|2.88|23.87|2.22|
 |Ouro-1.4B-Thinking|MT-Bench|1|sampling|FG Cost|a10 · 70c9272b|160|191.53|191.53|2.84|30.91|2.20|
+|Ouro-1.4B-Thinking|MT-Bench|1|sampling|Pure DFlash2|a10 · 70c9272b|160|132.76|132.76|2.27|18.48|1.53|
+|Ouro-1.4B-Thinking|MT-Bench|1|sampling|LCSH|a10 · 70c9272b|160|168.17|168.17|2.89|27.93|1.94|
 |Huginn-3.5B|MATH-500|4|greedy|AR|a10 · 148b5edb|500|49.47|52.89|1.00|—|1.00|
 |Huginn-3.5B|MATH-500|4|greedy|LoopSpec|a10 · 148b5edb|500|73.97|84.72|0.11|81.34|1.50|
 |Huginn-3.5B|MATH-500|4|greedy|LCS|a10 · 148b5edb|500|128.31|153.32|4.30|55.26|2.59|
 |Huginn-3.5B|MATH-500|4|greedy|FG Fixed|a10 · 148b5edb|500|105.79|129.50|3.24|19.08|2.14|
+|Huginn-3.5B|MATH-500|4|greedy|FG Cost|a10 · 148b5edb|500|115.13|140.42|3.22|38.35|2.33|
 |Huginn-3.5B|MATH-500|8|greedy|AR|a10 · 148b5edb|496|95.65|102.50|1.00|—|1.00|
 |Huginn-3.5B|MATH-500|8|greedy|LoopSpec|a10 · 148b5edb|496|120.30|140.10|0.11|81.36|1.26|
 |Huginn-3.5B|MATH-500|8|greedy|LCS|a10 · 148b5edb|496|213.51|258.73|4.32|55.68|2.23|
@@ -355,6 +377,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|HumanEval|2|greedy|FG Cost|a10 · 148b5edb|164|71.94|87.99|3.72|40.98|3.34|
 |Huginn-3.5B|HumanEval|2|sampling|AR|a10 · 575dd5f1|164|21.89|26.65|1.00|—|1.00|
 |Huginn-3.5B|HumanEval|2|sampling|LoopSpec|a10 · 575dd5f1|164|42.50|47.27|0.12|84.34|1.94|
+|Huginn-3.5B|HumanEval|2|sampling|LCS|a10 · 575dd5f1|164|62.84|75.54|4.30|73.58|2.87|
 |Huginn-3.5B|HumanEval|4|greedy|AR|a10 · 148b5edb|164|39.28|52.52|1.00|—|1.00|
 |Huginn-3.5B|HumanEval|4|greedy|LoopSpec|a10 · 148b5edb|164|83.11|101.97|0.13|88.09|2.12|
 |Huginn-3.5B|HumanEval|4|greedy|LCS|a10 · 148b5edb|164|131.46|166.25|4.89|66.08|3.35|
@@ -386,6 +409,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|MT-Bench|1|sampling|FG Fixed|a10 · e6c98e24|160|25.99|25.99|2.16|9.79|1.95|
 |Huginn-3.5B|MT-Bench|1|sampling|FG Cost|a10 · e6c98e24|160|26.35|26.35|2.15|19.17|1.98|
 |Raven-Llama-3.2|MATH-500|1|greedy|AR|a10 · 7d4b6573|500|36.88|36.88|1.00|—|1.00|
+|Raven-Llama-3.2|MATH-500|1|greedy|LoopSpec|a10 · 7d4b6573|500|127.76|127.76|0.21|97.81|3.46|
 |Raven-Llama-3.2|MATH-500|2|greedy|AR|a10 · 7d4b6573|500|65.26|74.02|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|2|greedy|LoopSpec|a10 · 7d4b6573|500|159.88|169.11|0.21|97.77|2.45|
 |Raven-Llama-3.2|MATH-500|4|greedy|AR|a10 · 7d4b6573|500|127.83|145.28|1.00|—|1.00|
@@ -396,6 +420,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Raven-Llama-3.2|MATH-500|4|sampling|AR|a10 · 82009e07|500|125.79|142.33|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|4|sampling|LoopSpec|a10 · 82009e07|500|197.15|215.69|0.20|97.32|1.57|
 |Raven-Llama-3.2|MATH-500|4|sampling|LCS|a10 · 82009e07|500|357.44|438.90|6.66|95.25|2.84|
+|Raven-Llama-3.2|MATH-500|4|sampling|FG Fixed|a10 · 82009e07|500|268.30|357.66|3.43|20.81|2.13|
 |Raven-Llama-3.2|MATH-500|8|greedy|AR|a10 · 7d4b6573|496|241.81|274.74|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|8|greedy|LoopSpec|a10 · 7d4b6573|496|383.59|425.85|0.21|97.86|1.59|
 |Raven-Llama-3.2|MATH-500|8|greedy|LCS|a10 · 7d4b6573|496|913.56|1099.31|6.87|93.38|3.78|
@@ -906,7 +931,7 @@ LCSH 两项中位数需分别高于同卡 LCS。Fixed、Cost 的接受率与长�
 
 **12 月 14 日修订**　只有 MATH-500 和 HumanEval 测五档 B，AIME25 与其余四集仅 B=1。旧 AIME25 批量记录只用于追溯前检。A12 和 A13 都已双向验证共享 NFS 目录 `/homes/ruoxi07/local/lcs/data_for_paper`。正式产物按代码 SHA 分目录，包含组内原始 JSON、设备绑定、日志、主表状态、汇总 CSV 和 RESULTS.md。Git 中保留轻量汇总，分支仅为 loopspec-test。
 
-[120 组状态 CSV](matrix-status.csv) 记录了分组状态。两种 Floodgates 调度分列，共 660 个模型、数据集、B、模式与方法的组合。尾批保留并按实际行数单列。每组的 AR 及全部方法绑定同机、同物理 UUID、同提交、同一输入及环境。常规 BF16，Greedy T=0、k=1，Sampling T=1、p=0.7。正式测量计划每次生成最多 128 个 token，计入 prefill 首 token，遇 EOS 停止。
+[120 组状态 CSV](matrix-status.csv) 记录了分组状态。两种 Floodgates 调度分列，共 720 个模型、数据集、B、模式与方法的组合。尾批保留并按实际行数单列。每组的 AR 及全部方法绑定同机、同物理 UUID、同提交、同一输入及环境。常规 BF16，Greedy T=0、k=1，Sampling T=1、p=0.7。正式测量计划每次生成最多 128 个 token，计入 prefill 首 token，遇 EOS 停止。
 
 - accept_length = emit_per_row = decode_tokens / active_row_cycles。输出按 EOS 与预算截断，排除 prefill 首 token，包含 correction 或 bonus。accepted_draft_tokens 另记原始接受数，accept_rate 分母为送验草稿数。LoopSpec 使用 worker 的 tested，LCS 使用实际宽度，DFlash2 使用每次 7 个提议槽。AR 的接受率留空。
 - verify_cycles 是整批验证次数。active_row_cycles 是每轮实际活跃行数之和。服务端未暴露全局批次数时留空。prefill、decode、E2E 秒数和 token 数分别保留。

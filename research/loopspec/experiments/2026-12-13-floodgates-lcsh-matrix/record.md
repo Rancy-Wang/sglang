@@ -2454,3 +2454,15 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。离线 ruff、python3 -m unittest、git diff --exit-code f4df24412 -- python/sglang。经 X5 在冻结环境只读核对 NFS 绑定、输入、结果与已发布行，再切换 CPU 汇总和同卡接续，复核三机四项判空、已发布 CSV 的 SHA256、同卡 whole_decode_tok_s/AR、计时与接受计数。仅推送 loopspec-test。
 
 - 36/10 本地候选检查。uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall 和 python3 -m unittest test_paper_a10 test_dispatch test_paper_ouro14 test_paper_release test_paper_rearm test_paper_follow test_paper_progress test_watch_claims test_reap_detokenizer 均退出 0，54 项通过。以归档五方法快照 + v1 实测为测试输入，复核七列、点数、原机原卡续跑、缺尾批、关联摘要和权重漂移拒绝。git diff --check 与冻结运行时比较退出 0。下一步远端只读验证与上线。
+
+- 36/10 上线验收。代码提交 `0e5b41e4656ab1ce332a195c43f8c7c314b22db9` 经 loopspec-test 推送并在三机共享的运维仓库 git pull --ff-only，退出 0。冻结工作树仍为 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A12 使用原 venv 在 CUDA_VISIBLE_DEVICES 为空时运行 paper_progress.py 只读模式、校验 approval.json 及所有关联结果，退出 0。原 22 个组、44 条 full 与 16 条 tail 的 v1 每个字段均与归档 CSV 相同，逐组核验原五项 result.json SHA256、同卡 AR、LCS 及服务证据。按 jobs(True) 顺序取 22 组的原五项及 v1 两个 result.json 的 (NFS 绝对路径, 文件 SHA256) 列表，Python repr 的 SHA256 为 `38c6c49b7cbe199b7cc15449c09c6062165049f3348a8e410d850fc73db05bbb`。不回填或重写旧 JSON。
+- 14:56 仅轮换本任务无 GPU、无子进程的 A12 CPU 汇总，进程 2885209 持有发布锁。三机 NFS 均为 s1-ib:/data_raid5/NFS/home。四个接续进程 A10 0–3 / 4–7、A12、A13 分别为 3491673、3491725、2885667、444487，逐机现场核对原判空、v1 guard、reap、release 及 pmon 均通过。只消费活动控制器的近期配对证据及原 UUID 租约，不改原调度器、无权抢占外部任务。原五方法已完成时只测两项，任一方法有 done.json 则只读校验。
+- 14:57 首次七项快照 59/120 组、393/720 点，464 行已结算结果、529 行方法进度。NFS 对所有已结算行复算同卡倍率及输入一致性，退出 0。Ouro-1.4B-Thinking 已结算 23/30 组，FG Fixed、FG Cost、LCSH、LCS 分别在 9、9、3、2 组最快。新增 MATH-500 B=1 Greedy 复用 A10 GPU-28724466 前五项，AR 88.75、Pure DFlash2 182.16、LCSH 264.68 tok/s，最快 FG Fixed 296.33 tok/s，3.34×。余 7 组按七方法继续。历史 660 点快照作为并表前记录保留。
+
+### Stage 2 主表快照，12 月 15 日 14:57:16 北京时间
+
+- 已完成 59/120 组，38 组执行中或等待原卡，2 组处于中断状态，21 组待领取。共 393/720 个完整方法点，包含结算组的 353 个，另有 25 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 46/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 65 组，结算 53 组，累计派发 149 次，竞争告警 21 次，自动恢复 18 次。
+- 新结算组按同卡整批吞吐比较。Huginn-3.5B MATH-500 B=4 greedy（a10 · 148b5edb）最快 LCS 128.31 tok/s，2.59×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `25eefc1670252c85ba186d634c8d3a3240ded6b16157e89aa934c8a8e896107e`，summary.csv `a6c744c0e2379b8374cbd8eb4c71db3c493e25e40cfea0211695a2e9c22e814c`，completed-methods.csv `8f96b95f358b3499cae229c7aff89541b072626d5c3e4d91745aa30ccabd7d14`。
