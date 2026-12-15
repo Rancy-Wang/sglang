@@ -20,7 +20,7 @@ def free_port() -> int:
 
 def check_gpu_clean(gpu: str) -> str:
     host = socket.gethostname().split('.')[0].lower()
-    allowed_mib = 3500 if (host == 'a11' and str(gpu) in {'4', '5', '6', '7'}) else 50
+    allowed_mib = 3500 if host == 'a11' else 50
     snap = subprocess.check_output(
         ['nvidia-smi', '-i', str(gpu), '--query-gpu=index,uuid,memory.used,utilization.gpu', '--format=csv,noheader,nounits'],
         text=True,
@@ -201,7 +201,7 @@ def run_method(model_key: str, method: str, draft_dir: Path | None, gpu: str, su
     port = free_port()
     url = f'http://127.0.0.1:{port}'
     host = socket.gethostname().split('.')[0].lower()
-    mem_frac = '0.80' if (host == 'a11' and str(gpu) in {'4', '5', '6', '7'}) else '0.88'
+    mem_frac = '0.80' if host == 'a11' else '0.88'
 
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
     cmd = [

@@ -111,3 +111,9 @@
     - 实测启动监控：已运行至 step `24 / 13961`（`consumed_samples=1536`，`loss=8.4082`，`ce_loss=7.6383`，`acc=0.0425`），steps 2–24 热态均步耗时 `2.6745 s/step`（`23.93 samples/s`，预估剩余耗时约 `10.35 h`）；A10 GPUs 0–3 显存占用 `21,505–21,959 MiB`（95–100% util），A11 GPUs 4–7 显存占用 `23,726–24,828 MiB`（100% util）。
     - W&B 在线运行：`https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-1.4b-thinking-dflash2/runs/2d3d9de1`（`wandb_run_id=2d3d9de1`，`status=online`）。
     - 下一步：等待 Epoch 1 完成（`13961` steps）后执行 `export_epoch.py` 导出 `/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2` 并完成 SGLang 评测。
+  - **Epoch 1 结项验证结果（2026-12-14 23:37 +08 自动完成）**：
+    - 训练与退出：`A10` 与 `A11` 退出码均为 `0`，`outcome.json` 为 `step=13961, consumed_samples=893469, full_epoch=true, epochs_completed=1`；总耗时 `48,541.7 s`（`13.48 h`，均速 `18.41 samples/s`）。
+    - 末步与全量验证：训练 step 13961 `acc=49.02%`、`accepted_draft_tokens=2.9724`、`ce_loss=2.4164`；`validation-step-13961.json`（`1,232` 条全量）`loss=3.0533`、`ce_loss=2.4436`、`acc=46.92%`、`accepted_draft_tokens=2.7774`。
+    - W&B 归档：`status=finished`，`wandb_last_uploaded_step=13961`（`https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-1.4b-thinking-dflash2/runs/2d3d9de1`）。
+    - 正式导出：`/homes/ruoxi07/models/Ouro-1.4B-Thinking-DFlash2`（`model.safetensors` SHA-256 `b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2`，`config.json` SHA-256 `a1b2e5270570aeb04b8c0e66afb9114d27f33c95f2dc0892381f6829828958e5`，权限 `0644`）。
+    - 自动 Serving Parity（A10 GPU 0，`L=2048, gen_len=16, greedy`）：`passed=true`，AR 与 DFlash2 `16/16` 输出 token 一致，`spec_verify_ct=4`。

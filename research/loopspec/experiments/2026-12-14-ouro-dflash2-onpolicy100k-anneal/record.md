@@ -38,4 +38,14 @@
 - 轮次：1/10
 - 修改前证据与假设：`Ouro-1.4B` Epoch 1 在 `A10+A11` 正常运行（step `2858/13961`）；`SpecForge-dflash2/specforge/lr_scheduler.py` 已内置 `cosine` / `wsd`；Open-PerfectBlend 含 `source` 标签可用于分层采样；七集固定提示已存在于 `2026-12-13-floodgates-lcsh-matrix` 与缓存目录。
 - 具体修改：新建 `research/loopspec/experiments/2026-12-14-ouro-dflash2-onpolicy100k-anneal/` 全套配置、提示构建/去泄露、多机生成、缓存构建、热启动退火训练、导出、配对评测与单测脚本。
-- 验证结论：待执行 `bash -n`、`test_contract.py` 与远端 `prepare_prompts.py`。
+- 验证结论：
+  - `test_contract.py` 6/6 通过，`train_anneal.py --cpu-contract` 通过；
+  - `prepare_prompts.py`（`prompts/leakage_audit.json`）完成：`105,000` train（`math=31,500, reasoning=26,250, chat=26,250, code=21,000`）+ `1,200` val（每域 300 条）；与七大评测集、Epoch 1 val、demo 与 fixture 重叠均为 `0`，100% 末尾 `<think>\n`（`[3, 198]`）；
+  - `Ouro-2.6B` Epoch 1 `step-0013961` 已保护性复制至 `seed-checkpoints/ouro-2.6b/step-0013961`（`model.pt` SHA `36a485c67e889312d5c0ae849b3531617708f9511836dc896cf26d1b17abc20c`），原模型 `model.safetensors` SHA `82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e` 完好未改。
+
+---
+
+- 轮次：2/10
+- 修改前证据与假设：`Ouro-1.4B` Epoch 1 已于 `A10+A11` 完成并正式导出；`A11` GPUs `0–7` 全部释放（仅剩 `ruoxi07` 常驻 `retriever.py` 占 `2.1–2.4 GiB / 0%`），`A10` GPUs `0–3` 空闲（`0 MiB / 0%`）。
+- 具体修改：`run_gen.sh`、`run_train.sh` 与 `eval_compare.py` 放开 `A11` 全 8 卡（0–7）的 `retriever.py` 白名单限制（仍严拒一切外部进程）；并复制 `Ouro-1.4B` `step-0013961` 种子副本。
+- 验证结论：待运行 Gate 0 冒烟并启动双模型 10 万条 `<think>` 并行生成。

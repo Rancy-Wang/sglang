@@ -22,7 +22,7 @@ nproc=$("$D2_PYTHON" - "$gpus" "$host" <<'PY'
 import subprocess, sys
 gpus, host = sys.argv[1].split(","), sys.argv[2]
 for g in gpus:
-    max_mib = 3500 if (host == "a11" and g in {"4", "5", "6", "7"}) else 50
+    max_mib = 3500 if host == "a11" else 50
     mem = subprocess.check_output(
         ["nvidia-smi", "-i", g, "--query-gpu=index,memory.used", "--format=csv,noheader,nounits"],
         text=True,
