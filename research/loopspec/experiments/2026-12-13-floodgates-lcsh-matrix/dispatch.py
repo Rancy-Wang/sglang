@@ -25,7 +25,13 @@ from campaign import (
 from prompts import DATASETS, MODELS, ROOT, save
 from report import aggregate, csv_file, paper_report, require_gate
 from safety import HOST, REPO, command, identity, inventory, run_root
-from watch_claims import A10_CARDS, PAPER_HOSTS, approved_device
+from watch_claims import (
+    A10_CARDS,
+    A10_EXTRA,
+    PAPER_HOSTS,
+    approved_device,
+    local_device,
+)
 
 PERIOD = 10
 PAIR = ("a12", "a13")
@@ -76,10 +82,8 @@ def poll_valid(host, states, tick, now):
         and len(s["gpus"]) == 8
         and int(s["time"] // PERIOD) == tick
         and -0.5 <= now - s["time"] <= 6
-        and all(
-            u in A10_CARDS and s["gpus"][u]["index"] == A10_CARDS.index(u)
-            for u in s["idle"]
-        )
+        and all(s["gpus"].get(u, {}).get("index") == i for i, u in enumerate(A10_CARDS))
+        and all(local_device(host, u) for u in s["idle"])
     )
 
 
@@ -87,7 +91,16 @@ def ordered_plan(base, plan, uuid):
     if HOST != "a10":
         return plan
     slot = A10_CARDS.index(uuid)
-    preferred = (MODELS[1], MODELS[2], MODELS[3], MODELS[1])[slot]
+    preferred = (
+        MODELS[1],
+        MODELS[2],
+        MODELS[3],
+        MODELS[1],
+        MODELS[2],
+        MODELS[3],
+        MODELS[0],
+        MODELS[0],
+    )[slot]
 
     def priority(j):
         (ds,) = j["datasets"]
@@ -95,7 +108,7 @@ def ordered_plan(base, plan, uuid):
             not (base / key(j) / "binding.json").is_file(),
             ds != "AIME25",
             j["model"] != preferred,
-            j["sampling"] != (slot == 3),
+            j["sampling"] != (slot in (3, 4, 5, 7)),
             (DATASETS[ds][2] + j["batch"] - 1) // j["batch"],
             j["batch"] > 4,
         )
@@ -142,24 +155,32 @@ def fresh_pair(states, tick, now):
 
 
 def guards_live(base, *, addendum=False):
-    """Only the three local guards with the expected command line qualify."""
+    """Require the expected owner, command and scope of each local guard."""
     scope, flag = (
         ("add-a10", b"LOOPSPEC_ADDENDUM=1")
         if addendum
         else ("quick-a13", b"LOOPSPEC_QUICK=1")
     )
-    for label, script in (
+    guards = (
         ("guard", "watch_claims"),
         ("reap", "reap_detokenizer") if addendum else ("interrupt", "paper_rearm"),
         ("release", "paper_release"),
-    ):
+    )
+    if A10_EXTRA:
+        scope = "add-extra-a10" if addendum else "extra-a10"
+        flag = b"LOOPSPEC_A10_EXTRA=1"
+        if not addendum:
+            guards += (("pmon", "paper_monitor"), ("reap", "reap_detokenizer"))
+    for label, script in guards:
         pid = int((base / f"{label}-{scope}.pid").read_text())
         proc = Path("/proc") / str(pid)
+        flags = (proc / "environ").read_bytes().split(b"\0")
         if (
             proc.stat().st_uid != os.getuid()
             or (proc / "cmdline").read_bytes().decode().strip("\0").split("\0")
             != [sys.executable, "-u", str(HERE / (script + ".py")), "--execute"]
-            or flag not in (proc / "environ").read_bytes().split(b"\0")
+            or flag not in flags
+            or (b"LOOPSPEC_ADDENDUM=1" in flags) != addendum
         ):
             return False
     return True
@@ -274,24 +295,30 @@ def mailbox(base, host, state=None):
         return json.loads(data) if data else None
 
 
+def poll_root(base):
+    return base / "extra-a10" if A10_EXTRA else base
+
+
 def paired(base, tick):
     if HOST not in PAPER_HOSTS:
         raise RuntimeError("Unapproved host")
-    here = base / "polls" / str(tick // 360)
+    here = poll_root(base) / "polls" / str(tick // 360)
     state = inventory()
+    if HOST == "a10":
+        state["idle"] = [u for u in state["idle"] if local_device(HOST, u)]
     state["dflash2"] = [
         str(p)
         for p in (Path.home() / "models").glob("*DFlash2*")
         if (p / "config.json").is_file() and any(p.glob("*.safetensors"))
     ]
     save(here / f"{tick}-{HOST}.json", state)
-    mailbox(base, HOST, state)
+    mailbox(poll_root(base), HOST, state)
     if HOST == "a10":
         if not poll_valid(HOST, [state], tick, time.time()):
             return None
         save(here / f"{tick}-{HOST}-paired.json", [state])
         print(tick, [(HOST, state["idle"])], state["dflash2"], flush=True)
-        guard = base / "pmon-a10.json"
+        guard = base / ("pmon-extra-a10.json" if A10_EXTRA else "pmon-a10.json")
         if not guard.is_file():
             return None
         monitor = read(guard)
@@ -299,6 +326,7 @@ def paired(base, tick):
             monitor["host"] != HOST
             or monitor["error"]
             or not 0 <= time.time() - monitor["time"] < 8
+            or (A10_EXTRA and not extra_ready(base, monitor))
         ):
             return None
         state["idle"] = [u for u in state["idle"] if u not in monitor["blocked"]]
@@ -319,6 +347,17 @@ def paired(base, tick):
         time.sleep(0.15)
     print("Skipped unmatched or stale snapshots", tick, flush=True)
     return None
+
+
+def extra_ready(base, monitor):
+    try:
+        return (
+            monitor["pid"] == int((base / "pmon-extra-a10.pid").read_text())
+            and guards_live(base)
+            and guards_live(base, addendum=True)
+        )
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def eligible(base, job, uuid):
@@ -365,13 +404,25 @@ def completed(base, planned):
 
 
 def launch(base, env, plan, uuid, quick=False):
-    if HOST == "a10" and uuid not in A10_CARDS:
+    if HOST == "a10" and not local_device(HOST, uuid):
         raise RuntimeError("Excluded A10 device")
     # A separate child owns both locks for the full group, including AR and
     # all methods. On failure only the original UUID can resume the ledger.
     with lease(ROOT / "locks" / uuid) as acquired:
         if not acquired or uuid not in inventory()["idle"]:
             return
+        if A10_EXTRA:
+            monitor = read(base / "pmon-extra-a10.json")
+            if (
+                monitor["host"] != HOST
+                or monitor["error"]
+                or uuid in monitor["blocked"]
+                or not 0 <= time.time() - monitor["time"] < 8
+                or not extra_ready(base, monitor)
+                or (base / "pause").exists()
+                or (poll_root(base) / "pause").exists()
+            ):
+                return
         if HOST == "a10" and plan and plan[0]["stage"] == "main":
             from paper_ouro14 import supplement
 
@@ -435,6 +486,8 @@ def launch(base, env, plan, uuid, quick=False):
 
 
 def watch(args):
+    if A10_EXTRA and (HOST != "a10" or args.mode != "main" or args.quick):
+        raise RuntimeError("Extra A10 leases require the active main run")
     if args.mode == "matrix":
         csv_file(HERE / "matrix-status.csv", list(matrix()))
         return
@@ -457,7 +510,7 @@ def watch(args):
             )
         else:
             pair = read(
-                base
+                poll_root(base)
                 / "polls"
                 / str(args.tick // 360)
                 / f"{args.tick}-{HOST}-paired.json"
@@ -493,6 +546,8 @@ def watch(args):
         if HOST == "a10" or args.quick:
             if read(base / "approval.json") != gate:
                 raise RuntimeError("Existing approval required")
+            if A10_EXTRA and read(base / "watch-a10" / "env.json") != env:
+                raise RuntimeError("Original A10 environment changed")
             if args.quick and not args.worker:
                 return quick_watch(base, env)
         elif not args.worker and not args.retry:
@@ -562,10 +617,11 @@ def watch(args):
     children = {}
     if args.mode == "dry":
         base = ROOT / "dry" / env["sha"]
-    with lease(base / ("watch-" + HOST)) as acquired:
+    watch_dir = poll_root(base) / ("watch-" + HOST)
+    with lease(watch_dir) as acquired:
         if not acquired:
             raise RuntimeError("Existing watcher, do not replace")
-        save(base / ("watch-" + HOST) / "env.json", env)
+        save(watch_dir / "env.json", env)
         rounds = matched = 0
         while not args.cycles or rounds < args.cycles:
             if diagnostic and all(
@@ -575,6 +631,11 @@ def watch(args):
             ):
                 break
             if (base / "pause").exists() or completed(base, plan):
+                break
+            if A10_EXTRA and (
+                (poll_root(base) / "pause").exists()
+                or not (base / "watch-a10").is_dir()
+            ):
                 break
             if command("git", "-C", str(REPO), "rev-parse", "HEAD") != env["sha"]:
                 raise RuntimeError("Checkout moved")

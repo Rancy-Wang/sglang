@@ -9,7 +9,17 @@ import threading
 import time
 from contextlib import ExitStack
 
-from watch_claims import A10_CARDS, PAPER_HOSTS, HERE, HOST, PAPER, REPO, SHA, read
+from watch_claims import (
+    A10_EXTRA,
+    PAPER_HOSTS,
+    HERE,
+    HOST,
+    PAPER,
+    REPO,
+    SHA,
+    local_device,
+    read,
+)
 
 
 def occupied(raw, devices):
@@ -82,7 +92,7 @@ def run(execute):
                 blocked = set(devices.values())
                 error = str(e)
             if HOST == "a10":
-                blocked.intersection_update(A10_CARDS)
+                blocked = {u for u in blocked if local_device(HOST, u)}
             if execute:
                 reconcile(blocked, held, ROOT, lease)
             stamp = {
@@ -96,7 +106,10 @@ def run(execute):
             if not execute:
                 print(stamp)
                 return
-            save(PAPER / f"pmon-{HOST}.json", stamp)
+            save(
+                PAPER / ("pmon-extra-a10.json" if A10_EXTRA else f"pmon-{HOST}.json"),
+                stamp,
+            )
             if error or int(start // 10) != int((start - 2) // 10):
                 print(stamp, flush=True)
             stopping.wait(max(0.1, start + 2 - time.time()))

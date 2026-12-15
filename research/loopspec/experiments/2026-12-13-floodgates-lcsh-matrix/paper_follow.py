@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from paper_progress import progress_rows
-from watch_claims import HOST, PAPER, PAPER_HOSTS, SHA, approved_device, read
+from watch_claims import A10_CARDS, HOST, PAPER, PAPER_HOSTS, SHA, approved_device, read
 
 DIR = Path(__file__).resolve().parent
 REPO = DIR.parents[3]
@@ -70,15 +70,50 @@ def telemetry(now):
             log.extend((PAPER / "quick-a13.log").read_text().splitlines())
             guard.extend((PAPER / "guard-quick-a13.log").read_text().splitlines())
         require(not monitor["error"] and monitor["host"] == host, "pmon unavailable")
+        free = set(state["idle"]) - set(monitor["blocked"])
+        reaped = (PAPER / f"reap-{host}.log").read_text().count("execute True")
+        if host == "a10" and (PAPER / "extra-a10" / "last-a10").is_file():
+            more = (PAPER / "controller-extra-a10.log").read_text().splitlines()
+            t = next(
+                (int(s.split()[0]) for s in reversed(more) if s[:1].isdigit()), None
+            )
+            if t is not None:
+                proof = (
+                    PAPER
+                    / "extra-a10"
+                    / "polls"
+                    / str(t // 360)
+                    / f"{t}-a10-paired.json"
+                )
+                (extra,) = read(proof)
+                check = read(PAPER / "pmon-extra-a10.json")
+                require(
+                    extra["host"] == check["host"] == host
+                    and len(extra["gpus"]) == 8
+                    and all(
+                        extra["gpus"][u]["index"] == i for i, u in enumerate(A10_CARDS)
+                    )
+                    and set(extra["idle"]) <= set(A10_CARDS[4:])
+                    and not check["error"]
+                    and -5 <= now - check["time"] < 15
+                    and -5 <= now - extra["time"] < 60,
+                    "invalid A10 extra inventory",
+                )
+                free.update(set(extra["idle"]) - set(check["blocked"]))
+                log.extend(more)
+                guard.extend((PAPER / "guard-extra-a10.log").read_text().splitlines())
+                reaped += (
+                    (PAPER / "reap-extra-a10.log").read_text().count("execute True")
+                )
         result[host] = {
             "tick": tick,
             "census": state["time"],
             "pmon": monitor["time"],
-            "idle": len(set(state["idle"]) - set(monitor["blocked"])),
+            "idle": len(free),
             "dispatch": sum(s.startswith("dispatch ") for s in log),
             "yield": sum(s.startswith("contested ") for s in guard),
             "retry": sum(s.startswith("rearm ") and s.endswith(" 0") for s in guard),
-            "reap": (PAPER / f"reap-{host}.log").read_text().count("execute True"),
+            "reap": reaped,
         }
     return {"time": now, "hosts": result}
 
@@ -366,7 +401,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         "",
         (
             "空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。"
-            "A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，仅开放原 0–3 号卡的四个 UUID。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
+            "A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，12 月 15 日获准追加 4–7 号卡，两个控制器分别管理 0–3 和 4–7 号卡。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
             "部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。"
         ),
         "",

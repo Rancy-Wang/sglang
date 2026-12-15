@@ -13,7 +13,8 @@ from pathlib import Path
 from watch_claims import (
     guard_directory,
     PAPER_HOSTS,
-    approved_device,
+    A10_EXTRA,
+    local_device,
     HERE,
     HOST,
     PAPER,
@@ -56,7 +57,7 @@ def evidence(log, group, *, owner=None):
     uuid = job["uuid"]
     if (
         not re.fullmatch(r"GPU-[a-f0-9-]{36}", uuid)
-        or (HOST == "a10" and not approved_device(HOST, uuid))
+        or (HOST == "a10" and not local_device(HOST, uuid))
         or job["stage"] != "main"
         or job["env"]["sha"] != SHA
         or job["env"]["python"] != sys.executable
@@ -302,6 +303,8 @@ def main(execute):
         sweep(sent, False)
         return
     suffix = "-quick" if os.environ.get("LOOPSPEC_QUICK") == "1" else ""
+    if A10_EXTRA:
+        suffix = "-extra"
     with (root / (".release-" + HOST + suffix + ".lock")).open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while (PAPER / ("watch-" + HOST)).is_dir() and not (PAPER / "pause").exists():

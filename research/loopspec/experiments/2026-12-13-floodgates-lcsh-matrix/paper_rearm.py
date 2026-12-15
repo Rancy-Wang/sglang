@@ -11,7 +11,8 @@ from pathlib import Path
 
 from watch_claims import (
     PAPER_HOSTS,
-    approved_device,
+    A10_EXTRA,
+    local_device,
     HERE,
     HOST,
     PAPER,
@@ -30,7 +31,7 @@ def evidence(folder, failure):
         not folder.name.startswith("main__")
         or binding["stage"] != "main"
         or binding["env"]["sha"] != SHA
-        or (HOST == "a10" and not approved_device(HOST, binding["uuid"]))
+        or (HOST == "a10" and not local_device(HOST, binding["uuid"]))
         or binding["host"] != HOST
         or binding["uuid"] != failure["uuid"]
     ):
@@ -117,6 +118,8 @@ def run(execute):
         print("verified", list(candidates()))
         return
     suffix = "-quick" if os.environ.get("LOOPSPEC_QUICK") == "1" else ""
+    if A10_EXTRA:
+        suffix = "-extra"
     with (PAPER / (".interrupt-" + HOST + suffix + ".lock")).open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         pending = {}

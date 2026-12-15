@@ -13,7 +13,7 @@ from pathlib import Path
 from campaign import HERE, bind, jobs, key, read
 from prompts import DATASETS, MODELS, model_path, save
 from safety import HOST, identity, run_root, fast_env, inventory
-from watch_claims import PAPER, SHA, approved_device
+from watch_claims import A10_EXTRA, PAPER, SHA, approved_device, local_device
 
 MODEL = MODELS[1]
 METHODS = ("dflash2", "lcsh-dflash2")
@@ -322,13 +322,14 @@ def supplement(base, env, uuid, plan, lease, guards):
 
     if (
         HOST != "a10"
-        or not approved_device(HOST, uuid)
+        or not local_device(HOST, uuid)
         or base != PAPER
         or env["sha"] != SHA
         or EXTRA.resolve() != EXTRA
     ):
         raise ValueError("Wrong addendum host or path")
-    if not (PAPER / "guard-add-a10.pid").is_file() or (EXTRA / "pause").exists():
+    guard_pid = "guard-add-extra-a10.pid" if A10_EXTRA else "guard-add-a10.pid"
+    if not (PAPER / guard_pid).is_file() or (EXTRA / "pause").exists():
         return False
     for spec in plan:
         if spec["model"] != MODEL or spec["stage"] != "main":

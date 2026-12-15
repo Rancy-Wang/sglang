@@ -12,14 +12,21 @@ import time
 
 SHA = "f4df24412d13df3fed18efb5ce4325cfb342a71f"
 PAPER_HOSTS = ("a12", "a13", "a10")
-# The remaining four A10 devices are excluded even when temporarily idle.
+# Physical index order, verified on A10. The live controllers own disjoint halves.
 A10_CARDS = (
     "GPU-28724466-676c-013c-747a-ae88ed3f11ec",
     "GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f",
     "GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd",
     "GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c",
+    "GPU-575dd5f1-b403-133c-30e6-0b044cde33d7",
+    "GPU-82009e07-07c1-3a6c-5613-df2e45f63980",
+    "GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6",
+    "GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113",
 )
 HOST = socket.gethostname().split(".")[0].lower()
+A10_EXTRA = os.environ.get("LOOPSPEC_A10_EXTRA") == "1"
+if A10_EXTRA and HOST != "a10":
+    raise RuntimeError("The extra A10 controller must run on A10")
 PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper") / SHA
 REPO = Path(os.environ.get("REPO", ".")).resolve()
 HERE = REPO / "research/loopspec/experiments/2026-12-13-floodgates-lcsh-matrix"
@@ -46,6 +53,13 @@ def approved_device(host, uuid):
     )
 
 
+def local_device(host, uuid):
+    """Scope active guards and new leases, never the historical ledger."""
+    if host == "a10":
+        return uuid in (A10_CARDS[4:] if A10_EXTRA else A10_CARDS[:4])
+    return approved_device(host, uuid)
+
+
 def read(p):
     return json.loads(p.read_bytes())
 
@@ -56,7 +70,7 @@ def argv(p):
 
 def valid_worker(cmd, parent, job, launch, directory):
     uuid = job["uuid"]
-    if HOST == "a10" and not approved_device(HOST, uuid):
+    if HOST == "a10" and not local_device(HOST, uuid):
         return False
     return (
         cmd
@@ -206,7 +220,7 @@ def run(execute):
                 gpu = info["uuid"]
                 if (
                     info["host"] != HOST
-                    or not approved_device(HOST, gpu)
+                    or not local_device(HOST, gpu)
                     or info["env"]["sha"] != SHA
                     or not apps.get(gpu)
                 ):
@@ -218,8 +232,8 @@ def run(execute):
                         check(launch.parent, launch, apps[gpu], execute)
             except (OSError, ValueError, KeyError, IndexError):
                 continue
-        if os.environ.get("LOOPSPEC_QUICK") == "1" or root != PAPER:
-            # Quick jobs use the original queue's retry loop. The independent
+        if A10_EXTRA or os.environ.get("LOOPSPEC_QUICK") == "1" or root != PAPER:
+            # Extra and quick jobs use the original queue's retry loop. The independent
             # addendum handles proven interruptions under its own lease.
             if not execute:
                 return

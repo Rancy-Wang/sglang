@@ -12,7 +12,7 @@ from pathlib import Path
 from watch_claims import (
     guard_directory,
     PAPER_HOSTS,
-    approved_device,
+    local_device,
     HOST,
     PAPER,
     PROC,
@@ -199,7 +199,7 @@ def matches(proc, log, *, group, session, uid, historical=False):
     if (
         job["stage"] != "main"
         or job["env"]["sha"] != SHA
-        or (HOST == "a10" and not approved_device(HOST, job["uuid"]))
+        or (HOST == "a10" and not local_device(HOST, job["uuid"]))
         or job["host"] != HOST
         or launch["host"] != HOST
         or job["uuid"] != launch["uuid"]

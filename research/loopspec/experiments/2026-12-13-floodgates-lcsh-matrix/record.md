@@ -1704,3 +1704,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 30/120 组，30 组执行中或等待原卡，2 组处于中断状态，58 组待领取。共 194/660 个完整方法点，包含结算组的 162 个，另有 24 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3052 次，竞争告警 2267 次，自动恢复 1933 次。A10 绑定 28 组，结算 24 组，累计派发 73 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c8beb6e107440ef93d26181549a8ac8c661f6812ef29f50e8ca47cf092cdb49c`，summary.csv `37aa01461d53af3fe387480a1f56763be366928865a652be37c98ada2e10a1df`，completed-methods.csv `45cdf09d8e99e12a6c2896ad9894f8617c9e4f7adc03401e63c74811060b6316`。
+
+## Stage 2 运维第 34 轮（34/10，本窗口不限轮）
+
+1. 目的。用户 12 月 15 日 12:09 北京时间追加授权 A10 4–7 号卡，优先派发未启动主表组，继续原同卡配对和 Ouro-1.4B 补测。
+2. 步骤。12:10 经 X5 长连接核对 A10 八张 A100-SXM4-80GB 的完整 UUID。4–7 号卡均为 0 MiB、0%、无 compute app、pmon 明确空闲，挂载 s1-ib:/data_raid5/NFS/home。给原四卡旁增加独立轮询与保护进程，共用正式 NFS 的 UUID 锁、组锁、原始结果和冻结门禁，先启动保护再派工。
+3. 范围。仅本实验目录的 watch_claims.py、dispatch.py、paper_monitor.py、paper_release.py、paper_rearm.py、reap_detokenizer.py、paper_ouro14.py、paper_follow.py、相关单测与记录。safety、paper_progress 和 report 通过共用白名单生效。保留运行时 f4df24412，既有绑定、Stage 1 与 A12/A13、A10 原 0–3 号的工作进程不变。
+4. 成功标准。按物理序号和 UUID 核准新增卡，四项全空才领卡，活跃组不重复，不跨 UUID 恢复，补测沿用原 AR。四卡可用时各有独立 claim、验证日志和实测输出，汇总可继续发布。
+5. 风险。旧进程缓存四卡白名单、两套控制器竞争、pmon 过期、训练回流和汇总并发。隔离派工证据与保护范围，复核原任务 PID 及身份后只更新 CPU 侧统计进程，任何外来进程均不发信号。
+6. 验证。运行 ruff、compileall、unittest 的调度与保护套件，检查四项否决、未知 UUID、分区、过期监控、同卡续跑和报告。git diff f4df24412 -- python/sglang 必须为空。只向 loopspec-test 推送，运维目录 pull --ff-only，复核 X5 三机现场、冻结路径、nvidia-smi 和 pmon、首份 AR 和保护日志，再核查 NFS 及 Git 汇总。
+
+- 12:14 本地 `uvx --offline ruff format`、`ruff check --isolated --select F,E9`、`python3 -m compileall -q` 与 `python3 -m unittest test_paper_a10 test_dispatch test_paper_ouro14 test_paper_release test_paper_rearm test_paper_follow test_paper_progress test_watch_claims test_reap_detokenizer` 均退出 0，51 项通过。新测覆盖八 UUID 序号、两分区隔离、四种占用、缺 pmon 行、过期与缺失守护进程、两个派工记录的合并。运行时 diff 与 git diff --check 退出 0。
