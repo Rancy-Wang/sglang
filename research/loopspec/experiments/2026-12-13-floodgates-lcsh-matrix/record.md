@@ -2481,3 +2481,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 66 组，结算 54 组，累计派发 150 次，竞争告警 21 次，自动恢复 18 次。
 - 新结算组按同卡整批吞吐比较。Raven-Llama-3.2 MATH-500 B=4 sampling（a10 · 82009e07）最快 LCS 357.44 tok/s，2.84×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `65808772b9feb53aabccac5b3b5fe01fd0364ff9ff229aa88313df4e6888544b`，summary.csv `58e29b3abec6fb071e24401cb3a2717b9cea175a20b49871b627a2d1b19b8e5b`，completed-methods.csv `583188500ef46bef0160e5b2b7ca9aa1af42eb4912254b107ab09d7e692659ce`。
+
+### Stage 2 运维 37/10，2026-12-15 15:01 北京时间，双机旧汇总器兼容
+
+1. 目的。保护 A13 GSM8K Greedy 等原绑定组的自动接续。A12 在冻结树操纵只读测试，禁用两处写入口后调用旧 report._aggregate，复现 report.py 第 568 行 Hardware provenance missing，探针退出 0。旧双机执行器会在原组 result.json 正确完成后因汇总拒绝 A10 而另写 failed.json。目前没有双标记组。
+2. 步骤。只在 CPU 发布者中处理这一种冻结栈，锁定且核对原始组。所有原始批次重新只读归约匹配、计数与设备一致时，将该条汇总错误作为有摘要的历史失败记录保留。拒绝漏批、真实运行错误和活动租约。不执行任何 GPU 重试。
+3. 范围。paper_progress.py、report.py 和 test_paper_progress.py，运维记录及汇总快照。无调度器、GPU 服务、Stage 1 或冻结源码修改。
+4. 标准。仅 A12/A13 原版汇总器对 A10 的识别错误可以恢复，五项源结果不变，后两项仍走同卡调度。0.88 OOM 点、其他失败和未知目录保持原样。
+5. 风险。结果先于失败标记落盘、跨机并发、误把算法失败当作汇总异常。通过限定精确调用链、原组锁、设备与 SHA、full/tail 重新归约、复读标记和失败归档防止误判。
+6. 验证。离线单测覆盖原始结果不变、锁占用、错设备、错误类型、原始计量漂移，ruff、compileall、Git 冻结 diff。通过 X5 检查三机原保护与 CPU 汇总，核对七项账本和两处 OOM，无真实失败则仅报告模拟覆盖。
+
+- 37/10 本地 55 项单测及 ruff、compileall、git diff --check、冻结运行时 diff 均退出 0。旧报表异常为只读复现，接续逻辑仅在隔离临时目录模拟成功，覆盖假栈、错卡、OOM、活跃组锁和重新归约差异。实际双标记组当前为 0。

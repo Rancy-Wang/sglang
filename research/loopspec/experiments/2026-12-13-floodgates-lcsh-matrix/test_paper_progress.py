@@ -2,12 +2,105 @@ import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 from paper_monitor import occupied, reconcile
 from paper_progress import SHA, progress_rows, validate
 
 
 class PaperTests(unittest.TestCase):
+    def test_only_archive_the_frozen_global_report_failure(self):
+        import campaign
+        import dispatch
+        import paper_progress as pp
+        import report
+        from prompts import save
+        from paper_schema import base_spec, OURO14
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(pp, "PAPER", Path(temp).resolve()),
+        ):
+            job = next(
+                j
+                for j in campaign.jobs(True)
+                if j["model"] == OURO14 and j["datasets"] == ["AIME25"]
+            )
+            folder = pp.PAPER / campaign.key(job)
+            env = {"sha": SHA}
+            b = dict(base_spec(job), env=env, host="a13", uuid="GPU-one")
+            save(folder / "binding.json", b)
+            rows = [
+                dict(
+                    model=OURO14,
+                    dataset="AIME25",
+                    mode="greedy",
+                    batch=1,
+                    requested_batch=1,
+                    clock="http-stream",
+                    samples=30,
+                    cohort="full",
+                    host=b["host"],
+                    uuid=b["uuid"],
+                    sha=SHA,
+                    method=m,
+                )
+                for m in b["methods"]
+            ]
+            result = dict(binding=b, rows=rows, issues=[])
+            source, marker = folder / "result.json", folder / "failed.json"
+            save(source, result)
+            digest = report.digest(source.read_bytes())
+            root = pp.REPO / "research/loopspec/experiments" / campaign.HERE.name
+            error = dict(
+                host="a13",
+                uuid=b["uuid"],
+                error=(
+                    f'  File "{root}/dispatch.py", line 175, in launch\n'
+                    f'  File "{root}/report.py", line 544, in aggregate\n'
+                    f'  File "{root}/report.py", line 568, in _aggregate\n'
+                    "ValueError: Hardware provenance missing\n"
+                ),
+            )
+
+            def recover():
+                cell = next(
+                    c
+                    for c in campaign.matrix()
+                    if c["model"] == OURO14 and c["dataset"] == "AIME25"
+                )
+                return pp.archive_old_report_error(
+                    folder,
+                    job,
+                    dict(cell, status="failed", host="a13", gpu_uuid="GPU-one"),
+                    env,
+                    report,
+                )
+
+            with patch.object(report, "summarize", return_value=result) as reduce:
+                for bad in [
+                    dict(error, error="OutOfMemoryError"),
+                    dict(error, uuid="GPU-two"),
+                    dict(error, error=error["error"].replace("launch", "run")),
+                ]:
+                    save(marker, bad)
+                    self.assertFalse(recover())
+                    self.assertEqual(pp.read(marker), bad)
+                save(marker, error)
+                with dispatch.lease(pp.PAPER / "locks" / folder.name):
+                    self.assertFalse(recover())
+                reduce.assert_not_called()
+                reduce.return_value = dict(result, rows=rows[:-1])
+                self.assertFalse(recover())
+                reduce.return_value = result
+                self.assertTrue(recover())
+                reduce.assert_called_with(folder, env, write=False)
+                self.assertFalse(recover())
+                self.assertEqual(
+                    pp.read(next(folder.glob("failure-legacy-report-*.json"))), error
+                )
+                self.assertEqual(report.digest(source.read_bytes()), digest)
+
     def test_samples(self):
         devices = {"0": "a", "1": "b", "2": "c", "3": "d"}
         self.assertEqual(

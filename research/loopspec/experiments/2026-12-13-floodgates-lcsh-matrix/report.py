@@ -592,7 +592,7 @@ def _aggregate(base, env, main, strict):
         name = key(j)
         folder = base / name
         path = folder / "result.json"
-        if not path.exists():
+        if not path.exists() or (main and (folder / "failed.json").exists()):
             if strict:
                 raise ValueError("Missing " + name)
             continue

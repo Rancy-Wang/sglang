@@ -153,6 +153,71 @@ def partial(folder, binding, cache, report, *, source=None, original=None):
             yield row
 
 
+def archive_old_report_error(folder, spec, cell, env, report):
+    """The original A12/A13 workers publish a result *before* global aggregation.
+
+    A frozen aggregator rejects any A10 row. Preserve that exception and the
+    raw result separately, only after reproducing the complete original group.
+    """
+    from dispatch import lease
+    from campaign import HERE, key
+
+    source = folder / "result.json"
+    marker = folder / "failed.json"
+    if (
+        cell["host"] not in ("a12", "a13")
+        or not source.is_file()
+        or not marker.is_file()
+        or folder.resolve() != PAPER / key(spec)
+        or env["sha"] != SHA
+    ):
+        return False
+    frozen = REPO / "research/loopspec/experiments" / HERE.name
+    with lease(PAPER / "locks" / folder.name) as owner:
+        if not owner or not marker.is_file():
+            return False
+        error = read(marker)
+        trace = error["error"].strip().splitlines()
+        stack = [x.strip() for x in trace if x.lstrip().startswith('File "')]
+        if (
+            stack
+            != [
+                f'File "{frozen}/dispatch.py", line 175, in launch',
+                f'File "{frozen}/report.py", line 544, in aggregate',
+                f'File "{frozen}/report.py", line 568, in _aggregate',
+            ]
+            or trace[-1] != "ValueError: Hardware provenance missing"
+            or marker.stat().st_mtime_ns < source.stat().st_mtime_ns
+        ):
+            return False
+        b = read(folder / "binding.json")
+        result = read(source)
+        if (
+            (error["host"], error["uuid"]) != (cell["host"], cell["gpu_uuid"])
+            or b
+            != dict(base_spec(spec), env=env, host=error["host"], uuid=error["uuid"])
+            or not approved_device(b["host"], b["uuid"])
+            or result["binding"] != b
+            or result["issues"]
+            or report.summarize(folder, env, write=False) != result
+        ):
+            return False
+        original = dict(cell, status="complete", methods="|".join(b["methods"]))
+        list(progress_rows(original, result["rows"]))
+        digest = report.digest(marker.read_bytes())
+        archived = folder / f"failure-legacy-report-{digest}.json"
+        if archived.exists() or read(marker) != error or read(source) != result:
+            return False
+        marker.rename(archived)
+        print(
+            "archived frozen report error",
+            archived,
+            report.digest(source.read_bytes()),
+            flush=True,
+        )
+        return True
+
+
 def snapshot(report, env, cache, publish):
     from campaign import jobs, key, matrix
     from prompts import save
@@ -170,6 +235,13 @@ def snapshot(report, env, cache, publish):
         if cell["status"] == "queued":
             continue
         folder = PAPER / key(spec)
+        if (
+            publish
+            and cell["status"] == "failed"
+            and archive_old_report_error(folder, spec, cell, env, report)
+        ):
+            # Read a new ledger under the normal rules before any publication.
+            return False
         b = read(folder / "binding.json")
         if (
             b["env"] != env
