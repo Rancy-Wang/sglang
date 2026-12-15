@@ -1894,3 +1894,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `6e4e78d647416127b75c8238245c1788489425f41a817f4f0cd58da5a5fbbe0f`，summary.csv `c3ff11c8f448bc3f2bad38b8de01266c7cda59a747ef1abdb69025a063a89383`，completed-methods.csv `1008c9562bcb5a3a10d4c5090b0a20db62d7fc072ab9a0bfbf2e4fbb1d11cc1f`。
 
 - 12 月 15 日 12:42 A10 新增的 7 号卡已结算 Raven HumanEval B=8 Sampling 整组及尾批，自动接下 Huginn MATH-500 B=16 Sampling。另在 GPU-70c9272b 新增 Ouro-1.4B-Thinking HumanEval B=2 Sampling 补测。同卡 AR 172.26 tok/s，Pure DFlash2 263.71 tok/s（1.53×，接受长度 2.48），LCSH 322.86 tok/s（1.87×，接受长度 3.50）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 32/60 个补测点，含独立尾批共 48 行，NFS 补测 summary.csv SHA256 `ac671aca61b779106cf6bdcbbf17c0ecd10ebd546f79bb2a247e77881a9d9c28`，base-eligibility.csv SHA256 `1a3f2baed4ec2147a16e0fa65386d2e91e5bd17b8632a0635365bafae2897cc1`。
+
+### Stage 2 主表快照，12 月 15 日 12:42:45 北京时间
+
+- 已完成 36/120 组，36 组执行中或等待原卡，2 组处于中断状态，46 组待领取。共 233/660 个完整方法点，包含结算组的 192 个，另有 27 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3313 次，竞争告警 2346 次，自动恢复 2015 次。A10 绑定 40 组，结算 30 组，累计派发 91 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `044715f74106cb885cfb5cd0082dfbc33bd389c45ebd5504c5e9c5b4dec661a4`，summary.csv `c3ff11c8f448bc3f2bad38b8de01266c7cda59a747ef1abdb69025a063a89383`，completed-methods.csv `3732d99a705b7def6de572c2994c267f7ce854274584ce84caa9a911841b0c1d`。
