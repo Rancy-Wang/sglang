@@ -34,21 +34,21 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。
 
-## 正式队列，12 月 15 日 14:14:02 北京时间
+## 正式队列，12 月 15 日 14:17:04 北京时间
 
-已完成 53/120 组，37 组执行中或等待原卡，2 组处于中断状态，28 组待领取。共 321/660 个完整方法点，包含结算组的 277 个，另有 28 个方法等待尾批。
+已完成 54/120 组，37 组执行中或等待原卡，2 组处于中断状态，27 组待领取。共 325/660 个完整方法点，包含结算组的 282 个，另有 26 个方法等待尾批。
 
-[已结算主表](main-summary-f4df24412.csv) 共 367 行，[方法进度](completed-methods-f4df24412.csv) 共 441 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+[已结算主表](main-summary-f4df24412.csv) 共 372 行，[方法进度](completed-methods-f4df24412.csv) 共 445 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 15 日 14:14:06 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 15 日 14:17:47 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
 |A12|14|6|0|16|9|8|0|
 |A13|20|0|0|3943|2538|2212|508|
-|A10|58|47|2|125|8|7|0|
+|A10|59|48|3|129|10|9|0|
 
 空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，12 月 15 日获准追加 4–7 号卡，两个控制器分别管理 0–3 和 4–7 号卡。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。
 
@@ -91,6 +91,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|MATH-500|16|sampling|a10 · e6c98e24|177.39|152.13|256.47|217.32|283.91|—|—|FG Cost|1.60×|
 |Huginn-3.5B|AIME25|1|greedy|a10 · 148b5edb|13.15|33.12|44.70|34.82|35.46|—|—|LCS|3.40×|
 |Huginn-3.5B|AIME25|1|sampling|a10 · 7d4b6573|13.03|28.81|39.77|33.40|33.83|—|—|LCS|3.05×|
+|Huginn-3.5B|HumanEval|1|greedy|a10 · cb6f61c7|13.25|39.09|50.36|45.13|45.55|—|—|LCS|3.80×|
 |Huginn-3.5B|HumanEval|2|greedy|a10 · 148b5edb|21.54|52.83|80.53|70.40|71.94|—|—|LCS|3.74×|
 |Huginn-3.5B|HumanEval|4|greedy|a10 · 148b5edb|39.28|83.11|131.46|109.47|117.99|—|—|LCS|3.35×|
 |Huginn-3.5B|HumanEval|4|sampling|a10 · 575dd5f1|37.96|63.52|100.20|87.76|94.91|—|—|LCS|2.64×|
@@ -187,6 +188,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Ouro-2.6B-Thinking|HumanEval|4|sampling|FG Fixed|a12 · dd758a5b|164|397.11|444.05|3.45|31.25|2.24|
 |Ouro-2.6B-Thinking|MBPP|1|sampling|AR|a13 · 5c246b45|500|46.50|46.50|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|1|greedy|AR|a10 · 28724466|500|88.75|88.75|1.00|—|1.00|
+|Ouro-1.4B-Thinking|MATH-500|1|greedy|LoopSpec|a10 · 28724466|500|167.94|167.94|0.69|85.48|1.89|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|AR|a10 · 28724466|500|178.40|177.74|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|LoopSpec|a10 · 28724466|500|262.96|273.60|0.69|85.50|1.47|
 |Ouro-1.4B-Thinking|MATH-500|2|greedy|LCS|a10 · 28724466|500|435.84|456.61|2.87|72.90|2.44|
@@ -308,6 +310,8 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|MATH-500|8|greedy|FG Cost|a10 · 148b5edb|496|197.13|247.27|3.22|39.88|2.06|
 |Huginn-3.5B|MATH-500|8|sampling|AR|a10 · 575dd5f1|496|93.77|101.82|1.00|—|1.00|
 |Huginn-3.5B|MATH-500|8|sampling|LoopSpec|a10 · 575dd5f1|496|104.83|120.86|0.10|79.17|1.12|
+|Huginn-3.5B|MATH-500|8|sampling|LCS|a10 · 575dd5f1|496|177.35|218.86|4.03|69.26|1.89|
+|Huginn-3.5B|MATH-500|8|sampling|FG Fixed|a10 · 575dd5f1|496|161.57|200.89|3.02|17.22|1.72|
 |Huginn-3.5B|MATH-500|16|greedy|AR|a10 · 148b5edb|496|179.21|193.20|1.00|—|1.00|
 |Huginn-3.5B|MATH-500|16|greedy|LoopSpec|a10 · 148b5edb|496|166.89|190.50|0.11|81.40|0.93|
 |Huginn-3.5B|MATH-500|16|greedy|LCS|a10 · 148b5edb|496|312.45|361.59|4.31|55.53|1.74|
@@ -332,6 +336,7 @@ HumanEval B16 Sampling 下 LCSH 的整批吞吐低于同卡 AR。按活跃行计
 |Huginn-3.5B|HumanEval|1|greedy|LoopSpec|a10 · cb6f61c7|164|39.09|39.09|0.13|88.20|2.95|
 |Huginn-3.5B|HumanEval|1|greedy|LCS|a10 · cb6f61c7|164|50.36|50.36|4.86|65.69|3.80|
 |Huginn-3.5B|HumanEval|1|greedy|FG Fixed|a10 · cb6f61c7|164|45.13|45.13|3.73|23.11|3.41|
+|Huginn-3.5B|HumanEval|1|greedy|FG Cost|a10 · cb6f61c7|164|45.55|45.55|3.72|37.36|3.44|
 |Huginn-3.5B|HumanEval|2|greedy|AR|a10 · 148b5edb|164|21.54|26.83|1.00|—|1.00|
 |Huginn-3.5B|HumanEval|2|greedy|LoopSpec|a10 · 148b5edb|164|52.83|58.45|0.13|88.22|2.45|
 |Huginn-3.5B|HumanEval|2|greedy|LCS|a10 · 148b5edb|164|80.53|92.70|4.86|65.73|3.74|

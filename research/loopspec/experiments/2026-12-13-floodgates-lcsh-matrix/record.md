@@ -2344,3 +2344,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 运行证据。14:01:23 在既有 --retry 机制下核实 1797314310025398926.log、launch、yield 和 exit 后原卡重排返回 0。A10 GPU-70c9272b 的 Ouro-1.4B-Thinking MATH-500 B=2 Sampling full/fg-fixed 本次已写 0–10 号批次，末批 1797314398.149780，早于让卡通知 1797314398.721397 约 0.572 秒。1797314390.634 的快照仅有本服务，1797314401.026 的快照只有外部 PID。无法排除最后几批与外部任务启动短暂重叠，保留所有数据与此注释。复核时该组已完成。14:14 补测侧旧 CPU reap-add 2304807 在延迟导入白名单时退出。确认无该进程、无同分区同职责实例后归档 pid 并从已部署的 23ef5004e 恢复为 3324061，guards_live 检查退出 0。
 
 - 14:16 `uvx --offline ruff format`、`uvx --offline ruff check --isolated --select F,E9`、compileall、与 34 轮相同的 9 组 unittest 及 git diff --check 均返回 0，52 个测试通过。A10 额外核对 8 卡 pmon 的完整性和 PID，缺行、图形进程占用、本机错误分区、错误 cache、CUDA 冲突、缺实际释放记录均不触发回收。
+
+### Stage 2 主表快照，12 月 15 日 14:17:04 北京时间
+
+- 已完成 54/120 组，37 组执行中或等待原卡，2 组处于中断状态，27 组待领取。共 325/660 个完整方法点，包含结算组的 282 个，另有 26 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 59 组，结算 48 组，累计派发 129 次，竞争告警 10 次，自动恢复 9 次。
+- 新结算组按同卡整批吞吐比较。Huginn-3.5B HumanEval B=1 greedy（a10 · cb6f61c7）最快 LCS 50.36 tok/s，3.80×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c2376aa52d88cb89771b6ac144efba8a1e1e9e4cc377539f78096406750e61c9`，summary.csv `031289a5179dde9dc64e3ffd6e8e657a2b4a9c511c23a6399c559a85107cfb49`，completed-methods.csv `9f0d869c52c2d98e9ae1b853bb2526997df0512823d3ea06d04c6ba9613b3def`。
