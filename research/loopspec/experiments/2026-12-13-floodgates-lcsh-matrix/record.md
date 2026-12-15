@@ -1209,3 +1209,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 第 32 轮提交 `ad530073a`。ruff、compileall、unittest 47 项（含 -B 及错误启动参数的分支）、Git 检查和推送均为 0。运维树通过 git pull --ff-only 同步，冻结树仍为 `f4df24412`。10:31:25 核查 A13，之前已启动的派工进程仍按旧版执行，新启动的快速派工子进程使用本次提交。
 - 10:31 A10 新结算 Ouro-1.4B HumanEval B8 同卡补测两个模式，20×8 整批与 1×4 尾批分列。Pure DFlash2 整批 Greedy 1.35×、Sampling 1.23×，LCSH 整批 Greedy 2.19×、Sampling 1.51×。复核原卡 AR、输入与全部已发布补测行无变更，补测 12/60，含尾批 20 行，NFS 补测 summary.csv SHA256 `460aab3b2236e98da3358acf37ad77c3bf76a32bb706ae86f5d8c591c07d4601`。
+
+### Stage 2 主表快照，12 月 15 日 10:32:00 北京时间
+
+- 已完成 17/120 组，32 组执行中或等待原卡，0 组处于中断状态，71 组待领取。共 127/660 个完整方法点，包含结算组的 97 个，另有 24 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2395 次，竞争告警 2068 次，自动恢复 1732 次。A10 绑定 15 组，结算 11 组，累计派发 38 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `1408040567e6f8704e6e1583982513177318fdacb577e5329240e47108a399bf`，summary.csv `a92cd4d08e2cb252f3f3d3f9b9ff06d2c7fa4fcac14a5bb7d73b3357239a0865`，completed-methods.csv `4f37bc6ddba154bffb8d408631087feb54cb3f069065c68731fef9d995756c8b`。
