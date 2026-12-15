@@ -1206,3 +1206,6 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 4. 标准。允许已验证父子关系和确切服务证据的两种 spawn 命令，其他命令、tracker 与训练进程不得匹配。现场若发生相同竞争，检查子进程退出记录。
 5. 风险。保留同卡、所有者、同一会话、双日志、当前组租约、bench 让卡和 pidfd 复核，任何匹配失败都跳过，不向其他任务发送信号。
 6. 验证。ruff、compileall、测试套件与远端只读检查，核对 A13 真实中断和 A10 新补测结果。
+
+- 第 32 轮提交 `ad530073a`。ruff、compileall、unittest 47 项（含 -B 及错误启动参数的分支）、Git 检查和推送均为 0。运维树通过 git pull --ff-only 同步，冻结树仍为 `f4df24412`。10:31:25 核查 A13，之前已启动的派工进程仍按旧版执行，新启动的快速派工子进程使用本次提交。
+- 10:31 A10 新结算 Ouro-1.4B HumanEval B8 同卡补测两个模式，20×8 整批与 1×4 尾批分列。Pure DFlash2 整批 Greedy 1.35×、Sampling 1.23×，LCSH 整批 Greedy 2.19×、Sampling 1.51×。复核原卡 AR、输入与全部已发布补测行无变更，补测 12/60，含尾批 20 行，NFS 补测 summary.csv SHA256 `460aab3b2236e98da3358acf37ad77c3bf76a32bb706ae86f5d8c591c07d4601`。
