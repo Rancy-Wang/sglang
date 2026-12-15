@@ -918,3 +918,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2086 次，竞争告警 1979 次，自动恢复 1641 次。A10 绑定 8 组，结算 2 组，累计派发 8 次，竞争告警 0 次，自动恢复 0 次。
 - 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking AIME25 B=1 greedy（a10 · 28724466）最快 FG Fixed 284.48 tok/s，3.37×。Ouro-1.4B-Thinking AIME25 B=1 sampling（a10 · 70c9272b）最快 FG Fixed 266.49 tok/s，3.21×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `fb710a1f14de9267e10fbcc49146964be6b28b1b05f09ca0d7e11d49f4411f5b`，summary.csv `70276dcbf0d375c440699f6edd0055d7c5fa6740aaada28fb601c28e2a5200bf`，completed-methods.csv `d2ab95b4998727b0b82fa8493dfff741107de7f86619a6595124a05dab45afc3`。
+
+## Stage 2 运维第 27 轮（27/10，本窗口不限轮）
+
+1. 目的。按用户指示，A10 上的 Ouro-1.4B 原始同卡 AR 结算后自动接续已核验的 DFlash2 和 LCSH 两项，不重启原组。
+2. 步骤。既有调度子进程持有 UUID 租约后，优先找该卡具备已结算 AR 与 LCS 证据的 1.4B 组，复用输入与 MT-Bench 历史，同卡调用已验证的 bench.py 服务。将副本和输出写入正式目录的 ouro14-dflash2-b0425e9305dc 子目录，同步补测资格和明细。
+3. 范围。仅运维 dispatch.py、paper_ouro14.py、watch_claims.py、paper_release.py、reap_detokenizer.py 及对应单测、轻量汇总文档。保留第 26 轮 A13 快速派发与所有三机原始控制器。
+4. 标准。主表仍为 120 组、660 方法，原绑定和结果不变。新增 30 组 60 方法独立计数，输入、环境、设备和原始 AR 配对逐项校验。每次启动仍要求四项空闲条件。
+5. 风险。跨卡或混用权重、重复挂载主表、尾批漏算、外部作业进入。仅认已核验清单及闭合组，使用独立组锁与相同全局 UUID 锁，启动保护进程且确认身份才派发。保留所有中断日志和非竞争故障，严禁向外部进程发送信号。
+6. 验证。ruff、compileall、原有单测与新增补测约束测试。本地 commit、push 后仅运维树 git pull --ff-only，核对三机冻结 SHA、A13 让卡及续派日志、A10 1.4B 原组与补测设备及服务实测。

@@ -28,6 +28,16 @@ if HOST == "a10" or os.environ.get("LOOPSPEC_QUICK") == "1":
 PROC = Path("/proc")
 
 
+def guard_directory(base):
+    if os.environ.get("LOOPSPEC_ADDENDUM") != "1":
+        return base
+    from paper_ouro14 import EXTRA
+
+    if HOST != "a10" or EXTRA.resolve() != EXTRA or EXTRA.parent != base:
+        raise RuntimeError("Bad addendum location")
+    return EXTRA
+
+
 def approved_device(host, uuid):
     return (
         host in PAPER_HOSTS
@@ -154,6 +164,7 @@ def lost_card(folder, failure):
 
 
 def run(execute):
+    root = guard_directory(PAPER)
     assert HOST in PAPER_HOSTS and PAPER.resolve() == PAPER
     assert read(PAPER / "approval.json")["env"]["sha"] == SHA
     assert (
@@ -186,11 +197,11 @@ def run(execute):
                 continue
             uuid, pid = line.split(",")
             apps.setdefault(uuid, []).append(int(pid))
-        for p in (PAPER / "locks").glob("main__*/owner.json"):
+        for p in (root / "locks").glob("main__*/owner.json"):
             try:
                 if read(p)["host"] != HOST:
                     continue
-                folder = PAPER / p.parent.name
+                folder = root / p.parent.name
                 info = read(folder / "binding.json")
                 gpu = info["uuid"]
                 if (
@@ -207,8 +218,9 @@ def run(execute):
                         check(launch.parent, launch, apps[gpu], execute)
             except (OSError, ValueError, KeyError, IndexError):
                 continue
-        if os.environ.get("LOOPSPEC_QUICK") == "1":
-            # The original host-wide retry loop also handles these yields.
+        if os.environ.get("LOOPSPEC_QUICK") == "1" or root != PAPER:
+            # Quick jobs use the original queue's retry loop. The independent
+            # addendum handles proven interruptions under its own lease.
             if not execute:
                 return
             time.sleep(1)

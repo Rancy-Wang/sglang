@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from watch_claims import (
+    guard_directory,
     PAPER_HOSTS,
     approved_device,
     HOST,
@@ -20,9 +21,10 @@ from watch_claims import (
 
 
 def matches(proc, log, *, group, session, uid):
-    if not log.is_relative_to(PAPER) or log.resolve() != log:
+    root = guard_directory(PAPER)
+    if not log.is_relative_to(root) or log.resolve() != log:
         return False
-    rel = log.relative_to(PAPER).parts
+    rel = log.relative_to(root).parts
     if (
         len(rel) != 4
         or not rel[0].startswith("main__")

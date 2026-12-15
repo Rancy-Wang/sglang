@@ -141,20 +141,25 @@ def fresh_pair(states, tick, now):
     )
 
 
-def guards_live(base):
+def guards_live(base, *, addendum=False):
     """Only the three local guards with the expected command line qualify."""
+    scope, flag = (
+        ("add-a10", b"LOOPSPEC_ADDENDUM=1")
+        if addendum
+        else ("quick-a13", b"LOOPSPEC_QUICK=1")
+    )
     for label, script in (
         ("guard", "watch_claims"),
-        ("interrupt", "paper_rearm"),
+        ("reap", "reap_detokenizer") if addendum else ("interrupt", "paper_rearm"),
         ("release", "paper_release"),
     ):
-        pid = int((base / (label + "-quick-a13.pid")).read_text())
+        pid = int((base / f"{label}-{scope}.pid").read_text())
         proc = Path("/proc") / str(pid)
         if (
             proc.stat().st_uid != os.getuid()
             or (proc / "cmdline").read_bytes().decode().strip("\0").split("\0")
             != [sys.executable, "-u", str(HERE / (script + ".py")), "--execute"]
-            or b"LOOPSPEC_QUICK=1" not in (proc / "environ").read_bytes().split(b"\0")
+            or flag not in (proc / "environ").read_bytes().split(b"\0")
         ):
             return False
     return True
@@ -367,6 +372,11 @@ def launch(base, env, plan, uuid, quick=False):
     with lease(ROOT / "locks" / uuid) as acquired:
         if not acquired or uuid not in inventory()["idle"]:
             return
+        if HOST == "a10" and plan and plan[0]["stage"] == "main":
+            from paper_ouro14 import supplement
+
+            if supplement(base, env, uuid, plan, lease, guards_live):
+                return
         ordered = (
             fresh_plan(base, plan, uuid) if quick else ordered_plan(base, plan, uuid)
         )

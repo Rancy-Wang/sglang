@@ -9,6 +9,138 @@ from prompts import save
 
 
 class Supplemental(unittest.TestCase):
+    def test_addendum_original_card_and_no_repeats(self):
+        import campaign
+        from dispatch import lease
+        from watch_claims import A10_CARDS
+
+        spec = next(
+            s
+            for s in p.jobs(True)
+            if s["model"] == p.MODEL and s["datasets"] == ["AIME25"]
+        )
+        folder = self.root / p.key(spec)
+        extra = self.root / p.EXTRA.name
+        uuid = A10_CARDS[0]
+        env = self.env
+        save(self.root / "approval.json", dict(env=env))
+        save(
+            extra / "verified-a10.json",
+            dict(
+                env=env, host="a10", draft=p.WEIGHT, target=p.TARGET, export=p.MANIFEST
+            ),
+        )
+        (self.root / "guard-add-a10.pid").touch()
+        with (
+            patch.object(p, "PAPER", self.root),
+            patch.object(p, "EXTRA", extra),
+            patch.object(p, "HOST", "a10"),
+            patch.object(campaign, "HOST", "a10"),
+            patch.object(campaign, "inputs", return_value=[{"input_ids": [1]}] * 30),
+            patch("report.require_gate", return_value=dict(env=env)),
+            patch.object(p, "verify_draft"),
+            patch.object(p, "measure_method", return_value=True) as run,
+            patch("paper_progress.measure") as measure,
+        ):
+            (sub,) = campaign.bind(folder, spec, env, uuid)
+            ar = dict(
+                host="a10",
+                uuid=uuid,
+                sha=p.SHA,
+                model=p.MODEL,
+                stage="main",
+                mode="greedy",
+                dataset="AIME25",
+                cohort="full",
+                batch=1,
+                requested_batch=1,
+                input_hash=p.checksum(sub / "cases.json"),
+                samples=30,
+                clock="http-stream",
+                prompt_tokens=30,
+                method="ar",
+                whole_decode_tok_s=42,
+            )
+            for method in ("ar", "lcs"):
+                save(sub / method / "done.json", {"ok": True})
+                save(
+                    sub / method / "launch.json",
+                    dict(
+                        command=["python", "-m", "sglang.launch_server"],
+                        host="a10",
+                        uuid=uuid,
+                    ),
+                )
+            original = folder / "result.json"
+            save(
+                original,
+                dict(binding=p.read(folder / "binding.json"), rows=[ar], issues=[]),
+            )
+            digest = p.checksum(original)
+
+            def take(card):
+                return p.supplement(
+                    self.root, env, card, [spec], lease, lambda *a, **kw: True
+                )
+
+            self.assertFalse(take(A10_CARDS[1]))
+            run.assert_not_called()
+            measure.side_effect = [
+                dict(ar, method=m, whole_decode_tok_s=84) for m in p.METHODS
+            ]
+            self.assertTrue(take(uuid))
+            self.assertFalse(take(uuid))
+            self.assertEqual(run.call_count, 2)
+            rows = p.read(extra / folder.name / "result.json")["rows"]
+            self.assertEqual([r["speedup_over_ar"] for r in rows], [2, 2])
+            self.assertEqual(p.checksum(original), digest)
+            for k in (
+                "uuid",
+                "host",
+                "cohort",
+                "input_hash",
+                "sha",
+                "clock",
+                "samples",
+            ):
+                with self.assertRaises(ValueError):
+                    p.paired_row(rows[0], dict(ar, **{k: "wrong"}))
+
+    def test_history_is_from_original_ar(self):
+        source, sub = self.root / "original", self.root / "add"
+        for path, methods in ((source, ["ar", "lcs"]), (sub, list(p.METHODS))):
+            save(path / "cases.json", [{}])
+            save(
+                path / "job.json",
+                dict(
+                    datasets=["MT-Bench"],
+                    methods=methods,
+                    input_sha256=p.checksum(path / "cases.json"),
+                ),
+            )
+        save(source / "history-0.json", [{"input_ids": [5]}])
+        p.sync_inputs(source, sub)
+        self.assertEqual(
+            p.read(sub / "history-0.json"), p.read(source / "history-0.json")
+        )
+        save(sub / "history-0.json", [{}])
+        with self.assertRaises(ValueError):
+            p.sync_inputs(source, sub)
+
+    def test_do_not_start_busy_or_unguarded(self):
+        with (
+            patch.object(p, "PAPER", self.root),
+            patch.object(p, "inventory", return_value={"idle": []}),
+            patch.object(p.subprocess, "Popen") as child,
+        ):
+            for flag in (False, True):
+                self.assertFalse(
+                    p.measure_method(
+                        self.root, "dflash2", "GPU-a", lambda *a, **kw: flag
+                    )
+                )
+            child.assert_not_called()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

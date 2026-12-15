@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from watch_claims import (
+    guard_directory,
     PAPER_HOSTS,
     approved_device,
     HERE,
@@ -25,9 +26,10 @@ from watch_claims import (
 
 
 def evidence(log, group):
-    if not log.is_relative_to(PAPER) or log.resolve(strict=True) != log:
+    root = guard_directory(PAPER)
+    if not log.is_relative_to(root) or log.resolve(strict=True) != log:
         return None
-    parts = log.relative_to(PAPER).parts
+    parts = log.relative_to(root).parts
     if (
         len(parts) != 4
         or not parts[0].startswith("main__")
@@ -39,7 +41,7 @@ def evidence(log, group):
     if any(
         p.exists()
         for p in (
-            PAPER / "locks" / folder.name,
+            root / "locks" / folder.name,
             folder / "result.json",
             d / "done.json",
         )
@@ -200,12 +202,13 @@ def main(execute):
         != SHA
     ):
         raise RuntimeError("Not the approved paper environment")
+    root = guard_directory(PAPER)
     sent = set()
     if not execute:
         sweep(sent, False)
         return
     suffix = "-quick" if os.environ.get("LOOPSPEC_QUICK") == "1" else ""
-    with (PAPER / (".release-" + HOST + suffix + ".lock")).open("a+") as lock:
+    with (root / (".release-" + HOST + suffix + ".lock")).open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while (PAPER / ("watch-" + HOST)).is_dir() and not (PAPER / "pause").exists():
             try:
