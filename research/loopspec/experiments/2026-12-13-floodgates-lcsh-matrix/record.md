@@ -1338,3 +1338,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 20/120 组，30 组执行中或等待原卡，0 组处于中断状态，70 组待领取。共 139/660 个完整方法点，包含结算组的 112 个，另有 29 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2509 次，竞争告警 2104 次，自动恢复 1769 次。A10 绑定 16 组，结算 14 组，累计派发 44 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c6c5f8d0683c849f6388cb38352f2a1c3aab46a4308e2e0401f9990ecb452814`，summary.csv `8915665d0660e5d74e1f98e561b9ac4d98978827c15c6d880ffdb0e121ae7912`，completed-methods.csv `b215df0a1015f15524ef7b3487a2f36c7aacf58489dfdce6362ee722cb48986a`。
+
+## Stage 2 运维第 33 轮（33/10，本窗口不限轮）
+
+1. 目的。恢复因零共同解码区间而暂停的 Git 轻量汇总。10:57:52 A10 只读核对 Raven MATH-500 B16 Greedy 的 B4 尾批，AR、LoopSpec 都为 [128,128,128,1] 个生成 token，末行首 token 终止。原始 decode_tokens=381，live_B_tokens=0、live_B_seconds=0.0，无定义的 live_B_tok_s 在 CSV 为空，原发布器 float('') 报错。三机主表与原始采集继续。
+2. 步骤。仅对 live_B 计数与时长都为零的记录要求吞吐留空，报告用破折号标识；非零分母仍逐项复算，其他缺失拒绝。
+3. 范围。paper_follow.py、test_paper_follow.py 和记录；不改原始 JSON、远端计算、发布过的结果与速度分母。
+4. 标准。0/0 不写成 0 tok/s。有效整批和尾批分别保留，同卡倍率和 host、UUID、输入、样本数及既有行核对继续有效。
+5. 风险。不能用零时长掩盖非零 token 或无依据的缺失字段。添加反例，已结算组不重跑。
+6. 验证。静态检查、单测、重放真实进度快照，push 与运维树 pull 后恢复经 X5 的发布器并核对远端分支。

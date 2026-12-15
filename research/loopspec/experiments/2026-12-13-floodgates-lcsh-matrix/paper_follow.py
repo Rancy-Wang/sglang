@@ -187,6 +187,24 @@ def check_ledger(old, new):
     return rows
 
 
+def check_live_interval(row):
+    """No overlapping decode interval exists when a stream stops at TTFT."""
+    seconds = float(row["live_B_seconds"])
+    tokens = int(row["live_B_tokens"])
+    rate = row["live_B_tok_s"]
+    require(
+        math.isfinite(seconds) and seconds >= 0 and tokens >= 0, "bad live interval"
+    )
+    if not seconds:
+        require(
+            tokens == 0 and rate == "", "unexpected throughput without a live interval"
+        )
+    else:
+        require(
+            math.isclose(float(rate), tokens / seconds, rel_tol=1e-10), "live_B_tok_s"
+        )
+
+
 def verify(info, files, old):
     ledger, main, methods = (parse(files[f]) for f in (MATRIX, MAIN, METHODS))
     cells = check_ledger(parse(old[MATRIX]), ledger)
@@ -218,9 +236,9 @@ def verify(info, files, old):
             ),
             "timing",
         )
+        check_live_interval(row)
         for field, n, d in (
             ("whole_decode_tok_s", "whole_decode_tokens", "decode_s"),
-            ("live_B_tok_s", "live_B_tokens", "live_B_seconds"),
             ("unaligned_decode_tok_s", "decode_tokens", "unaligned_decode_s"),
             ("accept_length", "decode_tokens", "active_row_cycles"),
             ("emit_per_row", "decode_tokens", "active_row_cycles"),
@@ -394,7 +412,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
         "",
         (
             "每个方法点覆盖全部原题和轮次。此处只列完整方法点的 full 数据，CSV 另列尾批、耗时与计数。"
-            "活跃吞吐仅统计全部行同时解码时段。接受长度按 decode_tokens / active_row_cycles 计算，"
+            "活跃吞吐仅统计全部行同时解码时段。没有共同解码时段时，活跃时长与计数均为零，吞吐在 CSV 留空，表中以 — 表示。接受长度按 decode_tokens / active_row_cycles 计算，"
             "与 emit_per_row 一致。LoopSpec 可能推进但不提交 token，长度可小于 1。"
         ),
         "",
@@ -410,7 +428,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
                 r["host"] + " · " + r["uuid"][4:12],
                 r["samples"],
                 *(
-                    f"{float(r[k]):.2f}"
+                    f"{float(r[k]):.2f}" if r[k] else "—"
                     for k in ("whole_decode_tok_s", "live_B_tok_s", "accept_length")
                 ),
                 pct,

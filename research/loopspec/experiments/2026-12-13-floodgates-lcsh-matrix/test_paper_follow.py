@@ -49,6 +49,28 @@ def example():
 
 
 class TestFeed(unittest.TestCase):
+    def test_empty_live_interval_only_for_zero_over_zero(self):
+        def check(seconds, tokens, rate):
+            return p.check_live_interval(
+                dict(live_B_seconds=seconds, live_B_tokens=tokens, live_B_tok_s=rate)
+            )
+
+        check("0.0", "0", "")
+        check("0.5", "5", "10")
+        check("0.5", "0", "0.0")
+        for values in (
+            ("0.0", "1", ""),
+            ("0.0", "0", "0"),
+            ("1", "0", ""),
+            ("1", "2", "3"),
+            ("", "0", ""),
+            ("0", "", ""),
+            ("inf", "0", "0"),
+            ("-1", "0", "0"),
+        ):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                check(*values)
+
     def test_checks(self):
         frame = example()
         info, files, _ = p.unpack(frame)
