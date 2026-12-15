@@ -1971,3 +1971,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `46e99f27043f753d872c108fe3cbe6c78d9a8a84ffee9f45e08a528733288a6b`，summary.csv `80da60ebc0d2179470b8110eb76ee1c171bc87f05ccb9eb3476f6815871c6fa1`，completed-methods.csv `feb738a986539a34426e113e75a0558e2ddb3c82bfa4c75999728d9e61d501ea`。
 
 - 12 月 15 日 12:55 A10 GPU-28724466 新增 Ouro-1.4B-Thinking MATH-500 B=4 Greedy 补测。同卡 AR 346.07 tok/s，Pure DFlash2 585.50 tok/s（1.69×，接受长度 2.92），LCSH 836.24 tok/s（2.42×，接受长度 3.72）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 34/60 个补测点，含独立尾批共 50 行，NFS 补测 summary.csv SHA256 `139a7aeab9f603d1881b22821b496b6e2c79e0fda9c0ad48ced828b1abfe5914`，base-eligibility.csv SHA256 `42475150d94ec96fbd792df4f5b7a027878a9afe931b904999c3110e2d72ad33`。
+
+### Stage 2 主表快照，12 月 15 日 12:56:13 北京时间
+
+- 已完成 40/120 组，35 组执行中或等待原卡，3 组处于中断状态，42 组待领取。共 247/660 个完整方法点，包含结算组的 212 个，另有 27 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3431 次，竞争告警 2381 次，自动恢复 2050 次。A10 绑定 44 组，结算 34 组，累计派发 97 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `b637164501ddd820330c5868ef833b811131bc18fdeca2cd6e31509e5ce94590`，summary.csv `80da60ebc0d2179470b8110eb76ee1c171bc87f05ccb9eb3476f6815871c6fa1`，completed-methods.csv `9f747caf86567a28edd9b8dcbe8c8c537ed75c92d699ad0b6dc3cea7c281fc5b`。
