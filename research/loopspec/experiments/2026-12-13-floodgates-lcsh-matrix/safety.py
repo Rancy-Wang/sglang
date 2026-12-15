@@ -161,6 +161,14 @@ def fast_env(uuid):
         HF_HUB_OFFLINE="1",
         TRANSFORMERS_OFFLINE="1",
     )
+    if HOST == "a10":
+        if uuid not in A10_CARDS:
+            raise RuntimeError("Unapproved A10 GPU")
+        tools = ROOT.parent / "tp2-20261106/environment/venv/bin"
+        env["PATH"] = os.pathsep.join(
+            (str(Path(sys.executable).parent), str(tools), env["PATH"])
+        )
+        env["TRITON_CACHE_DIR"] = str(ROOT / "triton" / HOST)
     for key in (
         "DET",
         "SHARE",

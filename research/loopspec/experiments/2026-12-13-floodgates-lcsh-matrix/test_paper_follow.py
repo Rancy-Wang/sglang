@@ -36,7 +36,7 @@ def example():
             "pmon": 49,
             "idle": 0,
         }
-        for h in ("a12", "a13")
+        for h in p.PAPER_HOSTS
     }
     survey = {"time": 50, "hosts": hosts}
     packed = zlib.compress(json.dumps({"info": info, "files": old}).encode())
@@ -53,6 +53,11 @@ class TestFeed(unittest.TestCase):
         frame = example()
         info, files, _ = p.unpack(frame)
         p.verify(info, files, files)
+        if any(row["host"] == "a10" for row in p.parse(files[p.MATRIX])):
+            incomplete = copy.deepcopy(frame)
+            del incomplete["survey"]["hosts"]["a10"]
+            with self.assertRaises(ValueError):
+                p.unpack(incomplete)
         with (
             patch("sys.stdin", io.StringIO(json.dumps(frame) + "\n")),
             patch("paper_follow.publish") as fn,

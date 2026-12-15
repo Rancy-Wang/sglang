@@ -10,6 +10,17 @@ from watch_claims import A10_CARDS, approved_device
 
 
 class A10(unittest.TestCase):
+    def test_compiler_environment(self):
+        with patch.object(safety, "HOST", "a10"):
+            env = safety.fast_env(A10_CARDS[0])
+            self.assertEqual(env["CUDA_VISIBLE_DEVICES"], A10_CARDS[0])
+            self.assertTrue(
+                env["PATH"].split(":")[1].endswith("tp2-20261106/environment/venv/bin")
+            )
+            self.assertTrue(env["TRITON_CACHE_DIR"].endswith("/triton/a10"))
+            with self.assertRaises(RuntimeError):
+                safety.fast_env("GPU-other")
+
     def test_local_proof_only(self):
         devices = {
             u: {"index": i} for i, u in enumerate([*A10_CARDS, "x", "y", "z", "w"])

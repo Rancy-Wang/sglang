@@ -855,3 +855,25 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，29 组执行中或等待原卡，1 组处于中断状态，84 组待领取。共 68/660 个完整方法点，包含结算组的 42 个，另有 20 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 2047 次，竞争告警 1954 次，自动恢复 1615 次。A10 绑定 5 组，结算 0 组，累计派发 5 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `992770b9a5328bbca0478b48e2c3ecadd0a082b79d29385860d1ed3524723e96`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `6b787dc4d5db6cd0d9ddaaad70c838147748a6aae350955dfce975ad282079b4`。
+
+- 23/10 提交 62d972b247c5378a5add92a270218c52141ee2f0，本地 38 项单测、ruff、compileall、Git 核验与 push、运维树 pull --ff-only、A10 三项单测及门禁一致性均 exit 0。A10 独立控制器 2245274，watch_claims 2246216，reap_detokenizer 2246233，paper_rearm 2246261，paper_release 2246274，pmon 2246283。09:22:22 同时领取四个 AIME25 B=1 组，0、3 号卡为 Ouro-1.4B Greedy 和 Sampling，1 号 Huginn Greedy，2 号 Raven Greedy。另四卡未入调度。A12/A13 原控制和保护进程持续运行。原双机快照进程遇到 A10 绑定拒绝，三机只读复测保留 6 组、68 点、88 行、42 结算行后，只换本任务 CPU 汇总进程 213666 和发送端 293736，旧接收端因切流退出 1。三机汇总 PID 2226609，新发布 05043feb8。A10 两个 Ouro 及 Huginn 均解码；Raven 首次启动因 PATH 无 ninja 退出，独立记录。
+
+## Stage 2 运维第 24 轮（24/10，本窗口不限轮）
+
+1. 目的。修复 A10 启动环境缺失 ninja 导致 Raven RoPE JIT 无法运行。
+2. 步骤。沿用 A12/A13 现场核实的两个虚拟环境 bin 搜索顺序及按主机分开的 Triton 缓存，保持 CUDA_HOME、动态库和推理参数。
+3. 范围。仅实验 safety.py 的 A10 子进程环境与 test_paper_a10.py，原控制器和显卡进程不换。
+4. 标准。A10 子进程可执行原 ninja，在同一 UUID 恢复 Raven，不覆盖已生成数据。
+5. 风险。防误用系统 Python、重复重试及串卡，仅通过 --retry 恢复已核验的失败，不安装软件。
+6. 验证。ruff、compileall、全组运维单测、git diff、push/pull，A10 fast_env 下检查 ninja 位置和版本，核实重试凭证、服务日志和设备号。
+
+- 24/10 未上线。ruff、compileall exit 0，39 项测试中 38 项通过，test_paper_follow 因新增 A10 绑定后样例仍为双机被 missing host 拒绝，unittest exit 1。实际三机快照已通过。Raven Sampling 同样缺少 ninja，保留两次记录。
+
+## Stage 2 运维第 25 轮（25/10，本窗口不限轮）
+
+1. 目的。让发布测试覆盖真实三机状态。
+2. 步骤。由三个受支持的主机构造测试样例，补充有 A10 绑定却缺失 A10 采样的拒绝断言。
+3. 范围。仅 test_paper_follow.py，带上第 24 轮的 A10 环境与测试。
+4. 标准。39 项全过，覆盖缺 host、错卡、旧证据拒绝。
+5. 风险。不得改变实际验证逻辑，不丢弃既有绑定。
+6. 验证。复跑 24/10 命令，核验正式目录和 A10 原卡恢复。
