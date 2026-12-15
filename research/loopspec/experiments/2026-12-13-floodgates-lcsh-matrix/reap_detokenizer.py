@@ -22,7 +22,7 @@ from watch_claims import (
 )
 
 
-def released(proc, log, group, job):
+def released(proc, log, group, job, *, failed_start=False):
     """An old launch.json may have been superseded by a new retry.
 
     Require the exact server PGID and log from a proven sibling scheduler
@@ -92,6 +92,34 @@ def released(proc, log, group, job):
         ):
             return False
         proof = (uuid, group, str(log), str(launch), bench["pid"], receipt["end"])
+        if failed_start:
+            # Scheduler exited by itself after losing its server parent.
+            # A single launch and a single, CPU-only survivor must remain.
+            members = subprocess.check_output(
+                ["ps", "-e", "-o", "pid=,pgid="], text=True, timeout=5
+            )
+            peers = [
+                s.split()[0] for s in members.splitlines() if s.split()[1] == str(group)
+            ]
+            source = Path(bench["log"])
+            payload = log.read_text(errors="replace")
+            return (
+                peers == [proc.name]
+                and source
+                == launch.with_name(launch.name.replace(".launch.json", ".log"))
+                and source.read_text(errors="replace")
+                .rstrip()
+                .endswith("KeyboardInterrupt")
+                and "Scheduler hit an exception: Traceback" in payload
+                and "parent_process.send_signal(signal.SIGQUIT)" in payload
+                and payload.rstrip().endswith("psutil.AccessDenied: (pid=1)")
+                and [
+                    f
+                    for f in log.parent.glob("server-*.log")
+                    if bench["start"] <= int(f.stem[7:]) / 1e9 <= event["time"]
+                ]
+                == [log]
+            )
         for row in lines:
             parts = row.split(maxsplit=4)
             if (
@@ -133,7 +161,7 @@ def matches(proc, log, *, group, session, uid, historical=False):
             job["stage"] == "main"
             and job["host"] == HOST
             and job["env"]["sha"] == SHA
-            and released(proc, log, group, job)
+            and released(proc, log, group, job, failed_start=historical == "startup")
         )
     launch = read(log.parent / "launch.json")
     if (
@@ -235,11 +263,13 @@ def sweep(execute, historical=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--execute", action="store_true")
-    parser.add_argument("--released-only", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--released-only", action="store_true")
+    group.add_argument("--failed-start-only", action="store_true")
     args = parser.parse_args()
     assert HOST in PAPER_HOSTS and read(PAPER / "approval.json")["env"]["sha"] == SHA
     while (PAPER / ("watch-" + HOST)).is_dir():
-        sweep(args.execute, args.released_only)
+        sweep(args.execute, "startup" if args.failed_start_only else args.released_only)
         if not args.execute:
             break
         time.sleep(10)

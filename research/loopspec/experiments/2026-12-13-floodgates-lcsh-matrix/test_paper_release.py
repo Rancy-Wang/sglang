@@ -79,6 +79,56 @@ class Release(unittest.TestCase):
             f'File "{r.HERE}/bench.py", line 416, in server\nKeyboardInterrupt\n'
         )
 
+    def test_only_owned_child_of_this_lease(self):
+        from prompts import ROOT
+
+        with (
+            patch.dict(r.os.environ, {"LOOPSPEC_QUICK": "1"}),
+            patch.object(r, "HOST", "a13"),
+        ):
+            lock = r.PAPER / "locks" / self.folder.name / "owner.json"
+            lock.parent.mkdir(parents=True)
+            for p in (
+                self.folder / "binding.json",
+                self.d.parent / "job.json",
+                self.d / "launch.json",
+                self.d / "10.launch.json",
+                self.d / "10.exit.json",
+            ):
+                self.write(p, dict(r.read(p), host="a13"))
+
+            def owner(pid, start):
+                self.write(lock, dict(pid=pid, start=start))
+
+            def check():
+                return r.adopted_child(55, self.folder, self.uuid)
+
+            env = f"SGLANG_CACHE_DIR={ROOT}/cache/a13/{self.uuid}".encode()
+            (self.proc / "environ").write_bytes(env)
+            me = r.os.getpid()
+            owner(me, 0.5)
+            self.assertIsNone(check())
+            (self.proc / "stat").write_text(f"55 (sglang::schedul) S {me} 22 22")
+            self.assertTrue(check())
+            owner(me + 1, 0.5)
+            self.assertIsNone(check())
+            owner(me, 1.5)
+            self.assertIsNone(check())
+            owner(me, 0.5)
+            (self.proc / "cmdline").write_bytes(b"train\0")
+            self.assertIsNone(check())
+            (self.proc / "cmdline").write_bytes(b"sglang::detokenizer\0")
+            self.assertTrue(check())
+            (self.proc / "environ").write_bytes(
+                env + b"\0CUDA_VISIBLE_DEVICES=GPU-another"
+            )
+            self.assertIsNone(check())
+            (self.proc / "environ").write_bytes(env)
+            self.write(
+                self.d / "10.launch.yield.json", dict(bench=11, time=3, other=[])
+            )
+            self.assertIsNone(check())
+
     @staticmethod
     def write(path, obj):
         path.write_text(json.dumps(obj))

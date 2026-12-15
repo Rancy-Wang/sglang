@@ -389,6 +389,8 @@ def launch(base, env, plan, uuid, quick=False):
                 if not group or not eligible(base, item, uuid):
                     continue
                 if quick:
+                    from paper_release import adopt_descendants, finish_attempt
+
                     if (
                         HOST != "a13"
                         or not guards_live(base)
@@ -397,6 +399,7 @@ def launch(base, env, plan, uuid, quick=False):
                         or (base / "quick" / "pause").exists()
                     ):
                         return
+                    adopted = adopt_descendants()
                     save(
                         base / "quick" / (uuid + ".json"),
                         {"group": name, "uuid": uuid, "time": time.time()},
@@ -414,6 +417,8 @@ def launch(base, env, plan, uuid, quick=False):
                                 aggregate(env)
                     print("group complete", name, len(result["issues"]), flush=True)
                 except Exception:
+                    if quick and adopted:
+                        finish_attempt(folder, uuid)
                     save(
                         folder / "failed.json",
                         dict(

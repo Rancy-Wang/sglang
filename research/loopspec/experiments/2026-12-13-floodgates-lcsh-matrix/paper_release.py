@@ -25,7 +25,7 @@ from watch_claims import (
 )
 
 
-def evidence(log, group):
+def evidence(log, group, *, owner=None):
     root = guard_directory(PAPER)
     if not log.is_relative_to(root) or log.resolve(strict=True) != log:
         return None
@@ -38,13 +38,16 @@ def evidence(log, group):
     ):
         return None
     folder, sub, d = log.parents[2], log.parents[1], log.parent
-    if any(
-        p.exists()
-        for p in (
-            root / "locks" / folder.name,
-            folder / "result.json",
-            d / "done.json",
-        )
+    lock = root / "locks" / folder.name
+    if (folder / "result.json").exists() or (d / "done.json").exists():
+        return None
+    if owner is None and lock.exists():
+        return None
+    if owner is not None and (
+        folder != owner
+        or HOST != "a13"
+        or os.environ.get("LOOPSPEC_QUICK") != "1"
+        or read(lock / "owner.json")["pid"] != os.getpid()
     ):
         return None
     binding = read(folder / "binding.json")
@@ -88,6 +91,7 @@ def evidence(log, group):
         bench["cmd"] != [sys.executable, str(HERE / "bench.py"), str(sub), d.name]
         or bench["host"] != HOST
         or bench["uuid"] != uuid
+        or (owner is not None and read(lock / "owner.json")["start"] > bench["start"])
         or bench["log"] != str(trace)
         or event["bench"] != bench["pid"]
         or not event["other"]
@@ -96,7 +100,7 @@ def evidence(log, group):
         <= start
         <= event["time"]
         <= result["end"]
-        < time.time() - 6
+        < time.time() - (6 if owner is None else 0)
         or result["exit"] not in (-2, 1)
         or result != {**bench, "exit": result["exit"], "end": result["end"]}
     ):
@@ -107,6 +111,94 @@ def evidence(log, group):
     ):
         return None
     return uuid, group, str(log), str(notice), bench["pid"], result["end"]
+
+
+def adopt_descendants():
+    """Only the per-UUID worker adopts children orphaned by its own server."""
+    import ctypes
+
+    if (
+        HOST != "a13"
+        or os.environ.get("LOOPSPEC_QUICK") != "1"
+        or sys.platform != "linux"
+    ):
+        return False
+    # PR_SET_CHILD_SUBREAPER is scoped to the calling process, not inherited.
+    ok = ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
+    print("subreaper", os.getpid(), ok, flush=True)
+    return ok
+
+
+def adopted_child(pid, folder, uuid):
+    from prompts import ROOT
+
+    proc = PROC / str(pid)
+    group = os.getpgid(pid)
+    if (
+        pid <= 1
+        or group <= 1
+        or os.getsid(pid) != group
+        or (PROC / str(group)).exists()
+        or proc.stat().st_uid != os.getuid()
+        or (proc / "stat").read_text().rsplit(")", 1)[1].split()[1] != str(os.getpid())
+        or (proc / "exe").resolve() != Path(sys.executable).resolve()
+        or (proc / "cwd").resolve() != REPO
+    ):
+        return None
+    cmd = argv(proc)
+    if cmd not in (["sglang::scheduler"], ["sglang::detokenizer"]) and not (
+        len(cmd) >= 3
+        and cmd[:2] == [sys.executable, "-c"]
+        and cmd[2].startswith(
+            "from multiprocessing.spawn import spawn_main; spawn_main("
+        )
+    ):
+        return None
+    log = (proc / "fd/1").resolve(strict=True)
+    if (
+        not log.is_relative_to(folder)
+        or (proc / "fd/2").resolve(strict=True) != log
+        or not all(os.path.samefile(proc / f"fd/{i}", log) for i in (1, 2))
+    ):
+        return None
+    env = (proc / "environ").read_bytes().split(b"\0")
+    if f"SGLANG_CACHE_DIR={ROOT}/cache/a13/{uuid}".encode() not in env or any(
+        v.startswith(b"CUDA_VISIBLE_DEVICES=")
+        and v != f"CUDA_VISIBLE_DEVICES={uuid}".encode()
+        for v in env
+    ):
+        return None
+    proof = evidence(log, group, owner=folder)
+    return proof if proof and proof[0] == uuid else None
+
+
+def finish_attempt(folder, uuid):
+    """The benchmark has exited. Never signal a process outside this attempt."""
+    try:
+        me = str(os.getpid())
+        children = (PROC / me / "task" / me / "children").read_text().split()
+    except OSError:
+        return
+    for child in children:
+        pid = int(child)
+        try:
+            # waitpid rejects non-children even if a PID was reused.
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                continue
+            fd = os.pidfd_open(pid)
+            try:
+                proof = adopted_child(pid, folder, uuid)
+                if (
+                    proof
+                    and adopted_child(pid, folder, uuid) == proof
+                    and not os.waitpid(pid, os.WNOHANG)[0]
+                ):
+                    signal.pidfd_send_signal(fd, signal.SIGTERM)
+                    print("returned interrupted service child", pid, proof, flush=True)
+            finally:
+                os.close(fd)
+        except (OSError, KeyError, IndexError, ValueError, TypeError):
+            continue
 
 
 def orphan(pid):

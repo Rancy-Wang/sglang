@@ -82,6 +82,32 @@ class Orphan(unittest.TestCase):
             (proc / "environ").write_bytes(env + b"\0CUDA_VISIBLE_DEVICES=GPU-other")
             self.assertFalse(check())
             (proc / "environ").write_bytes(env)
+            source = log.parent / "1.log"
+            source.write_text("KeyboardInterrupt")
+            b["log"] = str(source)
+            save(launch, b)
+            save(log.parent / "1.exit.json", dict(b, exit=-2, end=5))
+            with patch.object(
+                r.subprocess, "check_output", return_value="99 101"
+            ) as peers:
+
+                def failed():
+                    return r.matches(
+                        proc,
+                        log,
+                        group=101,
+                        session=101,
+                        uid=os.getuid(),
+                        historical="startup",
+                    )
+
+                self.assertFalse(failed())
+                log.write_text(
+                    "Scheduler hit an exception: Traceback\nparent_process.send_signal(signal.SIGQUIT)\npsutil.AccessDenied: (pid=1)\n"
+                )
+                self.assertTrue(failed())
+                peers.return_value = "99 101\n100 101"
+                self.assertFalse(failed())
             save(log.parent / "1.exit.json", dict(b, exit=0, end=5))
             self.assertFalse(check())
 

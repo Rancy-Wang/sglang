@@ -1010,3 +1010,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 12/120 组，30 组执行中或等待原卡，1 组处于中断状态，77 组待领取。共 101/660 个完整方法点，包含结算组的 72 个，另有 22 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2194 次，竞争告警 2014 次，自动恢复 1676 次。A10 绑定 9 组，结算 6 组，累计派发 14 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `012d44cb3d98829b1aed420a0d8b55bd2fd15e5bc35621dd816cac9c6552667b`，summary.csv `93b03a891418c7d9907f79a82901332c56ac08d3349bedd8479eb043942e0cb9`，completed-methods.csv `a200d6796482520e4adbc8fdd95003383cabb8656a191bf1205a8c4c4baef455`。
+
+## Stage 2 运维第 30 轮（30/10，本窗口不限轮）
+
+1. 目的。消除 A13 高频让卡时，启动中的 SGLang 服务后代晚于 bench 结束、在新重试中丢失归属的窗口。发现两次 scheduler 自行报错退出，遗留 CPU detokenizer，无 release 发送记录。
+2. 步骤。只为新 A13 quick 派工子进程注册 Linux child subreaper，在本次组锁释放前回收已证明属于本次中断的直接子进程。原保护进程不动。对已存在的两例 CPU 进程另行检查原 server、bench、退出、竞争记录、日志文件描述符、专属 UUID 缓存与启动时间。
+3. 范围。仅 dispatch.py、paper_release.py、reap_detokenizer.py 及其测试和实验记录。无 SGLang 运行时改动。
+4. 标准。首次判空和组锁不变，后续竞争能回收本次迟到的启动进程，不再因旧启动占用阻碍同卡派发，未核明的一律跳过。
+5. 风险。PID 复用、非本次任务、新旧记录冲突。新派工只允许本进程已接管并有完整中断及服务归属的子进程，pidfd 双检。遗留 CPU 情形只处理核验到原组唯一启动记录、孤立进程和对应 scheduler 异常且无活跃 GPU 进程的 detokenizer，绝不对其他用户任务或进程组发信号。
+6. 验证。伪造不同 PID、UUID、启动时间、服务和无竞争情形单测。静态检查和完整原测试集，git push / 运维树 pull，核实 A13 新旧任务状态、PID 证据、退出记录及同卡重试。
