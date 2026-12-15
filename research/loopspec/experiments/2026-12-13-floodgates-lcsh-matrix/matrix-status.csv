@@ -61,7 +61,7 @@ Ouro-1.4B-Thinking,MT-Bench,1,greedy,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost|
 Ouro-1.4B-Thinking,MT-Bench,1,sampling,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,complete,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,v1 1 epoch 13961 steps sha256=b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2
 Huginn-3.5B,GSM8K,1,greedy,1319,1319,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,GSM8K,1,sampling,1319,1319,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
-Huginn-3.5B,MATH-500,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,out of scope
+Huginn-3.5B,MATH-500,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,out of scope
 Huginn-3.5B,MATH-500,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,out of scope
 Huginn-3.5B,MATH-500,2,greedy,500,250,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,out of scope
 Huginn-3.5B,MATH-500,2,sampling,500,250,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,out of scope
