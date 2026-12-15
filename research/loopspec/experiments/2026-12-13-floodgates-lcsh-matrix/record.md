@@ -1649,3 +1649,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c3f16c6c729ba6a795802ad43b2ba6fdad5515f73b9ed98062f8db81de4d948f`，summary.csv `04596009d0a9a47e257315ac21a29b8f405f8102421c3ece26df69088c9b1f60`，completed-methods.csv `8b2fef2a8cd0be9c62bd54198e262c717e72b754860c523379c7097ce86a70d7`。
 
 - 12 月 15 日 11:53 A10 GPU-70c9272b 新增 Ouro-1.4B-Thinking MATH-500 B=8 Sampling 补测。原 AR 635.37 tok/s，Pure DFlash2 830.47 tok/s（1.31×，接受长度 2.68），LCSH 991.37 tok/s（1.56×，接受长度 3.60）。另列的 4 条尾批 LCSH 整批 88.23 tok/s（0.26×），活跃行 579.59 tok/s，服务日志显示前两条在 03:52:43–44 UTC 完成，末两条在 03:52:48 完成，保留慢样本。主表和补测文件同一时间写入，发布器检测到其他汇总文件后按保护规则退出，三份主表 CSV 哈希逐份与 11:54:06 的记录一致，一并提交。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 24/60 个补测点，含独立尾批共 40 行，NFS 补测 summary.csv SHA256 `0023b3e68fc407280505ba467039ba36a05dbd71ee0ac1c799fc150cf4e9798c`，base-eligibility.csv SHA256 `a67cbe9117618e02eb775749223611fda483f7e0dfcafce2ce1ef3006a0b30d6`。
+
+### Stage 2 主表快照，12 月 15 日 11:55:06 北京时间
+
+- 已完成 29/120 组，32 组执行中或等待原卡，0 组处于中断状态，59 组待领取。共 186/660 个完整方法点，包含结算组的 157 个，另有 22 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2934 次，竞争告警 2230 次，自动恢复 1898 次。A10 绑定 27 组，结算 23 组，累计派发 70 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `c3f16c6c729ba6a795802ad43b2ba6fdad5515f73b9ed98062f8db81de4d948f`，summary.csv `04596009d0a9a47e257315ac21a29b8f405f8102421c3ece26df69088c9b1f60`，completed-methods.csv `61a796bba56e42a94a85b2bb681765249a4d5007de39b41bdf27e6cf26cdda03`。
