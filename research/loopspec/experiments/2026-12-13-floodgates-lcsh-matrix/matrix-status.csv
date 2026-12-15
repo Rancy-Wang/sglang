@@ -99,7 +99,7 @@ Raven-Llama-3.2,MATH-500,4,greedy,500,125,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,q
 Raven-Llama-3.2,MATH-500,4,sampling,500,125,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,MATH-500,8,greedy,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,MATH-500,8,sampling,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
-Raven-Llama-3.2,MATH-500,16,greedy,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
+Raven-Llama-3.2,MATH-500,16,greedy,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,MATH-500,16,sampling,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,AIME25,1,greedy,30,30,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,AIME25,1,sampling,30,30,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
@@ -107,7 +107,7 @@ Raven-Llama-3.2,HumanEval,1,greedy,164,164,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,
 Raven-Llama-3.2,HumanEval,1,sampling,164,164,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,HumanEval,2,greedy,164,82,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,HumanEval,2,sampling,164,82,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
-Raven-Llama-3.2,HumanEval,4,greedy,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
+Raven-Llama-3.2,HumanEval,4,greedy,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
