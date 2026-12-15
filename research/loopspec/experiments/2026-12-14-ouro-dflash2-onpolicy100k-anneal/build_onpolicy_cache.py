@@ -67,9 +67,10 @@ def load_shards(shards_dir: Path) -> list[dict]:
         raise FileNotFoundError(f'No shard_*.jsonl under {shards_dir}')
     rows = []
     for f in files:
-        for line in f.read_text().splitlines():
-            if line.strip():
-                rows.append(json.loads(line))
+        with f.open(encoding='utf-8') as handle:
+            for line in handle:
+                if line.strip():
+                    rows.append(json.loads(line))
     # Deduplicate by prompt_id and sort deterministically.
     by_id = {r['prompt_id']: r for r in rows}
     return [by_id[k] for k in sorted(by_id)]

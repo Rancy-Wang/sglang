@@ -139,11 +139,12 @@ def load_eval_texts() -> dict[str, list[str]]:
         texts = []
         for f in files:
             if f.suffix == '.jsonl':
-                for line in f.read_text().splitlines():
-                    if not line.strip():
-                        continue
-                    val = json.loads(line)[key]
-                    texts.extend(val if isinstance(val, list) else [val])
+                with f.open(encoding='utf-8') as handle:
+                    for line in handle:
+                        if not line.strip():
+                            continue
+                        val = json.loads(line)[key]
+                        texts.extend(val if isinstance(val, list) else [val])
             else:
                 texts.extend(pq.read_table(f, columns=[key]).column(key).to_pylist())
         expected_texts = expected * 2 if name == 'MT-Bench' else expected

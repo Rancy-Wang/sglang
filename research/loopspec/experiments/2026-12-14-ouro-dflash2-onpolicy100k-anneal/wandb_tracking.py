@@ -137,10 +137,13 @@ class Tracker:
             assert folder.is_relative_to(ROOT)
             path = folder / 'training.jsonl'
             if path.exists():
-                for line in path.read_text().splitlines():
-                    row = json.loads(line)
-                    if row['step'] <= through:
-                        events.setdefault(row['step'], {}).update(train_metrics(row, train_rows))
+                with path.open(encoding='utf-8') as handle:
+                    for line in handle:
+                        if not line.strip():
+                            continue
+                        row = json.loads(line)
+                        if row['step'] <= through:
+                            events.setdefault(row['step'], {}).update(train_metrics(row, train_rows))
             for path in folder.glob('validation-step-*.json'):
                 report = json.loads(path.read_text())
                 if report['step'] <= through:

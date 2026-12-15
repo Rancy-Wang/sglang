@@ -48,4 +48,11 @@
 - 轮次：2/10
 - 修改前证据与假设：`Ouro-1.4B` Epoch 1 已于 `A10+A11` 完成并正式导出；`A11` GPUs `0–7` 全部释放（仅剩 `ruoxi07` 常驻 `retriever.py` 占 `2.1–2.4 GiB / 0%`），`A10` GPUs `0–3` 空闲（`0 MiB / 0%`）。
 - 具体修改：`run_gen.sh`、`run_train.sh` 与 `eval_compare.py` 放开 `A11` 全 8 卡（0–7）的 `retriever.py` 白名单限制（仍严拒一切外部进程）；并复制 `Ouro-1.4B` `step-0013961` 种子副本。
-- 验证结论：待运行 Gate 0 冒烟并启动双模型 10 万条 `<think>` 并行生成。
+- 验证结论：`abaf535fa` 远端同步并完成 `1.4B` `step-0013961` 复制校验（`model_file_sha256=16f41eb8c74b204c3810a73c67f96b3ef2c0bc42c8491bcd03fca8924ecc7185`）；Gate 0 启动时 `str.splitlines()` 将 JSON 字符串内 `\u2028/\u2029` 误拆行导致 `JSONDecodeError`（exit 1）。
+
+---
+
+- 轮次：3/10
+- 修改前证据与假设：Gate 0 报错 `json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 196`，原因系 `read_text().splitlines()` 对 Unicode 行分隔符拆行。
+- 具体修改：将 `generate_onpolicy.py`、`build_onpolicy_cache.py`、`prepare_prompts.py`、`eval_compare.py`、`wandb_tracking.py` 中所有 JSONL 读取改为按 `\n` 逐行流式读取（`with path.open(encoding='utf-8')`）。
+- 验证结论：待运行本地测试、同步后重启双模型 Gate 0 冒烟。

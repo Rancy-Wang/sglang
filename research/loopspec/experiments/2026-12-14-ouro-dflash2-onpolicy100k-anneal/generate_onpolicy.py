@@ -88,16 +88,18 @@ def worker_shard(
     resume: bool,
 ):
     spec = get_spec(model_key)
-    all_rows = [json.loads(line) for line in input_path.read_text().splitlines() if line.strip()]
+    with input_path.open(encoding='utf-8') as handle:
+        all_rows = [json.loads(line) for line in handle if line.strip()]
     if limit is not None:
         all_rows = all_rows[:limit]
     rows = [r for idx, r in enumerate(all_rows) if idx % num_shards == shard_id]
 
     done_ids = set()
     if resume and output_path.exists():
-        for line in output_path.read_text().splitlines():
-            if line.strip():
-                done_ids.add(json.loads(line)['prompt_id'])
+        with output_path.open(encoding='utf-8') as handle:
+            for line in handle:
+                if line.strip():
+                    done_ids.add(json.loads(line)['prompt_id'])
         rows = [r for r in rows if r['prompt_id'] not in done_ids]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
