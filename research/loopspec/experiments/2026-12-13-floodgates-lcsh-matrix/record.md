@@ -1437,3 +1437,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 23/120 组，32 组执行中或等待原卡，0 组处于中断状态，65 组待领取。共 160/660 个完整方法点，包含结算组的 127 个，另有 20 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2617 次，竞争告警 2137 次，自动恢复 1803 次。A10 绑定 21 组，结算 17 组，累计派发 54 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `a62727a812ce82aa51e446623cbb06804d0cddca3f3dcb7e1b123264312f74bc`，summary.csv `a8696f8f3edd444f3cf39c49446e0d975879e1ba4618ad70267e6726e9b8d448`，completed-methods.csv `178761ce8e0ffd7df85fc5e32819384f204ff8091b1731f60387991958a874f1`。
+
+- 12 月 15 日 11:14 A10 GPU-28724466 新增 Ouro-1.4B-Thinking HumanEval B=4 Greedy 补测。原 AR 342.75 tok/s，Pure DFlash2 546.76 tok/s（1.60×，接受长度 2.71），LCSH 807.07 tok/s（2.35×，接受长度 3.61）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 18/60 个补测点，含独立尾批共 30 行，NFS 补测 summary.csv SHA256 `b12db635ad215210aa84dbead155ab41b055d531523e4504122edb923f940992`，base-eligibility.csv SHA256 `3afe4b38bd6916d0fe49f98507f57e078172077977ab5cdbe773d3a61eade801`。
