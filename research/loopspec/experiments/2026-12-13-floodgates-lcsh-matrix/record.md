@@ -3179,3 +3179,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 4284 次，竞争告警 2613 次，自动恢复 2283 次。A10 绑定 84 组，结算 74 组，累计派发 194 次，竞争告警 40 次，自动恢复 36 次。
 - 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking GSM8K B=1 sampling（a10 · 70c9272b）最快 FG Fixed 320.39 tok/s，3.68×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `e5aab7e910af3c728af849827e0aff70c41a111d9dd411971b08f0d59c2a89af`，summary.csv `e2ef36c5d631868f4ab87536e1682488e43ba6a0788ec61d272c73e42f10e115`，completed-methods.csv `1421c2f229eb9333fc482aa36151ab4692b166602cfc57d8b25a465d77603f50`。
+
+### Stage 2 原卡接续验收，2026-12-15 23:21 北京时间
+
+- 三机沿用 `f4df24412d13df3fed18efb5ce4325cfb342a71f` 与首版权重，不复测已完成方法。Ouro-1.4B-Thinking 30 组现已全部绑定，A10 29 组、A13 1 组。原先 8 组缺项已新增 MATH-500、MBPP 的双模式与 GSM8K Sampling 共 5 个完整组。GSM8K Greedy 保持 A13 GPU-16632623，BBH Greedy / Sampling 分别保持 A10 GPU-28724466 和 GPU-70c9272b。CPU 审核脚本逐项复核 27 组、54 个 v1 方法点及 16 条尾批，原 22 组归档的 60 行逐字段相同，原始证据组合摘要仍为 `38c6c49b7cbe199b7cc15449c09c6062165049f3348a8e410d850fc73db05bbb`。验证退出 0。
+- 执行记录。MBPP Sampling 两个调度进程遇到同一原卡，只有取得租约的进程启动测量，两种 v1 方法各一次服务启动、各 500 条。16:27 GSM8K Sampling 原卡被外部占用，自动让卡并按原 UUID 接续，现 1,319 条全部完成。19:49 对 A13 Huginn HumanEval B=16 Sampling 的 `1797335107890768536.log` 核对原机、原卡、启动与退出 PID、竞争标记和 KeyboardInterrupt 后执行 dispatch.py main --retry，退出 0，保持原始中断证据。A10 两例 Raven B=16 Sampling LCS OOM 未重试。
+- 23:21 的主表同步提交 `822702ac00d7c634a34bddbba8ad02b83b0ddfc6`。NFS 三份 CSV 和 Git 的 SHA256 完全一致，主表 80/120 组、501/720 点。Ouro-1.4B 七方法的 27 个结算组中 FG Fixed、FG Cost、LCSH、LCS 分别最快 12、9、4、2 次。仅比较已结算组，不能外推到其余组。
