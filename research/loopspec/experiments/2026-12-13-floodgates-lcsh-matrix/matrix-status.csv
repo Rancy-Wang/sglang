@@ -25,7 +25,7 @@ Ouro-2.6B-Thinking,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-co
 Ouro-2.6B-Thinking,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02,checkpoint present
 Ouro-2.6B-Thinking,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
 Ouro-2.6B-Thinking,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,checkpoint present
-Ouro-2.6B-Thinking,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,failed,a13,GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906,checkpoint present
+Ouro-2.6B-Thinking,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906,checkpoint present
 Ouro-2.6B-Thinking,BBH,1,sampling,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-ed8ecaa8-e2c4-e1a2-f2ab-31ea2406b5f5,checkpoint present
 Ouro-2.6B-Thinking,MT-Bench,1,greedy,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,checkpoint present
 Ouro-2.6B-Thinking,MT-Bench,1,sampling,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-ed8ecaa8-e2c4-e1a2-f2ab-31ea2406b5f5,checkpoint present
@@ -82,7 +82,7 @@ Huginn-3.5B,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,run
 Huginn-3.5B,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,out of scope
 Huginn-3.5B,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,out of scope
 Huginn-3.5B,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,out of scope
-Huginn-3.5B,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,failed,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,out of scope
+Huginn-3.5B,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,out of scope
 Huginn-3.5B,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Huginn-3.5B,BBH,1,greedy,6511,6511,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
@@ -98,7 +98,7 @@ Raven-Llama-3.2,MATH-500,2,sampling,500,250,0,1,ar|loopspec|lcs|fg-fixed|fg-cost
 Raven-Llama-3.2,MATH-500,4,greedy,500,125,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,MATH-500,4,sampling,500,125,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,MATH-500,8,greedy,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
-Raven-Llama-3.2,MATH-500,8,sampling,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
+Raven-Llama-3.2,MATH-500,8,sampling,500,62,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
 Raven-Llama-3.2,MATH-500,16,greedy,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,MATH-500,16,sampling,500,31,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,failed,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
 Raven-Llama-3.2,AIME25,1,greedy,30,30,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
@@ -108,7 +108,7 @@ Raven-Llama-3.2,HumanEval,1,sampling,164,164,0,1,ar|loopspec|lcs|fg-fixed|fg-cos
 Raven-Llama-3.2,HumanEval,2,greedy,164,82,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,HumanEval,2,sampling,164,82,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,HumanEval,4,greedy,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
-Raven-Llama-3.2,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
+Raven-Llama-3.2,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
 Raven-Llama-3.2,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,out of scope
 Raven-Llama-3.2,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a13,GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906,out of scope
