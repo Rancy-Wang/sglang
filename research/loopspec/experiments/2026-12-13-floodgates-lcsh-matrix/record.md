@@ -1373,3 +1373,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 20/120 组，30 组执行中或等待原卡，1 组处于中断状态，69 组待领取。共 148/660 个完整方法点，包含结算组的 112 个，另有 22 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2535 次，竞争告警 2116 次，自动恢复 1780 次。A10 绑定 17 组，结算 14 组，累计派发 48 次，竞争告警 0 次，自动恢复 0 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2bb8fcf654d298426916dcab34681d36fd478ee526fb8c480eee3f0009d139d7`，summary.csv `8915665d0660e5d74e1f98e561b9ac4d98978827c15c6d880ffdb0e121ae7912`，completed-methods.csv `e1ba2eb7a9db3d02917d5083e1ca7df00241ccd1ae5bd1653c382e18b3be15c0`。
+
+- 12 月 15 日 11:02 A10 1.4B MATH-500 B16 两组补测完成。每组 31 个整批共 496 题，另有独立的 4 题尾批。LCSH 整批 Greedy 1.91×、Sampling 1.04×，后者低于同卡 Pure DFlash2 的 1.09×。A13 快速调度截至 11:02:59 共确认 119 次同卡认领，含重试，三个新组尚无正式输出。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 16/60 个补测点，含独立尾批共 28 行，NFS 补测 summary.csv SHA256 `ad3b548e76e2fbc9089aef99f91812f61456541e258c828784d3c5054a3b36d9`，base-eligibility.csv SHA256 `b94a106267f006652c3ba84742cb42b634ad87995dde119722e8a0a2d9cebd01`。
