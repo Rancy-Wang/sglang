@@ -2492,3 +2492,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。离线单测覆盖原始结果不变、锁占用、错设备、错误类型、原始计量漂移，ruff、compileall、Git 冻结 diff。通过 X5 检查三机原保护与 CPU 汇总，核对七项账本和两处 OOM，无真实失败则仅报告模拟覆盖。
 
 - 37/10 本地 55 项单测及 ruff、compileall、git diff --check、冻结运行时 diff 均退出 0。旧报表异常为只读复现，接续逻辑仅在隔离临时目录模拟成功，覆盖假栈、错卡、OOM、活跃组锁和重新归约差异。实际双标记组当前为 0。
+
+### Stage 2 主表快照，12 月 15 日 15:03:01 北京时间
+
+- 已完成 60/120 组，38 组执行中或等待原卡，2 组处于中断状态，20 组待领取。共 398/720 个完整方法点，包含结算组的 358 个，另有 25 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 46/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3943 次，竞争告警 2538 次，自动恢复 2212 次。A10 绑定 66 组，结算 54 组，累计派发 150 次，竞争告警 21 次，自动恢复 18 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `65808772b9feb53aabccac5b3b5fe01fd0364ff9ff229aa88313df4e6888544b`，summary.csv `58e29b3abec6fb071e24401cb3a2717b9cea175a20b49871b627a2d1b19b8e5b`，completed-methods.csv `ccc42a3cb2d05c8a666d1e31754f58cd2b3f7c570cf13f6b47ad98333342894b`。

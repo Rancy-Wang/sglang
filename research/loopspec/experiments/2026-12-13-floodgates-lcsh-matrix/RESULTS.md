@@ -6,17 +6,17 @@
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。维持 0.88，保留 OOM，不自动重试这两点。
 
-## 正式队列，12 月 15 日 14:59:13 北京时间
+## 正式队列，12 月 15 日 15:03:01 北京时间
 
-已完成 60/120 组，38 组执行中或等待原卡，2 组处于中断状态，20 组待领取。共 396/720 个完整方法点，包含结算组的 358 个，另有 25 个方法等待尾批。
+已完成 60/120 组，38 组执行中或等待原卡，2 组处于中断状态，20 组待领取。共 398/720 个完整方法点，包含结算组的 358 个，另有 25 个方法等待尾批。
 
 Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 46/60 点，均计入上述主表。
 
-[已结算主表](main-summary-f4df24412.csv) 共 469 行，[方法进度](completed-methods-f4df24412.csv) 共 532 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+[已结算主表](main-summary-f4df24412.csv) 共 469 行，[方法进度](completed-methods-f4df24412.csv) 共 534 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 15 日 14:59:24 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 15 日 15:03:05 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -317,6 +317,7 @@ Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH �
 |Ouro-1.4B-Thinking|MBPP|1|sampling|AR|a10 · 70c9272b|500|87.48|87.48|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MBPP|1|sampling|LoopSpec|a10 · 70c9272b|500|117.95|117.95|0.59|76.97|1.35|
 |Ouro-1.4B-Thinking|MBPP|1|sampling|LCS|a10 · 70c9272b|500|185.77|185.77|2.65|78.25|2.12|
+|Ouro-1.4B-Thinking|MBPP|1|sampling|FG Fixed|a10 · 70c9272b|500|204.89|204.89|3.04|25.86|2.34|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|AR|a10 · 28724466|160|88.53|88.53|1.00|—|1.00|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|LoopSpec|a10 · 28724466|160|142.37|142.37|0.57|75.01|1.61|
 |Ouro-1.4B-Thinking|MT-Bench|1|greedy|LCS|a10 · 28724466|160|200.60|200.60|2.45|58.08|2.27|
@@ -413,6 +414,7 @@ Ouro-1.4B-Thinking 七方法已结算 23/30 组，v1 的 Pure DFlash2 和 LCSH �
 |Huginn-3.5B|MT-Bench|1|sampling|FG Cost|a10 · e6c98e24|160|26.35|26.35|2.15|19.17|1.98|
 |Raven-Llama-3.2|MATH-500|1|greedy|AR|a10 · 7d4b6573|500|36.88|36.88|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|1|greedy|LoopSpec|a10 · 7d4b6573|500|127.76|127.76|0.21|97.81|3.46|
+|Raven-Llama-3.2|MATH-500|1|greedy|LCS|a10 · 7d4b6573|500|169.17|169.17|6.89|93.59|4.59|
 |Raven-Llama-3.2|MATH-500|2|greedy|AR|a10 · 7d4b6573|500|65.26|74.02|1.00|—|1.00|
 |Raven-Llama-3.2|MATH-500|2|greedy|LoopSpec|a10 · 7d4b6573|500|159.88|169.11|0.21|97.77|2.45|
 |Raven-Llama-3.2|MATH-500|4|greedy|AR|a10 · 7d4b6573|500|127.83|145.28|1.00|—|1.00|
