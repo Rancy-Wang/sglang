@@ -2039,3 +2039,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3499 次，竞争告警 2400 次，自动恢复 2069 次。A10 绑定 45 组，结算 36 组，累计派发 99 次，竞争告警 0 次，自动恢复 0 次。
 - 新结算组按同卡整批吞吐比较。Huginn-3.5B HumanEval B=2 greedy（a10 · 148b5edb）最快 LCS 80.53 tok/s，3.74×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `5f91619f7f98fb3011250ba80abd432e2316d077e9db51282ca3bf7e0cb5ac28`，summary.csv `ebe3624f1eb0a9293bcfbc404705ba93c517d9fde57d698fcdd6230522d96704`，completed-methods.csv `8fdd67bc7682ea1782935b3d6b09fe44bf7d16be7f64e698456d26b32d49e292`。
+
+### Stage 2 主表快照，12 月 15 日 13:07:30 北京时间
+
+- 已完成 42/120 组，34 组执行中或等待原卡，3 组处于中断状态，41 组待领取。共 260/660 个完整方法点，包含结算组的 222 个，另有 31 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3509 次，竞争告警 2402 次，自动恢复 2071 次。A10 绑定 45 组，结算 36 组，累计派发 100 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `bb445c6be655141b55da375f6f90b44d653e09947b6720765813ed2d348850a2`，summary.csv `ebe3624f1eb0a9293bcfbc404705ba93c517d9fde57d698fcdd6230522d96704`，completed-methods.csv `512210b121d2ab298a7d8a224e8908ebdf4854cee811dff8584cbe3d8ee702a6`。
