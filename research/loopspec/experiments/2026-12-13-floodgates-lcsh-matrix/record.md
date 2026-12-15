@@ -1814,3 +1814,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3194 次，竞争告警 2307 次，自动恢复 1975 次。A10 绑定 37 组，结算 28 组，累计派发 86 次，竞争告警 0 次，自动恢复 0 次。
 - 新结算组按同卡整批吞吐比较。Huginn-3.5B MATH-500 B=8 greedy（a10 · 148b5edb）最快 LCS 213.51 tok/s，2.23×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `0caa48839809aa908b41a06465b018f0742cac7210a4046e857f0b98d8e00e5a`，summary.csv `0bbe65b912e6f0b59396d7a2bd2b3dc14b1cd3e5098c0bf92a6fe6076e688a2e`，completed-methods.csv `7702add47436288fb06c19c86482e13faef24acff6c710c8357ff0c625f99c9b`。
+
+- 12 月 15 日 12:28 A10 GPU-28724466 新增 Ouro-1.4B-Thinking HumanEval B=2 Greedy 补测。同卡 AR 178.10 tok/s，Pure DFlash2 296.72 tok/s（1.67×，接受长度 2.71），LCSH 459.97 tok/s（2.58×，接受长度 3.62）。 补测按主机、UUID、输入哈希、样本数、提示长度、引擎提交复核原 AR 及每项加速比、接受长度和已发布的旧行。累计 30/60 个补测点，含独立尾批共 46 行，NFS 补测 summary.csv SHA256 `88673758a09f30aad6665aa45dae3443c111a7382086123a2a90993f8df1813d`，base-eligibility.csv SHA256 `b5754ab76c218f08f0aa84e9a3b6457c05435a2293cf8a4d043d7374e0b05e9e`。
