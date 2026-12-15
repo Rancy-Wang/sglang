@@ -833,3 +833,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 已完成 6/120 组，24 组执行中或等待原卡，1 组处于中断状态，89 组待领取。共 68/660 个完整方法点，包含结算组的 42 个，另有 20 个方法等待尾批。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1861 次，竞争告警 1784 次，自动恢复 1437 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `d4ecdbb1c1a3d4862a9fdf725a565c458cbd129215e3b5029f23dd33d139eb11`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `6b787dc4d5db6cd0d9ddaaad70c838147748a6aae350955dfce975ad282079b4`。
+
+### Stage 2 双机快照，12 月 15 日 08:38:32 北京时间
+
+- 已完成 6/120 组，25 组执行中或等待原卡，0 组处于中断状态，89 组待领取。共 68/660 个完整方法点，包含结算组的 42 个，另有 20 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 17 组，结算 0 组，累计派发 1972 次，竞争告警 1884 次，自动恢复 1540 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `2db11617952f1569a4345ac29964d3804f7b758f577c76165fc8168276d96123`，summary.csv `541420cab8465b7f82eb1c472067ede11efe4630f8fa7f038ffb76ea483dc936`，completed-methods.csv `6b787dc4d5db6cd0d9ddaaad70c838147748a6aae350955dfce975ad282079b4`。
