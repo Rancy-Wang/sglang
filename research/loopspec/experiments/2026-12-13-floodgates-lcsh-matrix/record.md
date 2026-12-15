@@ -930,3 +930,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 第 27 轮 `1a17d3ce4`。本地 ruff format、ruff check --isolated --select F,E9、compileall、九组 unittest（44 项）及 diff --check 均为 0。单测覆盖绑定不同 UUID 不启动、已结算不重复跑、复用 MT-Bench 二轮历史、原始结果摘要不变和保护缺失不启动。仅运维树 git pull --ff-only 成功，A10 补测保护进程 reap 2304807、release 2304827、guard 2304847 均通过命令行、账户及专用环境核验。
 - 09:40 北京时间更新补测资格，30 组账本中 A10 两组 AIME25 已 base_ready，HumanEval B16 两组等待尾批。当前四张 A10 均有主表分组在执行，0/3 号卡分别在当前原组结束后优先接对应 AIME25 补测。补测路径为正式目录下 `ouro14-dflash2-b0425e9305dc/`，独立计数，不重写 660 点主表。
+
+### Stage 2 主表快照，12 月 15 日 09:40:20 北京时间
+
+- 已完成 8/120 组，32 组执行中或等待原卡，2 组处于中断状态，78 组待领取。共 85/660 个完整方法点，包含结算组的 52 个，另有 28 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 2117 次，竞争告警 1991 次，自动恢复 1653 次。A10 绑定 8 组，结算 2 组，累计派发 8 次，竞争告警 0 次，自动恢复 0 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `84e1f98b5a9735d52077a86d0ef8cb67175aecebe8166b1f6ff3584cfa68a2de`，summary.csv `70276dcbf0d375c440699f6edd0055d7c5fa6740aaada28fb601c28e2a5200bf`，completed-methods.csv `6720cf6087799a735f7781baf40a2a587a72a915fe73f394e1d03956aa9d0a0b`。
