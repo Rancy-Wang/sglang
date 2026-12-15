@@ -92,7 +92,7 @@ Huginn-3.5B,MT-Bench,1,sampling,80,80,0,2,ar|loopspec|lcs|fg-fixed|fg-cost,compl
 Raven-Llama-3.2,GSM8K,1,greedy,1319,1319,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,GSM8K,1,sampling,1319,1319,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,queued,,,out of scope
 Raven-Llama-3.2,MATH-500,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
-Raven-Llama-3.2,MATH-500,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,running,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
+Raven-Llama-3.2,MATH-500,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
 Raven-Llama-3.2,MATH-500,2,greedy,500,250,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
 Raven-Llama-3.2,MATH-500,2,sampling,500,250,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,out of scope
 Raven-Llama-3.2,MATH-500,4,greedy,500,125,0,1,ar|loopspec|lcs|fg-fixed|fg-cost,complete,a10,GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd,out of scope
