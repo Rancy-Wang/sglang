@@ -1715,3 +1715,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。运行 ruff、compileall、unittest 的调度与保护套件，检查四项否决、未知 UUID、分区、过期监控、同卡续跑和报告。git diff f4df24412 -- python/sglang 必须为空。只向 loopspec-test 推送，运维目录 pull --ff-only，复核 X5 三机现场、冻结路径、nvidia-smi 和 pmon、首份 AR 和保护日志，再核查 NFS 及 Git 汇总。
 
 - 12:14 本地 `uvx --offline ruff format`、`ruff check --isolated --select F,E9`、`python3 -m compileall -q` 与 `python3 -m unittest test_paper_a10 test_dispatch test_paper_ouro14 test_paper_release test_paper_rearm test_paper_follow test_paper_progress test_watch_claims test_reap_detokenizer` 均退出 0，51 项通过。新测覆盖八 UUID 序号、两分区隔离、四种占用、缺 pmon 行、过期与缺失守护进程、两个派工记录的合并。运行时 diff 与 git diff --check 退出 0。
+
+### Stage 2 主表快照，12 月 15 日 12:15:10 北京时间
+
+- 已完成 31/120 组，31 组执行中或等待原卡，0 组处于中断状态，58 组待领取。共 198/660 个完整方法点，包含结算组的 167 个，另有 24 个方法等待尾批。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 20 组，结算 0 组，累计派发 3105 次，竞争告警 2277 次，自动恢复 1944 次。A10 绑定 28 组，结算 25 组，累计派发 78 次，竞争告警 0 次，自动恢复 0 次。
+- 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking MT-Bench B=1 sampling（a10 · 70c9272b）最快 FG Fixed 193.36 tok/s，2.22×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `bffc0c04066ec0902e508050aef41d4a6ff9a96e62b9f7926442a1e352a1a5ce`，summary.csv `996d7bbec8c645d81aad7a0806874d4be2be21bb23b7210017fceb59e51a973e`，completed-methods.csv `082d4d30230ed92df8cd71347042c805848e6336eb00fd283802d5a28d819eb6`。
