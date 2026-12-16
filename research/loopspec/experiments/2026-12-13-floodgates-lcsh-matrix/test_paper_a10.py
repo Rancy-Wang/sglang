@@ -122,6 +122,41 @@ class A10(unittest.TestCase):
             save(root / key(new) / "result.json", {})
             self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-a"), pending[1:])
 
+    def test_quick_pin_survives_v1_handoff(self):
+        from prompts import save
+
+        plan = jobs(True)
+        job = next(j for j in plan if dispatch.split_group(j))
+        name, uuid = key(job), "GPU-original"
+        with tempfile.TemporaryDirectory() as d, patch.object(dispatch, "HOST", "a13"):
+            root = Path(d)
+            source, extra = root / name, root / dispatch.SEGMENT / name
+            save(root / "quick" / (uuid + ".json"), dict(group=name, uuid=uuid))
+            save(source / "binding.json", dict(host="a13", uuid=uuid))
+            save(source / "result.json", {})
+            self.assertEqual(dispatch.fresh_plan(root, plan, uuid), [job])
+            save(extra / "full/dflash2/done.json", dict(ok=True))
+            self.assertEqual(dispatch.fresh_plan(root, plan, uuid), [job])
+            with patch.object(dispatch, "HOST", "a12"):
+                self.assertEqual(dispatch.fresh_plan(root, plan, uuid), [])
+            save(root / "quick/GPU-other.json", dict(group=name, uuid=uuid))
+            self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-other"), [])
+            for parent in (root, extra.parent):
+                with dispatch.lease(parent / "locks" / name):
+                    self.assertEqual(dispatch.fresh_plan(root, plan, uuid), [])
+            for marker in (
+                source / "failed.json",
+                extra / "failed.json",
+                extra.parent / "pause",
+            ):
+                save(marker, {})
+                self.assertEqual(dispatch.fresh_plan(root, plan, uuid), [])
+                marker.unlink()
+            save(extra / "result.json", {})
+            pending = dispatch.fresh_plan(root, plan, uuid)
+            self.assertTrue(pending)
+            self.assertNotIn(job, pending)
+
     def test_resume_bound_ouro14_only_after_complete_pin(self):
         import os
         from prompts import save

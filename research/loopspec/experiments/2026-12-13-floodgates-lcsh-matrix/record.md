@@ -4195,3 +4195,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 59/60 点，均计入上述主表。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 11 组，累计派发 4990 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `daf7fb105f44efd63d0b059e859865de1c1ec36704ce1e1980d3f6e3c6863a33`，summary.csv `8adab52fe7f7b0d690d340db636d1123d9925c490dc5c465711cf3cd63540f1f`，completed-methods.csv `69f7af5b5a5218f4a85efc287a1d94c27025f3ede2c292e6417c6b3e23a44935`。
+
+### Stage 2 运维 39/10，2026-12-16 19:02 北京时间，续接已完成前五项的快速队列
+
+1. 目的。GSM8K Greedy 在 A13 GPU-16632623 的五项源结果和 1,319 条 Pure DFlash2 已齐。18:39 Pure 退出 0，切换方法时原卡不再空闲。18:43 十秒接续与旧控制器同轮尝试，原卡锁只允许一方执行，18:47 同 UUID 开始恢复 2.6B BBH。快速派发把原五项 result.json 当作已结组，遗漏 v1 未完成的 LCSH。
+2. 步骤。让原有快速指向在七项尚未完成时继续走 eligible 和 needs_v1，已有的 launch、supplement 及 done 检查负责接续。沿用 10 秒保障和 2 秒双机采样，只在旧 A13 快速 CPU 父进程无子任务时更新，不中断任何在测组。
+3. 范围。仅本目录的 dispatch.py、test_paper_a10.py 和实验记录。封版运行时、正式绑定、审批、源数据、设备门槛与统计方法不变。沿用本窗口不限轮次的授权。
+4. 验收。原卡在仅有第五或第六项落盘时仍可选择未完组。第七项完成后不再派发。已完成的 Pure 不再启动。错卡、两类在用锁、暂停、失败均不能通过补测资格。
+5. 风险。快速与旧派发可能同时看到空卡，仍需新鲜的配对证据、原 UUID 互斥、pmon 和现场复检。当前 BBH 保持运行，不缩减方法或修改显存。Raven 两个 0.88 OOM 维持原标记。
+6. 验证。离线 ruff、compileall、原九模块 unittest、git diff --check 与冻结 python/sglang 差异检查。仅通过 loopspec-test push、共享运维树 pull --ff-only。在 A13 使用冻结树和原 venv 验证真实指向和只读候选、监督进程、证据及实际补测。
+
+- 39/10 本地验证。uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall、九模块 python3 -m unittest 共 57 项、git diff --check 和冻结 python/sglang 比较均退出 0。临时目录验证前五项和第六项完成时只返回原卡原组。第七项已结算时跳过，双锁、暂停、失败和跨机错卡均拒绝。未消耗 GPU 卡时。

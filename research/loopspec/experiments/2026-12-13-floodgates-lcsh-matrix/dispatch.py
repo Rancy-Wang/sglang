@@ -124,8 +124,11 @@ def fresh_plan(base, plan, uuid):
     if pin.is_file():
         name = read(pin)["group"]
         group = base / name
-        if (group / "binding.json").exists() and not (group / "result.json").exists():
-            return [j for j in plan if key(j) == name and eligible(base, j, uuid)]
+        if (group / "binding.json").is_file():
+            # The five-method source can finish before the pinned v1 segment.
+            pinned = [j for j in plan if key(j) == name]
+            if not pinned or not completed(base, pinned):
+                return [j for j in pinned if eligible(base, j, uuid)]
 
     def cost(j):
         (dataset,) = j["datasets"]
