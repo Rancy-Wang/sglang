@@ -4613,3 +4613,26 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
 - Ouro-2.6B-Thinking v2 LCSH 完成 0/30 组，0 组持有任务锁，20 组等待原卡，10 组等待原组结算，0 组失败。已单列 0/8 个尾批。独立快照 SHA256 为 `0a6a0fe6cf70999c7111703523d7d4e5e3e2928161fb99bf1fcf445b255f4e83`。
+
+### Stage 2 运维 42/10，2026-12-17 00:34 北京时间，处理最后一题之后的让卡
+
+- 41/10 现场发现。A13 GPU 7 在 00:32:15 完成 AIME25 B=1 Greedy 最后一题，00:32:19 外部任务进入。SIGINT 发生于 bench.server 的 proc.wait(timeout=90)，服务日志记载随后关闭，done.json 未落盘。30 份请求文件 sha256sum *-0-0.json | sha256sum 为 e6a3e7239446694673638d2f1d1c8c85a1258f04a278cc5d18a2d88fd7a0d22d。只读逐题校验与复算退出 0。常规断点逻辑会跳过已保存的请求，但为退出仍启动服务，会再次被抢占。BBH 已保存 7 题，仍属未完成。仅停止本轮确认的本机 publisher 复用客户端 51267，接收器按提前 EOF 退出 1，主连接、远端监控、原队列和数据均不受影响。
+1. 目的。对所有请求均已完成、仅关闭时中断的 v2 分批，核验留存证据后直接收尾，避免空启动。
+2. 步骤。仅在原主机、原版本锁内验证每份原始 HTTP 输出、请求序号、时间、版本、同卡绑定、退出及让卡凭据。保存独立收尾审计，原请求不改动。Git 将纯排队和持锁波动合并，NFS 仍每 20 秒检查并即时发布变化。
+3. 范围。paper_ouro26.py、paper_follow.py、对应测试及实验记录，不动运行时及旧队列。
+4. 标准。30 题有完整证据的 AIME25 复算一致且不重跑。7 题的 BBH 不能结算。新测量及状态异常立即触发 Git 推送。
+5. 风险。禁止把不完整请求、跨卡数据、未证实的中断或无关进程误判成收尾。沿用现有准入、独立锁、权重与同卡 AR 复核。
+6. 验证。ruff、compileall、unittest 覆盖真收尾、缺失与错配、异常退出和流量合并，git diff --check 及冻结比较。仅推送 loopspec-test，运维树快进，在 A13 重核时间、原始文件哈希、CSV 与 GPU 进程。
+
+- 42/10 本地 ruff 与 compileall 退出 0。unittest 78 项中 76 通过，1 跳过，1 错误，退出 1。test_shutdown_after_all_requests 的临时 job 缺 input_sha256，在写收尾凭据前触发 KeyError。未推送此候选。
+
+### Stage 2 运维 43/10，收尾测试输入契约
+
+1. 目的。补齐 42/10 的临时 job 对应的输入哈希。
+2. 步骤。对测试目录内的 cases.json 求摘要，按正式格式放入 job。
+3. 范围。仅 test_paper_ouro26.py 的测试样本及本记录。
+4. 标准。正向收尾凭据完整，缺题、错版、错卡和过早让卡仍拒绝。
+5. 风险。不省略真实摘要，不变更验证器、原始数据或现网进程。
+6. 验证。重跑 42/10 的完整本地测试，随后按原计划在 A13 核对实证。
+
+- 43/10 本地 ruff format --check、ruff check --isolated --select F,E9、compileall、uv run --offline --no-project --with torch python -m unittest（原 11 模块，78 项中 77 通过，1 项限远端）、git diff --check 与冻结差异均退出 0。正式数据变化与失败立即发送，仅等待原卡和持有租约之间的频繁切换至多约五分钟一次同步 Git。原始 NFS 进度保持 20 秒扫描。

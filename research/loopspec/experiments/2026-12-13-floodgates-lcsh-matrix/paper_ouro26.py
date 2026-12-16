@@ -8,6 +8,7 @@ import sys
 import time
 import traceback
 from collections import Counter
+from contextlib import nullcontext
 from pathlib import Path
 
 from campaign import HERE, bind, jobs, key, read
@@ -308,16 +309,133 @@ def compare(row, ar, v1):
     )
 
 
-def run_one(env, uuid, lease, ready):
+def shutdown_proof(directory, job, finished):
+    """Only an interruption in server teardown, strictly after the last output."""
+    for notice in directory.glob("*.launch.yield.json"):
+        name = notice.name.split(".")[0]
+        start = read(directory / (name + ".launch.json"))
+        event = read(notice)
+        if not start["start"] <= finished < event["time"]:
+            continue
+        exit_info = read(directory / (name + ".exit.json"))
+        log = directory / (name + ".log")
+        trace = log.read_text(errors="replace").rstrip()
+        if (
+            exit_info["exit"] not in (-2, 1)
+            or not event["other"]
+            or exit_info
+            != {**start, "exit": exit_info["exit"], "end": exit_info["end"]}
+            or start["pid"] != event["bench"]
+            or event["time"] > exit_info["end"]
+            or start["log"] != str(log)
+            or (start["host"], start["uuid"]) != (HOST, job["uuid"])
+            or start["cmd"]
+            != [sys.executable, str(HERE / "bench.py"), str(directory.parent), METHOD]
+            or not trace.endswith("KeyboardInterrupt")
+            or "in server\n    proc.wait(timeout=90)" not in trace
+        ):
+            continue
+        for server in directory.glob("server-*.log"):
+            ts = int(server.stem.split("-")[-1]) / 1e9
+            if not start["start"] <= ts < finished:
+                continue
+            with server.open(errors="replace") as stream:
+                args = next((s for s in stream if "server_args=" in s), "")
+            if all(
+                f"'{flag}': '{value}'" in args
+                for flag, value in (
+                    ("model_path", TARGET),
+                    ("speculative_algorithm", "LCSH"),
+                    ("speculative_draft_model_path", DRAFT),
+                    ("ouro_decode_profile", "optimized"),
+                )
+            ):
+                return dict(
+                    bench=start["pid"],
+                    exit=exit_info["exit"],
+                    last_finished=finished,
+                    yield_time=event["time"],
+                    server_log=server.name,
+                    notice=notice.name,
+                )
+    raise ValueError("Missing v2 post-measurement shutdown evidence")
+
+
+def recover(sub, job):
+    """Validate persisted, complete HTTP responses without repeating a request."""
+    from bench import validate
+    from paper_progress import validate as validate_version
+
+    directory = sub / METHOD
+    if (directory / "done.json").is_file():
+        check_service(directory, METHOD, HOST, job["uuid"], model=MODEL, draft=DRAFT)
+        return True
+    if not (directory / "launch.json").exists():
+        return False
+    cases = read(sub / "cases.json")
+    turns = 2 if job["datasets"] == ["MT-Bench"] else 1
+    expected = {
+        (i, t, r): directory / f"{i}-{t}-{r}.json"
+        for i in range(len(cases))
+        for t in range(turns)
+        for r in range(job["repeats"])
+    }
+    if not expected or not all(path.is_file() for path in expected.values()):
+        return False
+    check_job(sub, job, METHOD)
+    check_command(read(directory / "launch.json")["command"], sub)
+    finished = 0
+    digests = {}
+    for (i, t, r), path in expected.items():
+        case = cases[i]
+        ids = [
+            x["input_ids"]
+            for x in (read(sub / f"history-{i}.json") if t else case["rows"])
+        ]
+        data = read(path)
+        validate_version(data, job, METHOD)
+        validate(data, ids, set(case["stops"]), job["limit"])
+        if (
+            (data["index"], data["turn"], data["rep"]) != (i, t, r)
+            or data["output_ids"] != [a["output_ids"] for a in data["raw"]]
+            or any(
+                a["meta"]["prompt_tokens"] != len(seq)
+                for a, seq in zip(data["raw"], ids, strict=True)
+            )
+        ):
+            raise ValueError("Changed request during shutdown")
+        finished = max(
+            finished, max(a["meta"]["request_finished_ts"] for a in data["raw"])
+        )
+        digests[path.name] = checksum(path)
+    audit = dict(
+        **shutdown_proof(directory, job, finished),
+        host=HOST,
+        uuid=job["uuid"],
+        draft_sha256=V2_WEIGHT,
+        input_hash=job["input_sha256"],
+        requests=digests,
+    )
+    receipt = directory / "shutdown-recovery.json"
+    if receipt.exists() and read(receipt) != audit:
+        raise ValueError("Changed shutdown proof")
+    save(receipt, audit)
+    save(directory / "done.json", dict(ok=True))
+    print("v2 recovered after shutdown", sub, len(expected), flush=True)
+    return True
+
+
+def run_one(env, uuid, lease, ready, *, recover_only=None):
     import report
     from paper_progress import measure
 
     plan = assigned(env)
-    with lease(ROOT / "locks" / uuid) as acquired:
-        if not acquired or not ready(PAPER, uuid):
+    cpu_only = recover_only is not None
+    with nullcontext(True) if cpu_only else lease(ROOT / "locks" / uuid) as acquired:
+        if not acquired or (not cpu_only and not ready(PAPER, uuid)):
             return
         b = candidate(plan, uuid)
-        if not b:
+        if not b or (cpu_only and key(b) != recover_only):
             return
         name = key(b)
         src, dst = PAPER / name, EXTRA / name
@@ -334,20 +452,30 @@ def run_one(env, uuid, lease, ready):
                 _, pairs = original(b)
                 verify_export()
                 spec = next(j for j in PLAN if key(j) == name)
-                parts = bind(dst, dict(spec, **VERSION), env, uuid)
+                if cpu_only:
+                    if read(dst / "binding.json") != dict(b, **VERSION):
+                        raise ValueError("Changed v2 binding")
+                    parts = [dst / part for part in pairs]
+                else:
+                    parts = bind(dst, dict(spec, **VERSION), env, uuid)
                 rows = []
                 for sub in parts:
-                    job = sync_inputs(src / sub.name, sub, version=VERSION)
+                    job = sync_inputs(
+                        src / sub.name, sub, version=VERSION, readonly=cpu_only
+                    )
                     check_job(sub, job, METHOD)
-                    if not measure_method(
-                        sub,
-                        METHOD,
-                        uuid,
-                        lambda *_a, **_k: ready(PAPER, uuid),
-                        extra=EXTRA,
-                        model=MODEL,
-                        draft=DRAFT,
-                    ):
+                    complete = recover(sub, job)
+                    if not complete and not cpu_only:
+                        complete = measure_method(
+                            sub,
+                            METHOD,
+                            uuid,
+                            lambda *_a, **_k: ready(PAPER, uuid),
+                            extra=EXTRA,
+                            model=MODEL,
+                            draft=DRAFT,
+                        ) or recover(sub, job)
+                    if not complete:
                         print("v2 deferred", name, sub.name, flush=True)
                         return
                     check_command(read(sub / METHOD / "launch.json")["command"], sub)
@@ -604,10 +732,20 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--start", action="store_true")
     mode.add_argument("--watch", action="store_true")
+    mode.add_argument("--recover", metavar="GROUP")
     args = parser.parse_args()
     if args.start:
         start()
     elif args.watch:
         watch()
+    elif args.recover:
+        from dispatch import lease
+
+        if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+            raise ValueError("Recovery requires CPU-only visibility")
+        env = inspect(False)
+        (binding,) = [b for b in assigned(env) if key(b) == args.recover]
+        run_one(env, binding["uuid"], lease, None, recover_only=args.recover)
+        print("settled", (EXTRA / args.recover / "result.json").exists())
     else:
         inspect(False)

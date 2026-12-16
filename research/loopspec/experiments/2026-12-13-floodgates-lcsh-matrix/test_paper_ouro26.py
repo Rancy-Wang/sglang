@@ -43,6 +43,95 @@ class Version(unittest.TestCase):
         self.source = self.base / self.name
         self.dest = self.extra / self.name
 
+    def test_only_coalesce_lease_flips(self):
+        from paper_follow import change_key
+
+        initial = {v.STATUS: "row,queued\n", v.SUMMARY: "first"}
+        self.assertEqual(
+            change_key(initial), change_key({**initial, v.STATUS: "row,running\n"})
+        )
+        for change in (
+            {v.STATUS: "row,failed\n"},
+            {v.STATUS: "row,complete\n"},
+            {v.SUMMARY: "next"},
+        ):
+            self.assertNotEqual(change_key(initial), change_key({**initial, **change}))
+
+    def test_shutdown_after_all_requests(self):
+        sub = self.dest / "full"
+        directory = sub / p.METHOD
+        first, second = self.commands()
+        save(self.source / "full" / p.METHOD / "launch.json", dict(command=first))
+        save(directory / "launch.json", dict(command=second))
+        save(sub / "cases.json", [dict(stops=[2], rows=[dict(input_ids=[1])])])
+        job = dict(self.b, **p.VERSION, input_sha256=p.checksum(sub / "cases.json"))
+        self.assertFalse(p.recover(sub, job))
+        log = directory / "3.log"
+        meta = dict(
+            pid=12,
+            start=2,
+            host="a13",
+            uuid=self.uuid,
+            log=str(log),
+            cmd=[sys.executable, str(p.HERE / "bench.py"), str(sub), p.METHOD],
+        )
+        save(directory / "3.launch.json", meta)
+        save(directory / "3.exit.json", dict(meta, exit=-2, end=6))
+        save(directory / "3.launch.yield.json", dict(bench=12, other=[42], time=5))
+        args = dict(
+            model_path=str(p.TARGET),
+            speculative_algorithm="LCSH",
+            speculative_draft_model_path=str(p.DRAFT),
+            ouro_decode_profile="optimized",
+        )
+        (directory / "server-3000000000.log").write_text(f"server_args={args}\n")
+        row = dict(
+            host="a13",
+            uuid=self.uuid,
+            method=p.METHOD,
+            clock="http-stream",
+            dataset="AIME25",
+            draft_sha256=p.V2_WEIGHT,
+            output_ids=[[5, 2]],
+            prompt_tokens=1,
+            output_tokens=2,
+            index=0,
+            turn=0,
+            rep=0,
+            raw=[
+                dict(
+                    output_ids=[5, 2], meta=dict(prompt_tokens=1, request_finished_ts=4)
+                )
+            ],
+            accepted_draft_tokens=1,
+            verified_draft_tokens=2,
+            decode_tokens=1,
+            active_row_cycles=1,
+            decode_s=1,
+            prefill_s=0.1,
+        )
+        path = directory / "0-0-0.json"
+        with patch.object(p, "check_job"):
+            log.write_text("Interrupted before completion")
+            save(path, row)
+            with self.assertRaises(ValueError):
+                p.recover(sub, job)
+            log.write_text("in server\n    proc.wait(timeout=90)\nKeyboardInterrupt")
+            for field in ("host", "uuid", "draft_sha256", "turn"):
+                save(path, dict(row, **{field: "wrong"}))
+                with self.assertRaises(ValueError):
+                    p.recover(sub, job)
+                self.assertFalse((directory / "done.json").exists())
+            save(path, row)
+            with self.assertRaises(ValueError):
+                p.shutdown_proof(directory, job, 5.1)
+            self.assertTrue(p.recover(sub, job))
+            self.assertEqual(
+                p.read(directory / "shutdown-recovery.json")["requests"][path.name],
+                p.checksum(path),
+            )
+            self.assertEqual(p.read(path), row)
+
     def test_matrix(self):
         self.assertEqual(len(p.PLAN), 30)
         self.assertEqual(sum(len(list(p.cohorts(b))) for b in p.PLAN), 38)

@@ -128,6 +128,13 @@ def telemetry(now):
     return {"time": now, "hosts": result}
 
 
+def change_key(files):
+    """Short leases fluctuate when other work arrives. Never coalesce results."""
+    if v2.STATUS not in files:
+        return files
+    return {**files, v2.STATUS: files[v2.STATUS].replace(",running\n", ",queued\n")}
+
+
 def send(once):
     require(
         HOST == "a12"
@@ -151,7 +158,8 @@ def send(once):
                 frame["ouro26"] = version
                 files = {**files, **version["files"]}
             if (
-                files != last_files
+                change_key(files) != change_key(last_files or {})
+                or (files != last_files and info["time"] - last_sent >= 300)
                 or info["time"] - last_sent >= 3600
                 or info["groups"].get("complete") == 120
             ):
