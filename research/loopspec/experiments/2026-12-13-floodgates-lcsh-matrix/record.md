@@ -5004,3 +5004,9 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Ouro-2.6B v2 LCSH 已配齐 13/30 组。Greedy 为 7/15（`f4df24412`），Sampling 为 6/15（`38ef3afe0`）。仅合计覆盖数，吞吐和倍率分版本报告。下方旧版 30 组账本中的 Sampling 已暂停。
 - Ouro-2.6B-Thinking v2 LCSH 完成 7/30 组，1 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
 - 12 月 17 日 02:41:28 北京时间，重测已测完 36/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 28/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，4 个在跑，37 个待派，50 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `6b4514f21945ed598a680e7d0026c366eebc39390d9649a00a27ac0cdf77c6a4`。
+
+### 12 月 17 日 02:43 北京时间，54/10 后续现场核验
+- `d86f47a6d` 已发布 36/75 个测完方法点。34 点同卡配对齐全，其中 LCS 28/60，2.6B v2 LCSH 6/15。旧版 v2 另有 7 组 Greedy。新汇总 SHA256 `6b4514f21945ed598a680e7d0026c366eebc39390d9649a00a27ac0cdf77c6a4`，旧版 v2 汇总 SHA256 `9e6f447065c707c36903ad7f02e829b5ca855b59a7c0d2c4c08b4595b5959af0`。NFS 与 Git 的两份结果汇总、原主表矩阵、主表汇总和已完成方法 CSV 哈希逐项一致。Git 发布进程在 X5 到 A12 的已有主连接上运行。
+- A10 GPU-82009e07-07c1-3a6c-5613-df2e45f63980 的 Raven MATH-500 B=8 Sampling 同卡结算。496 题整批 797.064 tok/s、3.266×，独立 4 题尾批 496.059 tok/s、4.604×。尾批输出长度 128、128、128、1，末行触发 stop。02:41:22 服务关闭时请求已清零，随后 tempfile 清理报告目录非空。确认 worker 退出 0，原服务与调度子进程均已退出，compute-apps 和 pmon 为空，显存 0 MiB。执行只读 check_launch、requests、measure、archived 和 compare，整批及尾批逐项复算均等于已写 result.json，退出 0。未重跑。
+- A13 GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906 的 v2 BBH Greedy 02:40:41 从第 110 条接续。02:41:23 保护进程再次让卡，随后重新派发。至 02:42:53，原始文件从 0-0-0.json 至 151-0-0.json 连续。查该目录 *.launch.yield.json 与请求文件 mtime，第 7、39、77、109、152 条在各自告警前约 999、858、527、317、42 毫秒落盘。时间差不能证明实际重叠或排除重叠，保留原记录，不重新跑 Greedy。
+- 02:43 三机再次核查全部 GPU 的显存、利用率、compute-apps 与 pmon。A10 2、5 号卡没有仍需执行的原卡任务。A10 3 号卡和 A12 全部 GPU 有外部作业，其余空闲卡未检测到可派发且未持有租约的绑定。旧版 6 个主表与 15 个 v2 Sampling 暂停标记保留。
