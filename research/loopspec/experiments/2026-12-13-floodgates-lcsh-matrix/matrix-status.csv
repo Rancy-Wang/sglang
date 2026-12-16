@@ -21,7 +21,7 @@ Ouro-2.6B-Thinking,HumanEval,4,greedy,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cos
 Ouro-2.6B-Thinking,HumanEval,4,sampling,164,41,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a12,GPU-dd758a5b-7f25-6e0d-84cf-1f58b217f9cf,checkpoint present
 Ouro-2.6B-Thinking,HumanEval,8,greedy,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a12,GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0,checkpoint present
 Ouro-2.6B-Thinking,HumanEval,8,sampling,164,20,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a12,GPU-70859fd0-1839-71a2-2ad4-76f495f0d055,checkpoint present
-Ouro-2.6B-Thinking,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
+Ouro-2.6B-Thinking,HumanEval,16,greedy,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,failed,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
 Ouro-2.6B-Thinking,HumanEval,16,sampling,164,10,4,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02,checkpoint present
 Ouro-2.6B-Thinking,MBPP,1,greedy,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,running,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,checkpoint present
 Ouro-2.6B-Thinking,MBPP,1,sampling,500,500,0,1,ar|loopspec|lcs|fg-fixed|fg-cost|dflash2|lcsh-dflash2,complete,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,checkpoint present
