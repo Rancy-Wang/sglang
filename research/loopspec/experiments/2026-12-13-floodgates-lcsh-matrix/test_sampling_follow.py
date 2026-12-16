@@ -1,0 +1,105 @@
+import unittest
+import sampling_follow as s
+from test_paper_follow import csv_text
+
+
+class Sync(unittest.TestCase):
+    def setUp(self):
+        self.ledger = s.parse((s.DIR / "matrix-status.csv").read_text())
+        self.cells = []
+        for item, cell in s.expected(self.ledger).items():
+            model, ds, b, mode, part, method = item
+            tail = part == "tail"
+            self.cells.append(
+                dict(
+                    model=model,
+                    dataset=ds,
+                    requested_batch=b,
+                    mode=mode,
+                    cohort=part,
+                    method=method,
+                    uuid=cell["gpu_uuid"],
+                    host=cell["host"],
+                    input_hash="c" * 64,
+                    batch=cell["tail_rows"] if tail else b,
+                    sha=s.ENGINE,
+                    source_sha=s.SHA,
+                    draft_sha256=s.V2_WEIGHT if method == s.V2_METHOD else "",
+                    requests=0,
+                    total_requests=int(cell["turns"])
+                    * (1 if tail else int(cell["full_batches"])),
+                    status="ready",
+                )
+            )
+
+    def verify(self, rows):
+        return s.validate(
+            {s.STATUS: csv_text(rows), s.SUMMARY: ""}, self.ledger, [], {s.SUMMARY: ""}
+        )
+
+    def test_matrix(self):
+        self.assertEqual(len(self.verify(self.cells)[0]), 95)
+        self.assertRaises(
+            ValueError, self.verify, [r for r in self.cells if r["cohort"] != "tail"]
+        )
+        for change in (
+            dict(method="ar"),
+            dict(sha=s.SHA),
+            dict(host="a11"),
+            dict(uuid="bad"),
+            dict(input_hash="short"),
+            dict(draft_sha256=s.V1_26_WEIGHT),
+            dict(status="complete"),
+        ):
+            self.assertRaises(
+                ValueError, self.verify, [{**self.cells[0], **change}, *self.cells[1:]]
+            )
+
+    def test_pair(self):
+        r = dict(
+            clock="http-stream",
+            stage="main",
+            whole_decode_tok_s=40,
+            whole_decode_tokens=80,
+            decode_s=2,
+            live_B_tok_s=41,
+            live_B_tokens=82,
+            live_B_seconds=2,
+            decode_tokens=82,
+            active_row_cycles=20,
+            accept_length=4.1,
+            emit_per_row=4.1,
+            accepted_draft_tokens=6,
+            verified_draft_tokens=10,
+            accept_rate=0.6,
+            host="a13",
+            uuid="orig",
+            input_hash="a",
+            samples=4,
+            prompt_tokens=100,
+            batch=4,
+            ar_sha=s.SHA,
+            ar_whole_decode_tok_s=20,
+            speedup_over_ar=2,
+            old_sha="",
+            new_over_old="",
+        )
+        ar = dict(r, sha=s.SHA, whole_decode_tok_s=20)
+        s.check_pair(r, ar, None)
+        for change in (
+            dict(uuid="wrong"),
+            dict(input_hash="b"),
+            dict(speedup_over_ar=1),
+            dict(accept_length=2),
+            dict(ar_sha=s.ENGINE),
+            dict(clock="engine"),
+        ):
+            self.assertRaises(ValueError, s.check_pair, {**r, **change}, ar, None)
+
+    def test_no_tail_credit(self):
+        for cell in self.cells:
+            if cell["cohort"] == "full" and cell["requested_batch"] == "16":
+                cell["status"] = "complete"
+        md, state = s.render(s.START + s.END, self.cells, [], "test")
+        self.assertIn("0/75", state)
+        self.assertIn("0/60", md)

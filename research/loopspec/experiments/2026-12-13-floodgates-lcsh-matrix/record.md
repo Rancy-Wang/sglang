@@ -4694,3 +4694,23 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 5. 风险。冻结旧版本、运维和运行时 Git 树路径不同，不能混用。缺分母不得生成倍率。
 6. 验证。重复 47/10 离线和三机只读核验，最后核查服务进程及逐请求 JSON。
 - 48/10 本地 ruff format、check --isolated --select F,E9、compileall、git diff --check 和 95 项 unittest（94 通过，1 官方项限远端）退出 0。A12 新运行时的 lcsv2-bf16/oracle.py、test_ouro_fused.py 离线 sm80 编译及 TRITON_INTERPRET=1 均退出 0。20 万样本五种拒绝分布最大绝对误差 0.001605，8 组指定前缀与拒绝位置通过。
+
+### Stage 2 主表快照，12 月 17 日 01:05:51 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 662/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
+- Ouro-2.6B-Thinking v2 LCSH 完成 6/30 组，1 组持有任务锁，13 组等待原卡，10 组等待原组结算，0 组失败。已单列 2/8 个尾批。独立快照 SHA256 为 `850ed2c45f172417f300ba3e5cd31426a1a26d034451d17ce5ba87e519476269`。
+
+- 48/10 推送 dfecf3e0aa5132f9574a5bb9b6c4972cfe8513aa，A12 运维目录 git pull --ff-only、与 38ef3afe0 的 python/sglang 差异核对退出 0。三机 sampling_queue.py --inspect 各退出 0，A12 追加 6 项测试退出 0，--check 未签发按预期退出 1。验收的 9 组实际 HTTP 诊断共 279 个位置，目标分布逐位一致，277 个位置的输出在留存的 top12 中且概率大于零，另 2 个不能仅凭 top12 判定。17:05:35 UTC 审核 14 件证据后 A12 --approve 退出 0，SHA 为 38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e，运行时目录 /homes/ruoxi07/repo/sglang-fg-01a26ffa-sampling-pre，运维目录 /homes/ruoxi07/repo/sglang-fg-01a26ffa-sampling。A10、A12、A13 --watch 为 1272627、1908123、2344519，A12 --report 为 1908126。01:06 首轮 A10 4/5/7、A13 1/2/3 已派，A10 0–3 均有外部进程，A10 6 无 Sampling 绑定，A12 八卡在用。旧主表 f4df24412 的 108/120、662/720 与所有历史 OOM 保留，旧 Sampling 组锁继续有效。原 2.6B v2 在旧 SHA 下仅推进 Greedy，状态中的等待项包括冻结的 Sampling。
+- 真实输入诊断（各前 6 个整批，Raven B16 各前 5 个整批。每批 1000 × unaligned_decode_s / max(spec_verify_ct)，取中位数）。A13 1 号 HumanEval B16 Ouro-2.6B LCS 43.29 → 38.32 ms，LCSH 52.95 → 46.67 ms；A13 2 号 MATH B16 LCSH 51.68 → 42.40 ms。LCSH 是旧 v1 对新 v2，变化含权重。A13 3 号 HumanEval B16 Huginn 190.08 → 165.18 ms，A10 7 号 MATH B16 Huginn 186.32 → 173.28 ms、HumanEval B8 Raven 77.19 → 59.14 ms。A10 5 号 Raven B16 MATH 和 HumanEval 分别为 82.11 和 82.75 ms，捕获后余 3616 和 3618 MiB。1.4B MATH B16 的诊断卡 A10 6 号，20.32 ms，满行回放 18.90 ms，含模型 15.39 ms，图内模型外新增工作总计约 3.51 ms。原 Sampling 和 Greedy 绑定 A10 3、0，均为他人计算，未跨卡计算倍率或重跑 Greedy。历史 +25、+77、+45 ms 不能等同这些批次的同卡实测差。
+
+### Stage 2 运维 49/10，2026-12-17 01:07 北京时间，轻量结果持续同步
+1. 目的。跨多小时测评保留同卡、双版本和独立尾批的可复核进度。旧归档与新版重测在报告中分开。
+2. 步骤。在 A12 通过现存 X5 主连接传输白名单 CSV，检查新旧版本、输入、主机和卡。仅在状态、结算或定时摘要变化时更新 Git。原正式快照继续用 paper_follow 的验收。
+3. 范围。sampling_follow.py、test_sampling_follow.py、paper_follow.py 的发布白名单参数、RESULTS.md、record.md 及轻量 CSV。不更改运行时和在跑测评。
+4. 标准。每个方法都能区分整批和尾批。75 点和 95 个批组无额外方法，缺配对的结果不计倍率。只有白名单文件能提交到 loopspec-test。
+5. 风险。NFS 不同 CSV 读到相邻周期、允许外部任务抢卡、另一个工作区并发修改。不同步的快照等待下轮，已结算行不可丢失，不暂存他人改动，避免重复 SSH 认证。
+6. 验证。ruff、compileall、原有与新增 unittest、真实 NFS 只读帧检查，再启动发布及核验 origin。
+- 49/10 本地 ruff format、ruff check --isolated --select F,E9、compileall、git diff --check 和 98 项单测（97 通过，1 官方项仅限远端）均退出 0。首点 A13 2 号 AIME25 B1 Sampling 的 v2 LCSH 使用 30 个请求，整批 186.328 tok/s，原卡 AR 45.591 tok/s，4.087 倍，接受长度 4.739。旧 v1 为 137.155 tok/s 和 3.806。旧权重与运行时均变化。01:10 的 NFS 共有 5 条整批观测含 Raven B16 HumanEval 10 批，1 个方法点已齐全。

@@ -605,11 +605,16 @@ def safe_head():
     return head
 
 
-def publish(contents, prior):
-    paths = [str((DIR / n).relative_to(REPO)) for n in NAMES]
-    require(set(contents) == set(NAMES) == set(prior), "files outside allowlist")
+def publish(contents, prior, *, sampling=False):
+    names = NAMES
+    if sampling:
+        from sampling_follow import STATUS, SUMMARY
+
+        names = (*NAMES, STATUS, SUMMARY)
+    paths = [str((DIR / n).relative_to(REPO)) for n in names]
+    require(set(contents) == set(names) == set(prior), "files outside allowlist")
     head = safe_head()
-    for name in NAMES:
+    for name in names:
         p = DIR / name
         require(
             p.is_file() and p.resolve() == p and p.read_text() == prior[name],
@@ -617,11 +622,11 @@ def publish(contents, prior):
         )
     touched = {
         path
-        for name, path in zip(NAMES, paths, strict=True)
+        for name, path in zip(names, paths, strict=True)
         if contents[name] != prior[name]
     }
     require(touched, "no changes")
-    for name in NAMES:
+    for name in names:
         if prior[name] != contents[name]:
             (DIR / name).write_text(contents[name])
     require(
@@ -650,7 +655,7 @@ def publish(contents, prior):
         set(git("diff", "--name-only", head, commit).splitlines()) == touched,
         "unexpected commit",
     )
-    for name, path in zip(NAMES, paths, strict=True):
+    for name, path in zip(names, paths, strict=True):
         require(
             git("rev-parse", commit + ":" + path) == git("hash-object", "--", path)
             and (DIR / name).read_text() == contents[name],
