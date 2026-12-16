@@ -22,8 +22,8 @@ from campaign import (
     release_jobs,
     run,
 )
-from prompts import DATASETS, MODELS, ROOT, save
-from paper_schema import SEGMENT, split_group
+from prompts import DATASETS, MODELS, ROOT, save, digest
+from paper_schema import SEGMENT, split_group, base_spec
 from report import aggregate, csv_file, paper_report, require_gate
 from safety import HOST, REPO, command, identity, inventory, run_root
 from watch_claims import (
@@ -153,6 +153,70 @@ def fresh_pair(states, tick, now):
             for s in states
         )
     )
+
+
+def queue_bound_ouro14(base, env, name):
+    """Hand an existing binding to a live quick watcher. Never launch or take a GPU."""
+    from paper_ouro14 import paired
+
+    plan = {key(j): j for j in jobs(True)}
+    root = base / "quick"
+    if (
+        HOST != "a13"
+        or os.environ.get("LOOPSPEC_QUICK") != "1"
+        or name not in plan
+        or not split_group(plan[name])
+        or any(not (base / k / "binding.json").is_file() for k in plan)
+        or any((p / "pause").exists() for p in (base, root, base / SEGMENT))
+        or any(read(base / ("watch-" + host) / "env.json") != env for host in PAIR)
+        or not guards_live(base)
+        or not guards_live(base, addendum=True)
+    ):
+        raise RuntimeError("Not a fully bound, guarded A13 queue")
+    job = plan[name]
+    with lease(base / "locks" / name) as owner:
+        if not owner:
+            raise RuntimeError("Already in progress")
+        host, uuid, state = paired(base, job, env)
+        if (
+            host != HOST
+            or state not in ("waiting_for_ar", "waiting_for_lcs", "base_ready")
+            or (base / name / "result.json").exists()
+            or not eligible(base, job, uuid)
+            or (base / SEGMENT / name / "binding.json").exists()
+        ):
+            raise RuntimeError("No resumable original binding")
+        pin = root / (uuid + ".json")
+        old = read(pin)
+        if old["uuid"] != uuid or old["group"] not in plan:
+            raise RuntimeError("Unrecognized pin")
+        if old["group"] == name:
+            print("already queued", name, uuid, flush=True)
+            return
+        previous = base / old["group"]
+        prior = plan[old["group"]]
+        if (
+            (base / "locks" / previous.name).exists()
+            or (previous / "failed.json").exists()
+            or not completed(base, [prior])
+            or split_group(prior)
+        ):
+            raise RuntimeError("Previous quick group not settled")
+        result = read(previous / "result.json")
+        expected = dict(base_spec(prior), host=host, uuid=uuid, env=env)
+        if (
+            result["issues"]
+            or result["binding"] != expected
+            or read(previous / "binding.json") != expected
+        ):
+            raise RuntimeError("Wrong previous binding")
+        archive = root / "previous" / (digest(pin.read_bytes()) + ".json")
+        if not archive.exists():
+            save(archive, old)
+        if read(archive) != old or read(pin) != old:
+            raise RuntimeError("Changed quick pin")
+        save(pin, dict(group=name, uuid=uuid, time=time.time()))
+        print("queued", name, host, uuid, "previous", archive, flush=True)
 
 
 def guards_live(base, *, addendum=False):
@@ -615,6 +679,16 @@ def launch(base, env, plan, uuid, quick=False, *, finish_only=False):
 
 
 def watch(args):
+    if args.queue_ouro14 is not None and (
+        args.mode != "main"
+        or HOST != "a13"
+        or not args.quick
+        or args.worker
+        or args.retry
+        or args.finish_ouro14
+        or not args.sha
+    ):
+        raise RuntimeError("Queueing requires main --quick on A13")
     if args.finish_ouro14 and (
         args.mode != "main"
         or args.quick
@@ -685,6 +759,8 @@ def watch(args):
             if A10_EXTRA and read(base / "watch-a10" / "env.json") != env:
                 raise RuntimeError("Original A10 environment changed")
             if args.quick and not args.worker:
+                if args.queue_ouro14 is not None:
+                    return queue_bound_ouro14(base, env, args.queue_ouro14)
                 return quick_watch(base, env)
             if args.finish_ouro14 and not args.worker:
                 if read(base / ("watch-" + HOST) / "env.json") != env:
@@ -852,6 +928,7 @@ if __name__ == "__main__":
     parser.add_argument("--worker")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--finish-ouro14", action="store_true")
+    parser.add_argument("--queue-ouro14", metavar="BOUND_GROUP")
     parser.add_argument("--retry")
     parser.add_argument("--tick", type=int)
     parser.add_argument("--sha")

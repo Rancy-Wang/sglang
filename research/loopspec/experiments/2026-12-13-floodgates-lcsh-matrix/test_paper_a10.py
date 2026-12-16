@@ -122,6 +122,92 @@ class A10(unittest.TestCase):
             save(root / key(new) / "result.json", {})
             self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-a"), pending[1:])
 
+    def test_resume_bound_ouro14_only_after_complete_pin(self):
+        import os
+        from prompts import save
+        from watch_claims import SHA
+
+        env = {"sha": SHA}
+        uuid = "GPU-original"
+        plan = jobs(True)
+        job = next(j for j in plan if dispatch.split_group(j))
+        old = plan[-1]
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.dict(os.environ, LOOPSPEC_QUICK="1"),
+            patch.object(dispatch, "HOST", "a13"),
+            patch.object(dispatch, "guards_live", return_value=True) as guard,
+            patch.object(dispatch.subprocess, "Popen") as launch,
+        ):
+            root = Path(d).resolve()
+            for host in dispatch.PAIR:
+                save(root / ("watch-" + host) / "env.json", env)
+            folder = root / key(job)
+            sub = folder / "full"
+            binding = dict(dispatch.base_spec(job), env=env, host="a13", uuid=uuid)
+            save(folder / "binding.json", binding)
+            save(sub / "cases.json", [{}])
+            save(
+                sub / "job.json",
+                dict(
+                    binding,
+                    requested_batch=1,
+                    input_sha256=dispatch.digest((sub / "cases.json").read_bytes()),
+                ),
+            )
+            pin = root / "quick" / (uuid + ".json")
+            original = dict(group=key(old), uuid=uuid, time=1)
+            save(pin, original)
+
+            def queue():
+                dispatch.queue_bound_ouro14(root, env, key(job))
+
+            with self.assertRaises(RuntimeError):
+                queue()
+            prev = root / key(old)
+            proof = dict(old, host="a13", uuid=uuid, env=env)
+            for j in plan:
+                if j != job:
+                    save(
+                        root / key(j) / "binding.json",
+                        dict(dispatch.base_spec(j), host="a13", uuid=uuid, env=env),
+                    )
+            with self.assertRaises(RuntimeError):
+                queue()
+            save(
+                prev / "result.json",
+                dict(binding=dict(proof, uuid="GPU-wrong"), issues=[]),
+            )
+            with self.assertRaises(RuntimeError):
+                queue()
+            save(prev / "result.json", dict(binding=proof, issues=[]))
+            with (
+                dispatch.lease(root / "locks" / key(job)),
+                self.assertRaises(RuntimeError),
+            ):
+                queue()
+            guard.return_value = False
+            with self.assertRaises(RuntimeError):
+                queue()
+            guard.return_value = True
+            for filename in ("failed.json", "result.json"):
+                save(folder / filename, {})
+                with self.assertRaises(RuntimeError):
+                    queue()
+                (folder / filename).unlink()
+            self.assertEqual(dispatch.read(pin), original)
+            queue()
+            first = pin.read_bytes()
+            queue()
+            self.assertEqual(pin.read_bytes(), first)
+            self.assertEqual(
+                dispatch.read(next((pin.parent / "previous").glob("*.json"))), original
+            )
+            self.assertEqual(dispatch.fresh_plan(root, plan, uuid), [job])
+            self.assertEqual(dispatch.fresh_plan(root, plan, "GPU-wrong"), [])
+            self.assertEqual(dispatch.read(folder / "binding.json"), binding)
+            launch.assert_not_called()
+
     def test_compiler_environment(self):
         with patch.object(safety, "HOST", "a10"):
             env = safety.fast_env(A10_CARDS[0])

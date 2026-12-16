@@ -3776,3 +3776,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 7 组，累计派发 4549 次，竞争告警 2671 次，自动恢复 2322 次。A10 绑定 85 组，结算 80 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking BBH B=1 sampling（a10 · 70c9272b）最快 FG Cost 231.63 tok/s，2.66×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `fdeea98e867dd956090688db5c4e603fa0f7c249e1a8766eae5cf75c2b9a9ad7`，summary.csv `e058abfee931d3c14cec4782d6b26f6a6927adcf7dd4371c44262d672a670b53`，completed-methods.csv `fca97b5c6060a35d34ef2007ac68e3bdd4178b059d5d71023db849501260bd3d`。
+
+### Stage 2 运维 38/10，2026-12-16 11:27 北京时间，原卡恢复最后一组 Ouro-1.4B
+
+1. 目的。29/30 组及 58/60 个 v1 方法点已实测。A13 GPU-16632623 的 GSM8K Greedy 原卡队列仍在等待 AR，该卡快速队列指向已经结算的 Raven HumanEval B=16 Greedy，普通队列会先恢复长时的 2.6B BBH。
+2. 步骤。复用正在运行的 A13 双机快速调度器，仅在全表已有绑定、原快速组已完整结算且没有待续 v1 时，允许将已有 1.4B 同卡未完成原组排入快速队列，归档旧指向。若原卡仍在运行任务则等其自然完成或因外部竞争让卡。调度器仍须四项判空和加锁，绝不提前抢占。
+3. 范围。本实验 dispatch.py 及 test_paper_a10.py 的 A13 快速队列测试。只调度已有绑定，原始组、配置、模型、Stage 1、GPU 进程和运行时保持不变。
+4. 成功标准。A13 快速调度器不重启，旧指向可追溯，仅正确 UUID 在下一次可用时能接续 GSM8K Greedy。已完成、错误设备、未绑定、处于失败或有活动组锁的候选均不可加入。不能竞争未完成的快速队列。
+5. 风险。普通执行器和快速执行器同时申请、误改设备、覆盖原队列、外部作业竞争。依靠既有原组原子锁、全局物理卡租约、守护和启动前实查。队列指向不是 GPU 分配凭证。
+6. 验证。离线 ruff、compileall、python3 -m unittest，冻结 diff。经 X5 三机复查原环境，A13 模拟队列测试后执行仅排队的命令，核对前后组证据、原卡 UUID、原控制器和保护进程。保留两处 0.88 OOM。
+
+- 38/10 本地验证通过。离线 ruff format、ruff check --isolated --select F,E9、compileall、原九模块 python3 -m unittest 共 56 项、git diff --check、git diff --exit-code f4df24412 -- python/sglang 均退出 0。用临时目录模拟 120 组绑定，验证旧指向未完成、错卡、无保护、故障、工作锁及重复排队不会产生重复启动。
