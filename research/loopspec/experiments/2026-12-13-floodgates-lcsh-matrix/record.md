@@ -4900,3 +4900,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 暂停期间 sampling_quarantine.py 预检和 --apply、sampling_queue.py --check 和 --inspect 均退出 0。新 SHA 下 quarantine/round53/manifest.json 记录原位置和哈希，verified.json 确认移至隔离目录后校验一致。四条告警中 3 次运行曾产生结果，1 次未完成。两项中断的 Huginn B1（HumanEval 与 MT-Bench）保留原卡已成功请求，仅隔离失败标记。
 - 原提交 923aadf81 的重测 CSV 哈希 0e397899fa40dd7fe5e64d9f52a681bf0dbd25ef057a6dc01d45d9edbf126b34。只撤回已发布的 A13 7 号卡 2.6B HumanEval B1 LCS 和 LCSH 两行，均为输入 5b9c4c45f1df9e103c20b0b07a95d7a0d5a036db7a852284efaf1471fe7b6a1c，原行及原因见 sampling-quarantine-38ef3afe0.csv。此前对应快照中的两条值不再用于结论。其余历次结果逐字段不变，重测表换入另两条正常结果。diagnostics/descriptive-prefix-128.json 原 19 项剔除上述两行后余 17 项，最小 p 仍为 0.134。旧版 BBH LoopSpec 是暂停前已在运行的服务自然完成，新增记录沿用其原始结果。
 - 01:45:30 验证签发文件未变，将本轮暂停标志原样归档后恢复控制器。01:45:57 A10 的 3 个、A13 的 2 个新服务父进程均为 SigIgn=0x1001005，SigCgt 含 SIGINT。A10 4、5、7 号卡分别接续 Huginn HumanEval、Raven HumanEval、Huginn MT-Bench。A13 4、7 号卡接续 2.6B v2 LCSH BBH、HumanEval。A12 全部卡占用，A10 0、1、3、6 号卡仍为外部进程。旧 Sampling 仍暂停。
+
+### Stage 2 主表快照，12 月 17 日 01:50:45 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 663/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 5066 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `d847cb2e1ef7f1ff5a83d96729e8dac94ff4decd984ac72cc8e90d9ce65769ec`。
+- Ouro-2.6B-Thinking v2 LCSH 完成 7/30 组，1 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
+- 12 月 17 日 01:51:09 北京时间，重测已测完 27/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 19/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，5 个在跑，45 个待派，41 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `280cc11a88c054373265ae4dc7a16b0e734ba919450e8f5e9c0ece01b73b4e2b`。
