@@ -6,17 +6,17 @@
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。维持 0.88，保留 OOM，不自动重试这两点。
 
-## 正式队列，12 月 16 日 20:39:44 北京时间
+## 正式队列，12 月 16 日 20:41:48 北京时间
 
-已完成 102/120 组，16 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 645/720 个完整方法点，包含结算组的 602 个，另有 14 个方法等待尾批。
+已完成 102/120 组，16 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 646/720 个完整方法点，包含结算组的 602 个，另有 13 个方法等待尾批。
 
 Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 59/60 点，均计入上述主表。
 
-[已结算主表](main-summary-f4df24412.csv) 共 763 行，[方法进度](completed-methods-f4df24412.csv) 共 823 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+[已结算主表](main-summary-f4df24412.csv) 共 763 行，[方法进度](completed-methods-f4df24412.csv) 共 824 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 16 日 20:39:48 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 16 日 20:41:58 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -263,6 +263,7 @@ Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH �
 |Ouro-2.6B-Thinking|HumanEval|16|sampling|AR|a13 · 2fdfd4e0|160|594.77|590.85|1.00|—|1.00|
 |Ouro-2.6B-Thinking|HumanEval|16|sampling|LoopSpec|a13 · 2fdfd4e0|160|457.48|489.18|0.75|89.69|0.77|
 |Ouro-2.6B-Thinking|HumanEval|16|sampling|LCS|a13 · 2fdfd4e0|160|896.92|1230.70|3.02|85.26|1.51|
+|Ouro-2.6B-Thinking|HumanEval|16|sampling|FG Fixed|a13 · 2fdfd4e0|160|962.38|1065.54|3.47|31.44|1.62|
 |Ouro-2.6B-Thinking|MBPP|1|greedy|AR|a13 · 59f5ff86|500|46.95|46.95|1.00|—|1.00|
 |Ouro-2.6B-Thinking|MBPP|1|greedy|LoopSpec|a13 · 59f5ff86|500|110.29|110.29|0.74|89.00|2.35|
 |Ouro-2.6B-Thinking|MBPP|1|greedy|LCS|a13 · 59f5ff86|500|136.20|136.20|3.01|77.27|2.90|
