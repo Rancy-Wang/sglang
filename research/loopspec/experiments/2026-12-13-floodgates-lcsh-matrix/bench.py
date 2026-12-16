@@ -381,6 +381,7 @@ def server(
     *,
     sampling_v2=False,
     profile_sampling=False,
+    guard=None,
 ):
     if (sampling_v2 or profile_sampling) and (
         not job["sampling"] or method not in ("lcs", "lcsh-dflash2")
@@ -441,6 +442,8 @@ def server(
             env=env,
         )
     try:
+        if guard is not None:
+            guard.bind(proc)
         save(
             directory / "launch.json",
             dict(command=cmd, pid=proc.pid, host=HOST, uuid=job["uuid"]),
@@ -460,6 +463,8 @@ def server(
             controls = set()
 
             def run(ids, limit, stops, *, audit_sampling=False):
+                if guard is not None:
+                    guard.ready()
                 if audit_sampling and (not profile_sampling or len(ids) != 1):
                     raise ValueError("Single-request Sampling audit only")
                 opts = params(job["sampling"], limit, stops)
@@ -572,10 +577,14 @@ def server(
 
             yield run
     finally:
+        if guard is not None:
+            guard.stop.set()
         if proc.poll() is None:
             proc.terminate()
             try:
-                proc.wait(timeout=90)
+                proc.wait(
+                    timeout=5 if guard is not None and guard.failed.is_set() else 90
+                )
             except subprocess.TimeoutExpired:
                 if proc.poll() is None and os.getpgid(proc.pid) == proc.pid:
                     os.killpg(proc.pid, signal.SIGKILL)

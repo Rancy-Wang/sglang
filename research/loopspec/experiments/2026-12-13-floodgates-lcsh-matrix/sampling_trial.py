@@ -4,12 +4,9 @@ import argparse
 import json
 import os
 from pathlib import Path
-import signal
 import statistics
-import threading
 import time
-from contextlib import contextmanager
-import subprocess
+from sampling_guard import protect
 
 import bench
 from campaign import HERE, jobs, key, read
@@ -97,75 +94,6 @@ def precheck(folder, env, index, uuid):
         raise RuntimeError("Lost idle check")
 
 
-@contextmanager
-def protect(folder, uuid, index):
-    """Interrupt this foreground benchmark only. Never signal another GPU client."""
-    stop = threading.Event()
-
-    def watch():
-        while not stop.wait(0.6):
-            try:
-                path = folder / "launch.json"
-                pid = read(path)["pid"] if path.exists() else None
-                apps = command(
-                    "nvidia-smi",
-                    "--query-compute-apps=gpu_uuid,pid",
-                    "--format=csv,noheader,nounits",
-                )
-                clients = {
-                    int(r.split(",")[1])
-                    for r in apps.splitlines()
-                    if r.split(",")[0] == uuid
-                }
-                pmon = command("nvidia-smi", "pmon", "-c", "1", "-i", str(index))
-                rows = [
-                    r.split()
-                    for r in pmon.splitlines()
-                    if r.strip() and not r.lstrip().startswith("#")
-                ]
-                if not rows or any(r[0] != str(index) for r in rows):
-                    raise ValueError("No pmon evidence")
-                clients.update(int(r[1]) for r in rows if r[1] != "-")
-                other = []
-                for client in clients:
-                    try:
-                        if (
-                            pid is None
-                            or os.getpgid(client) != pid
-                            or (Path("/proc") / str(client)).stat().st_uid
-                            != os.getuid()
-                        ):
-                            other.append(client)
-                    except (FileNotFoundError, ProcessLookupError):
-                        pass
-                if not other:
-                    continue
-                reason = dict(contested=other)
-            except (
-                OSError,
-                ValueError,
-                KeyError,
-                IndexError,
-                subprocess.SubprocessError,
-            ) as exc:
-                reason = dict(inventory_error=str(exc))
-            if not stop.is_set():
-                save(
-                    folder / f"yield-{time.time_ns()}.json",
-                    dict(time=time.time(), uuid=uuid, **reason),
-                )
-                os.kill(os.getpid(), signal.SIGINT)
-            return
-
-    thread = threading.Thread(target=watch, daemon=True)
-    thread.start()
-    try:
-        yield
-    finally:
-        stop.set()
-        thread.join(6)
-
-
 def cycle_ms(row):
     cycles = max(int(x["meta"].get("spec_verify_ct") or 0) for x in row["raw"])
     return 1000 * row["unaligned_decode_s"] / cycles if cycles else None
@@ -243,7 +171,7 @@ def diagnose(env, index, spec, method, n):
         cap, calibration = contexts(cases, job)
         results = []
         with (
-            protect(folder, uuid, index),
+            protect(folder, uuid, index) as guard,
             bench.server(
                 folder,
                 job,
@@ -252,6 +180,7 @@ def diagnose(env, index, spec, method, n):
                 calibration,
                 sampling_v2=method == "lcsh-dflash2",
                 profile_sampling=True,
+                guard=guard,
             ) as run,
         ):
 

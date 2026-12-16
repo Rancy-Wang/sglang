@@ -260,7 +260,7 @@ def inputs(sub, cases, job):
             yield i, turn, ids, set(case["stops"])
 
 
-def requests(sub, job, cases, run=None):
+def requests(sub, job, cases, run=None, guard=None):
     method = job["method"]
     missing = 0
     for i, turn, ids, stops in inputs(sub, cases, job):
@@ -289,6 +289,8 @@ def requests(sub, job, cases, run=None):
         paper_progress.validate(row, job, method)
         bench.validate(row, ids, stops, job["limit"])
         if not path.exists():
+            if guard is not None:
+                guard.record(path)
             save(path, row)
     return missing
 
@@ -318,6 +320,8 @@ def execute(name, task, env, index):
     uuid = task["uuid"]
     job, cases = prepare(sub, task, env)
     folder.mkdir(exist_ok=True)
+    if any(folder.glob("yield-*.json")):
+        raise RuntimeError("Unresolved competition marker")
     if requests(sub, job, cases):
         if (sub / "done.json").exists() or (folder / "done.json").exists():
             raise ValueError("Missing completed requests")
@@ -347,16 +351,25 @@ def execute(name, task, env, index):
         # requires a complete v1 service even on interrupted paper groups.
         service = {k: v for k, v in job.items() if k != "draft_sha256"}
         with (
-            protect(folder, uuid, index),
+            protect(folder, uuid, index) as guard,
             bench.server(
-                folder, service, method, cap, calibration, sampling_v2=method == HYBRID
+                folder,
+                service,
+                method,
+                cap,
+                calibration,
+                sampling_v2=method == HYBRID,
+                guard=guard,
             ) as run,
         ):
             check_launch(sub, job, cases)
             run(
                 [r["input_ids"] for r in cases[0]["rows"]], min(32, job["limit"]), set()
             )
-            requests(sub, job, cases, run)
+            requests(sub, job, cases, run, guard)
+            guard.finish()
+    if any(folder.glob("yield-*.json")):
+        raise RuntimeError("Unresolved competition marker")
     check_launch(sub, job, cases)
     if method == HYBRID:
         verify_export()
@@ -525,7 +538,7 @@ def run_one(name):
                     for p in (sub / t["method"]).glob("yield-*.json")
                 )
                 if (
-                    yielded
+                    ("Sampling service yielded" in error and not yielded)
                     or "Lost idle check" in error
                     or "Card or runtime changed" in error
                 ):

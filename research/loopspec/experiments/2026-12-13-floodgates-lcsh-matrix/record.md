@@ -4874,3 +4874,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
 - Ouro-2.6B-Thinking v2 LCSH 完成 6/30 组，1 组持有任务锁，13 组等待原卡，10 组等待原组结算，0 组失败。已单列 2/8 个尾批。旧运行时仅续跑 Greedy。
 - 12 月 17 日 01:30:04 北京时间，重测已测完 23/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 15/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，6 个在跑，48 个待派，37 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `0e397899fa40dd7fe5e64d9f52a681bf0dbd25ef057a6dc01d45d9edbf126b34`。
+
+### Stage 2 运维 53/10，2026-12-17 01:33 北京时间，竞争让卡与争用证据隔离
+- 01:32 发现 A10 GPU 3 的 1.4B MATH-500 B16 服务与外部新进程同卡。保护线程于 01:30:14 写出 yield，但后台 worker 从异步 shell 继承 SIGINT 忽略（SigIgn=0x1001007），故未立即退出。01:32:11 本任务服务开始退出，01:32:20 确认 GPU 上仅余外部进程。未向该外部进程发信号。已设新 SHA/pause 并停止本地汇总 SSH 子通道，X5 与各实验会话保留。发现 A13 另有 3 条 yield。暂停期间检查全部本任务服务。
+1. 目的。让竞争保护即使在 nohup、后台 shell、请求阻塞和服务启动期也有效。不发布竞争污染的数据。
+2. 步骤。核对自有 worker 和服务的 UID、PID、PGID、父子、绑定、命令和租约后让旧保护的本任务服务退出，已有正常请求留存。新保护使用独立可验证的子进程身份，显式设置 SIGINT，拒绝带竞争标记的结算。将冲突原始请求原样隔离，修订已发布的受影响记录且其余保持不变。
+3. 范围。当前实验 sampling_trial.py、sampling_queue.py、sampling_follow.py、相关测试与独立运维脚本。38ef3afe0 和 f4df24412 的运行时代码、AR 和其他方法结果不改。
+4. 标准。外部进程零信号。主进程阻塞或继承忽略 SIGINT 时仍能停止自有服务，不能在出现竞争后继续发布。仅同卡恢复未完成或已明确失效的 LCS 和 LCSH。
+5. 风险。PID 复用、短命外部进程、监控失败、NFS 延迟和跨进程残留。保留冲突证据和已发布原快照，仅允许审核明确的隔离范围，保持旧版暂停。
+6. 验证。进程模拟、无 GPU 单测、ruff、compileall、后台真机中断演练、原始记录回查、同卡复测和快照一致性。
+- 具体改动落在 bench.py 的可选 guard 绑定、sampling_guard.py、sampling_queue.py、sampling_trial.py、test_sampling_guard.py 和 sampling_quarantine.py。撤回两条旧汇总采用单次精确匹配并保留原行，sampling_follow.py 的不可变性校验不变。
