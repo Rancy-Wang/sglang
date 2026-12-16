@@ -109,6 +109,8 @@ Ouro-2.6B v2 LCSH 已配齐 15/30 组。Greedy 为 8/15（`f4df24412`），Sampl
 |Raven-Llama-3.2|MT-Bench|1|full|lcs|a10 82009e07|36.404|133.762|143.906|3.953|6.174|6.199|
 <!-- /sampling-retest -->
 
+**Ouro-2.6B BBH Sampling 同卡对照。** A13 4 号卡的 6,511 条 B=1 请求使用同一份 AR 结果（46.242 tok/s）。在 `38ef3afe0` 下，LCS 为 119.961 tok/s（2.594× AR），LCSH v2 为 169.058 tok/s（3.656× AR）。该组 LCSH v2 的吞吐比 LCS 高 40.93%，接受长度分别为 4.256 和 2.785。旧运行时没有这两个方法的完整 Sampling 实测，旧版对比留空。
+
 ## Ouro-1.4B-Thinking 初版 DFlash2 的同卡结果
 
 每组先用同一主机、同一物理 GPU 和相同输入的 AR 整批吞吐作分母，再对各组倍率取等权几何平均。Greedy 和 Sampling 各 15 组。尾批单独记录。A10 完成 29 组，A13 完成 GSM8K Greedy。
