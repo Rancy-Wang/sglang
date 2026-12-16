@@ -4485,3 +4485,6 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 59/60 点，均计入上述主表。
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 17 组，累计派发 4996 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `9b1adebd5c4357bfc99a80e80236555d16f1048569f9c5fb59dc567eb2b5c61b`，summary.csv `5d681bc74ba0d7a168888a7b50f9aa71d18708fabca57be021e262f74f3b67f0`，completed-methods.csv `d7ddbb8221deb0bbacef8f174800e94027d43be95bfa3a4da42f7672ac53d8b8`。
+
+- 40/10 上线。提交 `e59be87fdd796c0428077e44b0c65f65129d8eb2` 的 commit、loopspec-test push、ls-remote、共享运维树 pull --ff-only、A12 原 venv 的 test_paper_follow.TestFeed.test_send_uses_csv_contents_and_hourly_refresh 和冻结路径比较均退出 0。NFS 首包有效负载 472,568 字节，三份 CSV 未变化时 22:25 的下一次扫描没有重复传输。22:25 发布 `7bc7cf4eb`，105 组、658/720 点，NFS 三份摘要与 Git 一致。无证据表明网络延迟全部由汇总流引起。
+- X5 原会话 12654（shell 607002）及 A12 23078（187811）恢复，22:22 在原 X5 ControlMaster 52580 上分别一次重连 A10 27941（847532）及 A13 67020（1901268）。主机、帐号、SSH_CONNECTION、共享 NFS、仓库和运行时核对通过。A12 汇总仍为 2894185，新发送端 1674083，经核验的 X5/A12 复用通道对应本地发布进程 47868。三机逐卡查显存、利用、计算进程、pmon，原 CPU 控制与保护进程在线。2.6B BBH Greedy 的 LCSH 在回传延迟前后从 2,003 条增至 3,630 条，原卡无重派，GSM8K 待其释放。
