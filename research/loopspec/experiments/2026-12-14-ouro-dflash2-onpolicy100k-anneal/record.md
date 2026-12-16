@@ -78,3 +78,13 @@
       - `validation-step-0.json`（1,024 条 on-policy `<think>` 验证集）：`acc=41.855%`、`accepted_draft_tokens=2.4252`、`ce_loss=2.7189`、`loss=3.4488`；
     - 实测进度（截至 `step 13 / 4689`）：`lr=1.795e-5`、`loss=3.2332`、`ce_loss=2.5178`、`acc=43.93%`；热态 steps 2–13 均步耗时 **`10.581 s/step`**（预估总耗时约 **`13.74 h`**），每卡显存 `33.5–34.3 GiB / 81.9 GiB`；
     - W&B 在线运行：`https://forge.coreweave.com/wandb/529513043-tsinghua-university/ouro-2.6b-thinking-dflash2/runs/f0cd41cb`（`wandb_run_id=f0cd41cb`，`status=online`）。
+  - **`Ouro-2.6B` 3 epoch Cosine 退火完成与导出验收（2026-12-16 12:09 +08）**：
+    - `outcome.json`：`step=4689, consumed_samples=300000, full_epoch=true, epochs_completed=3`，总耗时 `13.149 h`，末步 `lr=0.0`，`A11` exit `0`，W&B `status=finished`（上传 `4,689` 步）；
+    - 全量 `1,024` 条 on-policy `<think>` 验证进展：`step 0`（`loss=3.4488, ce=2.7189, acc=41.86%, adt=2.4252`）→ `step 1563`（`2.3759 / 1.8284 / 54.24% / 3.3737`）→ `step 3126`（`2.2836 / 1.7538 / 55.60% / 3.4804`）→ `step 4689`（**`2.2699 / 1.7419 / 55.88% / 3.4998`**，**`+14.02 pp acc, +1.075 adt`**）；原验证集 `step 4689` 为 `acc=46.08%, adt=2.7064`；
+    - 独立导出 `/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2-onpolicy100k`（`model.safetensors` SHA `a93330778835c7962924a322a62b5f57e3a8fc0d513c5d31e4f027b9a2ca5a6c`），原模型 `/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2/model.safetensors` SHA `82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e` 完好未改；
+    - **`A11` GPU 0 同卡配对 `<think>` 对比实测（`eval_compare.py`，B=1）**：
+      - `smoke7_greedy`：`AR 42.68` / `Epoch 1 63.69 (len=2.681, 24.08%)` → **`OnPolicy-100k 94.90 (len=4.000, 43.28%, 2.224× AR)`**（parity：`E1 3/8` vs `OP 2/8`）；
+      - `smoke7_sampling`：`AR 42.29` / `Epoch 1 61.45 (len=2.639, 23.53%)` → **`OnPolicy-100k 86.31 (len=3.682, 38.96%, 2.041× AR)`**；
+      - `suite48_greedy`：`AR 42.21` / `Epoch 1 69.41 (len=3.083, 29.92%)` → **`OnPolicy-100k 105.73 (len=4.703, 53.22%, 2.505× AR)`**（parity：`E1 12/48` vs `OP 11/48`；分域：`GSM8K len 3.36→5.35 / 122.28 tok/s`、`MATH-500 3.19→4.48 / 100.05 tok/s`、`HumanEval 2.77→4.42 / 98.82 tok/s`）；
+      - `suite48_sampling`：`AR 41.84` / `Epoch 1 62.18 (len=2.785, 25.65%)` → **`OnPolicy-100k 94.15 (len=4.231, 46.43%, 2.250× AR)`**。
+  - **`Ouro-1.4B` 10 万条 `<think>` 生成已启动**：`A11` 8 卡 `tmux` 会话 `ouro-1_4b-gen100k-a11`（`--concurrency 56`，`mem_fraction_static=0.85`），4 分钟巡检稳态每卡 ~`1,211 tok/s`（`token usage=0.64`），待生成及 `build_onpolicy_cache.py` 完成后衔接 Gate 4a/4b 与 3 epoch Cosine 退火。
