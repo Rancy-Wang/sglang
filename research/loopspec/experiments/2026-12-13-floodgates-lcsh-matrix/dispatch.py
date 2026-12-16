@@ -224,6 +224,13 @@ def queue_bound_ouro14(base, env, name):
 
 def guards_live(base, *, addendum=False):
     """Require the expected owner, command and scope of each local guard."""
+    v2 = os.environ.get("LOOPSPEC_OURO26") == "1"
+    if v2:
+        from watch_claims import guard_directory
+
+        if not addendum or HOST not in PAIR:
+            return False
+        base = guard_directory(base)
     scope, flag = (
         (f"add-{HOST}", b"LOOPSPEC_ADDENDUM=1")
         if addendum
@@ -249,6 +256,7 @@ def guards_live(base, *, addendum=False):
             != [sys.executable, "-u", str(HERE / (script + ".py")), "--execute"]
             or flag not in flags
             or (b"LOOPSPEC_ADDENDUM=1" in flags) != addendum
+            or (b"LOOPSPEC_OURO26=1" in flags) != v2
         ):
             return False
     return True
@@ -496,13 +504,19 @@ def completed(base, planned):
     )
 
 
-def finish_watch(base, env, plan):
+def finish_watch(base, env, plan, *, v2=False):
     """Use the live controller's evidence, never issue competing device polls."""
-    root = base / SEGMENT
+    if v2:
+        from paper_ouro26 import EXTRA, assigned, candidate
+
+        root = EXTRA
+        plan = assigned(env)
+    else:
+        root = base / SEGMENT
+        plan = [j for j in plan if split_group(j)]
     tag = "extra-a10" if A10_EXTRA else HOST
     children = {}
     last = None
-    plan = [j for j in plan if split_group(j)]
     with (root / f"finish-{tag}.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         while (base / ("watch-" + HOST)).is_dir() and not (base / "pause").exists():
@@ -525,15 +539,18 @@ def finish_watch(base, env, plan):
                 pair = read(path)
                 if not poll_valid(HOST, pair, tick, time.time()):
                     continue
-                if not children and completed(base, plan):
+                if not children and completed(root if v2 else base, plan):
                     break
                 state = next(s for s in pair if s["host"] == HOST)
                 for gpu in state["idle"]:
                     if gpu in children or (ROOT / "locks" / gpu).exists():
                         continue
-                    if not any(
-                        needs_v1(base, j, gpu) for j in plan
-                    ) or not finish_ready(base, gpu):
+                    ready = (
+                        candidate(plan, gpu)
+                        if v2
+                        else any(needs_v1(base, j, gpu) for j in plan)
+                    )
+                    if not ready or not finish_ready(base, gpu):
                         continue
                     with (root / f"{HOST}-{gpu}-{tick}.log").open("x") as log:
                         proc = subprocess.Popen(
@@ -541,7 +558,7 @@ def finish_watch(base, env, plan):
                                 sys.executable,
                                 str(HERE / "dispatch.py"),
                                 "main",
-                                "--finish-ouro14",
+                                "--finish-ouro26" if v2 else "--finish-ouro14",
                                 "--worker",
                                 gpu,
                                 "--sha",
@@ -682,6 +699,20 @@ def launch(base, env, plan, uuid, quick=False, *, finish_only=False):
 
 
 def watch(args):
+    if args.finish_ouro26 != (os.environ.get("LOOPSPEC_OURO26") == "1") or (
+        args.finish_ouro26
+        and (
+            args.mode != "main"
+            or args.finish_ouro14
+            or args.quick
+            or args.retry
+            or args.queue_ouro14
+            or HOST not in PAIR
+            or not args.sha
+            or os.environ.get("LOOPSPEC_ADDENDUM") != "1"
+        )
+    ):
+        raise RuntimeError("v2 requires the dedicated paired paper controller")
     if args.queue_ouro14 is not None and (
         args.mode != "main"
         or HOST != "a13"
@@ -756,7 +787,7 @@ def watch(args):
         if HOST not in PAPER_HOSTS:
             raise RuntimeError("Unapproved host")
         gate = require_gate(env)
-        if HOST == "a10" or args.quick or args.finish_ouro14:
+        if HOST == "a10" or args.quick or args.finish_ouro14 or args.finish_ouro26:
             if read(base / "approval.json") != gate:
                 raise RuntimeError("Existing approval required")
             if A10_EXTRA and read(base / "watch-a10" / "env.json") != env:
@@ -765,10 +796,14 @@ def watch(args):
                 if args.queue_ouro14 is not None:
                     return queue_bound_ouro14(base, env, args.queue_ouro14)
                 return quick_watch(base, env)
-            if args.finish_ouro14 and not args.worker:
+            if args.finish_ouro26 and args.worker:
+                from paper_ouro26 import run_one
+
+                return run_one(env, args.worker, lease, finish_ready)
+            if (args.finish_ouro14 or args.finish_ouro26) and not args.worker:
                 if read(base / ("watch-" + HOST) / "env.json") != env:
                     raise RuntimeError("Original environment changed")
-                return finish_watch(base, env, jobs(True))
+                return finish_watch(base, env, jobs(True), v2=args.finish_ouro26)
         elif not args.worker and not args.retry:
             with lease(base / "plan.lock") as writer:
                 if writer:
@@ -931,6 +966,7 @@ if __name__ == "__main__":
     parser.add_argument("--worker")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--finish-ouro14", action="store_true")
+    parser.add_argument("--finish-ouro26", action="store_true")
     parser.add_argument("--queue-ouro14", metavar="BOUND_GROUP")
     parser.add_argument("--retry")
     parser.add_argument("--tick", type=int)

@@ -209,8 +209,16 @@ def http_metrics(rows, batch, method, stats, stops):
     )
 
 
-def service_command(model, method, port, batch, context, calibration_length=None):
+def service_command(
+    model, method, port, batch, context, calibration_length=None, *, v2=False
+):
     draft = Path.home() / "models" / (model + "-DFlash2")
+    if v2:
+        from paper_ouro26 import DRAFT, MODEL, METHOD
+
+        if model != MODEL or method != METHOD:
+            raise ValueError("v2 is restricted to Ouro-2.6B LCSH")
+        draft = DRAFT
     if method in ("dflash2", "lcsh-dflash2"):
         if model == MODELS[1]:
             from paper_ouro14 import verify_draft
@@ -369,8 +377,18 @@ def server(directory, job, method, context, calibration_length):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     cmd = service_command(
-        job["model"], method, port, job["batch"], context, calibration_length
+        job["model"],
+        method,
+        port,
+        job["batch"],
+        context,
+        calibration_length,
+        v2="draft_sha256" in job,
     )
+    if "draft_sha256" in job:
+        from paper_ouro26 import check_command
+
+        check_command(cmd, directory.parent)
     url = f"http://127.0.0.1:{port}"
     path = directory / f"server-{time.time_ns()}.log"
     audit = method == "ar" and not job["sampling"] and job["stage"] != "main"
@@ -602,6 +620,10 @@ def validate(result, ids, stops, limit):
 
 def measure(job_dir, method):
     job = json.loads((job_dir / "job.json").read_text())
+    if "draft_sha256" in job or os.environ.get("LOOPSPEC_OURO26") == "1":
+        from paper_ouro26 import check_job
+
+        check_job(job_dir, job, method)
     if (
         job["host"] != HOST
         or job["uuid"] != os.environ["CUDA_VISIBLE_DEVICES"]
@@ -684,6 +706,11 @@ def measure(job_dir, method):
                             rep=rep,
                             uuid=job["uuid"],
                             host=HOST,
+                            **(
+                                {"draft_sha256": job["draft_sha256"]}
+                                if "draft_sha256" in job
+                                else {}
+                            ),
                         ),
                     )
     save(directory / "done.json", dict(ok=True))

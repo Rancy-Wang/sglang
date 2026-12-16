@@ -4538,3 +4538,18 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 新结算组按同卡整批吞吐比较。Huginn-3.5B BBH B=1 sampling（a10 · 575dd5f1）最快 LCS 33.40 tok/s，2.51×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
+
+### Stage 2 运维 41/10，2026-12-17 00:20 北京时间，Ouro-2.6B v2 LCSH 同卡追加
+
+沿用用户本窗口不限预算的授权，接续 40/10。只使用经 X5 的 A13 与 A12。原交互会话失效已核实，复用 X5 和 A12 的主连接，新建经 X5 的 A13 主连接。交互终端 X5 93140、A13 6629、A12 70479。两机共享 s1-ib:/data_raid5/NFS/home 的 nfs4，冻结目录 /homes/ruoxi07/repo/sglang-fg-01a26ffa-paper，与 watch 环境及 sglang.__file__ 一致。初查 CPU 导入遗漏既有 CUDA 兼容库出现驱动警告，复用原控制器环境后两机 identity 均完全一致。00:17 两机 16 卡均有进程，A13 GPU 4 为原 BBH Sampling，未干预。主表 108/120、662/720，原 2.6B 的 30 个 binding 和 38 个分批输入均已存在，A13 14/16、A12 6/14 已结算。
+
+1. 目的。独立追加 30 个 lcsh-dflash2 点，保留原 720 点及其全部原始记录，不新增 Pure DFlash2，不重置 Stage 1。
+2. 步骤。只读校验模型、原卡、输入、AR 与 v1 结果。部署独立队列，A13 优先，A12 同步等原卡，原组先行。复用现有双机采样、UUID 租约、让卡及断点机制，分版本按组归档、汇总并更新 Git。
+3. 范围。本实验目录 paper_ouro26.py、bench.py、paper_ouro14.py、dispatch.py、watch_claims.py、paper_follow.py、独立版本汇总与相应测试、CSV 和报告。python/sglang 仍为 f4df24412d13df3fed18efb5ce4325cfb342a71f，运维树与运行时分离。
+4. 标准。仅在 A13、A12 绑定原卡追加。MATH-500 与 HumanEval 各五档，其余五集 B=1，双模式 30 组、38 行含 8 个独立尾批，逐行复用 host、UUID、input_hash、http-stream 及对应 AR 分母，记录两版 SHA256、整批吞吐、倍率、接受长度与原始计数。
+5. 风险。防止串版、旧输入变化、抢用原组或外部 GPU、重复执行和汇总覆盖。仅四项判空并通过保护进程检查才派工，遇竞争只让出本任务进程。主表与 v2 分开存储和计数，错误停在原卡。
+6. 验证。先在本地执行 ruff format/check、compileall、unittest、git diff --check 及 python/sglang 冻结比较。仅推送 loopspec-test，运维树 pull --ff-only，双机用原 venv 验收身份、权重、绑定、进程及实时调度。实测只取原卡服务结果，未跑点留空。
+
+只读 SHA256。v2 为 /homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2-onpolicy100k，model.safetensors 为 a93330778835c7962924a322a62b5f57e3a8fc0d513c5d31e4f027b9a2ca5a6c，export-manifest.json 为 1a5b0318a46c799cbe8bd7a555934928150195608242ca498d8d912892334245。清单字段 full_epochs=true，3 轮，4689 步，300000 样本，cosine。v1 为 82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e。两版 config.json 同为 defe0d97b7648b5c6440fa4e48816f2e391e86cfaeebfb6c2eadcc5759f35ba0，DFlash2DraftModel，层 1/12/23/34/45，block 8。训练与服务目标同为 /homes/ruoxi07/models/Ouro-2.6B-Thinking，48 层、4 圈，权重 c506a79247dc51fc0400d789365c3d43932f718abce9810f3606ace47d0a3080。
+
+- 41/10 本地验证。更新范围还包含 paper_schema.py 的版本常量、paper_progress.py 的原始结果版本检查及独立 paper_v2_report.py。系统 python3 首次加载 test_bench 因缺 torch 退出 1。未改候选，改用 uv run --offline --no-project --with torch python -m unittest 运行 test_paper_ouro26、test_bench 和原九个运维模块，76 项中通过 75，限固定远端官方仓库的 1 项跳过，退出 0。含同卡错配、尾批、原组优先、版本隔离、重复运行、快照校验及临时仓库发布测试。本地 uvx --offline ruff format --check、ruff check --isolated --select F,E9、compileall、git diff --check 和冻结差异均退出 0。初始空 CSV 仅有表头，等 NFS 只读核验后发布真实绑定。

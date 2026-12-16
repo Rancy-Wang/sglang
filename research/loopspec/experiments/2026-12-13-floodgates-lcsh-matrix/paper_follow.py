@@ -17,7 +17,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from paper_progress import progress_rows
+import paper_v2_report as v2
 from paper_schema import (
+    V2_SEGMENT,
     OURO14,
     POINTS,
     BASE_METHODS,
@@ -39,7 +41,7 @@ FILES = {
     MAIN: "main-summary-f4df24412.csv",
     METHODS: "completed-methods-f4df24412.csv",
 }
-NAMES = (*FILES.values(), "RESULTS.md", "record.md")
+NAMES = (*FILES.values(), "RESULTS.md", "record.md", *v2.FILES)
 TITLES = {
     "ar": "AR",
     "loopspec": "LoopSpec",
@@ -136,12 +138,18 @@ def send(once):
     previous = last_files = None
     last_sent = 0
     while True:
+        path = PAPER / V2_SEGMENT / "progress.json"
+        version = read(path) if path.is_file() else None
         frame = read(PAPER / "progress.json")
-        if frame["sha256"] != previous:
+        signature = (frame["sha256"], version and version["sha256"])
+        if signature != previous:
             frame["survey"] = telemetry(time.time())
             # The packet digest includes the scan time. Validate every new
             # packet, but avoid queuing identical CSVs on the shared X5 link.
             info, files, _ = unpack(frame)
+            if version:
+                frame["ouro26"] = version
+                files = {**files, **version["files"]}
             if (
                 files != last_files
                 or info["time"] - last_sent >= 3600
@@ -150,7 +158,7 @@ def send(once):
                 print(json.dumps(frame, allow_nan=False), flush=True)
                 last_files = files
                 last_sent = info["time"]
-            previous = frame["sha256"]
+            previous = signature
         if once or frame["groups"].get("complete") == 120:
             break
         require(
@@ -660,6 +668,10 @@ def receive(pushing):
         prior = {n: (DIR / n).read_text() for n in NAMES}
         old = {k: prior[v] for k, v in FILES.items()}
         ledger, main, full = verify(info, files, old)
+        extra = {k: prior[k] for k in v2.FILES}
+        if "ouro26" in frame:
+            extra = v2.validate(frame["ouro26"], ledger, main, prior)
+        changed = any(prior[k] != data for k, data in extra.items())
         print(
             stamp(info["time"]),
             info["groups"],
@@ -671,6 +683,7 @@ def receive(pushing):
         )
         if (
             not last
+            or changed
             or old[MAIN] != files[MAIN]
             or old[METHODS] != files[METHODS]
             or info["time"] - last >= 3600
@@ -678,8 +691,13 @@ def receive(pushing):
             md, note = render(
                 info, survey, ledger, main, full, old, files, prior["RESULTS.md"]
             )
+            if "ouro26" in frame:
+                md, state = v2.merge(md, extra)
+                note += f"- {state}独立快照 SHA256 为 `{frame['ouro26']['sha256']}`。\n"
+                print(state, flush=True)
             if pushing:
                 contents = {FILES[n]: v for n, v in files.items()}
+                contents.update(extra)
                 contents.update(
                     {"RESULTS.md": md, "record.md": prior["record.md"] + note}
                 )

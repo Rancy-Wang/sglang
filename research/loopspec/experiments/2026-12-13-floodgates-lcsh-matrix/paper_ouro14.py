@@ -196,11 +196,11 @@ def paired_row(row, original):
     }
 
 
-def sync_inputs(source, sub, *, readonly=False):
+def sync_inputs(source, sub, *, readonly=False, version=None):
     job = read(sub / "job.json")
+    expected = dict(methods=list(METHODS)) if version is None else version
     if (
-        job["methods"] != list(METHODS)
-        or job != {**read(source / "job.json"), "methods": list(METHODS)}
+        job != {**read(source / "job.json"), **expected}
         or checksum(source / "cases.json") != job["input_sha256"]
         or checksum(sub / "cases.json") != job["input_sha256"]
     ):
@@ -216,13 +216,13 @@ def sync_inputs(source, sub, *, readonly=False):
     return job
 
 
-def measure_method(sub, method, uuid, guards):
+def measure_method(sub, method, uuid, guards, *, extra=EXTRA, model=MODEL, draft=DRAFT):
     directory = sub / method
     done = directory / "done.json"
     if not done.exists():
         if (
             (PAPER / "pause").exists()
-            or (EXTRA / "pause").exists()
+            or (extra / "pause").exists()
             or not guards(PAPER, addendum=True)
             or uuid not in inventory()["idle"]
         ):
@@ -266,11 +266,11 @@ def measure_method(sub, method, uuid, guards):
                 print("supplement preempted", method, uuid, log, flush=True)
                 return False
             raise RuntimeError((method, code, str(log)))
-    check_service(directory, method, HOST, uuid)
+    check_service(directory, method, HOST, uuid, model=model, draft=draft)
     return True
 
 
-def check_service(directory, method, host, uuid):
+def check_service(directory, method, host, uuid, *, model=MODEL, draft=DRAFT):
     service = read(directory / "launch.json")
     cmd = service["command"]
     algo = "DFLASH" if method == "dflash2" else "LCSH"
@@ -281,9 +281,9 @@ def check_service(directory, method, host, uuid):
         or any(
             cmd[cmd.index(flag) + 1] != wanted
             for flag, wanted in (
-                ("--model-path", str(model_path(MODEL))),
+                ("--model-path", str(model_path(model))),
                 ("--speculative-algorithm", algo),
-                ("--speculative-draft-model-path", str(DRAFT)),
+                ("--speculative-draft-model-path", str(draft)),
                 ("--ouro-decode-profile", "optimized"),
             )
         )

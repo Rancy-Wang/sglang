@@ -19,6 +19,7 @@ def validate(row, job, method):
         (row["host"], row["uuid"], row["method"], row["dataset"])
         != (job["host"], job["uuid"], method, job["datasets"][0])
         or row["clock"] != "http-stream"
+        or row.get("draft_sha256") != job.get("draft_sha256")
         or len(row["output_ids"]) != job["batch"]
         or row.get("prefill_s") is None
     ):

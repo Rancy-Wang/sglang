@@ -40,6 +40,18 @@ PROC = Path("/proc")
 
 
 def guard_directory(base):
+    if os.environ.get("LOOPSPEC_OURO26") == "1":
+        from paper_schema import V2_SEGMENT
+
+        root = base / V2_SEGMENT
+        if (
+            os.environ.get("LOOPSPEC_ADDENDUM") != "1"
+            or HOST not in ("a12", "a13")
+            or base != PAPER
+            or root.resolve() != root
+        ):
+            raise RuntimeError("Invalid v2 guard scope")
+        return root
     if os.environ.get("LOOPSPEC_ADDENDUM") != "1":
         return base
     from paper_ouro14 import EXTRA
@@ -76,6 +88,18 @@ def valid_worker(cmd, parent, job, launch, directory):
     uuid = job["uuid"]
     if HOST == "a10" and not local_device(HOST, uuid):
         return False
+    if os.environ.get("LOOPSPEC_OURO26") == "1":
+        from paper_schema import V2_WEIGHT, V2_METHOD, OURO26
+
+        if (
+            "--finish-ouro26" not in parent
+            or directory.parents[2] != guard_directory(PAPER)
+            or job.get("draft_sha256") != V2_WEIGHT
+            or job["model"] != OURO26
+            or job["methods"] != [V2_METHOD]
+            or directory.name != V2_METHOD
+        ):
+            return False
     return (
         cmd
         == [
