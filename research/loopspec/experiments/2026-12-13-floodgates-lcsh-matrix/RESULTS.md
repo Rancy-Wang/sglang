@@ -6,17 +6,17 @@
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。维持 0.88，保留 OOM，不自动重试这两点。
 
-## 正式队列，12 月 16 日 18:13:56 北京时间
+## 正式队列，12 月 16 日 18:14:59 北京时间
 
-已完成 97/120 组，21 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 611/720 个完整方法点，包含结算组的 567 个，另有 21 个方法等待尾批。
+已完成 97/120 组，21 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 613/720 个完整方法点，包含结算组的 567 个，另有 19 个方法等待尾批。
 
 Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 58/60 点，均计入上述主表。
 
-[已结算主表](main-summary-f4df24412.csv) 共 707 行，[方法进度](completed-methods-f4df24412.csv) 共 779 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
+[已结算主表](main-summary-f4df24412.csv) 共 707 行，[方法进度](completed-methods-f4df24412.csv) 共 781 行，含独立尾批。[分组账本](matrix-status.csv) 按主机、UUID 和输入配对。让卡到原卡恢复排队之间可能短暂出现 failed。
 
 ### 占卡与重试
 
-12 月 16 日 18:14:04 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
+12 月 16 日 18:15:04 读取各机巡检。空闲候选取最近设备采样和 pmon 无占用的交集。派发、竞争告警、恢复排队和 CPU 清理按事件累计，同一组可能多次重试。
 
 |主机|已绑定|已结算|空闲候选|派发|竞争告警|自动恢复成功|CPU 清理|
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -188,6 +188,7 @@ Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH �
 |Ouro-2.6B-Thinking|MATH-500|8|sampling|LCS|a13 · 2fdfd4e0|496|662.89|769.46|3.06|86.01|1.99|
 |Ouro-2.6B-Thinking|MATH-500|8|sampling|FG Fixed|a13 · 2fdfd4e0|496|804.27|959.10|4.30|42.20|2.42|
 |Ouro-2.6B-Thinking|MATH-500|8|sampling|FG Cost|a13 · 2fdfd4e0|496|838.90|1011.18|4.30|50.98|2.52|
+|Ouro-2.6B-Thinking|MATH-500|8|sampling|Pure DFlash2|a13 · 2fdfd4e0|496|474.23|550.71|2.74|25.37|1.43|
 |Ouro-2.6B-Thinking|MATH-500|16|greedy|AR|a13 · 9fea3133|496|618.95|614.97|1.00|—|1.00|
 |Ouro-2.6B-Thinking|MATH-500|16|greedy|LoopSpec|a13 · 9fea3133|496|493.08|539.53|0.78|91.22|0.80|
 |Ouro-2.6B-Thinking|MATH-500|16|greedy|LCS|a13 · 9fea3133|496|1410.09|1588.91|3.11|79.80|2.28|
@@ -234,6 +235,7 @@ Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH �
 |Ouro-2.6B-Thinking|HumanEval|4|sampling|FG Fixed|a12 · dd758a5b|164|397.11|444.05|3.45|31.25|2.24|
 |Ouro-2.6B-Thinking|HumanEval|16|greedy|AR|a13 · 59f5ff86|160|600.01|596.12|1.00|—|1.00|
 |Ouro-2.6B-Thinking|HumanEval|16|greedy|LoopSpec|a13 · 59f5ff86|160|510.00|538.57|0.77|90.70|0.85|
+|Ouro-2.6B-Thinking|HumanEval|16|greedy|LCS|a13 · 59f5ff86|160|1384.95|1543.82|3.06|78.59|2.31|
 |Ouro-2.6B-Thinking|MBPP|1|sampling|AR|a13 · 5c246b45|500|46.50|46.50|1.00|—|1.00|
 |Ouro-2.6B-Thinking|MBPP|1|sampling|LoopSpec|a13 · 5c246b45|500|93.36|93.36|0.73|88.18|2.01|
 |Ouro-2.6B-Thinking|MBPP|1|sampling|LCS|a13 · 5c246b45|500|120.97|120.97|2.95|84.17|2.60|
