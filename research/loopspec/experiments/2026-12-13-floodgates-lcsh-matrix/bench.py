@@ -408,6 +408,10 @@ def server(
     env = dict(os.environ)
     env.pop("SGLANG_LOOPSPEC_AR_AUDIT", None)
     env.pop("SGLANG_LOOPSPEC_NUCLEUS_AUDIT", None)
+    if profile_sampling or job["stage"] == "sampling-retest":
+        if not job["sampling"] or method not in ("lcs", "lcsh-dflash2"):
+            raise ValueError("Unexpected Sampling service")
+        env["SGLANG_LCS_PRECAPTURE_SAMPLING"] = "1"
     if profile_sampling:
         env["SGLANG_LCS_CYCLE_PROFILE"] = "1"
         env["SGLANG_LCS_VALIDATE_AR"] = "1"

@@ -4661,3 +4661,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 ### Stage 2 运维 45/10，修复离线静态检查
 1. 目的。清除 F841，完整执行 44/10 验收。2. 步骤。移除未读取的 len(planned) 赋值。3. 范围。只动 lcs_worker.py 中该行及记录。4. 标准。原静态检查、测试全部符合预期。5. 风险。保持其余逻辑、接口和参数不变。6. 验证。重新执行 44/10 的 ruff、compileall、单测和 diff 检查，提交、同步、远端 CPU 测试再做实机诊断。
 - 45/10 本地 ruff、compileall、test_hybrid、89 项 unittest（88 通过，1 限远端）、git diff --check 均退出 0。相对 f4df24412 的运行时仅 lcs_info、lcs_utils、lcs_worker 和新增的 lcs_sampling。
+
+- 45/10 提交 53ed4da04acb1b6524767757a81f519150ccdc68，推送、独立部署、A12 test_top_p.py（5 个规模 atol=rtol=0）、test_hybrid.py --checkpoint onpolicy100k、A10 4 号卡 test_lcs_sampling.py --cuda 均退出 0。A12 合并运行首次退出 1，官方 floodgates.engines 被移植版同名包遮蔽，分进程 CHECK_REFERENCE=1 原 78 项和 Sampling、Floodgates 11 项均退出 0。A10 5 的 Raven MATH B16 0.88 捕获成功并跑完 3 批，因短行结束，正式计时段未集齐 active_rows=16 的全阶段 Events，采集器退出 1，不算验收通过。诊断目录为正式数据根下该完整 SHA 的 diagnostics/。A10 6 号卡 1.4B B16 MATH Sampling 后两批 20.80/20.20 ms，仅诊断。A13 1 号同卡 Ouro-2.6B B16 HumanEval LCS 后两批旧 42.51/43.13，新 36.91/37.09 ms。A10 7 号 Huginn B16 MATH 有 171.1 ms 在 model（含 post 和 lm_head），draft_q 1.30、target_p 2.52、verify_commit 0.37 ms。统计显示仅在启动期预捕获 Greedy 的旧流程会在 Sampling 缩批时二次捕获，污染早期实测。
+
+### Stage 2 运维 46/10，2026-12-17 00:55 北京时间，Sampling 预捕获及逐阶段核验
+1. 目的。消除 Sampling 初次缩批及首请求中不应计入解码的懒捕获，同时避免为单模式服务常驻两份图。
+2. 步骤。仅新 Sampling 服务在启动期选择对应的固定阶段图和混合图。显式保留默认 Greedy 分支和按需补图。诊断以独立暖身采集所有行的固定阶段计时，同时保留每批观察值和活跃行数，不用暖身替代实测。
+3. 范围。lcs_worker.py、bench.py、sampling_trial.py 及相关测试和记录。
+4. 标准。默认路径不变，逐位分布和拒绝采样通过。Raven B16 A10 5 以原参数跑两组，四模型实测。将用户指定的额外耗时目标与实际同卡旧 Sampling 比较分列。
+5. 风险。混合阶段内存、调度提前终止和诊断偏差。只在新专用 Sampling 服务选择新预捕获模式。图尺寸不等于活跃行数，单报样本量，零次完整回放不视为通过。
+6. 验证。沿用 44/10 的静态检查和离线测试，分进程验证官方参考，再用 X5 上的三机卡状态、租约与让卡保护约束实机诊断。
+- 46/10 本地 uvx --offline ruff format、ruff check --isolated --select F,E9、compileall、git diff --check、uv 离线 torch 原套件及新单测共 89 项（88 通过，1 项限远端）、test_hybrid.py 均退出 0。

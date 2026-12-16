@@ -113,16 +113,20 @@ class LCSWorker(BaseSpecWorker):
         self.graph_pool = torch.cuda.graph_pool_handle() if self.use_graphs else None
         started,allocated = time.perf_counter(),torch.cuda.memory_allocated()
         if self.use_graphs:
-            for size in self.sizes:
-                self.graphs[size,True] = self.graph_type(self,size,True)
-                # Requests may finish or arrive at any phase. Capture all
-                # configured greedy cohorts before admitting real work so a
-                # shrinking batch never pays compilation/capture latency.
+            # A dedicated sampling server needs its own graphs before serving
+            # requests. Warmup at full batch cannot cover all shrinking cohorts.
+            # Leave the default greedy capture order and lazy fallback intact.
+            greedy = os.environ.get("SGLANG_LCS_PRECAPTURE_SAMPLING") != "1"
+            for size in (self.sizes if greedy else reversed(self.sizes)):
+                self.graphs[size, greedy] = self.graph_type(self, size, greedy)
                 for phase in range(self.stages):
-                    self.graphs[size, True, phase] = self.graph_type(self, size, True, phase=phase)
+                    self.graphs[size, greedy, phase] = self.graph_type(self, size, greedy, phase=phase)
                 if self.hybrid:
-                    self.tail_graphs[size, True] = HybridTailGraph(self, size, True)
+                    self.tail_graphs[size, greedy] = HybridTailGraph(self, size, greedy)
                 logger.info('LCS captured mixed-depth graph BS=%d decoupled_layers=%d',size,self.decoupled_layers)
+            if not greedy:
+                logger.info("LCS Sampling pre-captured sizes=%s free_mib=%d peak_mib=%d", self.sizes,
+                            torch.cuda.mem_get_info()[0] // 2**20, torch.cuda.max_memory_allocated() // 2**20)
         self._additional_graph_memory_usage['draft_decode'] = (torch.cuda.memory_allocated()-allocated)/2**30
         self._additional_graph_time_usage['draft_decode'] = time.perf_counter()-started
 

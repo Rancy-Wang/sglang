@@ -178,14 +178,17 @@ def contexts(cases, job):
     return max(512, ((size + job["limit"] + 127) // 64) * 64), size
 
 
-def timings(folder, first, last, batch, stages):
+def timings(folder, first, last, batch, stages, *, full=True):
     groups = {}
+    counts = {}
     text = next(folder.glob("server-*.log")).read_text(errors="replace")[first:last]
     for line in text.splitlines():
         if "LCS_GPU_PROFILE " not in line:
             continue
         event = json.loads(line.split("LCS_GPU_PROFILE ", 1)[1])
-        if event["batch"] == batch and event["active_rows"] == batch:
+        if event["batch"] == batch and (not full or event["active_rows"] == batch):
+            count = event["active_rows"]
+            counts[count] = counts.get(count, 0) + 1
             stage = (
                 str(event["phase"]) if event["graph"] != "HybridTailGraph" else "tail"
             )
@@ -197,6 +200,7 @@ def timings(folder, first, last, batch, stages):
     if not all(str(i) in med for i in range(stages)):
         raise ValueError(("No complete fixed-phase CUDA capture", med.keys()))
     return dict(
+        active_phase_counts=counts,
         samples={p: len(v) for p, v in groups.items()},
         phases=med,
         replay_sum_ms=sum(m["replay"] for m in med.values()),
@@ -257,8 +261,11 @@ def diagnose(env, index, spec, method, n):
                 )
 
             ids = [r["input_ids"] for r in cases[0]["rows"]]
+            begin = offset()
             run(ids, 32, set())
             first = offset()
+            stages = 4 if spec["model"] in MODELS[:2] else 8
+            warm = timings(folder, begin, first, job["batch"], stages)
             for i, case in enumerate(cases[:n]):
                 stops = set(case["stops"])
                 prompts = [r["input_ids"] for r in case["rows"]]
@@ -300,7 +307,8 @@ def diagnose(env, index, spec, method, n):
                 first,
                 last,
                 job["batch"],
-                4 if spec["model"] in MODELS[:2] else 8,
+                stages,
+                full=False,
             )
             summary = dict(
                 diagnostic_only=True,
@@ -312,6 +320,7 @@ def diagnose(env, index, spec, method, n):
                 method=method,
                 input_hash=old["input_sha256"],
                 cases=results,
+                full_active_warmup=warm,
                 nucleus_exact=len(events),
                 **profile,
             )
