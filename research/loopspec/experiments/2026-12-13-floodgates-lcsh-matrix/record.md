@@ -4410,3 +4410,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 39/10 上线。提交 `3cc9c6529ba2011cb976892e5f965f0c8bd77454` 的本地 commit、仅向 loopspec-test 推送、ls-remote、共享运维树 git pull --ff-only 和 python/sglang 冻结比较均退出 0。19:03 与 20:59 在 A13 原 venv 执行 test_paper_a10.A10 的 test_quick_pin_survives_v1_handoff、test_a13_one_unstarted_group_per_card、test_resume_bound_ouro14_only_after_complete_pin，均为 3/3，退出 0。两次只读核对真实快速指向均仅返回 1.4B GSM8K Greedy，未完成项仅 LCSH。源 result.json SHA256 为 `a52085fdd468ba2923d90644a811f11060099c50b57f079fbb34afab1c595336`，两段 inputs 的 cases.json 摘要同为 `41c58b1f7b74c73143c31d85951d181d51e915d94c2f5ff69466edcf3c68a320`。此前一次 Pure DFlash2 进程正常退出，1,319 条、201.53 tok/s、接受长度 3.22。
 - 20:58 确认试验自己的 Raven BBH Sampling 已完成且子任务退出 0，核验进程所属用户、完整命令、启动时间、工作目录、日志、空 CUDA 掩码、计算进程及 pmon。仅在无子进程且休眠时用 pidfd 轮换 A13 快速派工 CPU 进程 2685638 至 1709773，原 pid 存于 `quick/previous/2685638.pid`。13.51 秒后 A12/A13 双机时间戳均更新，原控制器和守护进程继续，退出 0。6 号卡仍由 2.6B BBH Greedy 持有原锁，未抢占。A13 先前 17:08、17:20、17:40 的 2.6B HumanEval B=1 Greedy 三次让卡均在核对本任务 KeyboardInterrupt 与同批让卡凭据后恢复原卡，18:02 结算。Raven 两组 OOM 原样保留。
+
+### Stage 2 主表快照，12 月 16 日 21:06:58 北京时间
+
+- 已完成 104/120 组，14 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 651/720 个完整方法点，包含结算组的 614 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 59/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 16 组，累计派发 4996 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `a6e4cf54dba4b1189d1abab53a53de8547f8a2d83c5db9ffb11dacb03ba135c3`，summary.csv `8b6492dea599d3b5d96e20b11088c789c6d6eba7cb2ef08b526d1b735c07254e`，completed-methods.csv `22c52e35111dd2ae1c6991b2a442c9f4d8a3f9e02e5b3c867b98d28f6d15e68a`。
