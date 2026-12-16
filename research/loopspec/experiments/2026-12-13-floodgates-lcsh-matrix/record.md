@@ -4672,3 +4672,25 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 5. 风险。混合阶段内存、调度提前终止和诊断偏差。只在新专用 Sampling 服务选择新预捕获模式。图尺寸不等于活跃行数，单报样本量，零次完整回放不视为通过。
 6. 验证。沿用 44/10 的静态检查和离线测试，分进程验证官方参考，再用 X5 上的三机卡状态、租约与让卡保护约束实机诊断。
 - 46/10 本地 uvx --offline ruff format、ruff check --isolated --select F,E9、compileall、git diff --check、uv 离线 torch 原套件及新单测共 89 项（88 通过，1 项限远端）、test_hybrid.py 均退出 0。
+
+- 46/10 部署。38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e 推送和独立 checkout 的 git pull --ff-only 退出 0，保留上版诊断目录。A12 CPU 和 A10、A13 GPU 验收并行，尚未签发正式放行。
+
+### Stage 2 运维 47/10，2026-12-17 00:58 北京时间，独立 Sampling 重测队列
+1. 目的。将新版必测 60 个 LCS 与 15 个 Ouro-2.6B v2 LCSH 逐点绑定历史 AR，绝不重置 Stage 1 或回写历史组。
+2. 步骤。逐项读取 NFS 原绑定、输入哈希、AR 与旧方法证据，重用原端口以外的服务参数与 MT-Bench 历史，单独签发验收凭证。三机各自按原卡派发，利用 NFS 原子设备租约、组锁、四项判空及服务组保护，保留逐批断点。先做 2.6B v2，1.4B 只做 LCS。
+3. 范围。本实验 sampling_queue.py、test_sampling_queue.py、轻量 CSV 和报告，独立运维目录。运行时停留在独立的已验收提交。所有新数据归入 /homes/ruoxi07/local/lcs/data_for_paper/<运行时完整 SHA>/。
+4. 标准。75 个方法点唯一，方法与权重、host、UUID、输入和计时无错配，原 AR 未完成之处不产生倍率。整批、尾批与未完成独立显示。新旧 SHA 及 v2 权重 SHA 独立列，未验收不能派发。
+5. 风险。历史 OOM 的两组及其他中断的原批可能无完整分母，不能用其他卡、其他组或旧版估算。竞争时只清理自己创建的服务，原有监视器与训练作业不动。
+6. 验证。ruff、compileall、unittest、只读 75 点绑定盘点、未签发拒跑、同卡动态派发及实测原始记录抽查、报告与 Git 轻量快照。
+
+- 46/10 验收进展。A12 原 78 项、Sampling 和 FG 11 项、真实 DFlash2 test_hybrid、test_top_p 及 A10 4 号 test_lcs_sampling --cuda 各退出 0。A10 GPU-82009e07-07c1-3a6c-5613-df2e45f63980 的 Raven B16 两组 0.88 各完成 5 批和 31 处审计，MATH 捕获后余 3616 MiB，未复现 OOM。
+- 47/10 本地 compileall 与 unittest 95 项退出 0（94 项通过，1 项限远端）。ruff 报 F401（未使用的 command 导入）退出 1，未发布。
+
+### Stage 2 运维 48/10，2026-12-17 01:03 北京时间，正式调度核验
+1. 目的。修复静态检查，先测能签出同卡分母的批次。
+2. 步骤。使用 command 验证运维 checkout 的干净分支和运行时差异，优先派发有 AR 的整批，保留缺 AR 尾批的未配对状态。显式拒绝 A11。
+3. 范围。sampling_queue.py 与记录，运行时仍为 38ef3afe0。
+4. 标准。95 个独立批组覆盖 75 个方法点，签发前拒跑，正式同卡断点写入。
+5. 风险。冻结旧版本、运维和运行时 Git 树路径不同，不能混用。缺分母不得生成倍率。
+6. 验证。重复 47/10 离线和三机只读核验，最后核查服务进程及逐请求 JSON。
+- 48/10 本地 ruff format、check --isolated --select F,E9、compileall、git diff --check 和 95 项 unittest（94 通过，1 官方项限远端）退出 0。A12 新运行时的 lcsv2-bf16/oracle.py、test_ouro_fused.py 离线 sm80 编译及 TRITON_INTERPRET=1 均退出 0。20 万样本五种拒绝分布最大绝对误差 0.001605，8 组指定前缀与拒绝位置通过。
