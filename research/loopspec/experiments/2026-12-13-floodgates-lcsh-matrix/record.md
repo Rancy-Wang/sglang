@@ -4636,3 +4636,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。重跑 42/10 的完整本地测试，随后按原计划在 A13 核对实证。
 
 - 43/10 本地 ruff format --check、ruff check --isolated --select F,E9、compileall、uv run --offline --no-project --with torch python -m unittest（原 11 模块，78 项中 77 通过，1 项限远端）、git diff --check 与冻结差异均退出 0。正式数据变化与失败立即发送，仅等待原卡和持有租约之间的频繁切换至多约五分钟一次同步 Git。原始 NFS 进度保持 20 秒扫描。
+
+### Stage 2 主表快照，12 月 17 日 00:39:47 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 662/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
+- Ouro-2.6B-Thinking v2 LCSH 完成 1/30 组，1 组持有任务锁，18 组等待原卡，10 组等待原组结算，0 组失败。已单列 0/8 个尾批。独立快照 SHA256 为 `e3a7e4198ebf5e3b0f6ae45f88f8208784788ddf2bc4307db2c852fa32f6fe00`。
