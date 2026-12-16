@@ -4745,3 +4745,8 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 5. 风险。PID 复用、旧任务自然退出与外部作业交错。所有核验失败均不操作，旧组锁内保留 sampling-hold 防止旧控制器重新启动，旧锁 rmdir 将因非空被拒，设备租约由外层 finally 正常释放。
 6. 验证。ruff、compileall、进程身份和状态单测、A13 只读核验后再启动一次性等待。核查输出与原 GPU 保护状态。
 - 51/10 本地 ruff、compileall、git diff --check 及 101 项单测（100 通过，1 限远端）均退出 0。01:15:41，10/75 方法点完成测量，8 点可报完整同卡倍率，Raven B16 两组独立尾批已测，MATH-500 469.310 tok/s，HumanEval 510.635 tok/s，无原 AR 倍率。
+
+- 51/10 aa30677fa0daa769fe765420d5a202c2dcd060df 推送与 git pull 退出 0，A13 两项核验单测及只读执行退出 0。A13 2394923 仅等待已暂停的本任务派工父进程的原子进程身份核验及其 LoopSpec 子进程自然结束，01:16:33 尚未发出中断。旧队列未恢复 Sampling。真实混合帧客户端对新出现的 Raven MATH-500 B16 尾批空的 live_B_tok_s 抛出 ValueError，退出 1。原始四行输出长为 128、128、128、1，最后一行首 token 停止，无全行共同解码区间，live_B_tokens=0、live_B_seconds=0.0、live_B_tok_s=null。
+### Stage 2 运维 52/10，2026-12-17 01:17 北京时间，零活跃区间
+1. 目的。严格区分零活跃时长与数值吞吐。2. 步骤。只有 live_B_tokens 与 live_B_seconds 均为零时才允许该吞吐为空，拒绝伪零和其他不一致数据。3. 范围。sampling_follow.py、test_sampling_follow.py 和记录。4. 标准。能读实测提前终止的独立尾批，不补值，不计算不存在的 AR 倍率。5. 风险。不能改变时钟或重算历史请求。6. 验证。51/10 原测试加零活跃时长测试，核对真实帧并检查首次增量推送。
+- 52/10 本地 ruff、compileall、git diff --check、101 项 unittest（100 通过，1 限远端）及 A12 真实数据 --once 帧校验退出 0，读到 16 条已配对、2 个无分母尾批。

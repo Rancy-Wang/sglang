@@ -38,8 +38,8 @@ def check_pair(r, ar, history):
         ("emit_per_row", "decode_tokens", "active_row_cycles"),
         ("accept_rate", "accepted_draft_tokens", "verified_draft_tokens"),
     ):
-        if not float(r[d]) and field == "accept_rate":
-            require(r[field] == "", "rate without drafts")
+        if not float(r[d]) and field in ("accept_rate", "live_B_tok_s"):
+            require(r[field] == "" and float(r[n]) == 0, "invalid zero denominator")
         else:
             require(
                 math.isclose(float(r[field]), float(r[n]) / float(r[d]), rel_tol=1e-10),

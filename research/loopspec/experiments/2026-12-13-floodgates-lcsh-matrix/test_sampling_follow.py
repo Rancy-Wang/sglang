@@ -102,6 +102,14 @@ class Sync(unittest.TestCase):
         )
         ar = dict(r, sha=s.SHA, whole_decode_tok_s=20)
         s.check_pair(r, ar, None)
+        stopped = dict(r, live_B_tokens=0, live_B_seconds=0, live_B_tok_s="")
+        s.check_pair(stopped, ar, None)
+        for bad in (
+            dict(live_B_tokens=1),
+            dict(live_B_tok_s=0),
+            dict(live_B_seconds=1),
+        ):
+            self.assertRaises(ValueError, s.check_pair, {**stopped, **bad}, ar, None)
         for change in (
             dict(uuid="wrong"),
             dict(input_hash="b"),
