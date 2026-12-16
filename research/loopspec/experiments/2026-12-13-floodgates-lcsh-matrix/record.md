@@ -4206,3 +4206,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。离线 ruff、compileall、原九模块 unittest、git diff --check 与冻结 python/sglang 差异检查。仅通过 loopspec-test push、共享运维树 pull --ff-only。在 A13 使用冻结树和原 venv 验证真实指向和只读候选、监督进程、证据及实际补测。
 
 - 39/10 本地验证。uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall、九模块 python3 -m unittest 共 57 项、git diff --check 和冻结 python/sglang 比较均退出 0。临时目录验证前五项和第六项完成时只返回原卡原组。第七项已结算时跳过，双锁、暂停、失败和跨机错卡均拒绝。未消耗 GPU 卡时。
+
+### Stage 2 主表快照，12 月 16 日 19:03:28 北京时间
+
+- 已完成 100/120 组，18 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 627/720 个完整方法点，包含结算组的 588 个，另有 12 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 59/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 12 组，累计派发 4991 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 新结算组按同卡整批吞吐比较。Ouro-2.6B-Thinking MATH-500 B=16 sampling（a13 · 1264edf7）最快 FG Cost 1298.86 tok/s，2.13×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `8f66ce6f529ef5a6f3417dc4025435373c1a2d4620dd224f27792ff6b976a221`，summary.csv `50d61712656bf0212cc7e4d198e778226c1e88a2c11a8479a29767bccaed7471`，completed-methods.csv `406d88c42c54cb597e58951488e8662cc71aeed80b108f6af76f6c3df9353834`。
