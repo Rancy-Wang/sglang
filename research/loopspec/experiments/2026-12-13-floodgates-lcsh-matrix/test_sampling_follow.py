@@ -1,4 +1,6 @@
+import io
 import unittest
+from unittest.mock import patch
 import sampling_follow as s
 from test_paper_follow import csv_text
 
@@ -54,6 +56,20 @@ class Sync(unittest.TestCase):
             self.assertRaises(
                 ValueError, self.verify, [{**self.cells[0], **change}, *self.cells[1:]]
             )
+
+    def test_cli(self):
+        def verify_live(frame, prior):
+            self.assertEqual(frame, {"ok": True})
+            self.assertEqual(len(s.expected(self.ledger)), 95)
+            return prior
+
+        with (
+            patch("sys.argv", ["sampling_follow.py", "--once"]),
+            patch("sys.stdin", io.StringIO('{"ok":true}\n')),
+            patch.object(s, "receive", side_effect=verify_live) as receiver,
+        ):
+            s.main()
+        receiver.assert_called_once()
 
     def test_pair(self):
         r = dict(

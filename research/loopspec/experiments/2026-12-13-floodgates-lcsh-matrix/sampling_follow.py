@@ -321,12 +321,12 @@ def receive(frame, prior):
     }
 
 
-if __name__ == "__main__":
+def main():
     args = argparse.ArgumentParser()
-    group = args.add_mutually_exclusive_group()
-    group.add_argument("--send", action="store_true")
-    group.add_argument("--publish", action="store_true")
-    group.add_argument("--initial", action="store_true")
+    actions = args.add_mutually_exclusive_group()
+    actions.add_argument("--send", action="store_true")
+    actions.add_argument("--publish", action="store_true")
+    actions.add_argument("--initial", action="store_true")
     args.add_argument("--once", action="store_true")
     opt = args.parse_args()
     if opt.send:
@@ -357,3 +357,7 @@ if __name__ == "__main__":
                 break
         else:
             raise RuntimeError("summary channel closed")
+
+
+if __name__ == "__main__":
+    main()
