@@ -3787,3 +3787,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。离线 ruff、compileall、python3 -m unittest，冻结 diff。经 X5 三机复查原环境，A13 模拟队列测试后执行仅排队的命令，核对前后组证据、原卡 UUID、原控制器和保护进程。保留两处 0.88 OOM。
 
 - 38/10 本地验证通过。离线 ruff format、ruff check --isolated --select F,E9、compileall、原九模块 python3 -m unittest 共 56 项、git diff --check、git diff --exit-code f4df24412 -- python/sglang 均退出 0。用临时目录模拟 120 组绑定，验证旧指向未完成、错卡、无保护、故障、工作锁及重复排队不会产生重复启动。
+
+- 38/10 上线。提交 `e7c80b793130b77c1b77f774576b8952be4f6654` 推送及三机共享运维树 git pull --ff-only、冻结运行时比较、三机原保护复检退出 0。A13 在原冻结树、空 CUDA 掩码下通过 test_paper_a10.A10.test_resume_bound_ouro14_only_after_complete_pin。11:29 执行 `dispatch.py main --quick --sha f4df24412d13df3fed18efb5ce4325cfb342a71f --queue-ouro14 main__Ouro-1.4B-Thinking__GSM8K__1__greedy` 退出 0。留用原快速控制器 2685638 和全部保护进程，归档旧指向 `quick/previous/9ad7be8879c06182f84c0200e901379cc00338ca0e9ce08c837852af5e84dc47.json`。GSM8K Greedy 原绑定、full/job.json、full/cases.json 的 SHA256 前后均为 e428fad4e3bc…、1d5082915bc6…、41c58b1f7b74…。A13 GPU-16632623 暂有外部作业，操作仅排队，无 GPU 占用。上一版 A13 BBH Greedy 的让卡已自动恢复，原来的 0.88 OOM 两点照旧保留。
+- 11:24 完成 A10 上最后一组 Ouro-1.4B BBH Sampling，Pure DFlash2 151.58、LCSH 189.79、最快 FG Cost 231.63 tok/s，AR 87.04。现 29/30 组已结算，v1 58/60 点，原 22 组 44 个 full 和 16 个 tail 的所有归档值一致，联合摘要仍为 38c6c49b7cbe…，三机 CPU 进度、旧版冻结服务及原组证据均保留。
+
+### Stage 2 主表快照，12 月 16 日 11:28:55 北京时间
+
+- 已完成 93/120 组，25 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 580/720 个完整方法点，包含结算组的 543 个，另有 19 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 29/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 58/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 7 组，累计派发 4551 次，竞争告警 2673 次，自动恢复 2323 次。A10 绑定 85 组，结算 80 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `9aa57a2e155de76742473050f6c515b50d035d4cbade5fc5393bc20fe5f05895`，summary.csv `e058abfee931d3c14cec4782d6b26f6a6927adcf7dd4371c44262d672a670b53`，completed-methods.csv `fca97b5c6060a35d34ef2007ac68e3bdd4178b059d5d71023db849501260bd3d`。
