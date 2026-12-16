@@ -4972,3 +4972,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `d847cb2e1ef7f1ff5a83d96729e8dac94ff4decd984ac72cc8e90d9ce65769ec`。
 - Ouro-2.6B-Thinking v2 LCSH 完成 7/30 组，1 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
 - 12 月 17 日 02:25:40 北京时间，重测已测完 34/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 26/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，4 个在跑，39 个待派，48 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `bd981f6223ef2f62c0ad68e0f078a223a21ca82161724a2aa5e7ec55ba17d84e`。
+
+### Stage 2 运维 54/10，2026-12-17 02:36 北京时间，分版本核对 v2 覆盖进度
+- 02:34 通过现有 X5 与三台目标机的会话检查所有 GPU、compute-apps、pmon、租约、控制器及进程。新运行时已测完 34/75，完整配对 32 点（LCS 26、2.6B v2 LCSH 6）。A10 4、5、7 号与 A13 4、7 号运行 5 个批次。A12 全部及 A10 3 号卡有外部占用。无未派发的可用原卡。旧版有 6 个主组和 15 个 v2 Sampling 暂停标记。
+- A13 6 号卡持有的 2.6B v2 BBH Greedy 已写入 109/6511 个请求。02:34 原卡短暂空闲时已认领，检测到另一 UID 占用后本任务主动让卡。02:35 原卡仅见外部进程，既有请求保留。02:36 A12 旧表已完成 108/120 组，v2 旧表已完成 7/30，均为 Greedy。新旧表按版本独立写入 NFS。切换前只暂停本机 Git 快照接收端，不暂停远端任务。
+1. 目的。让每次发布都能从两版独立账本看清 2.6B v2 LCSH 的真实覆盖数，避免旧表 7/30 被理解成包含重测。
+2. 步骤。在已验证的两个快照中，按数据集、申请 B、模式和批次核验 host、UUID、输入哈希与草稿版本。只取 f4df24412 Greedy 和 38ef3afe0 Sampling。要求所有应有批次均配对，再按模式分列并加总。
+3. 范围。实验目录 sampling_follow.py、test_sampling_follow.py、record.md 和自动生成的 RESULTS.md。只更新报表，不改动采样器、调度、已发布数据、原始 JSON 或原有 CSV 定义。
+4. 标准。现场期望 7/15 Greedy 与 6/15 Sampling 共 13/30。重复、缺分母、缺尾批或输入及版本错配不计入完成数。不得混算吞吐或倍率。
+5. 风险。新旧状态更新有时间差，旧表暂停的 Sampling 不能重复计数。保留每行 SHA 与原哈希校验，对版本或绑定漂移拒绝发布。
+6. 验证。本地 ruff、compileall、unittest、git diff --check，通过 X5 已有通道验证真实快照。仅发布 loopspec-test，运维树快进后 A12 验证，核对 CPU 汇总进程、NFS 与 Git 及各 GPU 任务连续性。
+- 54/10 本地 uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall、git diff --check 与 uv 离线 unittest 均退出 0。106 项中 105 项通过，1 项官方参考限远端。02:37:47 A12 真实 NFS 快照经已确认存活的 X5 和 A12 主连接发送到新版接收逻辑，--once 验证退出 0。旧表 30 组的 15 个 Sampling 组与新表 19 条整批和尾批绑定一致，实际已配齐 7 个 Greedy、6 个 Sampling。

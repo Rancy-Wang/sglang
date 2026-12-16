@@ -187,7 +187,54 @@ def validate(files, ledger, archive, previous):
     return cells, main
 
 
-def render(md, states, rows, when):
+def v2_coverage(legacy, states):
+    """Count completed groups only. Each input has already passed its own AR checks."""
+    greedy = [r for r in legacy if r["decoding_mode"] == "greedy"]
+    sampling = [r for r in legacy if r["decoding_mode"] == "sampling"]
+    require(
+        len(greedy) == len(sampling) == 15
+        and len({v2.index(r) for r in legacy}) == len(legacy) == 30
+        and all(
+            r["model"] == OURO26
+            and r["method"] == V2_METHOD
+            and r["sha"] == SHA
+            and r["draft_sha256"] == V2_WEIGHT
+            for r in legacy
+        ),
+        "invalid v2 legacy coverage",
+    )
+    expected = {}
+    for r in sampling:
+        for part, field in (("full", "input_hash"), ("tail", "tail_input_hash")):
+            if part == "tail" and not r[field]:
+                continue
+            expected[v2.index(r), part] = (r["host"], r["gpu_uuid"], r[field])
+    parts = defaultdict(list)
+    for r in states:
+        if r["method"] != V2_METHOD:
+            continue
+        idx = v2.index(r)
+        require(
+            r["model"] == OURO26
+            and r["sha"] == ENGINE
+            and r["source_sha"] == SHA
+            and r["draft_sha256"] == V2_WEIGHT
+            and expected.pop((idx, r["cohort"]), None)
+            == (r["host"], r["uuid"], r["input_hash"]),
+            "v2 cohort or binding changed",
+        )
+        parts[idx].append(r["status"] == "complete")
+    require(not expected and len(parts) == 15, "missing v2 cohort")
+    g = sum(r["status"] == "complete" for r in greedy)
+    s = sum(all(done) for done in parts.values())
+    return (
+        f"Ouro-2.6B v2 LCSH 已配齐 {g + s}/30 组。Greedy 为 {g}/15（`{SHA[:9]}`），"
+        f"Sampling 为 {s}/15（`{ENGINE[:9]}`）。仅合计覆盖数，吞吐和倍率分版本报告。"
+        "下方旧版 30 组账本中的 Sampling 已暂停。"
+    )
+
+
+def render(md, states, rows, when, *, coverage=""):
     groups = defaultdict(list)
     for r in states:
         groups[(*group(r), r["method"])].append(r["status"])
@@ -210,6 +257,7 @@ def render(md, states, rows, when):
         "",
         state,
         "",
+        *([coverage, ""] if coverage else []),
         f"见[批次与原卡]({STATUS})、[分批实测与同卡对照]({SUMMARY})。原始数据位于 `{BASE}/`。",
         "缺 AR 不报倍率，尾批单列。旧版本表格中的 Sampling 等待项已暂停。Ouro-1.4B 暂不重测 LCSH，Ouro-2.6B 仅测 v2 LCSH 和 LCS。",
         "",
@@ -309,9 +357,11 @@ def receive(frame, prior):
         info, survey, ledger, main, full, old, files, prior["RESULTS.md"]
     )
     md, greedy = v2.merge(md, extra)
-    md, state = render(md, states, rows, p.stamp(block["time"]))
+    coverage = v2_coverage(parse(extra[v2.STATUS]), states)
+    md, state = render(md, states, rows, p.stamp(block["time"]), coverage=coverage)
+    note += f"- {coverage}\n"
     note += f"- {greedy}旧运行时仅续跑 Greedy。\n- {state} 新运行时 `{ENGINE}`，重测汇总 SHA256 `{block['sha256'][SUMMARY]}`。\n"
-    print(state, flush=True)
+    print(coverage, state, flush=True)
     return {
         **{p.FILES[k]: v for k, v in files.items()},
         **extra,

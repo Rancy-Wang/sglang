@@ -120,6 +120,41 @@ class Sync(unittest.TestCase):
         ):
             self.assertRaises(ValueError, s.check_pair, {**r, **change}, ar, None)
 
+    def test_v2_split_coverage(self):
+        old = s.parse((s.DIR / s.v2.STATUS).read_text())
+        for row in old:
+            # Even a complete historical Sampling result must not be credited.
+            row["status"] = "complete"
+            row["input_hash"] = "c" * 64
+            if row["tail_input_hash"]:
+                row["tail_input_hash"] = "c" * 64
+        new = [r for r in self.cells if r["method"] == s.V2_METHOD]
+        self.assertIn("15/30", s.v2_coverage(old, self.cells))
+        for cell in new:
+            cell["status"] = "complete"
+        tail = next(r for r in new if r["cohort"] == "tail")
+        for status in ("ready", "running", "measured_without_ar", "await_ar"):
+            tail["status"] = status
+            self.assertIn("29/30", s.v2_coverage(old, self.cells))
+        tail["status"] = "complete"
+        coverage = s.v2_coverage(old, self.cells)
+        self.assertIn("30/30", coverage)
+        md, _ = s.render(s.START + s.END, self.cells, [], "test", coverage=coverage)
+        self.assertEqual(md.count(coverage), 1)
+        for rows in (new + [tail], [r for r in new if r is not tail]):
+            self.assertRaises(ValueError, s.v2_coverage, old, rows)
+        for change in (
+            dict(uuid="other"),
+            dict(host="other"),
+            dict(input_hash="b" * 64),
+            dict(sha=s.SHA),
+            dict(draft_sha256=s.V1_26_WEIGHT),
+        ):
+            self.assertRaises(
+                ValueError, s.v2_coverage, old, [{**new[0], **change}, *new[1:]]
+            )
+        self.assertRaises(ValueError, s.v2_coverage, [*old[1:], old[1]], new)
+
     def test_no_tail_credit(self):
         for cell in self.cells:
             if cell["cohort"] == "full" and cell["requested_batch"] == "16":
