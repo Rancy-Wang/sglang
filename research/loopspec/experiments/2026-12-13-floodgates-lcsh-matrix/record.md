@@ -4884,3 +4884,19 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 5. 风险。PID 复用、短命外部进程、监控失败、NFS 延迟和跨进程残留。保留冲突证据和已发布原快照，仅允许审核明确的隔离范围，保持旧版暂停。
 6. 验证。进程模拟、无 GPU 单测、ruff、compileall、后台真机中断演练、原始记录回查、同卡复测和快照一致性。
 - 具体改动落在 bench.py 的可选 guard 绑定、sampling_guard.py、sampling_queue.py、sampling_trial.py、test_sampling_guard.py 和 sampling_quarantine.py。撤回两条旧汇总采用单次精确匹配并保留原行，sampling_follow.py 的不可变性校验不变。
+
+### Stage 2 主表快照，12 月 17 日 01:44:30 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 663/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 5057 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `d847cb2e1ef7f1ff5a83d96729e8dac94ff4decd984ac72cc8e90d9ce65769ec`。
+- Ouro-2.6B-Thinking v2 LCSH 完成 7/30 组，0 组持有任务锁，13 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
+- 12 月 17 日 01:44:47 北京时间，重测已测完 23/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 16/60，Ouro-2.6B v2 LCSH 有 5/15。按整批和尾批分开计，0 个在跑，54 个待派，37 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `102427a03f8aea4ad84b0c44f647dbe41f44919f7ea1420c4ad268d448641a3c`。
+
+### 53/10 验收和数据修订，2026-12-17 01:45 北京时间
+- 运维提交 `441e74237b4ee1da83696d6a98a7cc77b2945fe0` 已推送并经 X5 在共享运维仓库 git pull --ff-only，退出 0。运行时仍为 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`。本地 uvx --offline ruff format、ruff check --isolated --select F,E9、compileall、git diff --check 和 unittest 均退出 0，105 项中通过 104 项，1 项限远端。A12 用原 venv 和只读参考运行 94 项运维和 11 项算法测试，全部通过。日志在新 SHA 的 diagnostics/a12-ops53.log 与 a12-53cpu.log。
+- A13 1 号卡满足四项判空后，在共享租约内执行 nohup setsid test_sampling_guard.py --cuda 1。单独的 CUDA 测试进程持有最小张量，注入模拟竞争读数。确认后台继承忽略 SIGINT，0.491 秒内停止测试子进程，独立对照存活，前一条已复检的请求保留，争用窗口内请求隔离，GPU 复查空闲。演练退出 0，见 diagnostics/a13-guard-1797442924.log。未向任何外部进程发信号。
+- A12 暂停期间 sampling_quarantine.py 预检和 --apply、sampling_queue.py --check 和 --inspect 均退出 0。新 SHA 下 quarantine/round53/manifest.json 记录原位置和哈希，verified.json 确认移至隔离目录后校验一致。四条告警中 3 次运行曾产生结果，1 次未完成。两项中断的 Huginn B1（HumanEval 与 MT-Bench）保留原卡已成功请求，仅隔离失败标记。
+- 原提交 923aadf81 的重测 CSV 哈希 0e397899fa40dd7fe5e64d9f52a681bf0dbd25ef057a6dc01d45d9edbf126b34。只撤回已发布的 A13 7 号卡 2.6B HumanEval B1 LCS 和 LCSH 两行，均为输入 5b9c4c45f1df9e103c20b0b07a95d7a0d5a036db7a852284efaf1471fe7b6a1c，原行及原因见 sampling-quarantine-38ef3afe0.csv。此前对应快照中的两条值不再用于结论。其余历次结果逐字段不变，重测表换入另两条正常结果。diagnostics/descriptive-prefix-128.json 原 19 项剔除上述两行后余 17 项，最小 p 仍为 0.134。旧版 BBH LoopSpec 是暂停前已在运行的服务自然完成，新增记录沿用其原始结果。
+- 01:45:30 验证签发文件未变，将本轮暂停标志原样归档后恢复控制器。01:45:57 A10 的 3 个、A13 的 2 个新服务父进程均为 SigIgn=0x1001005，SigCgt 含 SIGINT。A10 4、5、7 号卡分别接续 Huginn HumanEval、Raven HumanEval、Huginn MT-Bench。A13 4、7 号卡接续 2.6B v2 LCSH BBH、HumanEval。A12 全部卡占用，A10 0、1、3、6 号卡仍为外部进程。旧 Sampling 仍暂停。
