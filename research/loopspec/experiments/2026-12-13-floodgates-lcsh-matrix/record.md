@@ -4467,3 +4467,14 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 17 组，累计派发 4996 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 新结算组按同卡整批吞吐比较。Ouro-2.6B-Thinking HumanEval B=1 sampling（a13 · 9fea3133）最快 LCSH 131.08 tok/s，2.84×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `9b1adebd5c4357bfc99a80e80236555d16f1048569f9c5fb59dc567eb2b5c61b`，summary.csv `5d681bc74ba0d7a168888a7b50f9aa71d18708fabca57be021e262f74f3b67f0`，completed-methods.csv `d7ddbb8221deb0bbacef8f174800e94027d43be95bfa3a4da42f7672ac53d8b8`。
+
+### Stage 2 运维 40/10，2026-12-16 22:15 北京时间，减少 X5 汇总重复传输
+
+1. 目的。21:58 后 X5 回传变慢，A10、A13 的交互会话以 255 中断。X5 607002、A12 187811 原会话继续返回数据，但回显落后约 4–7 分钟。A12 22:07 的 NFS 记录仍为 105 组、658 点，双机快照和 A10 最新巡检距当时均不足 2 秒。每次汇总的 info.time 均变化，旧发送端在三份 CSV 完全相同时仍每约 63 秒传输约 472 KB，慢链路上会继续积压。
+2. 步骤。对每个新包继续检查 SHA256、版本、遥测与时间，按三份 CSV 内容比较。首次、任意文件内容变化、小时快照和最终快照都及时发送。只轮换本实验的额外汇总流，不触碰 X5、A12 交互主连接及三机控制器。
+3. 范围。本目录 paper_follow.py 与 test_paper_follow.py 及记录。保持 NFS 每次落盘、接收端审计、七项矩阵、推送目标及全部推理实现。
+4. 验收。仅时间变化不重发。相同点数下内容、绑定或尾批变化也发送。校验失败仍中止，首包和完整快照可直接用原接收器读取。
+5. 风险。只比较计数会漏掉等量变更。切换期间以 NFS 为准，本地恢复时按现存结果和摘要复核，不启动 GPU 或复制新结果覆盖旧 JSON。沿用本窗口不限轮次授权。
+6. 验证。临时目录模拟多时刻输入，离线 ruff、compileall、九模块 unittest、git diff --check、冻结差异检查。按 loopspec-test 同步运维树并核对真实 NFS 摘要、PID 与时间戳。远程核实仅在现有 X5 通道上执行。
+
+- 40/10 本地验证。只结束已核验为本次汇总流的本地复用客户端 98510，X5、A12 的主连接和交互会话均保留。旧接收端在半包处以 JSONDecodeError 退出 1，未发布半包。离线 ruff format、ruff check --isolated --select F,E9、compileall、原九模块 unittest 共 58 项、git diff --check 与 python/sglang 冻结差异均退出 0。模拟 8 个包，丢弃两次仅时间变化的包，逐份 CSV 等点数变更、小时与最终包均通过原解包器，错误摘要拒收。

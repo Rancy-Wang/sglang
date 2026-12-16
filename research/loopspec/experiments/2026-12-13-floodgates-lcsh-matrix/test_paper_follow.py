@@ -76,6 +76,68 @@ def example():
 
 
 class TestFeed(unittest.TestCase):
+    def test_send_uses_csv_contents_and_hourly_refresh(self):
+        files = {k: "initial" for k in p.FILES}
+
+        def packet(t, change=None, complete=105):
+            if change:
+                files[change] = "changed"
+            info = dict(sha=p.SHA, time=t, groups={"complete": complete}, points=658)
+            packed = zlib.compress(json.dumps(dict(info=info, files=files)).encode())
+            return dict(
+                **info,
+                sha256=hashlib.sha256(packed).hexdigest(),
+                payload=p.base64.b64encode(packed).decode(),
+            )
+
+        packets = [
+            packet(10),
+            packet(70),
+            packet(130, p.MATRIX),
+            packet(190, p.METHODS),
+            packet(250, p.MAIN),
+            packet(3849),
+            packet(3850),
+            packet(3910, complete=120),
+        ]
+        surveys = [
+            dict(
+                time=r["time"],
+                hosts={
+                    h: dict(pmon=r["time"], census=r["time"]) for h in p.PAPER_HOSTS
+                },
+            )
+            for r in packets
+        ]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(p, "PAPER", Path(tmp).resolve()),
+            patch.object(p, "HOST", "a12"),
+            patch.object(p.time, "sleep"),
+            patch("sys.stdout", new_callable=io.StringIO) as output,
+        ):
+            for h in ("a12", "a13"):
+                (p.PAPER / ("watch-" + h)).mkdir()
+            approval = {"env": {"sha": p.SHA}}
+            with (
+                patch.object(p, "read", side_effect=[approval, *packets]),
+                patch.object(p, "telemetry", side_effect=surveys),
+            ):
+                p.send(False)
+            received = [
+                p.unpack(json.loads(s))[0] for s in output.getvalue().splitlines()
+            ]
+            self.assertEqual(
+                [f["time"] for f in received], [10, 130, 190, 250, 3850, 3910]
+            )
+            broken = dict(packets[-1], sha256="0" * 64)
+            with (
+                patch.object(p, "read", side_effect=[approval, broken]),
+                patch.object(p, "telemetry", return_value=surveys[-1]),
+                self.assertRaisesRegex(ValueError, "broken packet"),
+            ):
+                p.send(True)
+
     def test_promote_only_paired_v1(self):
         info, files, survey = p.unpack(example())
         old = {f: (p.DIR / v).read_text() for f, v in p.FILES.items()}

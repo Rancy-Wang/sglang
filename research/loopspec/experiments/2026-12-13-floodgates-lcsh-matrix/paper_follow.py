@@ -133,12 +133,23 @@ def send(once):
         and read(PAPER / "approval.json")["env"]["sha"] == SHA,
         "wrong source",
     )
-    previous = None
+    previous = last_files = None
+    last_sent = 0
     while True:
         frame = read(PAPER / "progress.json")
         if frame["sha256"] != previous:
             frame["survey"] = telemetry(time.time())
-            print(json.dumps(frame, allow_nan=False), flush=True)
+            # The packet digest includes the scan time. Validate every new
+            # packet, but avoid queuing identical CSVs on the shared X5 link.
+            info, files, _ = unpack(frame)
+            if (
+                files != last_files
+                or info["time"] - last_sent >= 3600
+                or info["groups"].get("complete") == 120
+            ):
+                print(json.dumps(frame, allow_nan=False), flush=True)
+                last_files = files
+                last_sent = info["time"]
             previous = frame["sha256"]
         if once or frame["groups"].get("complete") == 120:
             break
