@@ -5312,3 +5312,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 
 - 对三段各执行一次只读核验，`sampling_queue.check_launch`、`requests`、`paper_progress.measure` 和 `compare` 均通过，退出码均为 0。134 个 HTTP 请求的输入、停止条件、版本、主机、UUID 和计时均符合原组，重新计算的结果与三个 `result.json` 完全相等。三次服务退出时均有临时目录清理警告 `Errno 39`，此前未完成请求均已归零，服务 PID 均已退出，控制器子任务全部返回 0。本次三段没有争用告警或重试。
 - 06:47:01 快照的 7 份 CSV 与 NFS 逐份 SHA256 一致。两档 MATH-500 各有独立 4 条尾批待测，仅 HumanEval B=4 新增一个完整方法点。HumanEval B=2 已在同卡启动。A12 八卡均有外部计算进程，0、2、5、7 号分别等待 2、8、2、4 个 Sampling 分段。A13 4 号 MT-Bench 的两项仍缺原卡 AR。保持原卡绑定及让卡保护，本轮未改代码或配置。
+
+### Stage 2 主表快照，12 月 17 日 06:49:01 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 663/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 5501 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `d847cb2e1ef7f1ff5a83d96729e8dac94ff4decd984ac72cc8e90d9ce65769ec`。
+- Ouro-2.6B v2 LCSH 已配齐 15/30 组。Greedy 为 8/15（`f4df24412`），Sampling 为 7/15（`38ef3afe0`）。仅合计覆盖数，吞吐和倍率分版本报告。下方旧版 30 组账本中的 Sampling 已暂停。
+- Ouro-2.6B-Thinking v2 LCSH 完成 8/30 组，0 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
+- 12 月 17 日 06:49:22 北京时间，重测已测完 47/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 38/60，Ouro-2.6B v2 LCSH 有 7/15。按整批和尾批分开计，0 个在跑，28 个待派，63 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `e6c6f92a2df26288436c3c3392f014fb7846c1bacd868b0ea864fb3c73108338`。
