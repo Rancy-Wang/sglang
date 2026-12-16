@@ -4557,3 +4557,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 41/10 上线。运维提交 `3c3c9b716391c2e99dc573b1831bca4b34c09bbc` 只推送 loopspec-test，ls-remote 与 A12 共享运维树 /homes/ruoxi07/repo/sglang-fg-01a26ffa 的 pull --ff-only、双机冻结差异检查均退出 0。原 venv 在 A12 用 CHECK_REFERENCE=1、CUDA_VISIBLE_DEVICES 为空执行 python -m unittest test_bench test_paper_ouro26 test_paper_follow，24 项通过，退出 0。既有审批和进度采集不重启。
 - 00:28 两机从冻结工作树执行运维树的 LOOPSPEC_OURO26=1 LOOPSPEC_ADDENDUM=1 paper_ouro26.py --start 均退出 0。确认 30 个原绑定，逐一验证输入哈希，20 个已结算组核对 AR、v1 及除端口和草稿路径外的服务命令，核验两版模型、目标、词表、模板、清单与配置。NFS 独立目录为 `/homes/ruoxi07/local/lcs/data_for_paper/f4df24412d13df3fed18efb5ce4325cfb342a71f/ouro26-dflash2-a93330778835/`。目录内有各机 verified、按组绑定及原始 JSON、status.csv、summary.csv、RESULTS.md、progress.json 和进程日志。每 20 秒扫描变更，Git 通过 X5 复用通道核验快照。未产生测量的组只进入状态表。
 - A13 控制、让卡、回收、释放 PID 依次为 2207583、2207534、2207559、2207568。A12 同序为 1850532、1850464、1850481、1850501，独立汇总为 1850511。两端复用原有成对轮询、pmon 和跨版本 GPU 租约，保护范围各限本版本。00:28 至 00:30 在 A13 GPU 6 领取 BBH Greedy、GPU 7 领取 AIME25 Greedy，遇外部进程后各让卡一次，均已自动在原卡重领。现场核实 watch_claims.live 为真，CPU 启动与 GPU 实测分开记，未生成完整结果不计入完成数。原表仍为 108/120 组、662/720 方法点，未派发额外 Pure DFlash2。
+
+### Stage 2 主表快照，12 月 17 日 00:30:24 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 662/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
+- Ouro-2.6B-Thinking v2 LCSH 完成 0/30 组，2 组持有任务锁，18 组等待原卡，10 组等待原组结算，0 组失败。已单列 0/8 个尾批。独立快照 SHA256 为 `9d517a2937307220726f0b240dc8f5a02bbb053f877ae4b5cd3c636d6136a58f`。
