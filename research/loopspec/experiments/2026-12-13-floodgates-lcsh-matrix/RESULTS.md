@@ -37,6 +37,16 @@ GPU 上的 12 万样本拒绝与残差统计、变宽块和 top-p 单测通过�
 
 **12 月 17 日 01:44 北京时间撤回 4 次存在 GPU 争用告警的运行。** 后台进程继承了忽略 SIGINT 的设置，旧保护记录了告警，未及时停止服务。涉及 A13 7 号卡上的 2.6B HumanEval B1 两个方法、Raven BBH B1 LCS，以及 A10 3 号卡上的 1.4B MATH-500 B16 LCS。此前已发布的 [两行 HumanEval 数据](sampling-quarantine-38ef3afe0.csv) 仅供追溯，已从汇总和上述抽查剔除。原始证据位于新 SHA 的 `quarantine/round53/`。当前汇总只接纳在原机原卡重新测得的有效数据。
 
+**Sampling 同卡 AR 覆盖核查，12 月 17 日 07:51 北京时间。** 95 个分段的原卡绑定和输入 SHA256 全部吻合。LCS 与 LCSH 复用同组 AR，故共涉及 76 份独立分段输入，其中 72 份有有效 AR。以下 4 份输入共影响 6 个方法点。
+
+|主机及 GPU|缺 AR 的分段|影响的方法|处理|
+|---|---|---|---|
+|A12 2 号|Ouro-2.6B HumanEval B=8，尾批 4 条|LCS、v2 LCSH|160 条整批有 AR，尾批可实测，尾批倍率留空|
+|A13 4 号|Ouro-2.6B MT-Bench B=1，80 组两轮|LCS、v2 LCSH|原卡整批没有有效 AR，等待原 AR|
+|A10 5 号|Raven MATH-500、HumanEval B=16，尾批各 4 条|两个数据集的 LCS|尾批均已实测，尾批倍率留空|
+
+在原 AR 归档不变、现有调度规则不变的条件下，75 个方法点中最多能测完 73 个，最多 69 个能配齐整批及尾批 AR（LCS 56 个、v2 LCSH 13 个）。这是覆盖上限，实际进度见[分段状态](sampling-status-38ef3afe0.csv)。整批倍率仅使用本组同卡整批 AR。
+
 <!-- sampling-retest -->
 ## Sampling 重测进度
 

@@ -5443,3 +5443,10 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Ouro-2.6B v2 LCSH 已配齐 15/30 组。Greedy 为 8/15（`f4df24412`），Sampling 为 7/15（`38ef3afe0`）。仅合计覆盖数，吞吐和倍率分版本报告。下方旧版 30 组账本中的 Sampling 已暂停。
 - Ouro-2.6B-Thinking v2 LCSH 完成 8/30 组，0 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
 - 12 月 17 日 07:52:57 北京时间，重测已测完 54/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 45/60，Ouro-2.6B v2 LCSH 有 7/15。按整批和尾批分开计，1 个在跑，20 个待派，70 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `5f21a61a50b424b6cb4e3439cdaa996d36283e503837c131c2c3746b0427e14c`。
+
+### 12 月 17 日 07:54 北京时间，54/10 后续巡检与 95 个分段的 AR 分母核查
+
+- 在 A12 只读调用 `sampling_queue.tasks`、`original`、`archived`、`paired`，逐项对照 NFS 的 `sampling-status.csv`、原分组的 `binding.json`、`job.json`、`cases.json`、AR 完成标记及已测 JSON。退出码 0，95/95 项均匹配原始主机、UUID、输入 SHA256 和方法对应的权重版本。89 个分段有有效 AR，含 70 个配对完成、1 个在跑和 18 个待派。其余 6 个分段共涉及 4 份独立输入，均未发现有效 AR 请求。
+- A12 2 号 `GPU-70859fd0-1839-71a2-2ad4-76f495f0d055` 的 2.6B HumanEval B=8 有 20 个整批 AR，独立 4 条尾批没有 AR。依照现有 `state()`，两方法的尾批均为 `ready`，允许取得独立实测，缺 AR 期间只留数值不算尾批倍率。A13 4 号 `GPU-ed8ecaa8-e2c4-e1a2-f2ab-31ea2406b5f5` 的 2.6B MT-Bench 两项为 `await_ar`。A10 5 号 `GPU-82009e07-07c1-3a6c-5613-df2e45f63980` 两个 Raven B=16 尾批均为 `measured_without_ar`。未启动或重跑 AR，未改派到其他卡。
+- 按现有归档，75 个方法点中 73 个具备整批 AR，69 个同时具备所有所需 AR。上限与实测分开记录。07:52:57 自动快照 `bb4c20dc9` 为实测 54/75、全配对 52/75。07:53:34 在 A10 按序号核至 BBH 前 1,561 条，新 LCS、原 AR 和旧 LCS 的请求及原卡信息均通过，输入 SHA256 为 `0da09095909a9eae3a199f147ff658e4010703d1d6867fa76570c50803db4d5d`。整组未完成，不计入实测点。
+- NFS 实时输出继续由原控制器维护。另在新运行时的 `reports/<Git 提交>/` 保留从已推送的 `loopspec-test` 提交导出的轻量快照，`reports/current/` 指向最近发布的快照，`record.md` 指向该快照的记录。三机均已核对提交 `454591bae` 的报告、记录及 18 份引用 CSV，20 份文件 SHA256 全部吻合，原运行时与在途调度程序未变。
