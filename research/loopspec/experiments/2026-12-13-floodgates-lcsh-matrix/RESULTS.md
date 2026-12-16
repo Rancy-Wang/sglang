@@ -1,10 +1,24 @@
 # Floodgates 与 LCSH-DFlash2 正式主表
 
-**Ouro-1.4B-Thinking 已并入七方法主表。** Pure DFlash2 与 LCSH 使用初版 v1（1 epoch，13,961 步），权重 SHA256 为 `b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2`。独立阶段的 [v1 测量](ouro14-dflash2-summary-f4df24412.csv) 和 [原组绑定](ouro14-base-eligibility-f4df24412.csv) 留作追溯。后续进度统一列在主表，两项均复用原卡 AR、输入及尾批。
+**Ouro-1.4B-Thinking 已完成 30 组七方法实测。** Pure DFlash2 与 LCSH 使用初版 v1（1 epoch，13,961 步），权重 SHA256 为 `b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2`。原 22 组 44 点全部沿用，后 8 组新增 16 点。[独立阶段的 22 组测量](ouro14-dflash2-summary-f4df24412.csv) 和 [原组绑定](ouro14-base-eligibility-f4df24412.csv) 保留为历史快照。全部 210 个完整方法点和 56 条尾批记录见 [七方法主表](main-summary-f4df24412.csv)。
 
 **Stage 2 已于 12 月 14 日 12:53 北京时间启动。** 封版提交 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A10、A12、A13 均已开始写入实测 JSON。独立离线执行器得到的 fg-plain、fg-fixed、fg-cost 数据和跨时钟比值已作废。
 
 **Raven-Llama-3.2 的 B=16 Sampling 暂缺两组。** 在 A10 5 号卡上，HumanEval 和 MATH-500 的 LCS 捕获 CUDA Graph 时均出现显存不足。使用静态显存比例 0.88，另需 110 MiB 时剩余 60.19 MiB。两组的 AR、LoopSpec 已分别保留 10 批和 31 批整批记录，未按完整组结算。维持 0.88，保留 OOM，不自动重试这两点。
+
+## Ouro-1.4B-Thinking 初版 DFlash2 的同卡结果
+
+每组先用同一主机、同一物理 GPU 和相同输入的 AR 整批吞吐作分母，再对各组倍率取等权几何平均。Greedy 和 Sampling 各 15 组。尾批单独记录。A10 完成 29 组，A13 完成 GSM8K Greedy。
+
+|解码模式|AR|LoopSpec|LCS|FG Fixed|FG Cost|Pure DFlash2|LCSH|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|Greedy|1.000×|1.256×|2.393×|2.549×|2.598×|1.674×|2.485×|
+|Sampling|1.000×|0.974×|1.762×|2.363×|2.413×|1.533×|1.828×|
+|全部 30 组|1.000×|1.106×|2.053×|2.454×|2.504×|1.602×|2.131×|
+
+按未舍入的整批吞吐排名，FG Fixed 在 14 组最快，FG Cost 在 10 组最快，LCSH 在 4 组最快，LCS 在 2 组最快。LCSH 在 22 组超过 LCS，领先全部方法的 4 组为 Greedy 下的 HumanEval B=1、2、4 和 MBPP B=1。LCSH 唯一低于 AR 的点是 HumanEval B=16 Sampling，实测 1,042.96 对 1,118.49 tok/s，倍率 0.932×。
+
+GSM8K Greedy 的 LCSH 共 1,319 条，分两段写入。第 600 条在让卡告警前约 0.11 秒落盘，无法排除外部作业刚启动时短暂重叠。正式值保留全部样本，为 265.61 tok/s。仅作敏感性检查时去掉上一次单进程巡检至告警间落盘的 8 条，得到 265.51 tok/s。详见 [实验记录](record.md)。
 
 ## 正式队列，12 月 16 日 23:31:45 北京时间
 
