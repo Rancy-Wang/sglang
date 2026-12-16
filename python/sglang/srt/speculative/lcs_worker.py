@@ -256,6 +256,12 @@ class LCSWorker(BaseSpecWorker):
         if graph.trace_nucleus and count == 1 and accepted[0]:
             from sglang.srt.speculative.nucleus_audit import record
 
+            if os.environ.get("SGLANG_LCS_VALIDATE_AR") == "1" and planned[0][1].req.rid.startswith("nucleus-"):
+                from sglang.srt.speculative.floodgates.sampling import target_nucleus
+
+                scores = graph.trace_scores[0, :accepted[0]]
+                torch.testing.assert_close(graph.trace_p[0, :accepted[0]], target_nucleus(scores), atol=0, rtol=0)
+                logger.info("LCS_NUCLEUS_EXACT %s %d", planned[0][1].req.rid, len(scores))
             record(planned[0][1].req.rid, "lcs", graph.trace_scores[0, :accepted[0]],
                    graph.trace_p[0, :accepted[0]])
         if self.profile_pending:
@@ -341,7 +347,6 @@ class LCSWorker(BaseSpecWorker):
 
     @span('lcs_v2.prepare',before=lambda self,planned,graph,greedy: {'bs':len(planned),'graph_bs':graph.batch})
     def _prepare_cycle(self,planned,graph,greedy):
-        count = len(planned)
         rows = tuple(context.row for _,context in planned)
         self._stage_owners(graph, rows)
         final_count = sum(context.phase == self.stages - 1 for _, context in planned)

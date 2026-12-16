@@ -194,7 +194,7 @@ class CycleGraph:
         self.graphs = []
         self.capture = capture
         self.trace_logits = os.environ.get("SGLANG_LCS_TRACE_LOGITS") == "1"
-        self.trace_nucleus = not greedy and bool(os.environ.get("SGLANG_LOOPSPEC_NUCLEUS_AUDIT"))
+        self.trace_nucleus = not greedy and batch == 1 and getattr(self, "fixed_phase", None) in (None, self.stages - 1) and bool(os.environ.get("SGLANG_LOOPSPEC_NUCLEUS_AUDIT"))
         if self.trace_nucleus:
             self.trace_scores = torch.empty(
                 (batch, self.block_width, self.vocab), device=self.device, dtype=torch.float32
@@ -417,15 +417,24 @@ class CycleGraph:
             self.append(law[:, self.block_width], tick)
             self.finish(law[:, :self.block_width])
 
+    def root_q(self):
+        if self.step == "mixed":
+            return self.bank.pipeline["chain_probs"][self.bank_ids, 0]
+        return self.chain_probs[:, 0]
+
+    def write_q(self, slot, law):
+        if self.step == "mixed":
+            # For asynchronous phases only matching requests write; other
+            # rows share the dummy sink, never another request's valid law.
+            self.bank.pipeline["chain_probs"][self.q_owners, slot] = law
+        else:
+            self.chain_probs[self.batch_indices, slot] = law
+
     def append(self, law, tick):
         token = self.sample(law, tick, self.block_width)
         self.chain.scatter_(1, self.spec_len[:, None], token[:, None])
         if not self.greedy:
-            self.chain_probs.scatter_(
-                1,
-                self.spec_len[:, None, None].expand(-1, 1, self.vocab),
-                law[:, None, :],
-            )
+            self.write_q(self.spec_len, law)
         self.spec_len = self.spec_len + 1
 
     def refine(self, law, tick):
@@ -433,7 +442,8 @@ class CycleGraph:
             mismatch = law[:, :self.block_width - 1] != self.tokens[:, 1:]
         else:
             ref = law[:, :self.block_width - 1].gather(-1, self.tokens[:, 1:, None]).squeeze(-1)
-            old = self.proposals.gather(-1, self.tokens[:, 1:, None]).squeeze(-1)
+            owners = self.bank_ids if self.step == "mixed" else self.batch_indices
+            old = self.proposals[owners[:, None], self.edges, self.tokens[:, 1:]]
             mismatch = ref < 0.35 * old
         mismatch &= self.edges[None, :] < self.width[:, None] - 1
         j = torch.where(mismatch, self.edges[None, :], self.block_width).amin(-1)
@@ -444,7 +454,7 @@ class CycleGraph:
             chosen = torch.where(pivot_now, self.last(law, safe_j), tail_law)
         else:
             p = self.last(law, safe_j)
-            q = self.last(self.proposals, safe_j)
+            q = self.proposals[owners, safe_j]
             residual = (p - q).clamp_min(0)
             mass = residual.sum(-1, keepdim=True)
             pivot_law = torch.where(mass > 0, residual / mass.clamp_min(1.0e-30), p)
@@ -458,7 +468,7 @@ class CycleGraph:
             # edge has a different conditioning prefix and starts a new chain.
             _, coupled = reject_sample(
                 chosen,
-                self.chain_probs[:, 0],
+                self.root_q(),
                 self.chain[:, 0],
                 self.uniforms[:, tick, 0, 0],
                 self.uniforms[:, tick, 0, 1],
@@ -492,7 +502,7 @@ class CycleGraph:
             self.chain_context_valid &= ~reset[:, None]
         self.chain[:, 0] = torch.where(reset, root, self.chain[:, 0])
         if not self.greedy:
-            self.chain_probs[:, 0] = chosen
+            self.write_q(0, chosen)
         self.spec_len = torch.where(reset, 1, self.spec_len)
         self.start = torch.where(reset, tick, self.start)
         self.base = torch.where(pivot_now, j + 1, self.width)
@@ -511,14 +521,15 @@ class CycleGraph:
             output.scatter_(1, (count - 1)[:, None], correction[:, None])
         else:
             output, count, rejected = verify_block(
-                law, self.proposals, self.tokens, self.width, self.uniforms[:, self.stages - 1, :self.block_width, :]
+                law, self.proposals, self.tokens, self.width, self.uniforms[:, self.stages - 1, :self.block_width, :],
+                owners=self.bank_ids if self.step == "mixed" else None,
             )
             correction = self.last(output, count - 1)
             # Handoff root is itself a proposal, verified against final p.
             root_p = self.last(law, self.width - 1)
             root_ok, root_token = reject_sample(
                 root_p,
-                self.chain_probs[:, 0],
+                self.root_q(),
                 self.chain[:, 0],
                 self.uniforms[:, self.stages - 1, self.block_width + 1, 0],
                 self.uniforms[:, self.stages - 1, self.block_width + 1, 1],
@@ -594,7 +605,8 @@ class CycleGraph:
             next_tokens = self.chain.clone()
             next_tokens[:, 0] = correction
             next_width = torch.where(reuse, self.spec_len, 1)
-            next_q = self.chain_probs[:, 1:]
+            if self.step != "mixed":
+                next_q = self.chain_probs[:, 1:]
         if hybrid is not None:
             if self.greedy:
                 next_tokens, next_width, head_context, context_valid = self.reuse_head(count, correction)
@@ -626,12 +638,15 @@ class CycleGraph:
             next_tokens = torch.where(active[:, None], next_tokens, self.tokens)
             next_width = torch.where(active, next_width, self.bank.width[self.bank_ids])
             if not self.greedy:
-                next_q = torch.where(active[:, None, None], next_q, self.proposals)
+                from .lcs_sampling import publish_chain
+
+                publish_chain(self.bank.pipeline["chain_probs"], self.bank.proposals,
+                              self.bank_ids, next_width, active, self.stages)
         self.bank.tokens.index_copy_(0, self.bank_ids, next_tokens)
         self.bank.width.index_copy_(0, self.bank_ids, next_width)
         self.bank.lengths.index_copy_(0, self.bank_ids, self.new_lengths)
         self.bank.remaining.index_copy_(0, self.bank_ids, self.remaining - count)
-        if not self.greedy:
+        if not self.greedy and self.step != "mixed":
             self.bank.proposals.index_copy_(0, self.bank_ids, next_q)
         self.output, self.counts = output, count
         self.correction = correction
@@ -830,14 +845,18 @@ class MixedCycleGraph(CycleGraph):
                 model.dflash_capture_rows = None
             rows = self.block_width if verify_only else self.block_width + 1
             readout = hidden
-            if hybrid and self.greedy and self.fixed_phase == 2:
+            if self.fixed_phase == 0 and not self.greedy:
+                readout = self.last(hidden.view(self.batch, rows, -1), self.width - 1)
+                rows = 1
+            elif hybrid and self.fixed_phase == 2:
                 rows = 1
                 readout = hidden.view(self.batch, self.block_width + 1, -1)[:, -1].contiguous()
             elif hybrid and self.fixed_phase == 0:
                 rows = self.block_width
                 readout = hidden if verify_only else hidden.view(self.batch, self.block_width + 1, -1)[:, :rows].reshape(-1, self.hidden_dim)
             logits_fb = self.forward_batches[rows]
-            logits = self.model.logits_processor(logits_fb.input_ids, readout, self.model.lm_head, logits_fb).next_token_logits
+            with self.profile("lm_head"):
+                logits = self.model.logits_processor(logits_fb.input_ids, readout, self.model.lm_head, logits_fb).next_token_logits
         return hidden, logits
 
     def _transition(self, phase, function):
@@ -851,7 +870,7 @@ class MixedCycleGraph(CycleGraph):
         if hasattr(self, "chain_context"):
             names.extend(("chain_context", "chain_context_valid", "archive_context", "archive_context_valid"))
         if not self.greedy:
-            names.append("chain_probs")
+            self.q_owners = torch.where(self.phases == phase, self.bank_ids, self.bank.dummy)
         if self.trace_logits:
             names.append("refine_trace")
         before = {name: getattr(self, name).clone() for name in names}
@@ -872,11 +891,14 @@ class MixedCycleGraph(CycleGraph):
         self.temperature = self.bank.temperature[self.bank_ids]
         self.top_p = self.bank.top_p[self.bank_ids]
         if not self.greedy:
-            self.proposals = self.bank.proposals[self.bank_ids]
+            # Index the two request banks directly. Phase 0 and append-only
+            # phases never load any proposal data.
+            self.proposals = self.bank.proposals
+            self.q_owners = self.bank_ids
         for name, stored in self.bank.pipeline.items():
             if getattr(self.worker, "direct_bank_kv", False) and name in ("ver_k", "ver_v", "spec_k", "spec_v"):
                 continue
-            if name == "chain_probs" and self.greedy:
+            if name == "chain_probs":
                 continue
             axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
             value = stored.index_select(axis, self.bank_ids)
@@ -891,8 +913,6 @@ class MixedCycleGraph(CycleGraph):
         self.chain = torch.where(first[:, None], 0, self.chain)
         if hasattr(self, "chain_context_valid"):
             self.chain_context_valid &= ~first[:, None]
-        if not self.greedy:
-            self.chain_probs = torch.where(first[:, None, None], 0., self.chain_probs)
         embedded = torch.nn.functional.embedding(self.tokens, self.worker.embedding_table)
         target_hidden = torch.where(first[:, None, None], embedded, self.hidden)
         verify_only = (not self.bank.private_kv) and (self.fixed_phase == 0)
@@ -916,7 +936,8 @@ class MixedCycleGraph(CycleGraph):
         # Ouro's shared core has identical weights/norms at every phase. Its
         # attention hook resolves per-request depth, so this scalar is only an
         # entry-point selector, never a target-depth approximation.
-        hidden, logits = self.advance_model(hidden, fb, first)
+        with self.profile("model"):
+            hidden, logits = self.advance_model(hidden, fb, first)
         hybrid = getattr(self.worker, "hybrid", None)
         if hybrid is not None and not self.bank.private_kv and self.fixed_phase != 0:
             feature_rows = 1 if self.fixed_phase in (1, 2) else self.block_width + 1
@@ -931,9 +952,15 @@ class MixedCycleGraph(CycleGraph):
             self.chain_context_valid[self.batch_indices, slot] |= selected
         r_out = self.block_width if verify_only else self.block_width + 1
         self.hidden.copy_(hidden.view(self.batch, r_out, -1)[:, :self.block_width])
-        law = self.distribution(logits.view(self.batch, -1, self.vocab))
+        if self.greedy:
+            law = self.distribution(logits.view(self.batch, -1, self.vocab))
+        else:
+            draft = self.fixed_phase not in (None, self.stages - 1)
+            with self.profile("draft_q" if draft else "target_p"):
+                law = probabilities(logits.view(self.batch, -1, self.vocab),
+                                    self.temperature, self.top_p, draft=draft)
         if self.fixed_phase in (None, 0):
-            root = self.last(law, self.width - 1)
+            root = law[:, 0] if self.fixed_phase == 0 and not self.greedy else self.last(law, self.width - 1)
             if hybrid is not None and not self.bank.private_kv and self.greedy:
                 mismatch = (law[:, :self.block_width - 1] != self.tokens[:, 1:]) & (
                     self.edges[None] < self.width[:, None] - 1)
@@ -944,12 +971,14 @@ class MixedCycleGraph(CycleGraph):
                 self.pivot = torch.where(first & pivot, j, self.pivot)
             self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
             if not self.greedy:
-                self.chain_probs[:, 0] = torch.where(first[:, None], root, self.chain_probs[:, 0])
+                if self.fixed_phase is None:
+                    self.q_owners = torch.where(first, self.bank_ids, self.bank.dummy)
+                self.write_q(0, root)
             self.archive_length = torch.where(first[:, None], 0, self.archive_length)
         for phase in range(1, self.stages - 1):
             # R32 fast-coda refines the head once (depth8); later phases only
             # grow its speculative tail. Final target verification is unchanged.
-            if phase >= 2 and (self.bank.private_kv or (hybrid is not None and self.greedy)):
+            if phase >= 2 and (self.bank.private_kv or hybrid is not None):
                 self._transition(phase, lambda phase=phase: self.append(law[:, -1], phase))
             else:
                 self._transition(phase, lambda phase=phase: self.refine(law, phase))
@@ -960,11 +989,12 @@ class MixedCycleGraph(CycleGraph):
                 self.trace_p.copy_(law[:, :self.block_width])
             if self.trace_logits:
                 self.target_top = logits.view(self.batch, self.block_width + 1, self.vocab)[:, :self.block_width].topk(4, -1)
-            self.finish(law[:, :self.block_width])
+            with self.profile("verify_commit"):
+                self.finish(law[:, :self.block_width])
         for name, stored in self.bank.pipeline.items():
             if getattr(self.worker, "direct_bank_kv", False) and name in ("ver_k", "ver_v", "spec_k", "spec_v"):
                 continue
-            if name == "chain_probs" and self.greedy:
+            if name == "chain_probs":
                 continue
             axis = 2 if name.startswith("ver_") else 1 if name in ("spec_k", "spec_v") else 0
             stored.index_copy_(axis, self.bank_ids, getattr(self, name))
@@ -1059,11 +1089,27 @@ class R32CycleGraph(MixedCycleGraph):
                     if self.fixed_phase in (None, phase):
                         self.hybrid_features[:, :, index] = torch.where(
                             (self.phases == phase)[:, None, None], target_features, self.hybrid_features[:, :, index])
-            self.prepare_role("post", zeros[:, -1:] if draft_only_post else zeros, draft_only_post)
-            post_fb, post_groups = (small_fb, small_groups) if draft_only_post else (fb, groups)
-            readout = carried.view(self.batch, width + 1, -1)[:, -1].contiguous() if draft_only_post else carried
-            post = self.model.post_hidden(readout, post_fb.positions, post_groups)
-            logits = self.model.logits_processor(post_fb.input_ids, post, self.model.lm_head, post_fb).next_token_logits
+            if self.fixed_phase == 0 and not self.greedy:
+                # Draft coda sees the committed prefix and its own fresh slot.
+                # Other provisional post slots have not been written yet.
+                index = self.width - 1
+                small_fb.positions.copy_(self.last(self.positions, index))
+                small_fb.input_ids.copy_(self.last(self.tokens, index))
+                readout = self.last(carried.view(self.batch, width + 1, -1), index)
+                self.native_attention = self.role_attention[1]
+                mask = torch.arange(2 * width, device=self.device)[None, None, :] == index[:, None, None]
+                self.native_attention.prepare(
+                    self.table, self.req_rows, self.pool.timeline.maps["post"], zeros[:, :1].contiguous(),
+                    self.lengths, self.pending_slots, mask, self.pending_slots.gather(1, index[:, None]))
+                post_fb, post_groups = small_fb, small_groups
+            else:
+                self.prepare_role("post", zeros[:, -1:] if draft_only_post else zeros, draft_only_post)
+                post_fb, post_groups = (small_fb, small_groups) if draft_only_post else (fb, groups)
+                readout = carried.view(self.batch, width + 1, -1)[:, -1].contiguous() if draft_only_post else carried
+            with self.profile("post"):
+                post = self.model.post_hidden(readout, post_fb.positions, post_groups)
+            with self.profile("lm_head"):
+                logits = self.model.logits_processor(post_fb.input_ids, post, self.model.lm_head, post_fb).next_token_logits
         return carried, logits
 
     def commit(self, count):
@@ -1191,7 +1237,7 @@ class HybridTailGraph:
         if hybrid.head_out is not None:
             readout = torch.nn.functional.linear(readout, hybrid.head_out)
         logits = torch.matmul(readout, self.runner.model.lm_head.weight.T)
-        proposals = self.bank.proposals[self.bank_ids].clone() if not self.greedy else None
+        proposals = self.bank.proposals[self.bank_ids] if not self.greedy else None
         previous = tokens[:, 0]
         for column in range(width - 1):
             scores = logits[:, column]

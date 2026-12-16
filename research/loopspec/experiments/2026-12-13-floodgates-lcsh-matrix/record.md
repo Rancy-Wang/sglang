@@ -4644,3 +4644,20 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
 - Ouro-2.6B-Thinking v2 LCSH 完成 1/30 组，1 组持有任务锁，18 组等待原卡，10 组等待原组结算，0 组失败。已单列 0/8 个尾批。独立快照 SHA256 为 `e3a7e4198ebf5e3b0f6ae45f88f8208784788ddf2bc4307db2c852fa32f6fe00`。
+
+- 43/10 上线。提交 4d210d16d1bb9d752d2a904ef9c1bb255262b248 在 loopspec-test 推送和运维树快进退出 0。AIME25 Greedy 在 A13 原机经相同验收代码写出 shutdown-recovery.json，30 份原请求合并哈希与此前一致。cpu-only --recover 复核 settled True，退出 0。v2 已结算 1/30，v1、v2 和 AR 分别为 171.5211、183.8903、46.4102 tok/s，后两版 LCSH 接受长度分别 4.2146、4.5196。快照 bf0c91e45。
+
+### Stage 2 运维 44/10，2026-12-17 00:41 北京时间，LCS 与 LCSH Sampling 修复
+
+- 用户紧急授权仅解冻 python/sglang/srt/speculative/lcs_*。先执行用户要求的暂停，00:37 起短暂停 v2 队列，随后用版本目录内 15 个带 sampling-hold 的原子组锁替代，Greedy 已继续。原表未结算的五个待派 Sampling 组也以同名标记锁定。另一个在跑的 A13 BBH Sampling 组，核验 UID、绑定、CPU 派工父进程 argv/cwd、活动锁和直系子进程后，仅以 pidfd 暂停本任务父进程 1063718，已运行的 LoopSpec 1926833 自然运行，禁止向旧 LCS 衔接。两处 Raven OOM 的 failed.json 保持。保护、pmon、原卡 UUID 锁与实时监控保留。原 A10 socket 拒绝后经原 X5 主连接重建 A10 交互终端 59140，8 张 A100-SXM4-80GB，0–3 有计算进程，4–7 四项判空。A11 未访问。
+1. 目的。在不动其他算法、Greedy 主路径及历史数据的条件下降低 Sampling 的周期耗时和图捕获峰值，目标为 Ouro-1.4B B16 对 Greedy 额外个位数毫秒，其他指定配置显著改善，A10 GPU 5 的 Raven B16 按 0.88 通过。
+2. 步骤。FP32 拒绝采样按行选一次残差，分开目标与草稿分布。Phase 0 单行读出、LCSH 第二中间阶段只追加，按实际索引更新草稿概率，减少图常驻缓冲区。用 CUDA Events 分解开销，逐项审核通过后才开启正式重测。
+3. 范围。python/sglang/srt/speculative/lcs_utils.py、lcs_info.py、必要的 lcs_worker.py 与 lcs_ 前缀模块。本实验目录仅增加或更新 Sampling 相关测试、调度、审计、轻量报告。运行时隔离到独立 Git checkout，不改 f4df24412 目录。
+4. 标准。target p 对 PyTorch AR 的 atol=rtol=0，接受与残差统计通过，诊断使用主表真实输入、无附加 2K。重测必做 LCS 60 组与 2.6B v2 LCSH 15 组。2.6B v1 视情况后续补，1.4B LCSH 暂缓。不重跑既有基线或 Greedy。缺 AR 的组不得跨卡计算。
+5. 风险。R32 post 需使用有效槽位，不读尚未写入的临时 KV。混合阶段可能跨请求覆盖概率，图捕获不能引入同步或固定随机序列。原始证据只读，新结果按新 SHA 与版本隔离，全程判空及竞争让卡。
+6. 验证。ruff、compileall、本地与远端 unittest、test_top_p、混合长度及拒采统计、选择器、原有测试，实机 SGLANG_LCS_CYCLE_PROFILE=1 与 nucleus_audit，比较归档对照及新测数据。所有任务经 X5，仅用 loopspec-test。
+
+- 44/10 本地 compileall、diff --check、uv 离线 torch unittest 89 项中 88 通过 1 远端项跳过、test_hybrid.py 通过，均退出 0。ruff check --isolated --select F,E9 在 lcs_worker.py 的旧 _prepare_cycle 中报告 F841，退出 1。未推送。
+### Stage 2 运维 45/10，修复离线静态检查
+1. 目的。清除 F841，完整执行 44/10 验收。2. 步骤。移除未读取的 len(planned) 赋值。3. 范围。只动 lcs_worker.py 中该行及记录。4. 标准。原静态检查、测试全部符合预期。5. 风险。保持其余逻辑、接口和参数不变。6. 验证。重新执行 44/10 的 ruff、compileall、单测和 diff 检查，提交、同步、远端 CPU 测试再做实机诊断。
+- 45/10 本地 ruff、compileall、test_hybrid、89 项 unittest（88 通过，1 限远端）、git diff --check 均退出 0。相对 f4df24412 的运行时仅 lcs_info、lcs_utils、lcs_worker 和新增的 lcs_sampling。

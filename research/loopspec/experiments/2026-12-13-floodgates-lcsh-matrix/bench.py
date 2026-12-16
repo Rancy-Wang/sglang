@@ -372,7 +372,20 @@ def replay(rows, events):
 
 
 @contextmanager
-def server(directory, job, method, context, calibration_length):
+def server(
+    directory,
+    job,
+    method,
+    context,
+    calibration_length,
+    *,
+    sampling_v2=False,
+    profile_sampling=False,
+):
+    if (sampling_v2 or profile_sampling) and (
+        not job["sampling"] or method not in ("lcs", "lcsh-dflash2")
+    ):
+        raise ValueError("Sampling trial limited to LCS and LCSH")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -383,7 +396,7 @@ def server(directory, job, method, context, calibration_length):
         job["batch"],
         context,
         calibration_length,
-        v2="draft_sha256" in job,
+        v2="draft_sha256" in job or sampling_v2,
     )
     if "draft_sha256" in job:
         from paper_ouro26 import check_command
@@ -395,6 +408,10 @@ def server(directory, job, method, context, calibration_length):
     env = dict(os.environ)
     env.pop("SGLANG_LOOPSPEC_AR_AUDIT", None)
     env.pop("SGLANG_LOOPSPEC_NUCLEUS_AUDIT", None)
+    if profile_sampling:
+        env["SGLANG_LCS_CYCLE_PROFILE"] = "1"
+        env["SGLANG_LCS_VALIDATE_AR"] = "1"
+        env["SGLANG_LOOPSPEC_NUCLEUS_AUDIT"] = str(directory / "sampling.nucleus.jsonl")
     nucleus = job["stage"] == "nucleus"
     if nucleus:
         from campaign import nucleus_job
@@ -438,7 +455,9 @@ def server(directory, job, method, context, calibration_length):
         with path.open(errors="replace") as logs:
             controls = set()
 
-            def run(ids, limit, stops):
+            def run(ids, limit, stops, *, audit_sampling=False):
+                if audit_sampling and (not profile_sampling or len(ids) != 1):
+                    raise ValueError("Single-request Sampling audit only")
                 opts = params(job["sampling"], limit, stops)
                 with ThreadPoolExecutor(max_workers=len(ids)) as pool:
                     rows = list(
@@ -448,7 +467,7 @@ def server(directory, job, method, context, calibration_length):
                                 x,
                                 opts,
                                 record=audit,
-                                nucleus=nucleus and bool(stops),
+                                nucleus=(nucleus and bool(stops)) or audit_sampling,
                             ),
                             ids,
                         )

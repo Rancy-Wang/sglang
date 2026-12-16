@@ -101,70 +101,93 @@ def install(model):
     )
 
 
-def probabilities(logits, temperature, top_p):
-    # Parameters have trailing singleton vocab axis and may vary by request.
-    greedy = temperature == 0
-    p = torch.softmax(logits.float() / temperature.clamp_min(1.e-20), -1)
+def probabilities(logits, temperature, top_p, *, draft=False):
+    """FP32 PyTorch AR target. A cheaper draft filter is never used for p."""
+    p = torch.softmax(logits.float() / temperature.clamp_min(1e-20), -1)
+    if draft and p.is_cuda:
+        from sgl_kernel import top_p_renorm_prob
+
+        thresholds = top_p.expand(*p.shape[:-1], 1).reshape(-1).contiguous()
+        return top_p_renorm_prob(p.view(-1, p.shape[-1]), thresholds).view_as(p)
+
+    # Scatter back into the now dead unsorted values. As in the AR sampler,
+    # keep the cutoff token, including exact equality of the preceding sum.
     ordered, indices = torch.sort(p, descending=True, dim=-1)
-    keep = (ordered.cumsum(-1) - ordered) <= top_p
-    ordered = ordered * keep
-    ordered = ordered / ordered.sum(-1, keepdim=True).clamp_min(1.e-30)
-    p = torch.zeros_like(p).scatter(-1, indices, ordered)
-    onehot = torch.zeros_like(p).scatter(-1, logits.argmax(-1, keepdim=True), 1.)
-    return torch.where(greedy, onehot, p)
+    ordered.masked_fill_(ordered.cumsum(-1).sub_(ordered) > top_p, 0)
+    ordered.div_(ordered.sum(-1, keepdim=True))
+    return p.scatter_(-1, indices, ordered)
 
 
-def draw(p, uniform):
-    # Random numbers are supplied by the caller, so TP ranks share decisions.
-    # Clamp the final cdf for rounding at 1 and avoid zero-mass leading bins.
-    cdf = p.double().cumsum(-1)
-    total = cdf[..., -1]
-    threshold = torch.minimum(uniform.double() * total, torch.nextafter(total, torch.zeros_like(total)))
-    return (cdf <= threshold.unsqueeze(-1)).sum(-1).clamp_max(p.shape[-1] - 1)
+def draw(p, uniform=None):
+    """One FP32 race. CUDA graph replay advances the Philox offsets."""
+    if uniform is not None and not p.is_cuda:
+        # The CPU oracle supplies a quantile, including boundary test cases.
+        # Descend a reduction tree without constructing a vocabulary CDF.
+        size = p.shape[-1]
+        padded = 1 << (size - 1).bit_length()
+        values = torch.nn.functional.pad(p.float(), (0, padded - size))
+        total = values.sum(-1)
+        left = torch.minimum(uniform.float() * total, torch.nextafter(total, torch.zeros_like(total)))
+        index = torch.zeros_like(left, dtype=torch.long)
+        while padded > 1:
+            lo, hi = values.chunk(2, -1)
+            mass = lo.sum(-1)
+            right = (left >= mass) & (hi.sum(-1) > 0)
+            index = index * 2 + right
+            values = torch.where(right[..., None], hi, lo)
+            left = torch.where(right, left - mass, left)
+            padded //= 2
+        return index
+
+    noise = torch.empty_like(p, dtype=torch.float32).exponential_().clamp_min_(1e-30)
+    result = torch.div(p, noise, out=noise).argmax(-1)
+    # Acceptance uniforms are already shared. The independently generated
+    # noise need not agree across ranks, only the selected token must agree.
+    if p.is_cuda and torch.distributed.is_initialized() and torch.distributed.get_world_size() > 1:
+        from sglang.srt.runtime_context import get_parallel
+
+        if get_parallel().tp_size > 1:
+            get_parallel().tp_group.broadcast(result, src=0)
+    return result
 
 
 def reject_sample(p, q, token, acceptance_uniform, residual_uniform):
-    p, q = p.double(), q.double()
-    p = p / p.sum(-1, keepdim=True)
-    q = q / q.sum(-1, keepdim=True).clamp_min(1.e-300)
     pt = p.gather(-1, token.unsqueeze(-1)).squeeze(-1)
     qt = q.gather(-1, token.unsqueeze(-1)).squeeze(-1)
     accepted = (qt > 0) & (acceptance_uniform * qt < pt)
-    residual = (p - q).clamp_min(0)
-    mass = residual.sum(-1, keepdim=True)
-    # Zero mass implies p=q in exact arithmetic, so rejection is unreachable.
-    law = torch.where(mass > 0, residual / mass.clamp_min(1.e-30), p)
+    residual = (p - q).clamp_min_(0)
+    law = torch.where(residual.sum(-1, keepdim=True) > 0, residual, p)
     replacement = draw(law, residual_uniform)
     return accepted, torch.where(accepted, token, replacement)
 
 
-def verify_block(target, proposals, tokens, width, uniforms):
-    """Verify [anchor,d1,d2,d3], emit accepted drafts plus one correction.
+def verify_block(target, proposals, tokens, width, uniforms, owners=None):
+    """Verify the contiguous prefix. Only one [B,V] correction is drawn.
 
-    target/proposals: [B,4,V]/[B,3,V]; tokens: [B,4]. width includes
-    the already emitted anchor. Returns emitted tokens, materialized count and
-    first rejected edge (-1 for all accepted). Padding never affects the result.
+    With owners, q stays in the request bank. Padding after the first
+    rejection never contributes to the residual or the accepted length.
     """
-    capacity = tokens.shape[1]
-    count = torch.ones_like(width)
-    rejected = torch.full_like(width, -1)
-    active = torch.ones_like(width, dtype=torch.bool)
-    correction = draw(target[:, 0], uniforms[:, 0, 1])
-    output = torch.zeros_like(tokens)
-    for j in range(capacity - 1):
-        valid = active & (j + 1 < width)
-        ok, result = reject_sample(target[:, j], proposals[:, j], tokens[:, j + 1],
-                                   uniforms[:, j, 0], uniforms[:, j, 1])
-        output[:, j] = torch.where(valid, result, correction)
-        rejected = torch.where(valid & ~ok, j, rejected)
-        correction = torch.where(valid, result, correction)
-        count = count + (valid & ok).to(count.dtype)
-        active = valid & ok
-        correction = torch.where(active, draw(target[:, j + 1], uniforms[:, j + 1, 1]), correction)
-    output[:, capacity - 1] = correction
-    # Place the correction at the first unaccepted position; later output is masked.
-    output.scatter_(1, (count - 1).unsqueeze(1), correction.unsqueeze(1))
-    return output, count, rejected
+    drafts = tokens[:, 1:]
+    k = drafts.shape[1]
+    rows = torch.arange(len(tokens), device=tokens.device)
+    owners = rows if owners is None else owners
+    cols = torch.arange(k, device=tokens.device)
+    valid = cols + 1 < width[:, None]
+    pt = target[:, :k].gather(-1, drafts[..., None]).squeeze(-1)
+    qt = proposals[owners[:, None], cols, drafts]
+    ok = valid & (qt > 0) & (uniforms[:, :k, 0] * qt < pt)
+    n = ok.long().cumprod(1).sum(1)
+    rejected = n + 1 < width
+    bonus = target[rows, n]
+    q = proposals[owners, n.clamp_max(k - 1)]
+    residual = (bonus - q).clamp_min_(0)
+    use_residual = rejected & (residual.sum(-1) > 0)
+    law = torch.where(use_residual[:, None], residual, bonus)
+    correction = draw(law, uniforms[rows, n, 1])
+    output = torch.cat((drafts, correction[:, None]), 1)
+    output.scatter_(1, n[:, None], correction[:, None])
+    return output, n + 1, torch.where(rejected, n, -1)
+
 
 def handle_server_args(server_args):
     from sglang.srt.arg_groups.overrides import declare_resolution, model_config_of, resolving_view
@@ -348,10 +371,12 @@ def selector_tail(model, readout, tokens, head_width, uniforms, temperature, pro
     if proposals is not None:
         # DFlash2 samples from its K-way conditional. Top-p is applied to
         # target p by the verifier, never a second time to the residual.
-        tail_q = torch.zeros_like(proposals).scatter_(
-            -1, ids[:, :verify_edges], q[:, :verify_edges]
-        )
-        proposals = torch.where(known[:, :verify_edges, None], proposals, tail_q)
+        selected = ids[:, :verify_edges]
+        keep = known[:, :verify_edges, None]
+        # Only K entries per row are needed to protect the known head.
+        values = torch.where(keep, proposals.gather(-1, selected), q[:, :verify_edges])
+        proposals.masked_fill_(~keep, 0)
+        proposals.scatter_(-1, selected, values)
     return torch.cat((tokens[:, :1], predicted[:, :verify_edges]), dim=1), proposals
 
 
