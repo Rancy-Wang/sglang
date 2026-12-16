@@ -4530,3 +4530,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 四个仅供 v1 接续的 finish 进程在全部结果到齐后按完成条件退出，主控制、快速调度、让卡和汇总仍运行。当前总计 107/120 组、661/720 点。A12 八组仍需等原卡。A13 还有两组，A10 还有 Huginn BBH Sampling 和两组保持 0.88 的 Raven OOM。
 
 - 23:37 归档。将 `loopspec-test` 的提交 `f07908787f0c3abc91197247d87184e8222fb461` 中三份主表 CSV、两份升格前的独立阶段 CSV、RESULTS.md 和 record.md 按 Git 原始内容存入正式 NFS 路径下的 `ouro14-dflash2-b0425e9305dc/merged-f07908787/`，用于与续训版逐组比较。A10、A12、A13 各自执行 sha256sum -c SHA256SUMS，7 项均通过，退出 0。清单 SHA256 为 `d05f4625f78d64f672422bcc1c7392026c78817c90caef321638d9f57e5dfb52`。NFS 根目录仍为动态主表。最终在 30 组实测状态下完成 9 个模块的 ruff format --check、ruff check、compileall、58 项单测、冻结差异及 git diff --check，均退出 0。
+
+### Stage 2 主表快照，12 月 17 日 00:03:18 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 662/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 新结算组按同卡整批吞吐比较。Huginn-3.5B BBH B=1 sampling（a10 · 575dd5f1）最快 LCS 33.40 tok/s，2.51×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
