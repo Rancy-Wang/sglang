@@ -4750,3 +4750,5 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 ### Stage 2 运维 52/10，2026-12-17 01:17 北京时间，零活跃区间
 1. 目的。严格区分零活跃时长与数值吞吐。2. 步骤。只有 live_B_tokens 与 live_B_seconds 均为零时才允许该吞吐为空，拒绝伪零和其他不一致数据。3. 范围。sampling_follow.py、test_sampling_follow.py 和记录。4. 标准。能读实测提前终止的独立尾批，不补值，不计算不存在的 AR 倍率。5. 风险。不能改变时钟或重算历史请求。6. 验证。51/10 原测试加零活跃时长测试，核对真实帧并检查首次增量推送。
 - 52/10 本地 ruff、compileall、git diff --check、101 项 unittest（100 通过，1 限远端）及 A12 真实数据 --once 帧校验退出 0，读到 16 条已配对、2 个无分母尾批。
+
+- 52/10 发布。b4ee09144facd1bb635ceb6d26b104674f4e97d8 在 loopspec-test 推送及运维 git pull --ff-only 退出 0。A12 CHECK_REFERENCE=1 调度和官方组 90 项、采样与 FG 11 项分进程全部通过，退出 0。最新 --send --once 客户端校验 95 批组退出 0，含 2 个无分母尾批。正式运行时仍为 38ef3afe0，git diff --exit-code 38ef3afe0 -- python/sglang 退出 0。自动发布使用 X5 与 A12 的存活 ControlMaster，限定本目录已有轻量表及记录，遇到本地已跟踪文件并发改动、分支变化或校验失败会停止发布。远端测评与本地 Git 传输相互独立。
