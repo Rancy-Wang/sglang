@@ -4510,3 +4510,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 18 组，累计派发 4997 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
 - 新结算组按同卡整批吞吐比较。Ouro-2.6B-Thinking BBH B=1 greedy（a13 · 16632623）最快 LCSH 151.52 tok/s，3.25×。
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `d18ee8d622a3f367aa0118667fa3b79933ce66efa5324c4740a59cfb6dceae41`，summary.csv `544d27f87ae8acd80e6cf5095eabd82ea365c170f798317b1d2b9984068e1616`，completed-methods.csv `3ce2ab7526a90a736b81cf9c4ec3fc70fe6d2e3ed62ba0445016c8bca91632b1`。
+
+### Stage 2 主表快照，12 月 16 日 23:31:45 北京时间
+
+- 已完成 107/120 组，11 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 661/720 个完整方法点，包含结算组的 635 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 82 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 新结算组按同卡整批吞吐比较。Ouro-1.4B-Thinking GSM8K B=1 greedy（a13 · 16632623）最快 FG Fixed 352.24 tok/s，3.97×。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `9ec4b412c28fe5ed570a44333f5fe2378cc2c4f14ad2faad3293fe27a4c9fe65`，summary.csv `d544497d9fe83d31b03e08d962aa30ef271b5fe600c403f217d85168b7102add`，completed-methods.csv `21479ed66f11e72b1e7043fb8c5b966347b31c5108c0cd6818a433e75928ba75`。
