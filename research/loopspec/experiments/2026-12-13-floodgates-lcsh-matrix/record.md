@@ -4838,3 +4838,12 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 未再修改运行时。A10 6 号卡 torch.set_default_device("cuda") 后运行 test_lcs_sampling 的 test_distribution、test_edges、test_p，3 项均通过，退出 0。结果留存于新 SHA 的 diagnostics/cuda-law-a106-1797441678306959766/test.log。用 report.distribution 对 19 个已完成整批方法各取前 128 个相同输入抽查，读取同卡原 AR，1,999 次置换，最小 p=0.134，退出 0。描述性结果为 diagnostics/descriptive-prefix-128.json。
 - A10 0–3 在 01:25 前后释放，GPU 3 自动启动原绑定的 1.4B，GPU 2 自动启动 Huginn。0、1 没有 Sampling 正式绑定，按四项判空及设备租约限定只做历史 Greedy 同卡的 Sampling 诊断。相同 MATH-500 B16 输入哈希、同卡前 6 批，Ouro-1.4B 的 17.92 → 20.30 ms，差 2.38 ms，逐批差值中位数 2.32 ms。Huginn 180.63 → 173.81 ms，差 −6.83 ms，逐批差值中位数 1.41 ms。两次 SGLANG_LCS_CYCLE_PROFILE=1 及 nucleus_audit 均完成，未重跑 Greedy。正式 1.4B HumanEval B16 10 个整批在 A10 3 号原卡从 1020.740 提升至 2033.109 tok/s，10 批周期中位数 27.492 → 21.542 ms。
 - 自动同步进程 54081 的客户端 54090 通过 X5 与 A12 已有连接校验轻量快照，已成功多次提交至 loopspec-test。Raven 尾批新结果已保留。旧 Raven MATH-500 B8 尾批与 B16 尾批有相同卡和输入，但申请 B 不同，不挪作 B16 的 AR。旧 HumanEval 的另两批同哈希候选物理卡不同，MT-Bench 旧 AR 没有成功记录，故相关倍率和历史仍缺。
+
+### Stage 2 主表快照，12 月 17 日 01:27:44 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 662/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 4998 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
+- Ouro-2.6B-Thinking v2 LCSH 完成 6/30 组，1 组持有任务锁，13 组等待原卡，10 组等待原组结算，0 组失败。已单列 2/8 个尾批。旧运行时仅续跑 Greedy。
+- 12 月 17 日 01:28:24 北京时间，重测已测完 18/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 10/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，7 个在跑，52 个待派，32 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `cc0a9a97fbfa8ba8ea9ee68da7fc59eeb9f2ec35b333bff3a1859edd896f72e7`。
