@@ -4833,3 +4833,8 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `100952b3d15ed9e97d0fdd8ee52f807f6e634a7b37428d4f7c935db4807eb639`。
 - Ouro-2.6B-Thinking v2 LCSH 完成 6/30 组，0 组持有任务锁，14 组等待原卡，10 组等待原组结算，0 组失败。已单列 2/8 个尾批。旧运行时仅续跑 Greedy。
 - 12 月 17 日 01:27:44 北京时间，重测已测完 18/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 10/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，7 个在跑，53 个待派，31 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `356f714156497d24bc3cfd70cf11e288848147ab370e9792d57053e388ef7d0b`。
+
+### 52/10 后续验收与正式进度，2026-12-17 01:28 北京时间
+- 未再修改运行时。A10 6 号卡 torch.set_default_device("cuda") 后运行 test_lcs_sampling 的 test_distribution、test_edges、test_p，3 项均通过，退出 0。结果留存于新 SHA 的 diagnostics/cuda-law-a106-1797441678306959766/test.log。用 report.distribution 对 19 个已完成整批方法各取前 128 个相同输入抽查，读取同卡原 AR，1,999 次置换，最小 p=0.134，退出 0。描述性结果为 diagnostics/descriptive-prefix-128.json。
+- A10 0–3 在 01:25 前后释放，GPU 3 自动启动原绑定的 1.4B，GPU 2 自动启动 Huginn。0、1 没有 Sampling 正式绑定，按四项判空及设备租约限定只做历史 Greedy 同卡的 Sampling 诊断。相同 MATH-500 B16 输入哈希、同卡前 6 批，Ouro-1.4B 的 17.92 → 20.30 ms，差 2.38 ms，逐批差值中位数 2.32 ms。Huginn 180.63 → 173.81 ms，差 −6.83 ms，逐批差值中位数 1.41 ms。两次 SGLANG_LCS_CYCLE_PROFILE=1 及 nucleus_audit 均完成，未重跑 Greedy。正式 1.4B HumanEval B16 10 个整批在 A10 3 号原卡从 1020.740 提升至 2033.109 tok/s，10 批周期中位数 27.492 → 21.542 ms。
+- 自动同步进程 54081 的客户端 54090 通过 X5 与 A12 已有连接校验轻量快照，已成功多次提交至 loopspec-test。Raven 尾批新结果已保留。旧 Raven MATH-500 B8 尾批与 B16 尾批有相同卡和输入，但申请 B 不同，不挪作 B16 的 AR。旧 HumanEval 的另两批同哈希候选物理卡不同，MT-Bench 旧 AR 没有成功记录，故相关倍率和历史仍缺。
