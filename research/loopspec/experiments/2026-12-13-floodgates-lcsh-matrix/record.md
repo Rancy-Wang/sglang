@@ -5158,3 +5158,11 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 - Ouro-2.6B v2 LCSH 已配齐 15/30 组。Greedy 为 8/15（`f4df24412`），Sampling 为 7/15（`38ef3afe0`）。仅合计覆盖数，吞吐和倍率分版本报告。下方旧版 30 组账本中的 Sampling 已暂停。
 - Ouro-2.6B-Thinking v2 LCSH 完成 8/30 组，0 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
 - 12 月 17 日 04:35:34 北京时间，重测已测完 41/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 32/60，Ouro-2.6B v2 LCSH 有 7/15。按整批和尾批分开计，2 个在跑，34 个待派，55 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `0f06913ca1b4e10f24b3f1e3d63704097b86e4b315ed47feab952a59baa9951c`。
+
+### 12 月 17 日 04:36 北京时间，54/10 后续巡检与 Ouro-2.6B v2 BBH Greedy 结算
+
+- A13 6 号卡 `GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906` 于 04:35:19 写完第 6,511 条。B=1、Greedy、`http-stream`，运行时 `f4df24412`。同卡 AR 46.609 tok/s，LCSH v1 为 151.521 tok/s，v2 为 166.605 tok/s，分别为 AR 的 3.251× 和 3.575×。v2 较 v1 提速 9.96%，接受长度从 3.693 增至 4.063，接受率从 39.75% 增至 45.23%。完整计时和两版权重 SHA256 见[逐组对照](ouro26-dflash2-a93330778835-summary-f4df24412.csv)。
+- 在 A13 仅用 CPU 只读复核。运行时提交和输入哈希取自 `job.json`，逐条核对方法、UUID、草稿 SHA、计时和停止条件。原卡 AR、v1 与 v2 的输入 SHA256 均为 `0da09095909a9eae3a199f147ff658e4010703d1d6867fa76570c50803db4d5d`。原组结果 SHA256 为 `50a982898154ccfcd973b1d6bf152e43b5fe1288ecee3387bd89768adc5ebab3`。调用 `original`、`check_command`、`check_service`、`validate`、`measure`、`compare`，复算结果与版本目录内的 `result.json` 逐字段一致，退出 0。04:35:20 服务已清空请求，随后临时目录清理报告 `Errno 39`。服务和调度子进程均已退出，worker 退出 0，复查该卡 11 MiB、0%、无 compute app、pmon 无占用。
+- 让卡事件仍为 87 次，本轮没有新增。离告警不足 1 秒的第 7、39、77、109、151、152、180、212、237 条共计 1,143 个解码 token 和 7.474696 秒。仅作敏感性分析，扣除这些请求后吞吐为 166.625772 tok/s，正式结果保留所有请求。未重跑 Greedy。
+- A10 4 号卡 Huginn BBH Sampling 在第 3,323 至 3,422 条写入较快。抽查这 100 条原卡同输入，AR、旧 LCS、新 LCS 分别有 98、99、95 条命中停止 token，输出长度中位数均为 2。停止 token 和序号检查退出 0。仅核查已有请求。
+- 04:35:34 A12 发布 v2 结算，`035a3d216` 已同步。v2 覆盖 15/30，含 A13 的 Greedy 8/8 和 Sampling 7/8。A13 剩余 MT-Bench Sampling 等原卡 AR。A12 的 7 组 Greedy 中 3 组等原卡，4 组等原组结算，另有 7 组 Sampling 待原卡。A10 3 号卡仍有外部进程，1.4B 仅排 LCS。新 Sampling 已测 41/75，配齐 39 点。原主表保持 108/120 组、663/720 点。NFS 与 Git 的 v2 汇总 SHA256 均为 `feddffc08ce0152ba5814def874cd9c3e41d6400b9cefae18c825bafe375d611`，v2 状态、主表矩阵、整组汇总、方法汇总、新版 Sampling 汇总也逐项一致。
