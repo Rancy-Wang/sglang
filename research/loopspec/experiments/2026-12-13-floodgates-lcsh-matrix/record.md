@@ -4984,3 +4984,13 @@ H=/homes/ruoxi07/experiments/loopvq/2026-11-23-reproduction/cache/huggingface/hu
 6. 验证。本地 ruff、compileall、unittest、git diff --check，通过 X5 已有通道验证真实快照。仅发布 loopspec-test，运维树快进后 A12 验证，核对 CPU 汇总进程、NFS 与 Git 及各 GPU 任务连续性。
 - 54/10 本地 uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall、git diff --check 与 uv 离线 unittest 均退出 0。106 项中 105 项通过，1 项官方参考限远端。02:37:47 A12 真实 NFS 快照经已确认存活的 X5 和 A12 主连接发送到新版接收逻辑，--once 验证退出 0。旧表 30 组的 15 个 Sampling 组与新表 19 条整批和尾批绑定一致，实际已配齐 7 个 Greedy、6 个 Sampling。
 - 54/10 验收。报表提交 `ee2b8c8b94cc8c11f2e3fc23de5b25b68a105d9f` 已推送到 loopspec-test。A12 共享运维树 git pull --ff-only 与 git diff --exit-code 38ef3afe0 HEAD -- python/sglang 均退出 0。A12 运行包含官方参考的 95 项运维测试和 11 项算法测试，全部通过，退出 0，见 38ef3afe0 的 diagnostics/a12-ops54.log 与 diagnostics/a12-54cpu.log。sampling_queue.py --check 和 --inspect 均退出 0，确认 95 个批次及原始放行文件，未重新签发。A13 两个 Sampling 任务继续写入。A10 5 号原卡的 Raven GSM8K 1,319 条已完成，整批 151.102 tok/s，倍率 4.128×。02:39:40 自动接续同卡 MATH-500 B=8 的独立尾批。
+
+### Stage 2 主表快照，12 月 17 日 02:39:47 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 663/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 5066 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `d847cb2e1ef7f1ff5a83d96729e8dac94ff4decd984ac72cc8e90d9ce65769ec`。
+- Ouro-2.6B v2 LCSH 已配齐 13/30 组。Greedy 为 7/15（`f4df24412`），Sampling 为 6/15（`38ef3afe0`）。仅合计覆盖数，吞吐和倍率分版本报告。下方旧版 30 组账本中的 Sampling 已暂停。
+- Ouro-2.6B-Thinking v2 LCSH 完成 7/30 组，1 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
+- 12 月 17 日 02:40:07 北京时间，重测已测完 35/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 27/60，Ouro-2.6B v2 LCSH 有 6/15。按整批和尾批分开计，4 个在跑，38 个待派，49 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `189cc9071dd35417e6d844378fb53cacd7ba07ea50cf1b7fbaf56d0da619a9d1`。
