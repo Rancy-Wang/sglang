@@ -1,5 +1,5 @@
 group,model,dataset,requested_batch,mode,primary,primary_host,primary_uuid,repair_state,repair_host,repair_uuid,lcs_sampling,ouro26_lcsh_v2,ouro14_lcsh_v2,ouro14_pure_v2
-main__Ouro-2.6B-Thinking__GSM8K__1__greedy,Ouro-2.6B-Thinking,GSM8K,1,greedy,pending,a11,GPU-a60cb678-4cad-2398-4792-51350e82fc83,running,a11,GPU-a60cb678-4cad-2398-4792-51350e82fc83,,pending,,
+main__Ouro-2.6B-Thinking__GSM8K__1__greedy,Ouro-2.6B-Thinking,GSM8K,1,greedy,paired,a11,GPU-a60cb678-4cad-2398-4792-51350e82fc83,complete,a11,GPU-a60cb678-4cad-2398-4792-51350e82fc83,,paired,,
 main__Ouro-2.6B-Thinking__GSM8K__1__sampling,Ouro-2.6B-Thinking,GSM8K,1,sampling,paired,a11,GPU-ad5d9cfb-e3d2-310e-1371-9a1666fcbdd9,complete,a11,GPU-ad5d9cfb-e3d2-310e-1371-9a1666fcbdd9,paired,paired,,
 main__Ouro-2.6B-Thinking__MATH-500__1__greedy,Ouro-2.6B-Thinking,MATH-500,1,greedy,paired,a11,GPU-9a38aceb-c791-48f7-802f-58e1df195ee3,complete,a11,GPU-9a38aceb-c791-48f7-802f-58e1df195ee3,,paired,,
 main__Ouro-2.6B-Thinking__MATH-500__1__sampling,Ouro-2.6B-Thinking,MATH-500,1,sampling,paired,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,complete,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,paired,paired,,

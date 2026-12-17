@@ -3,7 +3,7 @@
 <!-- paired-repair -->
 ## A10 / A11 同卡补测与主表覆盖
 
-12 月 17 日 18:11:54 北京时间，新增配对队列完成 44/48 组、226/238 个方法分段，4 组持锁、0 组等待原卡、0 组待领、0 组失败。主表累计结算 118/120 组。完整同卡 Sampling 配对 75/75，含 LCS 60/60、2.6B v2 LCSH 15/15。2.6B v2 LCSH 共 29/30，1.4B v2 Pure DFlash2 28/30、LCSH 28/30。
+12 月 17 日 18:21:43 北京时间，新增配对队列完成 45/48 组、227/238 个方法分段，3 组持锁、0 组等待原卡、0 组待领、0 组失败。主表累计结算 119/120 组。完整同卡 Sampling 配对 75/75，含 LCS 60/60、2.6B v2 LCSH 15/15。2.6B v2 LCSH 共 30/30，1.4B v2 Pure DFlash2 28/30、LCSH 28/30。
 
 [120 组覆盖](paired-coverage-20261217.csv) · [新队列](paired-status-20261217.csv) · [分段实测及同卡倍率](paired-summary-20261217.csv)
 
@@ -15,7 +15,7 @@ archive 沿用已结算原组，paired 取同一新 UUID 的完整配对，pendi
 |---|---:|---:|---:|---:|
 |Ouro-1.4B-Thinking greedy|1|14/15|55|57|
 |Ouro-1.4B-Thinking sampling|1|14/15|55|57|
-|Ouro-2.6B-Thinking greedy|1|6/7|45|46|
+|Ouro-2.6B-Thinking greedy|0|7/7|46|46|
 |Ouro-2.6B-Thinking sampling|1|8/9|51|58|
 |Raven-Llama-3.2 sampling|0|2/2|20|20|
 
@@ -23,10 +23,11 @@ archive 沿用已结算原组，paired 取同一新 UUID 的完整配对，pendi
 
 主表保留原有 108 个完整组，另补 12 组。各行方法与该行 AR 使用相同运行时。Pure 表示 Pure DFlash2，LCSH 使用 DFlash2。重测与换卡对照单列，不替换原行中的方法。
 
-### 主表整批吞吐（118/120 组）
+### 主表整批吞吐（119/120 组）
 
 |模型|数据集|B|模式|机器 · UUID|AR 版本|AR|LoopSpec|LCS|FG Fixed|FG Cost|Pure v1|LCSH v1|LCSH v2|最快|相对 AR|
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+|Ouro-2.6B|GSM8K|1|greedy|a11 · a60cb678|f4df24412|46.45|113.98|138.45|197.08|196.57|112.03|174.54|201.54|LCSH v2|4.34×|
 |Ouro-2.6B|GSM8K|1|sampling|a11 · ad5d9cfb|38ef3afe0|46.04|95.04|131.48|182.64|182.29|101.91|—|209.94|LCSH v2|4.56×|
 |Ouro-2.6B|MATH-500|1|greedy|a11 · 9a38aceb|f4df24412|46.58|115.61|139.51|165.71|165.58|101.36|170.48|190.83|LCSH v2|4.10×|
 |Ouro-2.6B|MATH-500|1|sampling|a10 · 575dd5f1|38ef3afe0|46.10|96.90|132.74|154.14|153.94|92.35|—|188.27|LCSH v2|4.08×|
