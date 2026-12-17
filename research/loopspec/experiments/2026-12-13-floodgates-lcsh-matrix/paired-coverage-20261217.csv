@@ -44,7 +44,7 @@ main__Ouro-1.4B-Thinking__MATH-500__16__sampling,Ouro-1.4B-Thinking,MATH-500,16,
 main__Ouro-1.4B-Thinking__AIME25__1__greedy,Ouro-1.4B-Thinking,AIME25,1,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,queued,,,,,pending,pending
 main__Ouro-1.4B-Thinking__AIME25__1__sampling,Ouro-1.4B-Thinking,AIME25,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,queued,,,archive,,pending,pending
 main__Ouro-1.4B-Thinking__HumanEval__1__greedy,Ouro-1.4B-Thinking,HumanEval,1,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,,,pending,paired
-main__Ouro-1.4B-Thinking__HumanEval__1__sampling,Ouro-1.4B-Thinking,HumanEval,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,archive,,pending,pending
+main__Ouro-1.4B-Thinking__HumanEval__1__sampling,Ouro-1.4B-Thinking,HumanEval,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,archive,,pending,paired
 main__Ouro-1.4B-Thinking__HumanEval__2__greedy,Ouro-1.4B-Thinking,HumanEval,2,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,,,pending,pending
 main__Ouro-1.4B-Thinking__HumanEval__2__sampling,Ouro-1.4B-Thinking,HumanEval,2,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,archive,,pending,pending
 main__Ouro-1.4B-Thinking__HumanEval__4__greedy,Ouro-1.4B-Thinking,HumanEval,4,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,queued,,,,,pending,pending
