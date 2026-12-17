@@ -2,31 +2,87 @@ from unittest import TestCase
 from unittest.mock import call, patch
 
 import paper_repair_follow as f
-from paper_repair_plan import methods, parts, plan, engine, OURO26, OURO14, V2
+from paper_repair_plan import OURO14, OURO26, V2, engine, methods, parts, plan
 
 
 def empty():
     return [
-        dict(
-            group=k,
-            model=s["model"],
-            dataset=s["datasets"][0],
-            requested_batch=str(s["batch"]),
-            mode="sampling" if s["sampling"] else "greedy",
-            host="",
-            gpu_index="",
-            uuid="",
-            sha=engine(s),
-            methods="|".join(methods(s)),
-            status="queued",
-            segments="0",
-            total_segments=str(len(list(parts(s))) * len(methods(s))),
-        )
+        {
+            "group": k,
+            "model": s["model"],
+            "dataset": s["datasets"][0],
+            "requested_batch": str(s["batch"]),
+            "mode": "sampling" if s["sampling"] else "greedy",
+            "host": "",
+            "gpu_index": "",
+            "uuid": "",
+            "sha": engine(s),
+            "methods": "|".join(methods(s)),
+            "status": "queued",
+            "segments": "0",
+            "total_segments": str(len(list(parts(s))) * len(methods(s))),
+        }
         for k, s in plan().items()
     ]
 
 
 class PaperRepairPublication(TestCase):
+    def test_repaired_tables(self):
+        old = f.read_old()
+        rows = f.p.parse((f.p.DIR / f.SUMMARY).read_text())
+        states = f.p.parse((f.p.DIR / f.STATUS).read_text())
+        ledger, seen = f.validate(states, rows, old, {})
+        matrix = f.coverage(ledger, seen, old)
+        lines = f.tables.tables(f.group, matrix, old, rows)
+
+        def active(k):
+            return sum(r[k] in ("archive", "paired") for r in matrix)
+
+        totals = [
+            active("primary"),
+            sum(
+                r["primary"] == "archive" and r["repair_state"] == "complete"
+                for r in matrix
+            ),
+            active("lcs_sampling")
+            + sum(
+                r["mode"] == "sampling" and r["ouro26_lcsh_v2"] in ("archive", "paired")
+                for r in matrix
+            ),
+        ]
+        offsets = [i for i, x in enumerate(lines) if x.startswith("### ")]
+        self.assertEqual(len(offsets), 3)
+        for i, n in zip(offsets, totals, strict=True):
+            block = lines[i + 4 : i + 4 + n]
+            self.assertEqual(len(block), n)
+            self.assertTrue(
+                all(
+                    row.startswith("|") and row.count("|") == lines[i + 2].count("|")
+                    for row in block
+                )
+            )
+            self.assertFalse(lines[i + 4 + n].startswith("|"))
+
+    def test_report_pair_boundaries(self):
+        old = f.read_old()
+        ar = next(
+            r
+            for r in old[f.p.FILES[f.p.MAIN]]
+            if r["method"] == "ar" and r["cohort"] == "full"
+        )
+        for field in (
+            "uuid",
+            "host",
+            "input_hash",
+            "sha",
+            "cohort",
+            "history_hash",
+            "prompt_tokens",
+            "speedup_over_ar",
+        ):
+            with self.assertRaises(ValueError):
+                f.tables.same_pair(ar, {**ar, field: "different"})
+
     @patch.object(f.time, "sleep")
     @patch.object(f, "collect")
     def test_snapshot_transient(self, collect, sleep):

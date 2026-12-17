@@ -1,7 +1,6 @@
 """Validate an independent same-device campaign and publish small paper snapshots."""
 
 import argparse
-from collections import Counter, defaultdict
 import csv
 import hashlib
 import io
@@ -10,8 +9,10 @@ import math
 import re
 import sys
 import time
+from collections import Counter, defaultdict
 
 import paper_follow as p
+import paper_repair_tables as tables
 from paper_repair import CARDS
 from paper_repair_plan import (
     BASE,
@@ -59,7 +60,14 @@ def group(r):
 def read_old():
     return {
         k: p.parse((p.DIR / k).read_text())
-        for k in (p.MATRIX, p.FILES[p.MAIN], p.v2.STATUS, LEGACY_SAMPLE)
+        for k in (
+            p.MATRIX,
+            p.FILES[p.MAIN],
+            p.v2.STATUS,
+            LEGACY_SAMPLE,
+            p.FILES[p.METHODS],
+            tables.RETEST,
+        )
     }
 
 
@@ -254,32 +262,34 @@ def coverage(ledger, observed, old):
         if model == OURO26 and complete(name, V2):
             paired_h = "paired"
         result.append(
-            dict(
-                group=name,
-                model=model,
-                dataset=a["dataset"],
-                requested_batch=a["batch"],
-                mode=a["decoding_mode"],
-                primary="archive" if archive else "paired" if done else "pending",
-                primary_host=a["host"] if archive else new.get("host", ""),
-                primary_uuid=a["gpu_uuid"] if archive else new.get("uuid", ""),
-                repair_state=new.get("status", ""),
-                repair_host=new.get("host", ""),
-                repair_uuid=new.get("uuid", ""),
-                lcs_sampling=available(name, "lcs")
+            {
+                "group": name,
+                "model": model,
+                "dataset": a["dataset"],
+                "requested_batch": a["batch"],
+                "mode": a["decoding_mode"],
+                "primary": "archive" if archive else "paired" if done else "pending",
+                "primary_host": a["host"] if archive else new.get("host", ""),
+                "primary_uuid": a["gpu_uuid"] if archive else new.get("uuid", ""),
+                "repair_state": new.get("status", ""),
+                "repair_host": new.get("host", ""),
+                "repair_uuid": new.get("uuid", ""),
+                "lcs_sampling": available(name, "lcs")
                 if a["decoding_mode"] == "sampling"
                 else "",
-                ouro26_lcsh_v2=paired_h,
-                ouro14_lcsh_v2=("paired" if complete(name, V2) else "pending")
+                "ouro26_lcsh_v2": paired_h,
+                "ouro14_lcsh_v2": ("paired" if complete(name, V2) else "pending")
                 if model == OURO14
                 else "",
-                ouro14_pure_v2=("paired" if complete(name, "dflash2-v2") else "pending")
+                "ouro14_pure_v2": (
+                    "paired" if complete(name, "dflash2-v2") else "pending"
+                )
                 if model == OURO14
                 else "",
-            )
+            }
         )
     require(
-        len(result) == len(set(x["group"] for x in result)) == 120,
+        len(result) == len({x["group"] for x in result}) == 120,
         "invalid original matrix",
     )
     return result
@@ -323,6 +333,7 @@ def render(when, states, rows, old, prior):
         lines.append(
             f"|{model} {mode}|{sum(r['status'] == 'running' for r in x)}|{sum(r['status'] == 'complete' for r in x)}/{len(x)}|{sum(int(r['segments']) for r in x)}|{sum(int(r['total_segments']) for r in x)}|"
         )
+    lines += tables.tables(group, matrix, old, rows)
     lines += ["", END]
     block = "\n".join(lines)
     md = prior["RESULTS.md"]
@@ -346,7 +357,7 @@ def collect():
 
     states, rows = snapshot()
     require(rows, "no measured rows")
-    return dict(time=time.time(), status=csv_text(states), summary=csv_text(rows))
+    return {"time": time.time(), "status": csv_text(states), "summary": csv_text(rows)}
 
 
 def read_snapshot():
@@ -408,7 +419,10 @@ def receive(initial, publish):
             for name, content in result.items():
                 (p.DIR / name).write_text(content)
             return
-        if publish and any(result[n] != prior[n] for n in (STATUS, SUMMARY, MATRIX)):
+        if publish and (
+            any(result[n] != prior[n] for n in (STATUS, SUMMARY, MATRIX))
+            or "### 主表整批吞吐（" not in prior["RESULTS.md"]
+        ):
             p.publish(result, prior, repair=True)
 
 
