@@ -392,6 +392,50 @@ def replay(rows, events):
     return result
 
 
+def paired_port(index):
+    # One device lease per local index. Stay outside the ephemeral range used
+    # by outgoing connections and by services from older campaigns.
+    if index not in range(8):
+        raise ValueError("invalid GPU index")
+    low, high = map(
+        int, Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()
+    )
+    for port in range(18000 + index, 26000, 8):
+        if low <= port <= high:
+            continue
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise InterruptedError("no free device port")
+
+
+def listener(proc, port):
+    lines = subprocess.check_output(
+        ["ss", "-Hltnp", f"sport = :{port}"], text=True, timeout=10
+    ).splitlines()
+    if (
+        proc.poll() is not None
+        or len(lines) != 1
+        or f"127.0.0.1:{port}" not in lines[0].split()
+        or set(re.findall(r"pid=(\d+)", lines[0])) != {str(proc.pid)}
+    ):
+        raise InterruptedError("HTTP listener does not belong to our child")
+    return lines[0]
+
+
+def verify_info(info, cmd):
+    for flag, key in (
+        ("--port", "port"),
+        ("--model-path", "model_path"),
+        ("--max-running-requests", "max_running_requests"),
+    ):
+        if str(info.get(key)) != cmd[cmd.index(flag) + 1]:
+            raise ValueError("unexpected server info: " + key)
+
+
 @contextmanager
 def server(
     directory,
@@ -404,14 +448,18 @@ def server(
     profile_sampling=False,
     guard=None,
     paired_draft=None,
+    paired_index=None,
 ):
     if (sampling_v2 or profile_sampling) and (
         not job["sampling"] or method not in ("lcs", "lcsh-dflash2")
     ):
         raise ValueError("Sampling trial limited to LCS and LCSH")
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+    if paired_index is not None:
+        port = paired_port(paired_index)
+    else:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
     cmd = service_command(
         job["model"],
         method,
@@ -478,14 +526,25 @@ def server(
             if "The server is fired up and ready to roll!" in path.read_text(
                 errors="replace"
             ):
+                if paired_index is not None:
+                    owner = listener(proc, port)
                 with http(url, "/get_server_info", timeout=30) as response:
-                    save(directory / "info.json", json.load(response))
+                    info = json.load(response)
+                if paired_index is not None:
+                    verify_info(info, cmd)
+                    save(
+                        directory / "listener.json",
+                        dict(index=paired_index, pid=proc.pid, port=port, owner=owner),
+                    )
+                save(directory / "info.json", info)
                 break
             time.sleep(1)
         with path.open(errors="replace") as logs:
             controls = set()
 
             def run(ids, limit, stops, *, audit_sampling=False):
+                if paired_index is not None and proc.poll() is not None:
+                    raise InterruptedError("paired server exited before request")
                 if guard is not None:
                     guard.ready()
                 if audit_sampling and (not profile_sampling or len(ids) != 1):
@@ -504,6 +563,8 @@ def server(
                             ids,
                         )
                     )
+                if paired_index is not None and proc.poll() is not None:
+                    raise InterruptedError("paired server exited during request")
                 text = logs.read()
                 for attempt in range(101):
                     try:

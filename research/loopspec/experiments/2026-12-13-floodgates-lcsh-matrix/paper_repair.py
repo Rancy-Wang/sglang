@@ -95,6 +95,11 @@ def probe():
     print(json.dumps(version), flush=True)
 
 
+def certificate(host, rev):
+    # Leave the controller's original proof intact across worker upgrades.
+    return BASE / f"verified-{host}-{rev}.json"
+
+
 def certify():
     rev = ops()
     for ver in (SHA, ENGINE):
@@ -122,7 +127,7 @@ def certify():
         "wrong hardware",
     )
     save(
-        BASE / f"verified-{HOST}.json",
+        certificate(HOST, rev),
         dict(
             ops=rev,
             host=HOST,
@@ -139,9 +144,7 @@ def handoff():
     # Use only existing control paths. No old result, binding or input is written.
     rev = ops()
     for h in CARDS:
-        require(
-            read(BASE / f"verified-{h}.json")["ops"] == rev, "missing host verification"
-        )
+        require(read(certificate(h, rev))["ops"] == rev, "missing host verification")
     for name, s in plan().items():
         if s["model"] != OURO26 or s["sampling"]:
             continue
@@ -181,7 +184,7 @@ def approved(rev):
     require(
         read(BASE / "handoff.json") == read(RETEST / "pause") == HANDOFF, "handoff lost"
     )
-    v = read(BASE / f"verified-{HOST}.json")
+    v = read(certificate(HOST, rev))
     require(
         v["ops"] == rev and v["versions"] == [environment(x) for x in (SHA, ENGINE)],
         "verification drift",
@@ -307,7 +310,7 @@ def evidence(folder, job, tag, cases, guard=None, run=None):
     return items
 
 
-def measure(sub, binding, part, cases, tag):
+def measure(sub, binding, part, cases, tag, ops_rev):
     folder = sub / tag
     model = binding["model"]
     method = tag.removesuffix("-v2")
@@ -339,7 +342,7 @@ def measure(sub, binding, part, cases, tag):
     service = {k: v for k, v in job.items() if k != "draft_sha256"}
     if job["sampling"] and method in ("lcs", "lcsh-dflash2"):
         service["stage"] = "sampling-retest"
-    for name in ("launch.json", "info.json", "preflight.json"):
+    for name in ("launch.json", "info.json", "preflight.json", "listener.json"):
         old = folder / name
         if old.exists():
             old.rename(folder / f"{time.time_ns()}-{name}")
@@ -347,7 +350,14 @@ def measure(sub, binding, part, cases, tag):
     with (
         protect(folder, uuid, index) as guard,
         bench.server(
-            folder, service, method, cap, size, guard=guard, paired_draft=path
+            folder,
+            service,
+            method,
+            cap,
+            size,
+            guard=guard,
+            paired_draft=path,
+            paired_index=index,
         ) as run,
     ):
         launch = read(folder / "launch.json")
@@ -404,7 +414,7 @@ def measure(sub, binding, part, cases, tag):
         history_hash=history_hash,
         clock="http-stream",
         samples=job["batch"] * len(items),
-        ops_sha=binding["ops"],
+        ops_sha=ops_rev,
         **report.reduce_rows(items),
     )
     row = paired(row, row if method == "ar" else read(sub / "ar/result.json"))
@@ -490,7 +500,7 @@ def worker(name, index):
                         "case copy drift",
                     )
                     for tag in methods(s):
-                        row = measure(sub, binding, part, cases, tag)
+                        row = measure(sub, binding, part, cases, tag, rev)
                         require(
                             row["samples"]
                             == batch

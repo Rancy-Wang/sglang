@@ -2,7 +2,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import bench
 import paper_repair as run
@@ -10,6 +10,50 @@ import paper_repair_plan as p
 
 
 class Repair(TestCase):
+    def test_disjoint_ports(self):
+        with (
+            patch.object(Path, "read_text", return_value="18000 18007"),
+            patch.object(bench.socket, "socket") as sock,
+        ):
+            bind = sock.return_value.__enter__.return_value.bind
+            bind.side_effect = [OSError("busy"), *([None] * 8)]
+            ports = [bench.paired_port(i) for i in range(8)]
+        self.assertEqual(ports, [18016, *range(18009, 18016)])
+        with self.assertRaises(ValueError):
+            bench.paired_port(8)
+        self.assertNotEqual(run.certificate("a10", "a"), run.certificate("a10", "b"))
+
+    @patch.object(bench.subprocess, "check_output")
+    def test_distinct_listener(self, ss):
+        child = Mock(pid=260425)
+        child.poll.return_value = None
+        ss.return_value = 'LISTEN 0 2048 127.0.0.1:56913 0.0.0.0:* users:(("python",pid=260425,fd=82))\n'
+        self.assertIn("260425", bench.listener(child, 56913))
+        with self.assertRaises(InterruptedError):
+            bench.listener(child, 56914)
+        child.pid = 261086
+        with self.assertRaises(InterruptedError):
+            bench.listener(child, 56913)
+        child.pid = 260425
+        child.poll.return_value = 1
+        with self.assertRaises(InterruptedError):
+            bench.listener(child, 56913)
+
+    def test_config_drift(self):
+        cmd = [
+            "--port",
+            "56913",
+            "--model-path",
+            "target",
+            "--max-running-requests",
+            "9",
+        ]
+        info = dict(port=56913, model_path="target", max_running_requests=9)
+        bench.verify_info(info, cmd)
+        for key in info:
+            with self.assertRaises(ValueError):
+                bench.verify_info({**info, key: 3}, cmd)
+
     def test_scope(self):
         work = p.plan()
         self.assertEqual(
