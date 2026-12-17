@@ -30,7 +30,7 @@ main__Ouro-2.6B-Thinking__BBH__1__sampling,Ouro-2.6B-Thinking,BBH,1,sampling,pen
 main__Ouro-2.6B-Thinking__MT-Bench__1__greedy,Ouro-2.6B-Thinking,MT-Bench,1,greedy,archive,a13,GPU-5c246b45-e69d-f105-7e30-c7a2d2b4f4c8,,,,,archive,,
 main__Ouro-2.6B-Thinking__MT-Bench__1__sampling,Ouro-2.6B-Thinking,MT-Bench,1,sampling,paired,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,complete,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,paired,paired,,
 main__Ouro-1.4B-Thinking__GSM8K__1__greedy,Ouro-1.4B-Thinking,GSM8K,1,greedy,archive,a13,GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906,complete,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,,,paired,paired
-main__Ouro-1.4B-Thinking__GSM8K__1__sampling,Ouro-1.4B-Thinking,GSM8K,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a11,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,archive,,paired,paired
+main__Ouro-1.4B-Thinking__GSM8K__1__sampling,Ouro-1.4B-Thinking,GSM8K,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,complete,a11,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,archive,,paired,paired
 main__Ouro-1.4B-Thinking__MATH-500__1__greedy,Ouro-1.4B-Thinking,MATH-500,1,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,complete,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,,,paired,paired
 main__Ouro-1.4B-Thinking__MATH-500__1__sampling,Ouro-1.4B-Thinking,MATH-500,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,complete,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,archive,,paired,paired
 main__Ouro-1.4B-Thinking__MATH-500__2__greedy,Ouro-1.4B-Thinking,MATH-500,2,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,complete,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,,,paired,paired
@@ -38,12 +38,12 @@ main__Ouro-1.4B-Thinking__MATH-500__2__sampling,Ouro-1.4B-Thinking,MATH-500,2,sa
 main__Ouro-1.4B-Thinking__MATH-500__4__greedy,Ouro-1.4B-Thinking,MATH-500,4,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a11,GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608,,,pending,pending
 main__Ouro-1.4B-Thinking__MATH-500__4__sampling,Ouro-1.4B-Thinking,MATH-500,4,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a10,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,archive,,pending,pending
 main__Ouro-1.4B-Thinking__MATH-500__8__greedy,Ouro-1.4B-Thinking,MATH-500,8,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,,,pending,pending
-main__Ouro-1.4B-Thinking__MATH-500__8__sampling,Ouro-1.4B-Thinking,MATH-500,8,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,queued,,,archive,,pending,pending
+main__Ouro-1.4B-Thinking__MATH-500__8__sampling,Ouro-1.4B-Thinking,MATH-500,8,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a11,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,archive,,pending,pending
 main__Ouro-1.4B-Thinking__MATH-500__16__greedy,Ouro-1.4B-Thinking,MATH-500,16,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,queued,,,,,pending,pending
 main__Ouro-1.4B-Thinking__MATH-500__16__sampling,Ouro-1.4B-Thinking,MATH-500,16,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,queued,,,archive,,pending,pending
 main__Ouro-1.4B-Thinking__AIME25__1__greedy,Ouro-1.4B-Thinking,AIME25,1,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,queued,,,,,pending,pending
 main__Ouro-1.4B-Thinking__AIME25__1__sampling,Ouro-1.4B-Thinking,AIME25,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,queued,,,archive,,pending,pending
-main__Ouro-1.4B-Thinking__HumanEval__1__greedy,Ouro-1.4B-Thinking,HumanEval,1,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,,,pending,pending
+main__Ouro-1.4B-Thinking__HumanEval__1__greedy,Ouro-1.4B-Thinking,HumanEval,1,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a10,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,,,pending,paired
 main__Ouro-1.4B-Thinking__HumanEval__1__sampling,Ouro-1.4B-Thinking,HumanEval,1,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,archive,,pending,pending
 main__Ouro-1.4B-Thinking__HumanEval__2__greedy,Ouro-1.4B-Thinking,HumanEval,2,greedy,archive,a10,GPU-28724466-676c-013c-747a-ae88ed3f11ec,running,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,,,pending,pending
 main__Ouro-1.4B-Thinking__HumanEval__2__sampling,Ouro-1.4B-Thinking,HumanEval,2,sampling,archive,a10,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,running,a10,GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f,archive,,pending,pending
