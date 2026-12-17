@@ -5667,3 +5667,20 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - A12 的 0、2、5、7 号卡分别有 2、8、2、4 个 Sampling 分段可在原卡判空后接续，依次还需 2,638、456、1,000、582 次批请求，LCS 和 v2 LCSH 各 2,338 次。2 号卡 HumanEval B=8 两个尾批没有同卡尾批 AR，仍不计算尾批倍率。A13 4 号卡的 MT-Bench 整批缺原 AR，两个方法合计 320 次批请求继续等待。没有派发 1.4B LCSH、重跑基线或访问 A11。
 - 13:04:00 至 14:03:50 的 360 个时槽中，三机各有 360 份原始采样。A12/A13 的 360 对采样均有双机配对记录，合计 5,760 个卡次均有计算进程。A10 0–3 号卡有计算进程，4–7 号卡共 1,440 个卡次满足显存 ≤4 MiB、利用率 0%、无计算进程且 pmon 明确为空，但没有同 UUID 的待派任务。只读复核 `polls` 及配对记录返回 0。14:04 检查 `pmon-{a12,a13}-4MiB-082d09d3a8fff714cc033c09b44d4a2ba9f071ba.log`，累计各有 605、836 条，均无报错，监控 PID 2873210、53737 各持有对应的 8 个拦截锁。A12 的 `watch_claims.py` 一度处于 D 状态，12 秒后已恢复，读计数持续上升，未干预进程。
 - 三机控制器和汇总仍在运行。复用 X5 通道执行 `sampling_follow.py --send --once` 与本地 `--once` 校验，返回 0。无新完成项。原版与新版的历史实测 CSV 保持原值，未改运行时、准入上限或正式分支。
+
+### Stage 2 第 56/10 轮，12 月 17 日重新配对与 1.4B v2
+
+用户已解除本窗口轮次上限，明确授权 A11、换卡重建 AR、1.4B v2 两方法与 Raven B=16 补齐。原版本保留。开发起点 loopspec-test `6d78a0a29`。
+
+1. 目的。摆脱 A12/A13 阻塞，利用 A10 与 A11 全部符合条件的原生 A100，重建可复核的独立配对。
+2. 步骤。核实 A11 身份和进程，核验双版本导入与草稿 SHA256。复用原输入，原卡旧调度交接后，独立目录按组原子绑定物理 UUID。每组先取得该卡 AR 后执行目标方法。
+3. 范围。仅实验目录 `bench.py` 的可选草稿入口、新增 `paper_repair*.py`、相应单测、轻量汇总与记录。沿用 safety.inventory、dispatch.lease、sampling_guard.protect、bench.server 和 report.reduce_rows，运行时不改。
+4. 验收。2.6B Greedy 7 组、Sampling 9 组（A12 实际 7 组，加 MT-Bench、BBH），Raven Sampling 2 组、1.4B v2 双模式 30 组。整批及独立尾批均以本机本卡 AR 为分母，导出版本 SHA、输入哈希、吞吐、接受长度及原始计数。A10 4–7 无原有 1.4B AR。
+5. 风险。防止旧队列竞争、空卡误判、重跑已结算请求、断点换卡、跨权重或跨时钟拼接。≤4 MiB、0%、无 compute apps、pmon 明确为空，外来竞争仅退出自己的服务，隔离可疑请求。新队列保留 0.88。
+6. 验证。ruff、compileall、unittest、diff 检查，本地提交推送后只经 X5 在独立运维目录 pull。核对冻结版本、共享 NFS、模型与导出文件、进程/内存/端口。实机核对首个请求与同卡闭环，后台持续结算和发布。
+
+- 现场。X5 长连接复用，A11 经同一跳板进入 ruoxi07 会话。核实指定进程 1348986 的 UID、PPID=1、2026-11-12 05:32:08 UTC、启动 tick 476309243、脚本 /dataset/ruoxi07/akv-work/pipeline/retriever.py 和 8 个设备的唯一计算占用后，用 pidfd 仅对该身份发送 TERM，返回 0，已退出。CPU 进程 2403037 仍在。北京时间 14:26:16 八卡均为 0 MiB、0%，两种进程检查均空。初次未加载既有 CUDA 兼容库的裸导入有驱动版本告警，按 A10 原始运行环境复核，不变更系统。
+
+- 56/10 本地 ruff format 返回 0，ruff check 因 paper_repair.py 多余 OPS 导入返回 1。尚未提交或运行候选。
+- 57/10 延续上面六项计划，移除未用导入，重验静态检查、CPU 单测与实机准入。A11 使用 A10 既有 compat 和 cu13 后 cuDriverGetVersion 返回 13000，两套冻结检出均为 loopspec-test。两个 onpolicy100k 权重实测 SHA256 与用户指定值相符。
+- 57/10 本地 uvx --offline ruff format、ruff check --isolated --select F,E9、compileall、git diff --check、uv run --offline --no-project --with torch python -m unittest 均返回 0，103 项中 102 通过，1 项参考环境限定。待正式主机核验。

@@ -210,9 +210,27 @@ def http_metrics(rows, batch, method, stats, stops):
 
 
 def service_command(
-    model, method, port, batch, context, calibration_length=None, *, v2=False
+    model,
+    method,
+    port,
+    batch,
+    context,
+    calibration_length=None,
+    *,
+    v2=False,
+    paired_draft=None,
 ):
     draft = Path.home() / "models" / (model + "-DFlash2")
+    if paired_draft is not None:
+        if (
+            v2
+            or paired_draft != draft.with_name(draft.name + "-onpolicy100k")
+            or model not in MODELS[:2]
+            or method not in ("dflash2", "lcsh-dflash2")
+            or (model == MODELS[0] and method != "lcsh-dflash2")
+        ):
+            raise ValueError("Invalid paired on-policy draft")
+        draft = paired_draft
     if v2:
         from paper_ouro26 import DRAFT, MODEL, METHOD
 
@@ -220,7 +238,10 @@ def service_command(
             raise ValueError("v2 is restricted to Ouro-2.6B LCSH")
         draft = DRAFT
     if method in ("dflash2", "lcsh-dflash2"):
-        if model == MODELS[1]:
+        if paired_draft is not None:
+            if not (draft / "config.json").is_file():
+                raise ValueError("Missing verified draft")
+        elif model == MODELS[1]:
             from paper_ouro14 import verify_draft
 
             verify_draft(draft)
@@ -382,6 +403,7 @@ def server(
     sampling_v2=False,
     profile_sampling=False,
     guard=None,
+    paired_draft=None,
 ):
     if (sampling_v2 or profile_sampling) and (
         not job["sampling"] or method not in ("lcs", "lcsh-dflash2")
@@ -398,6 +420,7 @@ def server(
         context,
         calibration_length,
         v2="draft_sha256" in job or sampling_v2,
+        paired_draft=paired_draft,
     )
     if "draft_sha256" in job:
         from paper_ouro26 import check_command
