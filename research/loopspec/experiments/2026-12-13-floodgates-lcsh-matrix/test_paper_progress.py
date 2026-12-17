@@ -9,6 +9,77 @@ from paper_progress import SHA, progress_rows, validate
 
 
 class PaperTests(unittest.TestCase):
+    def test_monitor_and_summary_reject_old_idle_candidates(self):
+        import safety
+        import paper_monitor as monitor
+        import paper_follow as follow
+
+        devices = {str(i): f"GPU-{i}" for i in range(8)}
+        mem = [0, 4, 5, 9, 32, 4, 0, 0]
+        inv = "\n".join(f"{i},GPU-{i},{v},{int(i == 5)}" for i, v in enumerate(mem))
+        pmon = "\n".join(f"{i} - -" for i in range(8)) + "\n7 123 G"
+        with (
+            patch.object(monitor, "HOST", "a12"),
+            patch.object(safety, "HOST", "a12"),
+            patch.object(safety, "command", side_effect=[inv, "GPU-6,111,0", pmon]),
+        ):
+            state = safety.inventory()
+            self.assertEqual(state["idle"], ["GPU-0", "GPU-1"])
+            veto = monitor.blocked_devices(devices, state)
+            self.assertEqual(veto, {f"GPU-{i}" for i in range(2, 8)})
+            legacy = dict(state, idle=list(devices.values()))
+            self.assertEqual(
+                follow.idle_candidates(legacy, {"blocked": ["GPU-6", "GPU-7"]}),
+                {"GPU-0", "GPU-1"},
+            )
+            for wrong in (dict(state, host="a13"), dict(state, gpus={})):
+                self.assertRaises(ValueError, monitor.blocked_devices, devices, wrong)
+
+    def test_veto_handover_rejects_bad_pid_or_active_client(self):
+        import paper_monitor as monitor
+
+        with (
+            patch.object(monitor.os, "pidfd_open", create=True) as open_fd,
+            patch.object(monitor.signal, "pidfd_send_signal", create=True) as send,
+        ):
+            token = ("789", "123", "boot")
+            for state in (
+                dict(apps=[("GPU-0", "789", "0")], pmon=[]),
+                dict(apps=[], pmon=[("1", "789", "G")]),
+            ):
+                self.assertRaises(
+                    RuntimeError, monitor.replace_previous, token, True, state
+                )
+            open_fd.assert_not_called()
+            with (
+                patch.object(monitor, "read", return_value={}),
+                patch.object(monitor, "verify_previous", side_effect=RuntimeError),
+                patch.object(monitor.os, "close"),
+            ):
+                self.assertRaises(
+                    RuntimeError,
+                    monitor.replace_previous,
+                    token,
+                    True,
+                    dict(apps=[], pmon=[]),
+                )
+            send.assert_not_called()
+
+    def test_idle_requires_positive_pmon_even_at_zero_mib(self):
+        import safety
+
+        census = "\n".join(f"{i},GPU-{i},0,0" for i in range(8))
+        with (
+            patch.object(safety, "HOST", "a13"),
+            patch.object(
+                safety, "command", side_effect=[census, "", "0 - -\n0 99 C\n1 - -"]
+            ),
+        ):
+            self.assertEqual(safety.inventory()["idle"], ["GPU-1"])
+        for invalid in ("0 -", "8 - -", "unknown"):
+            with patch.object(safety, "command", side_effect=[census, "", invalid]):
+                self.assertRaises(ValueError, safety.inventory)
+
     def test_only_archive_the_frozen_global_report_failure(self):
         import campaign
         import dispatch

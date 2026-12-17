@@ -21,7 +21,9 @@ class A10(unittest.TestCase):
             patch.object(follow, "PAPER_HOSTS", ("a10",)),
         ):
             root = Path(d)
-            devices = {u: dict(index=i) for i, u in enumerate(A10_CARDS)}
+            devices = {
+                u: dict(index=i, memory=4, util=0) for i, u in enumerate(A10_CARDS)
+            }
             for target, suffix, pool in (
                 (root, "", A10_CARDS[:4]),
                 (root / "extra-a10", "extra-", A10_CARDS[4:]),
@@ -365,7 +367,7 @@ class A10(unittest.TestCase):
                 "command",
                 side_effect=[
                     "\n".join(
-                        f"{i},{u if i != 4 else 'GPU-other'},32,0"
+                        f"{i},{u if i != 4 else 'GPU-other'},4,0"
                         for i, u in enumerate(devices)
                     ),
                     "",

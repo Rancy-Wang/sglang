@@ -58,6 +58,15 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def idle_candidates(state, monitor):
+    # Older controller receipts also list devices with 5–32 MiB as idle.
+    return {
+        u
+        for u in set(state["idle"]) - set(monitor["blocked"])
+        if 0 <= state["gpus"][u]["memory"] <= 4 and state["gpus"][u]["util"] == 0
+    }
+
+
 def telemetry(now):
     """Only aggregate counts leave NFS. Never ship raw requests or process lists."""
     result = {}
@@ -80,7 +89,7 @@ def telemetry(now):
             log.extend((PAPER / "quick-a13.log").read_text().splitlines())
             guard.extend((PAPER / "guard-quick-a13.log").read_text().splitlines())
         require(not monitor["error"] and monitor["host"] == host, "pmon unavailable")
-        free = set(state["idle"]) - set(monitor["blocked"])
+        free = idle_candidates(state, monitor)
         reaped = (PAPER / f"reap-{host}.log").read_text().count("execute True")
         if host == "a10" and (PAPER / "extra-a10" / "last-a10").is_file():
             more = (PAPER / "controller-extra-a10.log").read_text().splitlines()
@@ -109,7 +118,7 @@ def telemetry(now):
                     and -5 <= now - extra["time"] < 60,
                     "invalid A10 extra inventory",
                 )
-                free.update(set(extra["idle"]) - set(check["blocked"]))
+                free.update(idle_candidates(extra, check))
                 log.extend(more)
                 guard.extend((PAPER / "guard-extra-a10.log").read_text().splitlines())
                 reaped += (
@@ -468,7 +477,7 @@ def render(info, survey, ledger, main, full, old, files, previous):
     lines += [
         "",
         (
-            "空闲卡要求显存不超过 32 MiB、利用率 0%、无计算进程且 pmon 无占用。"
+            "12 月 17 日 11:34 起，派工要求显存不超过 4 MiB、利用率 0%、无计算进程且 pmon 无占用。此前 32 MiB 口径的实测和准入记录保留。"
             "A12 和 A13 保留原 10 秒配对检查，另设约 2 秒的双机检查，供 A13 快速派发未启动组。A10 独立检查八卡，12 月 15 日获准追加 4–7 号卡，两个控制器分别管理 0–3 和 4–7 号卡。A12 在 12 月 14 日 14:07 有外部作业进入，曾另行核验两组并手动恢复排队。"
             "部分方法曾在让卡前数秒写入批次，边界时间见 [实验记录](record.md)。"
         ),

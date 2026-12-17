@@ -249,7 +249,7 @@ class Contract(unittest.TestCase):
                 "safety.command", side_effect=[g, "GPU-0, 16, 0\nGPU-7, 17, 1", pmon]
             ),
         ):
-            self.assertEqual(inventory()["idle"], ["GPU-1", "GPU-2", "GPU-4"])
+            self.assertEqual(inventory()["idle"], ["GPU-1"])
 
     @unittest.skipUnless(
         "--official" in sys.argv or os.environ.get("CHECK_REFERENCE"),

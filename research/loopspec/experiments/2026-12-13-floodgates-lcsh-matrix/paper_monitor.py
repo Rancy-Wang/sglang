@@ -1,7 +1,10 @@
-"""Extra pmon veto for new paper leases, independent of the frozen workers."""
+"""Require four idle checks before releasing a frozen controller's GPU veto."""
 
 import argparse
+import fcntl
 import os
+from pathlib import Path
+import select
 import signal
 import subprocess
 import sys
@@ -12,11 +15,11 @@ from contextlib import ExitStack
 from watch_claims import (
     A10_EXTRA,
     PAPER_HOSTS,
-    HERE,
     HOST,
     PAPER,
     REPO,
     SHA,
+    argv,
     local_device,
     read,
 )
@@ -50,11 +53,72 @@ def reconcile(blocked, held, root, lease):
                 held[uuid] = stack.pop_all()
 
 
-def run(execute):
-    sys.path.insert(0, str(HERE))
+def blocked_devices(devices, state):
+    if (
+        state["host"] != HOST
+        or {str(g["index"]): u for u, g in state["gpus"].items()} != devices
+        or len(state["gpus"]) != 8
+    ):
+        raise ValueError("Changed physical inventory")
+    return set(devices.values()) - set(state["idle"])
+
+
+def verify_previous(pid, ticks, boot, pidfile, status):
+    """Check the exact original CPU monitor, never a PID from an NVML query."""
+    proc = Path("/proc") / str(pid)
+    script = Path(__file__).resolve()
+    old = REPO.parent / "sglang-fg-01a26ffa" / script.relative_to(script.parents[4])
+    env = (proc / "environ").read_bytes().split(b"\0")
+    if (
+        HOST not in ("a12", "a13")
+        or (Path("/proc/sys/kernel/random/boot_id").read_text().strip() != boot)
+        or int(pidfile.read_text()) != pid
+        or pidfile.resolve() != pidfile
+        or pid <= 1
+        or status["host"] != HOST
+        or status["pid"] != pid
+        or status["error"]
+        or not -1 <= time.time() - status["time"] < 8
+        or proc.stat().st_uid != os.getuid()
+        or (proc / "stat").read_text().rsplit(") ", 1)[1].split()[19] != ticks
+        or (proc / "cwd").resolve() != REPO
+        or argv(proc) != [sys.executable, "-u", str(old), "--execute"]
+        or b"CUDA_VISIBLE_DEVICES=" not in env
+        or os.fsencode("REPO=" + str(REPO)) not in env
+    ):
+        raise RuntimeError("Original CPU monitor identity changed")
+
+
+def replace_previous(token, execute, state):
+    pid, ticks, boot = token
+    pid = int(pid)
+    pidfile = PAPER / f"pmon-{HOST}.pid"
+    if any(int(r[1]) == pid for r in state["apps"]) or any(
+        r[1] == str(pid) for r in state["pmon"]
+    ):
+        raise RuntimeError("Cannot target a GPU process")
+    fd = os.pidfd_open(pid)
+    try:
+        verify_previous(pid, ticks, boot, pidfile, read(PAPER / f"pmon-{HOST}.json"))
+        if not execute:
+            return
+        poller = select.poll()
+        poller.register(fd, select.POLLIN)
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+        if not poller.poll(15000):
+            raise RuntimeError("Monitor did not shut down")
+    finally:
+        os.close(fd)
+    tmp = pidfile.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(f"{os.getpid()}\n")
+    tmp.replace(pidfile)
+
+
+def run(execute, replace=None):
+    # Import the operations checkout, leaving both pinned runtimes untouched.
     from dispatch import lease, mailbox
     from prompts import ROOT, save
-    from safety import command, run_root
+    from safety import command, inventory, run_root
 
     if (
         HOST not in PAPER_HOSTS
@@ -62,6 +126,8 @@ def run(execute):
         or run_root(SHA, True) != PAPER
         or read(PAPER / "approval.json")["env"]["sha"] != SHA
         or (ROOT / "locks").resolve() != ROOT / "locks"
+        or os.environ.get("CUDA_VISIBLE_DEVICES") != ""
+        or not (PAPER / ("watch-" + HOST)).is_dir()
     ):
         raise RuntimeError("Wrong environment")
     devices = {}
@@ -79,15 +145,23 @@ def run(execute):
     held = {}
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
+    if replace:
+        state = inventory()
+        blocked_devices(devices, state)
+        if {r[0] for r in state["pmon"]} != set(devices):
+            raise ValueError("Incomplete handover sample")
+        if HOST == "a12" and execute and len({r[0] for r in state["apps"]}) != 8:
+            raise RuntimeError("Only hand over the A12 veto during full occupancy")
+        replace_previous(replace, execute, state)
     try:
         while (PAPER / ("watch-" + HOST)).is_dir() and not stopping.is_set():
             start = time.time()
             error = ""
             try:
-                raw = subprocess.check_output(
-                    ["nvidia-smi", "pmon", "-c", "1"], text=True, timeout=5
-                )
-                blocked = occupied(raw, devices)
+                state = inventory()
+                blocked = blocked_devices(devices, state)
+                if time.time() - start > 7:
+                    raise ValueError("Stale device inventory")
             except (ValueError, OSError, subprocess.SubprocessError) as e:
                 blocked = set(devices.values())
                 error = str(e)
@@ -99,6 +173,7 @@ def run(execute):
                 "host": HOST,
                 "time": time.time(),
                 "pid": os.getpid(),
+                "memory_limit_mib": 4,
                 "blocked": sorted(blocked),
                 "vetoes": sorted(held),
                 "error": error,
@@ -120,4 +195,14 @@ def run(execute):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--execute", action="store_true")
-    run(parser.parse_args().execute)
+    parser.add_argument("--replace", nargs=3, metavar=("PID", "START_TICKS", "BOOT_ID"))
+    opts = parser.parse_args()
+    tag = "extra-a10" if A10_EXTRA else HOST
+    if opts.execute:
+        if HOST not in PAPER_HOSTS:
+            raise RuntimeError("Wrong host")
+        with (PAPER / f"pmon-{tag}.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            run(True, opts.replace)
+    else:
+        run(False, opts.replace)

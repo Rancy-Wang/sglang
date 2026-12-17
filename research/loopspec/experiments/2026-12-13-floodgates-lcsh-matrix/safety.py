@@ -63,37 +63,33 @@ def inventory():
     if (
         not used.issubset(by_id)
         or len(by_id) != len(gpus)
+        or {g["index"] for g in by_id.values()} != set(range(len(gpus)))
         or (HOST in ("a10", "a11", "a12", "a13") and len(by_id) != 8)
     ):
         raise ValueError("Invalid UUID or incomplete physical inventory")
     idle = [
         gpu
         for gpu, s in by_id.items()
-        if gpu not in used and 0 <= s["memory"] <= 32 and s["util"] == 0
+        if gpu not in used and 0 <= s["memory"] <= 4 and s["util"] == 0
     ]
-    # A13 has a per-device 9-11 MiB idle floor. Check the process monitor
-    # too, including graphics clients and processes starting between queries.
-    pmon = []
+    # Even a zero-memory sample needs positive evidence of an empty pmon row.
     if HOST == "a10":
         idle = [
             gpu
             for i, gpu in enumerate(A10_CARDS)
             if gpu in idle and by_id[gpu]["index"] == i
         ]
-    if (
-        HOST == "a10"
-        or os.environ.get("LOOPSPEC_QUICK") == "1"
-        or os.environ.get("LOOPSPEC_ADDENDUM") == "1"
-        or any(by_id[gpu]["memory"] > 4 for gpu in idle)
-    ):
-        pmon = [
-            line.split()[:3]
-            for line in command("nvidia-smi", "pmon", "-c", "1").splitlines()
-            if line.strip() and not line.lstrip().startswith("#")
-        ]
-        empty = {r[0] for r in pmon if len(r) == 3 and r[1:] == ["-", "-"]}
-        busy = {r[0] for r in pmon if r[1:] != ["-", "-"]}
-        idle = [gpu for gpu in idle if str(by_id[gpu]["index"]) in empty - busy]
+    pmon = [
+        line.split()[:3]
+        for line in command("nvidia-smi", "pmon", "-c", "1").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    indices = {str(g["index"]) for g in by_id.values()}
+    if any(len(r) != 3 or r[0] not in indices for r in pmon):
+        raise ValueError("Invalid pmon record")
+    empty = {r[0] for r in pmon if r[1:] == ["-", "-"]}
+    busy = {r[0] for r in pmon if r[1:] != ["-", "-"]}
+    idle = [gpu for gpu in idle if str(by_id[gpu]["index"]) in empty - busy]
     return dict(
         host=HOST, time=time.time(), gpus=by_id, apps=processes, pmon=pmon, idle=idle
     )
