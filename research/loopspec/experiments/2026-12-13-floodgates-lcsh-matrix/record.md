@@ -5773,3 +5773,5 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 62/10 发布 `a1a48c4f8b285432d8848e19b6b760723ec7fc58`，A12 报告检出 git pull --ff-only、git diff --quiet 38ef3afe0 -- python/sglang 返回 0。CPU CHECK_REFERENCE=1 运行 test_paper_repair_archive、test_paper_repair_follow、test_paper_repair、test_bench、test_sampling_guard 共 30 项全部通过，--send --once 本地跨端复核返回 0。15:12 已有 40/238 分段。50 份当前 preflight 核验通过，49 份显存为 0 MiB，1 份为 1 MiB，均为 0% 且 compute-apps 和 pmon 明确空闲。
 
 - A10/A11 配对快照。12 月 17 日 15:12:41 北京时间，新增配对队列完成 5/48 组、40/238 个方法分段，12 组持锁、0 组等待原卡、31 组待领、0 组失败。主表累计结算 110/120 组。完整同卡 Sampling 配对 64/75，含 LCS 55/60、2.6B v2 LCSH 9/15。2.6B v2 LCSH 共 18/30，1.4B v2 Pure DFlash2 0/30、LCSH 0/30。
+
+- A10/A11 配对快照。12 月 17 日 15:13:26 北京时间，新增配对队列完成 5/48 组、41/238 个方法分段，11 组持锁、1 组等待原卡、31 组待领、0 组失败。主表累计结算 110/120 组。完整同卡 Sampling 配对 65/75，含 LCS 56/60、2.6B v2 LCSH 9/15。2.6B v2 LCSH 共 18/30，1.4B v2 Pure DFlash2 0/30、LCSH 0/30。
