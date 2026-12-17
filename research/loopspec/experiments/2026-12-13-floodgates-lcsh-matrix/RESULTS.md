@@ -3,7 +3,7 @@
 <!-- paired-repair -->
 ## A10 / A11 同卡补测与主表覆盖
 
-12 月 17 日 22:48:16 北京时间，新增配对队列完成 47/48 组、233/238 个方法分段，1 组持锁、0 组等待原卡、0 组待领、0 组失败。主表累计结算 119/120 组。完整同卡 Sampling 配对 75/75，含 LCS 60/60、2.6B v2 LCSH 15/15。2.6B v2 LCSH 共 30/30，1.4B v2 Pure DFlash2 30/30、LCSH 30/30。
+12 月 18 日 00:57:26 北京时间，新增配对队列完成 47/48 组、234/238 个方法分段，1 组持锁、0 组等待原卡、0 组待领、0 组失败。主表累计结算 119/120 组。完整同卡 Sampling 配对 75/75，含 LCS 60/60、2.6B v2 LCSH 15/15。2.6B v2 LCSH 共 30/30，1.4B v2 Pure DFlash2 30/30、LCSH 30/30。
 
 [120 组覆盖](paired-coverage-20261217.csv) · [新队列](paired-status-20261217.csv) · [分段实测及同卡倍率](paired-summary-20261217.csv)
 
@@ -16,7 +16,7 @@ archive 沿用已结算原组，paired 取同一新 UUID 的完整配对，pendi
 |Ouro-1.4B-Thinking greedy|0|15/15|57|57|
 |Ouro-1.4B-Thinking sampling|0|15/15|57|57|
 |Ouro-2.6B-Thinking greedy|0|7/7|46|46|
-|Ouro-2.6B-Thinking sampling|1|8/9|53|58|
+|Ouro-2.6B-Thinking sampling|1|8/9|54|58|
 |Raven-Llama-3.2 sampling|0|2/2|20|20|
 
 下表只比较同一行内的方法。按整批对齐的解码吞吐计 tok/s。所有倍率都用未舍入值计算。每个方法点须收齐独立尾批才展示，尾批的速度与接受长度详见分段 CSV。破折号表示该卡未测对应版本。
@@ -222,7 +222,7 @@ Sampling 的 LCS 和 2.6B LCSH v2 均使用 38ef3afe0。原卡重测复用同卡
 |Ouro-2.6B|HumanEval|16|sampling|a13 · 2fdfd4e0|f4df24412|LCSH v2|594.77|1504.58|2.53×|4.393|58.27|
 |Ouro-2.6B|MBPP|1|sampling|a13 · 5c246b45|f4df24412|LCS|46.50|128.09|2.75×|2.959|84.17|
 |Ouro-2.6B|MBPP|1|sampling|a13 · 5c246b45|f4df24412|LCSH v2|46.50|172.91|3.72×|4.330|49.27|
-|Ouro-2.6B|BBH|1|sampling|a13 · ed8ecaa8|f4df24412|LCS|46.24|119.96|2.59×|2.785|80.80|
+|Ouro-2.6B|BBH|1|sampling|a11 · 7ec706d4|38ef3afe0|LCS|45.96|120.32|2.62×|2.785|80.80|
 |Ouro-2.6B|BBH|1|sampling|a13 · ed8ecaa8|f4df24412|LCSH v2|46.24|169.06|3.66×|4.256|48.13|
 |Ouro-2.6B|MT-Bench|1|sampling|a10 · cb6f61c7|38ef3afe0|LCS|45.70|109.19|2.39×|2.570|75.65|
 |Ouro-2.6B|MT-Bench|1|sampling|a10 · cb6f61c7|38ef3afe0|LCSH v2|45.70|144.15|3.15×|3.680|39.66|
