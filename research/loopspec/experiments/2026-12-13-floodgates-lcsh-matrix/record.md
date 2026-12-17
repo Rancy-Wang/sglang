@@ -5927,3 +5927,5 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 
 - 63/10 上线提交 `10979c1069b99a1e171567905d7625a2425da106`。独立报表检出 git pull --ff-only 后 CHECK_REFERENCE=1 的 test_paper_repair_archive、test_paper_repair_follow、test_paper_repair、test_bench、test_sampling_guard 全 33 项通过。A10、A11 独立 certify 均返回 0，两个冻结运行时的 SHA、导入位置与 venv 完全一致。按提交区分的 verified-<host>-10979c1069b99a1e171567905d7625a2425da106.json 均已落盘。随后运维目录 git pull --ff-only 到同提交，git diff --quiet 38ef3afe0 -- python/sglang 返回 0。常驻控制器与原已启动的 worker 保留原进程。新 worker 记录实际 ops_sha，重用已有物理绑定。
 - 16:33 两个冲突组的原始文件已验 SHA256SUMS，通过归档原失败凭据解除留置，恢复到 A10-0 与 A10-1 原绑定队列。16:34 全部 48 个分组均已有绑定。179 份当前启动与服务回执的模型、并发数和端口核验通过，未再发现重号重叠，已见两份新版本独立 PID 监听回执，其中 A10-5 的 18005 端口已返回 HTTP 200。未干预任何外部进程。
+
+- A10/A11 配对快照。12 月 17 日 16:35:24 北京时间，新增配对队列完成 31/48 组、173/238 个方法分段，15 组持锁、2 组等待原卡、0 组待领、0 组失败。主表累计结算 117/120 组。完整同卡 Sampling 配对 73/75，含 LCS 59/60、2.6B v2 LCSH 14/15。2.6B v2 LCSH 共 28/30，1.4B v2 Pure DFlash2 20/30、LCSH 16/30。
