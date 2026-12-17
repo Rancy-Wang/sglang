@@ -5608,3 +5608,20 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 6. 验证。ruff、compileall、unittest、git diff --check，先本地提交推送，再经 X5 在独立运维检出 git pull --ff-only。核对原运行时、只读实机判空、UUID 租约、NFS 账本和汇总哈希。11:34 A10 0–3 有外部进程，4–7 无待派任务，A12 八卡全忙，A13 4 号为 9 MiB，A11 不在任务范围。
 
 - 55/10 离线验证。新增 4 MiB 边界、缺失或异常 pmon、图形占用、UUID 漂移、旧收据重筛及监控交接拒绝测试。旧测试按新上限检查 4 MiB 可用及 10、32 MiB 不可用。uvx --offline ruff format、ruff check --isolated --select F,E9、python3 -m compileall、git diff --check、uv 离线 unittest 均退出 0。109 项中 108 项通过，1 项官方参考留待远端。未改 `python/sglang`。
+
+### Stage 2 主表快照，12 月 17 日 11:58:40 北京时间
+
+- 已完成 108/120 组，10 组执行中或等待原卡，2 组处于中断状态，0 组待领取。共 663/720 个完整方法点，包含结算组的 640 个，另有 10 个方法等待尾批。
+- Ouro-1.4B-Thinking 七方法已结算 30/30 组，v1 的 Pure DFlash2 和 LCSH 共完成 60/60 点，均计入上述主表。
+- A12 绑定 14 组，结算 6 组，累计派发 16 次，竞争告警 9 次，自动恢复 8 次。A13 绑定 21 组，结算 19 组，累计派发 7327 次，竞争告警 2866 次，自动恢复 2476 次。A10 绑定 85 组，结算 83 组，累计派发 198 次，竞争告警 43 次，自动恢复 39 次。
+- 沿用 f4df24412，已核对输入哈希、同卡绑定、计时、尾批和已发布数据。NFS 文件 SHA256 为 matrix-status.csv `511ea60c039dd0db10087b654e71205cf903421790063c978e205430bf006102`，summary.csv `449cf3e791d02f6b52d3749df5a2fd63a8ba21cde2532ed9cffebbb601749641`，completed-methods.csv `d847cb2e1ef7f1ff5a83d96729e8dac94ff4decd984ac72cc8e90d9ce65769ec`。
+- Ouro-2.6B v2 LCSH 已配齐 15/30 组。Greedy 为 8/15（`f4df24412`），Sampling 为 7/15（`38ef3afe0`）。仅合计覆盖数，吞吐和倍率分版本报告。下方旧版 30 组账本中的 Sampling 已暂停。
+- Ouro-2.6B-Thinking v2 LCSH 完成 8/30 组，0 组持有任务锁，12 组等待原卡，10 组等待原组结算，0 组失败。已单列 3/8 个尾批。旧运行时仅续跑 Greedy。
+- 12 月 17 日 11:58:43 北京时间，重测已测完 59/75 个方法点，其中同卡 AR 和尾批齐全的 LCS 有 50/60，Ouro-2.6B v2 LCSH 有 7/15。按整批和尾批分开计，0 个在跑，16 个待派，75 个已配对，2 个已测但缺 AR，2 个等待原 AR，0 个出错。 新运行时 `38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e`，重测汇总 SHA256 `9ed49c066bce051f26f6d47911ae0e8b380d84c3c9eb160f07ad987248b700e0`。
+
+### 55/10 远端验收和 MT-Bench 分母核查
+
+- 运维提交 `082d09d3a8fff714cc033c09b44d4a2ba9f071ba` 已推送到 `loopspec-test`，通过 X5 在共享目录 `/homes/ruoxi07/repo/sglang-fg-01a26ffa-guard4` 执行 git pull --ff-only，返回 0。A12 以原 venv、CUDA_VISIBLE_DEVICES 为空、CHECK_REFERENCE=1 验证，98 项运维及参考单测、11 项 Sampling 和 Floodgates 测试全部通过。新运维检出的 python/sglang 树与 `38ef3afe0` 一致。原表、v2 Greedy 与重测继续分别使用原固定运行时，未重启 CUDA 服务。
+- 11:44 至 11:45，A13、A12 原监控只读身份校验和交接均返回 0。只替换本任务的 CPU 准入监控及旧汇总发送进程。设备锁在显存不超过 4 MiB、利用率 0%、无计算进程且 pmon 明确空闲时才放行。新监控 PID 分别为 53737、2873210，日志在原主表目录的 `pmon-{a13,a12}-4MiB-082d09d3a8fff714cc033c09b44d4a2ba9f071ba.log`。旧控制器可能继续记录派工尝试，须看设备锁、实际服务请求和完成标记。A10 无待派原卡任务，保留原保护进程。汇总发送端 PID 2875311，X5 与 A12 复用既有 SSH 通道。
+- 11:34:00 至 11:57:50 的 144 对 A12/A13 快照全部满足同步条件，A12 全部 1,152 个卡次均有外部计算进程。0、2、5、7 号卡的 16 个待派 Sampling 分段已复核运行时、14 项准入文件和 v2 权重，返回 0。A13 4 号卡 `GPU-ed8ecaa8-e2c4-e1a2-f2ab-31ea2406b5f5` 的 144 次读数均为 9 MiB、0%、无计算进程，未达到新显存条件。A10 4–7 号卡无相同绑定，不跨卡补测。
+- A13 使用 `f4df24412` 只读复核 MT-Bench。初次把新版 identity(verified=...) 参数传给旧脚本，返回 1。改用该版本原有的 identity() 重新检查，返回 0。源文件 SHA256 为 `119565adbab82227089cefdb44c8d7e2cf04dc0a0ec233634c82e7d4e2a944f7`，Thinking 模板 SHA256 为 `e3578d45da91b4a0515c7654f13ee92380bf835b04c30135543de3dddb817cfc`，分组输入 SHA256 为 `d0e01740c044602c47ff4394314e969f5a218c3425d81789baf7943b418a3397`。复算 80 条首轮输入的 7,348 个 token，逐条一致，停止 ID 为 2。正式根目录下 10 个版本目录未发现可复用的该组 AR。6 次早前让卡的 PID、时间和退出码均已核验，原目录有 0 个请求和 0 份第二轮历史。保留旧 Sampling 暂停标记，两项新测继续等待原卡 AR。未启动 1.4B LCSH 或重跑任何已测点。
