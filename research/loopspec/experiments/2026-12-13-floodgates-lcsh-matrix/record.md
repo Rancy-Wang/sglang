@@ -5725,3 +5725,5 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 
 - 61/10 上线提交 `79626a3ca6bb76d3142658f4c6c4193055c37c5e`，A12 独立 CPU 检出 git pull --ff-only 与 git diff --quiet 38ef3afe0 -- python/sglang 返回 0。CHECK_REFERENCE=1 的 test_paper_repair_archive、test_paper_repair_follow、test_paper_repair、test_bench、test_sampling_guard 共 28 项全通过。单次快照及四机 sha256sum -c 返回 0，25 文件的 SHA256SUMS 在本地与四机均为 48be4cd5b488a098c1303cfb5a6c63834124ed7d1f927bfb8af6061746ffd440。A12 CPU 归档进程 3165241 每 180 秒核查，日志 report-mirror-1797490470.log。Git 轻量报表经 X5 复用通道每 45 秒检查数据变化，NFS 实测汇总每 15 秒更新。
 - Raven-Llama-3.2 B=16 Sampling 在 A11-3 MATH-500 的 496 条整批 LCS 为 1073.61 tok/s，同卡 AR 为 459.59 tok/s。A11-4 HumanEval 的 160 条整批已收齐含 AR 的五个方法，进入尾批。均维持 0.88。仅补测目录计入新增结果，f4df24412 失败与 38ef3afe0 无尾批 AR 的记录仍如实保留。
+
+- A10/A11 配对快照。12 月 17 日 14:55:06 北京时间，新增配对队列完成 0/48 组、13/238 个方法分段，12 组持锁、0 组等待原卡、36 组待领、0 组失败。主表累计结算 108/120 组。完整同卡 Sampling 配对 57/75，含 LCS 50/60、2.6B v2 LCSH 7/15。2.6B v2 LCSH 共 15/30，1.4B v2 Pure DFlash2 0/30、LCSH 0/30。
