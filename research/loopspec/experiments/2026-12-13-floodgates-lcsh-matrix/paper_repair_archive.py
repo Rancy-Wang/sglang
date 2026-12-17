@@ -24,9 +24,14 @@ SOURCE = "https://github.com/Rancy-Wang/sglang.git"
 
 
 def files(md):
+    from paper_repair_export import EXPECTED
+
     links = sorted(set(re.findall(r"\]\(([A-Za-z0-9._-]+\.csv)\)", md)))
+    final = set(links).intersection(EXPECTED)
     require(
-        len(links) == 23 and {f.STATUS, f.SUMMARY, f.MATRIX} <= set(links),
+        (not final or final == set(EXPECTED))
+        and len(links) == 23 + len(final)
+        and {f.STATUS, f.SUMMARY, f.MATRIX} <= set(links),
         "report links changed",
     )
     return ["RESULTS.md", "record.md", *links]
