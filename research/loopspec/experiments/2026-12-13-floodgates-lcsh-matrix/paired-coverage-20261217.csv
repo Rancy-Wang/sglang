@@ -19,7 +19,7 @@ main__Ouro-2.6B-Thinking__HumanEval__2__greedy,Ouro-2.6B-Thinking,HumanEval,2,gr
 main__Ouro-2.6B-Thinking__HumanEval__2__sampling,Ouro-2.6B-Thinking,HumanEval,2,sampling,archive,a12,GPU-70859fd0-1839-71a2-2ad4-76f495f0d055,complete,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,paired,paired,,
 main__Ouro-2.6B-Thinking__HumanEval__4__greedy,Ouro-2.6B-Thinking,HumanEval,4,greedy,paired,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,complete,a10,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,,paired,,
 main__Ouro-2.6B-Thinking__HumanEval__4__sampling,Ouro-2.6B-Thinking,HumanEval,4,sampling,paired,a11,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,complete,a11,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,paired,paired,,
-main__Ouro-2.6B-Thinking__HumanEval__8__greedy,Ouro-2.6B-Thinking,HumanEval,8,greedy,pending,a11,GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608,bound,a11,GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608,,pending,,
+main__Ouro-2.6B-Thinking__HumanEval__8__greedy,Ouro-2.6B-Thinking,HumanEval,8,greedy,pending,a11,GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608,running,a11,GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608,,pending,,
 main__Ouro-2.6B-Thinking__HumanEval__8__sampling,Ouro-2.6B-Thinking,HumanEval,8,sampling,pending,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,running,a10,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,pending,pending,,
 main__Ouro-2.6B-Thinking__HumanEval__16__greedy,Ouro-2.6B-Thinking,HumanEval,16,greedy,archive,a13,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,,,,,archive,,
 main__Ouro-2.6B-Thinking__HumanEval__16__sampling,Ouro-2.6B-Thinking,HumanEval,16,sampling,archive,a13,GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02,,,,archive,archive,,
