@@ -349,6 +349,24 @@ def collect():
     return dict(time=time.time(), status=csv_text(states), summary=csv_text(rows))
 
 
+def read_snapshot():
+    # NFS clients may see done.json before the last method directory refreshes.
+    for delay in (5, 15, 45, None):
+        try:
+            return collect()
+        except (FileNotFoundError, ValueError) as exc:
+            if delay is None or (
+                isinstance(exc, ValueError) and str(exc) != "incomplete settlement"
+            ):
+                raise
+            print(
+                f"Snapshot unavailable ({exc}), checking again in {delay}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(delay)
+
+
 def send(once):
     require(
         p.HOST in ("a10", "a11", "a12", "a13") and BASE.resolve() == BASE,
@@ -356,7 +374,7 @@ def send(once):
     )
     last = None
     while True:
-        packet = collect()
+        packet = read_snapshot()
         body = packet["status"] + packet["summary"]
         sig = hashlib.sha256(body.encode()).hexdigest()
         if sig != last:

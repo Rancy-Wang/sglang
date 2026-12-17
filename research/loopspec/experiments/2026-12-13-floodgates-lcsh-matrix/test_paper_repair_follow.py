@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import call, patch
 
 import paper_repair_follow as f
 from paper_repair_plan import methods, parts, plan, engine, OURO26, OURO14, V2
@@ -26,6 +27,32 @@ def empty():
 
 
 class PaperRepairPublication(TestCase):
+    @patch.object(f.time, "sleep")
+    @patch.object(f, "collect")
+    def test_snapshot_transient(self, collect, sleep):
+        packet = {"status": "checked"}
+        collect.side_effect = [
+            ValueError("incomplete settlement"),
+            FileNotFoundError(),
+            packet,
+        ]
+        self.assertIs(f.read_snapshot(), packet)
+        self.assertEqual(sleep.call_args_list, [call(5), call(15)])
+
+    @patch.object(f.time, "sleep")
+    @patch.object(f, "collect")
+    def test_snapshot_rejects_unverified(self, collect, sleep):
+        collect.side_effect = ValueError("incomplete settlement")
+        with self.assertRaisesRegex(ValueError, "incomplete settlement"):
+            f.read_snapshot()
+        self.assertEqual(collect.call_count, 4)
+        for reason in ("evidence mismatch", "changed receipt"):
+            collect.reset_mock()
+            collect.side_effect = ValueError(reason)
+            with self.assertRaisesRegex(ValueError, reason):
+                f.read_snapshot()
+            self.assertEqual(collect.call_count, 1)
+
     def test_mixed_fields(self):
         self.assertEqual(
             f.csv_text([{"tag": "ar"}, {"tag": "lcs", "draft_ms": 1}]),
