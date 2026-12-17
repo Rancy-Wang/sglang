@@ -5967,3 +5967,4 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 65/10 延续六项计划，只校正这三个文件内的导入、字典与集合字面量和测试辅助函数写法，重验 CSV 列顺序及哈希。两个冲突组的新 AR 已在原卡 0 号端口 18000、1 号端口 18009 启动，监听验证通过，MATH-500 B=8 Greedy 与 HumanEval B=2 Sampling 均已结组，隔离文件校验通过。
 
 - 65/10 三个报表文件 ruff --isolated、项目实验脚本 F,E9、compileall、git diff --check 均返回 0。118 项 unittest 返回 0（117 通过，1 项参考环境限定）。既有快照重渲染的三份 CSV 逐字节相同，正式快照可复算主表 117/120 和 Sampling 74/75。216 份有效服务回执的端口、模型、并发与绑定一致，其中新版 36 份额外核对了监听 PID 和分卡端口，两个隔离目录通过 sha256sum -c。
+- 65/10 发布提交 `e285769969929f3a21a6b9d95d1dedaf32020dca`。独立 CPU 检出 git pull --ff-only、git diff --quiet 38ef3afe0 -- python/sglang 返回 0，A12 CHECK_REFERENCE=1 下 test_paper_repair_archive、test_paper_repair_follow、test_paper_repair、test_bench、test_sampling_guard 全部 35 项通过。16:49 现场 NFS --send --once 本地复核返回 0，42/48 组、213/238 分段、0 失败。两次冲突重试都已收齐，未拼接或覆盖原始记录。
