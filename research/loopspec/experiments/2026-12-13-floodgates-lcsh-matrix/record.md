@@ -5722,3 +5722,6 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 61/10 沿用六项计划，仅校正单测两端的临时目录真实路径解析，重新验证合成与实机核对。
 
 - 61/10 本地离线 ruff、compileall、git diff --check 及 111 项 unittest 返回 0，110 通过，1 项限参考环境。现场已有 12 个方法分段通过输入、计数、同卡及历史记录交叉核验，12 个组持锁，失败为 0。
+
+- 61/10 上线提交 `79626a3ca6bb76d3142658f4c6c4193055c37c5e`，A12 独立 CPU 检出 git pull --ff-only 与 git diff --quiet 38ef3afe0 -- python/sglang 返回 0。CHECK_REFERENCE=1 的 test_paper_repair_archive、test_paper_repair_follow、test_paper_repair、test_bench、test_sampling_guard 共 28 项全通过。单次快照及四机 sha256sum -c 返回 0，25 文件的 SHA256SUMS 在本地与四机均为 48be4cd5b488a098c1303cfb5a6c63834124ed7d1f927bfb8af6061746ffd440。A12 CPU 归档进程 3165241 每 180 秒核查，日志 report-mirror-1797490470.log。Git 轻量报表经 X5 复用通道每 45 秒检查数据变化，NFS 实测汇总每 15 秒更新。
+- Raven-Llama-3.2 B=16 Sampling 在 A11-3 MATH-500 的 496 条整批 LCS 为 1073.61 tok/s，同卡 AR 为 459.59 tok/s。A11-4 HumanEval 的 160 条整批已收齐含 AR 的五个方法，进入尾批。均维持 0.88。仅补测目录计入新增结果，f4df24412 失败与 38ef3afe0 无尾批 AR 的记录仍如实保留。
