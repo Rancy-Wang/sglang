@@ -614,8 +614,13 @@ def safe_head():
     return head
 
 
-def publish(contents, prior, *, sampling=False):
+def publish(contents, prior, *, sampling=False, repair=False):
     names = NAMES
+    if repair:
+        from paper_repair_follow import PUBLISHED
+
+        require(not sampling, "conflicting publishers")
+        names = PUBLISHED
     if sampling:
         from sampling_follow import STATUS, SUMMARY
 

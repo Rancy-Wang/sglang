@@ -5684,3 +5684,20 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 56/10 本地 ruff format 返回 0，ruff check 因 paper_repair.py 多余 OPS 导入返回 1。尚未提交或运行候选。
 - 57/10 延续上面六项计划，移除未用导入，重验静态检查、CPU 单测与实机准入。A11 使用 A10 既有 compat 和 cu13 后 cuDriverGetVersion 返回 13000，两套冻结检出均为 loopspec-test。两个 onpolicy100k 权重实测 SHA256 与用户指定值相符。
 - 57/10 本地 uvx --offline ruff format、ruff check --isolated --select F,E9、compileall、git diff --check、uv run --offline --no-project --with torch python -m unittest 均返回 0，103 项中 102 通过，1 项参考环境限定。待正式主机核验。
+
+- 57/10 上线。提交 `0ae29295a8d13fea583fa16f07ad7cb0283e6409` 在共享运维检出 `/homes/ruoxi07/repo/sglang-fg-01a26ffa-repair` 经 git pull --ff-only 同步，返回 0。A12 首次远端测试因稀疏检出未包含 nucleus_audit.py 返回 1，用 Git 展开原文件后在 CPU 环境 CHECK_REFERENCE=1 运行 test_bench、test_paper_repair、test_sampling_guard 全部 20 项通过。A10/A11 的 certify 均返回 0，f4df24412 和 38ef3afe0 的 sglang.__file__ 分别位于 sglang-fg-01a26ffa-paper/python 与 sglang-fg-01a26ffa-sampling-pre/python，venv 同项目既有版本。A11 复用同一 X5 主连接，新会话 30097。A10 4–7 和 A11 0–7 四项判空后上线，A10 0–3、A12、A13 外部进程均未动。
+- `paper_repair.py handoff` 返回 0，仅为旧队列添加防重复派工的控制标记（4 个原组和 7 个 v2 Greedy 的 locks/*/repair-hold，38ef3afe0 的 pause），未改旧结果。新任务目录为 `/homes/ruoxi07/local/lcs/data_for_paper/paired-20261217`，控制器日志 `pmon-a10-4MiB-1797489392.log`、`pmon-a11-4MiB-1797489405.log`。A11 首次启动触发 unclean ops checkout 拒绝，重新核对同一 SHA、分支、状态与 origin 干净后正常启动。控制器 A10 3867958、A11 341455，汇总 3867959。14:39 首轮 12 个 AR 均有 GPU 服务，Raven HumanEval B=16 整批 AR 于 A11 4 号卡完成，切换时准入短暂阻拦，复查放行后同卡跳过已完成 AR。
+
+### 58/10 同卡结果汇总与发布
+
+1. 目的。将新测结果与存档并列展示，跟踪 120 组、重测与 v2 的实际结算。
+2. 步骤。读 NFS 配对凭据，复核原输入、计数、同卡分母与版本，分段发布，完整组再计入覆盖。
+3. 范围。仅新增 paper_repair_follow.py、测试、独立摘要 CSV 和报告，复用 paper_follow.py 的分支防护。保持在线控制器运维版本固定。
+4. 验收。48 个绑定状态、238 个预期方法分段，整批尾批独立。原 108 组起算，新增结算不重复计数，严格隔离旧版和补测。
+5. 风险。阻止新旧卡合并、伪造空缺倍率、错读旧版 1.4B 权重和回退已完成点。
+6. 验证。ruff、compileall、unittest、git diff --check，独立报表检出复核 NFS 首批及 Git 轻量文件哈希，稳定后持续发布。
+
+- 58/10 本地 ruff F,E9、compileall、git diff --check 均通过，unittest 107 项返回 0（106 通过，1 项参考环境限定）。X5 复用 A12 已有通道读取 NFS 前 6 段，按同卡 AR、计数、输入哈希核验返回 0。补充异构字段测试 csv_text([{"a":1},{"a":2,"b":4}]) 返回 1，首行缺少后续独有字段时 DictWriter 拒绝。未部署该候选。
+- 59/10 沿用上述六项计划，CSV 字段顺序遵循 report.csv_file 的全行并集，补异构列单测并复验现场数据，其他行为不变。
+
+- 59/10 本地离线 ruff、compileall、git diff --check、unittest 108 项返回 0（107 通过，1 项参考环境限定），现场 CSV 6 段复核通过。A11-4 Raven HumanEval B=16 Sampling 整批 LCS 1178.76 tok/s，独立同卡 AR 499.84 tok/s，尾批仍待核。A10-6 MT-Bench Sampling 新 AR 已有同卡双轮记录。
