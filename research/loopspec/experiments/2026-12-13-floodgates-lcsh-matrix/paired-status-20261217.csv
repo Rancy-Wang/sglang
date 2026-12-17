@@ -22,12 +22,12 @@ main__Ouro-2.6B-Thinking__HumanEval__8__sampling,Ouro-2.6B-Thinking,HumanEval,8,
 main__Ouro-1.4B-Thinking__GSM8K__1__greedy,Ouro-1.4B-Thinking,GSM8K,1,greedy,a10,5,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,running,2,3
 main__Ouro-1.4B-Thinking__GSM8K__1__sampling,Ouro-1.4B-Thinking,GSM8K,1,sampling,a11,4,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,running,2,3
 main__Ouro-1.4B-Thinking__MATH-500__1__greedy,Ouro-1.4B-Thinking,MATH-500,1,greedy,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,complete,3,3
-main__Ouro-1.4B-Thinking__MATH-500__1__sampling,Ouro-1.4B-Thinking,MATH-500,1,sampling,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,running,2,3
+main__Ouro-1.4B-Thinking__MATH-500__1__sampling,Ouro-1.4B-Thinking,MATH-500,1,sampling,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,complete,3,3
 main__Ouro-1.4B-Thinking__MBPP__1__greedy,Ouro-1.4B-Thinking,MBPP,1,greedy,a10,7,GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,running,2,3
 main__Ouro-1.4B-Thinking__MBPP__1__sampling,Ouro-1.4B-Thinking,MBPP,1,sampling,a11,3,GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,running,2,3
 main__Ouro-1.4B-Thinking__MATH-500__2__greedy,Ouro-1.4B-Thinking,MATH-500,2,greedy,a10,4,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,running,1,3
 main__Ouro-1.4B-Thinking__MATH-500__2__sampling,Ouro-1.4B-Thinking,MATH-500,2,sampling,a11,7,GPU-9a38aceb-c791-48f7-802f-58e1df195ee3,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,running,0,3
-main__Ouro-1.4B-Thinking__HumanEval__1__greedy,Ouro-1.4B-Thinking,HumanEval,1,greedy,,,,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,queued,0,3
+main__Ouro-1.4B-Thinking__HumanEval__1__greedy,Ouro-1.4B-Thinking,HumanEval,1,greedy,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,running,0,3
 main__Ouro-1.4B-Thinking__HumanEval__1__sampling,Ouro-1.4B-Thinking,HumanEval,1,sampling,,,,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,queued,0,3
 main__Ouro-1.4B-Thinking__MATH-500__4__greedy,Ouro-1.4B-Thinking,MATH-500,4,greedy,,,,f4df24412d13df3fed18efb5ce4325cfb342a71f,ar|dflash2-v2|lcsh-dflash2-v2,queued,0,3
 main__Ouro-1.4B-Thinking__MATH-500__4__sampling,Ouro-1.4B-Thinking,MATH-500,4,sampling,,,,38ef3afe0aeaa28976d6f4eb96d6ff8058d8609e,ar|dflash2-v2|lcsh-dflash2-v2,queued,0,3
