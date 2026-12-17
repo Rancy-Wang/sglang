@@ -1,5 +1,26 @@
 # Floodgates 与 LCSH-DFlash2 正式主表
 
+<!-- paired-repair -->
+## A10 / A11 同卡补测与主表覆盖
+
+12 月 17 日 14:47:52 北京时间，新增配对队列完成 0/48 组、6/238 个方法分段，12 组持锁、0 组等待原卡、36 组待领、0 组失败。主表累计结算 108/120 组。完整同卡 Sampling 配对 57/75，含 LCS 50/60、2.6B v2 LCSH 7/15。2.6B v2 LCSH 共 15/30，1.4B v2 Pure DFlash2 0/30、LCSH 0/30。
+
+[120 组覆盖](paired-coverage-20261217.csv) · [新队列](paired-status-20261217.csv) · [分段实测及同卡倍率](paired-summary-20261217.csv)
+
+archive 沿用已结算原组，paired 取同一新 UUID 的完整配对，pending 尚缺数据。每行倍率只引用该组、该分段的实际 AR。原组已结算时，新版对照保留在独立队列。下方历史版本统计单独保留，不能累加。
+
+原始结果位于 `/homes/ruoxi07/local/lcs/data_for_paper/paired-20261217/`。Greedy 用 `f4df24412`，Sampling 用 `38ef3afe0`。2.6B、1.4B 的 onpolicy100k 草稿分别为 `a93330778835`、`b2be9bfeee9e`。1.4B 同卡新测 AR、Pure DFlash2 和 LCSH。尾批另列，必须包含尾批才计入完整点。
+
+|新队列|持锁|已结组|已测分段|总分段|
+|---|---:|---:|---:|---:|
+|Ouro-1.4B-Thinking greedy|1|0/15|0|57|
+|Ouro-1.4B-Thinking sampling|1|0/15|0|57|
+|Ouro-2.6B-Thinking greedy|3|0/7|0|46|
+|Ouro-2.6B-Thinking sampling|5|0/9|1|58|
+|Raven-Llama-3.2 sampling|2|0/2|5|20|
+
+<!-- /paired-repair -->
+
 **Ouro-1.4B-Thinking 已完成 30 组七方法实测。** Pure DFlash2 与 LCSH 使用初版 v1（1 epoch，13,961 步），权重 SHA256 为 `b0425e9305dcb921112d8fd8390f65a3f240c6baae26bc1ac456bc5a269b9ce2`。原 22 组 44 点全部沿用，后 8 组新增 16 点。[独立阶段的 22 组测量](ouro14-dflash2-summary-f4df24412.csv) 和 [原组绑定](ouro14-base-eligibility-f4df24412.csv) 保留为历史快照。全部 210 个完整方法点和 56 条尾批记录见 [七方法主表](main-summary-f4df24412.csv)。
 
 **Stage 2 已于 12 月 14 日 12:53 北京时间启动。** 封版提交 `f4df24412d13df3fed18efb5ce4325cfb342a71f`。A10、A12、A13 均已开始写入实测 JSON。独立离线执行器得到的 fg-plain、fg-fixed、fg-cost 数据和跨时钟比值已作废。

@@ -5701,3 +5701,6 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 59/10 沿用上述六项计划，CSV 字段顺序遵循 report.csv_file 的全行并集，补异构列单测并复验现场数据，其他行为不变。
 
 - 59/10 本地离线 ruff、compileall、git diff --check、unittest 108 项返回 0（107 通过，1 项参考环境限定），现场 CSV 6 段复核通过。A11-4 Raven HumanEval B=16 Sampling 整批 LCS 1178.76 tok/s，独立同卡 AR 499.84 tok/s，尾批仍待核。A10-6 MT-Bench Sampling 新 AR 已有同卡双轮记录。
+
+- A10/A11 配对快照。12 月 17 日 14:47:52 北京时间，新增配对队列完成 0/48 组、6/238 个方法分段，12 组持锁、0 组等待原卡、36 组待领、0 组失败。主表累计结算 108/120 组。完整同卡 Sampling 配对 57/75，含 LCS 50/60、2.6B v2 LCSH 7/15。2.6B v2 LCSH 共 15/30，1.4B v2 Pure DFlash2 0/30、LCSH 0/30。
+- 59/10 发布提交 `93276c4d78520b6ec9f3a8e8985822a16dbbc3f4`。A12 独立检出 sglang-fg-01a26ffa-repair-report 经 git pull --ff-only 返回 0，与 38ef3afe0 的 python/sglang 一致。CPU 的 CHECK_REFERENCE=1 首次 unittest 因稀疏检出未含 nucleus_audit.py 返回 1，Git 展开同 SHA 的 speculative 目录后 test_paper_repair_follow、test_paper_repair、test_bench、test_sampling_guard 25/25 通过。--send --once 与 --initial --once 返回 0。NFS 实时配对目录的 reports/current 存放经核验的 Git 报告快照，原始 JSON、paired-status.csv、paired-summary.csv 与实时 RESULTS.md 在该配对目录持续产出。
