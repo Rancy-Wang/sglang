@@ -3,7 +3,7 @@
 <!-- paired-repair -->
 ## A10 / A11 同卡补测与主表覆盖
 
-12 月 17 日 16:43:34 北京时间，新增配对队列完成 40/48 组、203/238 个方法分段，7 组持锁、1 组等待原卡、0 组待领、0 组失败。主表累计结算 117/120 组。完整同卡 Sampling 配对 74/75，含 LCS 60/60、2.6B v2 LCSH 14/15。2.6B v2 LCSH 共 28/30，1.4B v2 Pure DFlash2 25/30、LCSH 25/30。
+12 月 17 日 16:44:19 北京时间，新增配对队列完成 40/48 组、205/238 个方法分段，7 组持锁、1 组等待原卡、0 组待领、0 组失败。主表累计结算 117/120 组。完整同卡 Sampling 配对 74/75，含 LCS 60/60、2.6B v2 LCSH 14/15。2.6B v2 LCSH 共 28/30，1.4B v2 Pure DFlash2 25/30、LCSH 25/30。
 
 [120 组覆盖](paired-coverage-20261217.csv) · [新队列](paired-status-20261217.csv) · [分段实测及同卡倍率](paired-summary-20261217.csv)
 
@@ -13,7 +13,7 @@ archive 沿用已结算原组，paired 取同一新 UUID 的完整配对，pendi
 
 |新队列|持锁|已结组|已测分段|总分段|
 |---|---:|---:|---:|---:|
-|Ouro-1.4B-Thinking greedy|3|12/15|46|57|
+|Ouro-1.4B-Thinking greedy|3|12/15|48|57|
 |Ouro-1.4B-Thinking sampling|1|13/15|49|57|
 |Ouro-2.6B-Thinking greedy|1|6/7|41|46|
 |Ouro-2.6B-Thinking sampling|2|7/9|47|58|
