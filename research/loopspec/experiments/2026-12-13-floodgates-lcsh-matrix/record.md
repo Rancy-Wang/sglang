@@ -6200,3 +6200,34 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 5. 风险。自动格式化可能引入差异，提交前核对变更，保持所有门槛。
 6. 验证。ruff format --check、ruff check、compileall、unittest、git diff --check 和远端 pure_report.py --audit，再运行 --audit --final。
 - 3/10 本地全部静态检查、编译和 44 项单测返回 0，43 通过、远端参考一项跳过。
+
+- 3/10 提交 dbc0a63b82ed2d9051c439a505923a7ee946fea6 已推送并由 A12 的报告检出 git pull --ff-only，命令返回 0，远端 44/44 项测试均通过。北京时间 23:28，pure_report.py --audit 首轮核验 14 个分段、5,400 个请求，退出 0，日志 $B/audit-R8MZAvu7.log。已结 Greedy 的 584/201962 个位置为首差，1846 对全部停止一致。
+
+### 4/10 单组反复让卡处置计划
+
+1. 目的。A10-1 上 HumanEval B1 Sampling 的新配对 AR 遇到四次外部客户端，避免反复占用临时释放的卡。
+2. 步骤。继续保护在跑测量。若再让卡，等 worker 自行退出，确认还未结组、无活动服务且确有新增竞争记录后取得组锁。将未结的原始记录在同一文件系统整体改名，保留 SHA256SUMS。选 A10 另一张符合准入且可获得 GPU 锁的空卡，由原 worker 从 AR 开始重测两方法。
+3. 范围。仅运维 dcc59dc1c 的 HumanEval B1 Sampling 组，使用现有 lease、scan、binding、exclusive 和自动派发。保持代码、所有历史数据和其他组不变。
+4. 标准。整组在同一 UUID，164 对完整请求。任何已结算组或仍在运行的组均不迁移。
+5. 风险。竞争间隙、未完全退出或目录并发写。核实旧服务退出、新卡判空、组锁和 GPU 锁，保留未结证据，绝不向任何外部 PID 发信号。
+6. 验证。只读复查卡和端口，核对新旧绑定和摘要，重新运行 pure_report.py --audit。若无新增竞争则保持原卡。
+
+- 4/10 北京时间 23:33。A10-1 第五次外部客户端占用后，自有服务受保护退出。确认源组未结算、源进程与服务会话均已退出、端口空闲，在两张卡和分组的独占锁下将整组原样移至 $B/interrupted-a10-1-1797607980/，117 份文件，含 79 条旧 AR，全部排除。SHA256SUMS 文件摘要 a50ac4295218ddda0f41f97212d732b7fe88dbe78c4073503f670b48c173e058，两次 sha256sum --quiet -c 返回 0。原卡仍可见外部作业。按现有 scan 和 binding 核查 A10-0 GPU-28724466-676c-013c-747a-ae88ed3f11ec，既有控制器已从 AR 派发新组，PID 1873898。没有修改推理和调度代码。
+- 4/10 处置验证。23:46 独立审计 $B/audit-XPFtucwP.log 核验 33 段 18,988 条请求，退出 0。23:47 A10-0 新配对已完成，同卡 164 对，输入 5b9c4c45f1df9e103c20b0b07a95d7a0d5a036db7a852284efaf1471fe7b6a1c，AR 46.071、Pure 129.740 tok/s、2.816×、接受长度 3.950。23:57 除 BBH 外所有数据已收齐，$B/audit-CRBab71T.log 的 pure_report.py --audit 核验 36 段 21,316 条请求、144 项对照，退出 0。BBH Greedy 和 Sampling 各有 6511 条同卡原始 AR，均优先 A11 GPU 0，输入哈希 0da09095909a9eae3a199f147ff658e4010703d1d6867fa76570c50803db4d5d。
+
+### 2026-12-19 正式结算，沿用 4/10
+
+- 北京时间 01:15，A11-0 的 BBH Greedy 收齐 6511 对，139.321 tok/s，匹配 01ff94f44 的 46.601 tok/s，2.990×。01:18 第四次独立核验 $B/audit-CXaSr0t7.log 覆盖 37 段 34,338 条请求，退出 0。BBH Sampling 同卡接续，复用 paired-20261217 下的 38ef3afe0 AR，03:19 结算，126.478 对 45.962 tok/s，2.752×。
+- 30 组全部完成，零失败。每模式 15 个整批加 MATH-500、HumanEval B=8/16 的 4 个 B=4 独立尾批。四机 watcher 正常退出，controllers、leases 及所用卡锁已释放。03:19 实时查询 A10 和 A11 compute apps / pmon 均空，A12 仍有 8 个计算进程，A13 有 1 个且其余卡 9–11 MiB 超限，均未干预。四台机器复核中断档案 SHA256SUMS 返回 0。
+- 实际 sglang.__file__ 为 /homes/ruoxi07/repo/sglang-fg-01a26ffa-pure/python/sglang/__init__.py。SGLang 0.5.22、torch 2.14.1+cu130、triton 3.8.0、transformers 5.19.0。git diff --quiet 分别对照 e6e422b54、01ff94f44 的 python/sglang，均返回 0。38 份 Pure 启动均为 --speculative-algorithm DFLASH2，原生 DFLASH worker 与 DFlash2DraftModel，block_size=8，selector 进入 draft CUDA Graph。38 份 Pure 和 9 份本次 AR 的服务进程、监听端口与判空记录全部核对。47 次准入时 42 次 0 MiB、2 次 1 MiB、3 次 4 MiB，均满足四项判空。
+- 正式数据共用 15 张 A100-SXM4-80GB。A10、A11 各 19 段，按主机和物理 UUID 严格配对。24 组 29 段复用 AR，其中 01ff94f44 共 11 段，paired-20261217 共 18 段（8 个 f4df24412、10 个 38ef3afe0）。6 组 9 段在新卡配对测量，均为 Sampling，涉及 MATH-500 B=8/16、HumanEval B=1/16、AIME25 B=1 和 MBPP B=1。原始归档未改动。
+- 03:20，A12 以 CPU 报告检出 dbc0a63b82ed2d9051c439a505923a7ee946fea6 运行 "$PY" pure_report.py --audit --final，退出 0，日志 $B/audit-Uzd3uYoz.log。两种模式各 11,840 对，累计 47,360 条唯一请求。复核原始输入、模板历史、UUID、环境、设备、采样参数、结束状态、事件、时间与计数。Greedy 7,856 对逐 token 一致，首差 3,984 / 1,267,991 个可比位置，全部停止位置和原因一致。保留首差，不做未验证的成因推断。Sampling 通过请求完整性复核。
+- 15 个整批等权，Greedy / Sampling 接受长度算术均值 4.4094 / 3.9917，同卡整批 AR 倍率几何均值 2.7251× / 2.4569×。比较 Pure v1、LCSH v2、FG Fixed 和 Cost-Aware 共 152 项，各自原始 AR 已复核。相同 GPU 与输入上 Pure v2 对 Pure v1 为 1.584×（4 组）/ 1.529×（6 组），对 LCSH v2 为 0.702×（15 组）/ 0.734×（9 组）。旧 Pure v1 的 26 个历史分段未记录逐行哈希，保留缺失。其余 12 段原 SHA256 为 82de99a05300009e2c8c4d2d75de1cc57d633c81d04b3c74028304b7db44d49e。38 段新 Pure 均为 a93330778835c7962924a322a62b5f57e3a8fc0d513c5d31e4f027b9a2ca5a6c。
+- 正式根目录 /homes/ruoxi07/local/lcs/data_for_paper/dcc59dc1c748b0dc6bd72de73d23d3dbbd5a1f08/。下表列出 summary/ 文件，前三份通过同一长连接读取并在本地 pure-dcc59dc1c/ 校对字节摘要，逐请求首差只留 NFS。报告发布到本次归档 reports/<报告提交>/，由 reports/current 指向该快照。
+
+|文件|数据行数|SHA256|
+|---|---:|---|
+|pure-dflash2-v2.csv|38|2a500fb0c8ee04646aad287892671b19dc7869f3d7f49e35d5bfc97927d03e83|
+|ar-pairs.csv|38|22d795bea0ff9a51084312a76d6cef43455e2e6c4959d1bd9ac5043ab5b9c809|
+|comparison.csv|152|dd8f7e00d6861cd2dc2cef8fa79bec5c539b73d6a776816d3ae970961004ab3c|
+|greedy-first-differences.csv|3984|34c9f38d44afc16f2678ce5f8408721a12fa560860d78f22a7f4c81b82e9dc8c|
