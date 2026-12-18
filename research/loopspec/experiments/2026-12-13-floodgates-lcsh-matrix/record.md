@@ -6078,3 +6078,23 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 六项计划沿用。显式绑定测试变量，整理导入。新增 greedy_trial.py，bench.py 仅允许本次显式 ablation 用 2.6B Pure v2 作对照。两模型各取 GSM8K、MATH-500 首 32 个 B=1 原输入，128 token 上限，预热后一次逐题计数，分别用 AR 原始 top8、独立回放、无审计 AR 对照、Pure v2、开/关浅层上下文。与同输入旧版及 Sampling 只比较接受长度。优先复用原版同卡的 A10 5/6 和 A11 1/7。先验证，后正式派工。
 
 - 2/10 离线验证。ruff --isolated 检查 test_hybrid.py 与 greedy_trial.py 通过，bench.py 及两个运行时文件 F/E9、compileall、git diff --check 均返回 0。test_hybrid.py 独立 CPU oracle 与 2 个新增回归用例通过。unittest test_bench test_paper_repair test_sampling_guard test_hybrid 共 25 项，24 通过、1 项需远端参考环境。greedy_trial.work() 生成 30 个目标组。
+
+- 2/10 提交 `655eeb16ebe35f4761d6efc8454be06d8dd78f62`，Git push/pull 后四机共享新检出。A11 CHECK_REFERENCE=1 下 25 项和 CPU oracle 全通过。13:58:11 以 greedy_trial.py <model> <dataset> <index> 启动四组，日志位于 $ROOT/greedy-655eeb16ebe35f4761d6efc8454be06d8dd78f62/，消融原始 JSON 进入 $PAPER/655eeb16ebe35f4761d6efc8454be06d8dd78f62/ablation。$ROOT=/homes/ruoxi07/experiments/loopspec/2026-12-13-floodgates-lcsh-matrix，$PAPER=/homes/ruoxi07/local/lcs/data_for_paper。GPU 结果待回填。
+
+### 3/10 新提交独立归档和准入脚本
+
+1. 目的。为 2/10 消融通过后的 30 组正式任务提前准备同卡执行器，保持试验和正式数据隔离。
+2. 步骤。复核消融与版本，显式选择统一方案，预先认证四机，按负载及可复用 AR 路由，组和设备双锁，逐批核验后归档。
+3. 范围。greedy_paper.py、test_greedy_paper.py 与轻量导出。复用已验证的 Greedy HTTP 服务和 Guard，不修改运行中检出，不启动未获放行的正式任务。
+4. 验收。每模型 15 组、19 段，整尾批同机同卡，全组接受计数、输入校验、AR 来源与新 SHA 均可追溯。原卡 AR 只在 NFS 原始请求和所属完整组可核验时复用。
+5. 风险。NFS 并发、残留租约、临时外部占用、跨卡比值或错误导入。异常留痕，缺证拒绝上报。
+6. 验证。模拟缺失分母与重复绑定，ruff/compileall/unittest，远端检查环境、独立凭据和受保护的启动、重入、原始结果复核。
+
+- 2/10 实机反馈。A10 5、6 的两组 AR 各 32 个原题，回放差异均为 0。服务切换时准入保护拒绝，复查时两卡均已空闲，未向其他进程发信号。A10 0–3 已有外部作业。
+- 3/10 范围增加 greedy_trial.py 的切换复检以及按原卡、同输入、同基线实现和逐题复核的 --controls 续用，专用于消融，原始 SHA 如实保留。利用同一轮的控制器准备逻辑，最多短暂等待后重新全量判空，不降低任何条件。
+
+- 3/10 运行时及 hybrid 测试均退出 0。新脚本 ruff --isolated 退出 1（max 替代 sorted、收窄异常），31 项本地单测有 1 项报错、1 项需参考环境。macOS 临时目录 /var 是符号链接，模拟的 NFS 路径不满足脚本真实路径约束，未触发预期的拒绝空闲分支。
+### 4/10
+- 沿用 3/10 六项计划。以真实解析路径构造单测的临时 NFS 根，保留生产路径校验，收窄巡检异常类型，使用 max 定位最后一份结算。重复静态与 CPU 验证，若通过再切换专用检出。
+
+- 4/10 本地 ruff --isolated 三份新脚本及 test_hybrid.py、服务与运行时 F/E9、compileall、git diff --check、原始 CPU oracle 和 31 项 unittest 均退出 0，30 通过、1 项需参考环境。

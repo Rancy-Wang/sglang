@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import time
 from pathlib import Path
 
@@ -99,13 +100,15 @@ def prepare(folder, job, index):
             "ps", "-eo", "user,pid,comm,%cpu,%mem", "--sort=-%cpu"
         ).splitlines()[:16],
     }
-    s = scan()
-    if (
-        uuid not in s["idle"]
-        or s["gpus"][uuid]["index"] != index
-        or (PAPER / env["sha"] / "pause").exists()
-    ):
-        raise InterruptedError("GPU not free or paused")
+    for _ in range(6):
+        s = scan()
+        if (PAPER / env["sha"] / "pause").exists():
+            raise InterruptedError("paused")
+        if uuid in s["idle"] and s["gpus"][uuid]["index"] == index:
+            break
+        time.sleep(1)
+    else:
+        raise InterruptedError("GPU not free")
     save(
         folder / "preflight.json",
         dict(**s, **info, uuid=uuid, env=env, memory_limit_mib=4),
@@ -123,7 +126,85 @@ def prepare(folder, job, index):
     os.environ.update(fast)
 
 
-def trial(spec, index, samples):
+def reuse_control(revision, folder, job, cases, tag, weight):
+    require(
+        bool(re.fullmatch("[0-9a-f]{40}", revision)) and tag in ("ar", "dflash2"),
+        "not a control",
+    )
+    command(
+        "git",
+        "diff",
+        "--quiet",
+        revision,
+        "HEAD",
+        "--",
+        "python/sglang",
+        ":(exclude)python/sglang/srt/speculative/lcs_info.py",
+        ":(exclude)python/sglang/srt/speculative/lcs_utils.py",
+    )
+    source = PAPER / revision / "ablation" / folder.parent.name
+    for result in sorted(source.glob(f"*/{tag}/result.json"), reverse=True):
+        row = read(result)
+        if (row["uuid"], row["host"], row["input_hash"]) != (
+            job["uuid"],
+            HOST,
+            job["input_sha256"],
+        ):
+            continue
+        require(
+            row["tag"] == tag
+            and row["draft_sha256"] == weight
+            and row["samples"] == len(cases)
+            and row["model"] == job["model"]
+            and row["dataset"] == job["datasets"][0]
+            and row["clock"] == "http-stream"
+            and not row["issues"],
+            "control mismatch",
+        )
+        items = []
+        for i, c in enumerate(cases):
+            f = f"{i}-0-0.json"
+            r = read(result.parent / f)
+            require(
+                all(
+                    r[k] == row[k]
+                    for k in (
+                        "uuid",
+                        "host",
+                        "input_hash",
+                        "sha",
+                        "tag",
+                        "draft_sha256",
+                    )
+                )
+                and r["index"] == i,
+                "incorrect request",
+            )
+            bench.validate(
+                r, [c["rows"][0]["input_ids"]], set(c["stops"]), job["limit"]
+            )
+            exclusive(folder / tag / f, r)
+            if tag == "ar":
+                r = r["ar_control"]
+            items.append({k: r.get(k) for k in (*report.SUM, *report.MED)})
+        require(
+            all(row[k] == v for k, v in report.reduce_rows(items).items()),
+            "control metric drift",
+        )
+        audit, issues = report.audit_greedy(folder, tag)
+        require(not issues, "control audit")
+        exclusive(folder / tag / "audit.json", dict(audit, issues=issues))
+        exclusive(
+            folder / tag / "source.json",
+            {"source": str(result), "hash": checksum(result)},
+        )
+        exclusive(folder / tag / "result.json", row)
+        print("verified control", tag, row["sha"], row["accept_length"], flush=True)
+        return row
+    return None
+
+
+def trial(spec, index, samples, controls=None):
     env, root = current()
     check_exports()
     job, cases = original(spec, "full")
@@ -152,6 +233,13 @@ def trial(spec, index, samples):
         print(folder, uuid, flush=True)
         rows = []
         for tag in job["methods"]:
+            if controls and tag in ("ar", "dflash2"):
+                saved = reuse_control(
+                    controls, folder, job, cases, tag, None if tag == "ar" else sha
+                )
+                if saved is not None:
+                    rows.append(saved)
+                    continue
             method = tag if tag in ("ar", "dflash2") else "lcsh-dflash2"
             out = folder / tag
             prepare(out, job, index)
@@ -252,6 +340,7 @@ if __name__ == "__main__":
     parser.add_argument("model", choices=(OURO14, OURO26))
     parser.add_argument("dataset", choices=("GSM8K", "MATH-500"))
     parser.add_argument("index", type=int)
+    parser.add_argument("--controls")
     parser.add_argument("--samples", type=int, default=32, choices=(32, 64, 128))
     args = parser.parse_args()
     (spec,) = [
@@ -261,4 +350,4 @@ if __name__ == "__main__":
         and s["datasets"] == [args.dataset]
         and s["batch"] == 1
     ]
-    trial(spec, args.index, args.samples)
+    trial(spec, args.index, args.samples, args.controls)
