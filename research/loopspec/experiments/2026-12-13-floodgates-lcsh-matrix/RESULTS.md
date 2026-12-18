@@ -1,5 +1,31 @@
 # Floodgates 与 LCSH-DFlash2 正式主表
 
+## 最终数据与读取方法
+
+截至 2026 年 12 月 18 日 09:26（北京时间），四个模型各 30 组均已结算。以下三个 CSV 按不同问题选取实测行，有重叠，行数不能相加。每行的 `ar_source_csv`、`ar_sha`、`host`、`uuid` 和 `input_hash` 可用于追溯同卡 AR。整批看 `cohort=full`，余数看 `cohort=tail`。
+
+|正式数据|整批方法点|独立尾批|覆盖范围|
+|---|---:|---:|---|
+|[主表](paper-main-20261217.csv)|724|193|108 个已结算原组和 12 个整组补测。720 个方法槽中有 4 个 Greedy 组同时测了两个版本的 LCSH，额外保留 4 行。|
+|[新版 Sampling](paper-sampling-20261217.csv)|75|20|运行时 `38ef3afe0`。四模型 LCS 各 15 点，Ouro-2.6B LCSH v2 另有 15 点。|
+|[Ouro v2](paper-v2-20261217.csv)|90|24|Ouro-1.4B 的 Pure DFlash2 和 LCSH 各 30 点，Ouro-2.6B 的 LCSH 30 点。|
+
+主表保留已结算组的原版本。分析新版 Sampling 或新版草稿权重时，请选对应 CSV 的 `tag` 和 `draft_sha256`，使用该行自己的 AR。新配对的 6 个 Ouro-2.6B Sampling 主表组用 Pure DFlash2 v1 和 LCSH v2。历史 Ouro-2.6B v1 的 52 行缺少逐行权重哈希，字段留空。所有 v2 行均已核对完整权重哈希。没有共同活跃时段时 `live_B_tok_s` 留空，未上报的批级验证次数及分阶段计时也留空。
+
+### 同卡整批吞吐相对 AR 的几何平均倍率
+
+每格等权汇总该模型、该模式的 15 个整批组。先以同组同卡的 `whole_decode_tok_s` 相除，尾批不参与平均。
+
+|模型与方法|Greedy|Sampling|
+|---|---:|---:|
+|Ouro-1.4B Pure DFlash2 v2|2.544×|2.329×|
+|Ouro-1.4B LCSH v2|2.741×|2.918×|
+|Ouro-2.6B LCSH v2|3.401×|3.419×|
+
+Ouro-1.4B 的 LCSH v2 在 13/15 个 Greedy 组和 15/15 个 Sampling 组快于同卡 Pure DFlash2 v2。新版 LCS Sampling 相对各自 AR 的几何平均倍率为 Ouro-2.6B 2.546×、Ouro-1.4B 2.180×、Huginn 2.578×、Raven 3.596×。
+
+Raven 的两个 B=16 Sampling 组已在 A11 以 `mem_frac=0.88` 完成。MATH-500 的 LCS 整批为 1073.61 tok/s（2.34×），HumanEval 为 1178.76 tok/s（2.36×）。两个 B=4 尾批各自配对，原始 OOM 和缺 AR 的历史记录保留供复查。
+
 <!-- paired-repair -->
 ## A10 / A11 同卡补测与主表覆盖
 

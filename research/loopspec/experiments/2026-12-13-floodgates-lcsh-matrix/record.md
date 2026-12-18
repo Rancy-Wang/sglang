@@ -6034,3 +6034,21 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 67/10 本地 ruff --isolated、F/E9、compileall、git diff --check、121 项 unittest 返回 0，120 通过、1 项需参考环境。主表按实际方法版本展开，正常 720 个方法槽外另有 4 组未结 Greedy 在同卡同时测了 v1 与 v2 LCSH。预计 724 个整批行，尾批 193 行。未到 48/48 时只演算不写正式文件。
 
 - A10/A11 配对快照。12 月 18 日 09:23:36 北京时间，新增配对队列完成 48/48 组、238/238 个方法分段，0 组持锁、0 组等待原卡、0 组待领、0 组失败。主表累计结算 120/120 组。完整同卡 Sampling 配对 75/75，含 LCS 60/60、2.6B v2 LCSH 15/15。2.6B v2 LCSH 共 30/30，1.4B v2 Pure DFlash2 30/30、LCSH 30/30。
+
+- 67/10 导出器提交 `28aa7ec795d567cabacd5b7d37386321e580035a`，最后一个实测快照 `1d420ab1a19f59bcb59f4064390740588f683302`。独立报表检出通过 git pull --ff-only 同步。完整快照上 ruff format --check、ruff check --isolated --select F,E9、compileall、git diff --check、unittest 121 项均返回 0（120 通过，1 项需参考环境）。A12 隐藏 GPU 后以 CHECK_REFERENCE=1 运行 38 项含参考环境测试和 paper_repair_follow.py --send --once，均返回 0。
+
+### 2026-12-18 09:28 北京时间，最终结算与复核
+
+- 新队列于 09:23:36 完成。A10、A11 结束派发，持锁、待领、运行中和失败均为零。09:26:37 四机复查 GPU、compute-apps、pmon，A10 和 A11 各 8 张卡均为 0 MiB、0%、无占用。A11 原 CPU 进程 2403037 仍在。A12、A13 外部作业未动。无新增 GPU 作业。
+- 逐主机只读重放 paper_repair.evidence、report.reduce_rows 和 paired 的数据核验，不运行推理。逐分段对照原始 cases.json、输入哈希、轮次、运行时、物理卡、AR、完整文件集合和原始计数，所有重算字段与 result.json 一致，两机退出码 0。A10 为 30 组、127 段、19,988 份请求、31,925 个样本、4,054,475 个 decode token。A11 为 18 组、111 段、116,278 份请求、127,157 个样本、16,111,525 个 decode token。以上计数包含不同方法和对话轮次。
+- 核验 238 份准入及服务记录。显存用量 0 MiB 共 234 次，1 MiB 共 4 次，每次均为 0% 利用率、compute-apps 为空、pmon 明确空闲，静态显存比例 0.88。有效服务无同机同端口时段重叠，44 份新版监听记录逐项匹配 PID 与卡号。此前 3 次查询超时让卡、隔离 8 份待确认请求，另有两次 AR 启动端口冲突，隔离的 4 和 10 份请求未参与统计。两份 quarantine-56913 的 SHA256SUMS 校验返回 0，原卡重试均已结算。
+- A10、A11、A12、A13 均逐组核对 binding.json、done.json 及全部有效 result.json，48 份按路径排序的 done.json 连接后 SHA256 一致，为 `1e98d293aca41adef043aea9c871c4da07b0157643b5405ff1931446128af618`。paired-status.csv 和 paired-summary.csv 与仓库对应快照逐字节一致。09:26:17 镜像进程验证最后一份实测快照后退出。
+- Raven MATH-500 与 HumanEval B=16 Sampling 分别在 A11 的 3、4 号卡重建整组，均有独立尾批 B=4 和本卡 AR。最后一组 Ouro-2.6B BBH B=1 Sampling 在 A11 0 号卡完成，7 个方法各 6,511 个样本。整批 AR 45.96 tok/s，LCS 120.32 tok/s，LCSH v2 169.80 tok/s，后者接受长度 4.256，同卡 3.694×。
+- 最终执行 paper_repair_export.py --write 返回 0。三份 CSV 经独立重建逐字节一致，所有行均为 http-stream，已核对同卡分母、整批倍率和权重。主表 724 整批加 193 尾批，新版 Sampling 75 加 20，v2 90 加 24。保留 108 个归档主组，以新同卡数据补齐 12 个主组。历史 2.6B v1 有 52 行缺逐行权重哈希，沿用原字段。未覆盖 f4df24412 或 38ef3afe0 的原始结果。
+- 原始补测目录 `/homes/ruoxi07/local/lcs/data_for_paper/paired-20261217/`。报告入口 `reports/current/RESULTS.md`，同目录 SHA256SUMS 包含 2 份 Markdown 及 26 份 CSV。导出 SHA256 如下。
+
+|文件|SHA256|
+|---|---|
+|paper-main-20261217.csv|78845f09cced2f4c49d89e65beaf33e837fbb2db37d6b683e501234965ac8c7c|
+|paper-sampling-20261217.csv|c9904c40de950549d75030fdf6475d8a929f905b4fea0549f30407d2fdf803e1|
+|paper-v2-20261217.csv|7434418fab5376be6f29b60b6997324d53d06f81c08a53fb6fb63bd97b3b28cd|
