@@ -6174,3 +6174,29 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 
 - 1/10 A10 通过 Git 从只读起点建立独立检出 /homes/ruoxi07/repo/sglang-fg-01a26ffa-pure，origin 已核对，起点 e6e422b54。新增按旧卡优先、原 GPU 外部占用连续 120 秒后才考虑新卡的派工。已绑定且仍运行的分组占用原卡时，同卡排队不抢跑。预先采用原卡 AIME25 Greedy B=1、HumanEval Sampling B=4 两组作为首批，核验通过后计入正式表，不额外重跑。
 - 1/10 本地 git diff --check、ruff format/check、compileall 和 unittest test_pure_paper test_greedy_paper test_greedy_report test_paper_repair test_sampling_guard test_bench test_hybrid 均返回 0。39 项中 38 通过、1 项需远端参考环境。
+
+- 1/10 提交 dcc59dc1c748b0dc6bd72de73d23d3dbbd5a1f08 经 loopspec-test 推送和 git pull --ff-only，四机核对实验检出、包路径和冻结 runtime。A10 远端同组单测 39/39 通过，CHECK_REFERENCE=1。纯基线插件独立安装在 $ROOT/pure-cli/dcc59dc1c748b0dc6bd72de73d23d3dbbd5a1f08，命令仅在 Pure v2 进程生效。release 核实目标与草稿后建立新根 $B=$PAPER/dcc59dc1c748b0dc6bd72de73d23d3dbbd5a1f08。pure_paper.py pilot 两组均完成，A10-7 AIME25 Greedy 30 条，143.863 tok/s、3.117×、接受长度 4.456，首差 6/3446、停止差 0。A11-4 HumanEval B4 Sampling 164 条，429.306 tok/s、2.420×、接受长度 4.009。两组均通过服务、设备和请求核验。
+- 12 月 18 日北京时间 23:19–23:23，四机 watch 分别为 A10 1784118、A11 2047032、A12 1918852、A13 2606174。pure_paper.py start 写入两组摘要指纹，A10/A11 各 8 卡已在跑，A11-0 的 BBH Greedy 复用指定 UUID。A12/A13 现场受外部占用或显存超限，未发服务。门槛保持 4 MiB。
+
+### 2/10 实测汇总与独立复核计划
+
+1. 目的。按模式交付 38 段独立 Pure v2、同卡 AR 和四套历史参照，保留真实差异。
+2. 步骤。按 release、binding、原始 cases 与设备重建配对。逐请求检查事件与指标，独立重放 Greedy 首差、停止及 Sampling 请求完整性。核实旧分母与二轮上下文。
+3. 范围。仅新增 pure_report.py、test_pure_report.py。CPU 审计使用单独的 /homes/ruoxi07/repo/sglang-fg-01a26ffa-gr-report 检出，冻结正在运行的 dcc59dc1c 检出。
+4. 验收。30 组、38 行 Pure、38 行同卡 AR、152 行历史对照。完整双模式、全请求全局唯一，正式导出必须先通过复核。只在同卡且相同请求和对话历史条件下给出直接吞吐比。
+5. 风险。历史 v1 有未存 SHA 的行，保留空值且只核验真实启动路径。旧 MT-Bench 没有历史摘要时从原文件恢复，历史不同时不算差值。独立写出，不覆盖已有证据。
+6. 验证。ruff、compileall、unittest、git diff --check。分段审计后使用 pure_report.py --audit --final 验收全集，校对 NFS 及 Git 文件 SHA256。
+
+- 23:26 四机监控新鲜。HumanEval B1 Sampling 在 A10-1 遇到竞争后保护服务只退出自有进程，未核实请求留在 .rejected，判空后原 UUID 续跑。2/10 首次 git diff --check 检出本记录末尾空行，续记后复查。
+
+- 2/10 本地 git diff --check 复查、ruff check、compileall、unittest test_pure_report 及前述七套测试返回 0。44 项中通过 43 项、仅远端参考 1 项跳过。ruff 自动修复字典表达式后 format --check 返回 1，仅一处换行。未提交中间态，不影响实机测量。
+
+### 3/10 格式复查及验证
+
+1. 目的。消除 2/10 的格式差异，完成原汇总验收。
+2. 步骤。重新格式化字典，复查后提交。单独拉取 CPU 验证检出。
+3. 范围。仅 pure_report.py 格式，沿用 2/10 的脚本、测试与验收范围。
+4. 标准。格式、静态、单测全部满足，最终双模式 38 段通过原始请求核验。
+5. 风险。自动格式化可能引入差异，提交前核对变更，保持所有门槛。
+6. 验证。ruff format --check、ruff check、compileall、unittest、git diff --check 和远端 pure_report.py --audit，再运行 --audit --final。
+- 3/10 本地全部静态检查、编译和 44 项单测返回 0，43 通过、远端参考一项跳过。
