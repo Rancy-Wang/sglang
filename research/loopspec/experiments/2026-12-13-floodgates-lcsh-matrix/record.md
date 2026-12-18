@@ -6143,3 +6143,16 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 沿用 7/10 六项计划。将两处构造改为等价值字典字面量，重复静态、单测和同卡回放验证。
 
 - 8/10 本地 ruff --isolated、compileall 与 37 项单测返回 0，36 通过、1 项需远端参考环境。29 组报告以 $B/verify-yinySCUq.log 的完整性摘要校验两份 CSV，另从每个 ar_source 导出 AR 原始计时和计数。37 对正式行逐行复算 AR、LCSH 的吞吐和接受长度以及同卡倍率均一致。1.4B 全 15 组接受长度均高于原 Greedy 与 Pure v2，在与 Sampling 具有相同历史的 14 组也全部提升。
+
+- 8/10 提交 `be30e0e1b3d3087e3dfc4ce42f69c4ec158183c1`。A12 报告检出 pull --ff-only 后 CHECK_REFERENCE=1 的 52/52 项、37 段 greedy_report.py 退出 0。报告清单 32 个文件，SHA256 2995f186ea92d45411b5dc0e65164f70430068e48d2bc71503c256fe5183da71。运行时检出依然为 $R。
+- 15:10–15:13 A11 5 在四项判空后执行 $REPO-report/$D/greedy_stop_audit.py Ouro-1.4B-Thinking 4039，日志 stop-audit-6zaX39Fq.log。结果在 $B/diagnostics/main__Ouro-1.4B-Thinking__BBH__1__greedy/4039/1797577859423310190/audit.json，完成标记和所有核对为真，后台运行未另录 shell 退出码。AR 和 LCSH 各自逐 token 复现原始序列。独立回放 AR 在索引 39 的 token 22297 和 378 的 logit 为 22.8191337585、22.818359375，差值约 0.006195 BF16 ULP。强制使用 LCSH 前 40 个 token 后，完整深度 AR 后 86 个 token 与 LCSH 一致并在 126 停止。强制前 125 个 token 后，AR 最后一项也选择 EOS=2。回放证据支持首差后路径分岔，实际停止差异仍计 1。部分服务退出时 NFS 临时目录报非空，请求及守护提交已完成。
+
+- 16:08 四机核对阶段快照 32 个文件的 SHA256SUMS，均返回 0。16:38 发现原 X5 与四机 PTY 全部以 255 退出，旧 master socket 均已失效。经 X5 别名和原专用 socket 重建唯一保活 master（PID 19740，X5 PTY 47230，shell 3618287）。复用该 X5 的 -W 连接，A10 PTY 33287、A11 99326、A12 1831、A13 50035；SSH_CONNECTION 入口均核验为 X5。16:39 原控制器 PID、A11 0 号卡 worker 376785 与 GPU 进程 379922 不变，AR 请求 0–3092 连续，无重新派发。
+
+### 双 Ouro Greedy 修复正式结算（8/10，沿用已验收候选）
+
+- 12 月 18 日北京时间 19:21 末组 2.6B BBH 在 A11 0（GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de）完成 6,511 题 AR，46.6006 tok/s。同卡再次通过 0 MiB、0%、空 compute apps 和空 pmon 的预检后测 LCSH，20:48 完成 6,511 题，接受长度 4.6912，193.7625 tok/s，倍率 4.1579×。worker 退出 0，四机控制器结束、组锁及控制器锁清空，未向其他作业发信号。
+- 完成 30 组 38 段，A10 16 组、A11 14 组。18 组 21 段核对后使用既有 f4df24412 AR，12 组 17 段使用同卡新测 01ff94f44 AR。全部 LCSH 运行时为 `01ff94f446d5f662a377be691387ce3404c4b409`。Ouro-1.4B 草稿 SHA256 `b2be9bfeee9e8d2744b73b6797038f5fc5a56eb73e668af2c8f1752dbeaef021`，Ouro-2.6B 草稿 SHA256 `a93330778835c7962924a322a62b5f57e3a8fc0d513c5d31e4f027b9a2ca5a6c`。四圈 target、BF16 optimized、mem_fraction_static=0.88、温度 0、top_k=1、原模板和原停止条件，所有正式分段使用 HTTP 流。
+- A11 执行 greedy_paper.py export $R、A12 执行 greedy_report.py --final --audit 均退出 0，核查 47,360 条请求。日志 $B/verify-qXJ8CbwJ.log。另以只读方式重新逐 token 比较所有正式 AR 与 LCSH 输出，38 份差异列表均与独立复算一致，退出 0。23,680 对中有 8,091 个首差 / 2,529,374 可比位置，1 处停止变化，见 8/10 诊断。正式输出不作逐 token 完全一致声明。
+- 三份正式 CSV 从 37 行增至 38 行，所有原行逐字段不变。完整表按 group、cohort、host、uuid、输入及历史哈希逐行校验 AR 配对并复算 token、吞吐和倍率。greedy-lcsh-01ff94f44.csv SHA256 `5e4cd57c13041ce7bde1ca43b5f5604acd8af4bcbec774f240aaa0ac41860bb7`，ar-pairs.csv `7a50ab36908c89304bcd6f2e37611a382970b3aa1d491f89a34ec05f5c39ad19`，comparison.csv `da143d5d249cfbea9d439d0333843d4be1d67e0e7ea56cafa9ecafc2ce59c402`。NFS 报告使用 $B/reports/<报告提交>/SHA256SUMS 与 current 链接，控制器导出的 CSV 在 $B 根目录。
+- 各模型 15 个整批等权，独立尾批不参与。1.4B 平均接受长度 3.954 → 4.697，同卡相对 AR 几何平均倍率 2.741× → 3.333×。2.6B 为 4.452 → 4.984，3.401× → 3.882×。严格限于新旧同设备同历史，1.4B 的 11/11 组及 2.6B 的 7/7 组吞吐都提升。2.6B MT-Bench 旧版以及两模型 MT-Bench Sampling 的第二轮历史不同，逐组差值留空。2.6B Pure v2 只有消融数据。完成本次重测，停止修改。
