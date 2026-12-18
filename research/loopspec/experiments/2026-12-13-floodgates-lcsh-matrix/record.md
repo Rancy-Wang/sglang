@@ -6098,3 +6098,19 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - 沿用 3/10 六项计划。以真实解析路径构造单测的临时 NFS 根，保留生产路径校验，收窄巡检异常类型，使用 max 定位最后一份结算。重复静态与 CPU 验证，若通过再切换专用检出。
 
 - 4/10 本地 ruff --isolated 三份新脚本及 test_hybrid.py、服务与运行时 F/E9、compileall、git diff --check、原始 CPU oracle 和 31 项 unittest 均退出 0，30 通过、1 项需参考环境。
+
+- 候选与正式运行 SHA 均为 `01ff94f446d5f662a377be691387ce3404c4b409`。远端 CHECK_REFERENCE=1 31/31 和原始 CPU oracle 退出 0。已复核 2/10 结束的 4 组同卡 AR 请求，原 SHA `655eeb16ebe35f4761d6efc8454be06d8dd78f62`。两次提交间 python/sglang 完全相同，未复用其他卡的 AR。GPU log 分别保存在 $ROOT/greedy-<SHA>/。短测切换服务时的过渡占用由四项重检处理。个别服务退出后的 tempfile 清理报告 NFS 临时目录非空，发生在请求完成后，不删其他目录。
+- 14:09 四组完成。每组前 32 题，B=1，limit=128，温度 0、top_k=1、BF16 optimized、mem_fraction_static=0.88，使用原任务 inputs-paper-v3 的 token IDs 与停止条件。完整数据见 greedy-01ff94f44/ablation.csv。选择 context，保留精确命中链的浅层特征。A10 5、6 号卡上 1.4B 的 GSM8K/MATH-500 接受长度为 5.312/4.764，A11 1、7 号卡上 2.6B 为 5.462/5.061，均高于旧版 Greedy、同卡 Pure v2、同题 Sampling 参考和关闭浅层特征的方案。按各数据集内逐题配对重抽样 10000 次（NumPy default_rng 3407，各数据集使用相同题号重采样序列），两数据集等权平均接受长度差值相对 Pure v2 的 95% 百分位区间为 1.4B [0.229, 0.481]，2.6B [0.483, 0.705]。仅作消融参考。
+- 逐 token 与停止位置核查。AR 独立回放 0 首差。测时 AR 自带原始 top8 供首差分类，倍率分母为同请求的无跟踪控制测量。保留特征的 4 组共 39 个首差 / 14031 可比位置，最大 0.944 BF16 ULP，停止位置一致。关闭组和 Pure 的审计同样无超标。常规高速模式不保证逐序列完全相同。
+- 14:10 A11 执行 greedy_paper.py release $R context 返回 0，放行凭据 SHA256 e1d8b88fa87870326ea140ee726276b00968671e29b8c8e5a2ac6b8bbf1aaba9。$R=01ff94f446d5f662a377be691387ce3404c4b409。$PAPER/$R 为独立正式归档。四机控制器 A10 4150287、A11 376577、A12 1087197、A13 1012942。首批 A10 4–7 及 A11 0–7 共 12 张卡取得绑定。A10 0–3、A12 全部和 A13 全部因已有占用或超过门槛跳过。2.6B BBH 改到 A11 0，必须同卡新测完整 AR。
+
+### 5/10 分段核验与正式报表
+
+1. 目的。提供可复算的新 Greedy 视图，保留各次 AR 来源及旧版结果。正式服务和调度始终固定在 01ff94f44。
+2. 步骤。按原输入和对应的 AR 逐个核查 NFS 完成标记，复算每组计数和倍率，整尾批分开，关联旧版同题、Sampling 与 1.4B Pure v2 的接受长度，按各自配对的 AR 展示倍率。
+3. 范围。新增 greedy_report.py 及其 CPU 测试、greedy-01ff94f44/ 内轻量 CSV、RESULTS.md 和 record.md。通过原任务独立报表检出同步，只读运行时与旧版目录。
+4. 验收。30 个整批、8 个尾批均有唯一分段、AR 分母与完整 SHA，拒绝漏测、重复及混用设备。保留旧版 CSV。历史数据不同输入或不同设备时，显式标出，禁用直接跨卡加速比。
+5. 风险。日志异步落盘、MT-Bench 第二轮历史不同、未跟踪的正式首差、异机 NFS 缓存。仅用已结算数据；未采集的 logits 不推定为近并列。
+6. 验证。独立 CPU 测试、ruff、compileall、git diff --check。按版本归档，复核 NFS 原始结果、Git 快照、CSV 摘要和清单。
+
+- 5/10 离线测试包括漏组、重复、设备及 MT-Bench 历史不符、输入与权重漂移。ruff、compileall、原 selector oracle 和 35 项 unittest 退出 0，34 通过、1 项需参考环境。14:14 首两组 1.4B MATH-500 B=2、4 原卡配对完成。14:15 已建专用 CPU 报表检出 /homes/ruoxi07/repo/sglang-fg-01a26ffa-gr-report，后续报告更新均不在活动服务检出 pull。
