@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,10 +13,11 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[4] / "python/sglang/srt/speculative")
 )
 from lcs_utils import (
+    probabilities,
     selector_tail,
+    strict_hybrid_head,
     validate_dflash2_config,
     verify_block,
-    probabilities,
 )
 
 
@@ -48,6 +50,83 @@ class FakeSelector:
             paths.append(candidate_ids[b, j, index])
             q.append(p)
         return torch.stack(paths, 1), torch.stack(q, 1)
+
+
+class GreedyHeadTest(unittest.TestCase):
+    def test_only_one_matching_branch_survives(self):
+        # Wrong root, wrong base, exact archived chain, shorter current
+        # branch with the same root, zero-length stale archive, full handoff.
+        for width in (7, 8):
+            count = torch.tensor([1, 2, 3, 1, 2, width])
+            root = torch.full_like(count, 9)
+            columns = torch.arange(width)
+
+            def branch(base, roots, lengths, value, count=count, width=width):
+                ids = torch.full((len(count), width), value)
+                ids[:, 0] = torch.tensor(roots)
+                features = torch.full((*ids.shape, 2), float(value))
+                return (base, torch.tensor(lengths), ids, features, ids.bool())
+
+            live = branch(count, [2, 2, 2, 9, 2, 9], [4, 4, 4, 2, 3, 4], 17)
+            saved = branch(
+                torch.tensor([1, 1, 3, 1, 2, 2]),
+                [2, 9, 9, 9, 9, 9],
+                [4, 4, 3, 4, 0, 4],
+                23,
+            )
+            saved[4][2, 1] = False
+            for inject in (True, False):
+                ids, sizes, features, valid = strict_hybrid_head(
+                    count, root, columns, (saved, live), inject
+                )
+                self.assertEqual(sizes.tolist(), [1, 1, 3, 2, 1, 4])
+                self.assertEqual(
+                    ids[:, :4].tolist(),
+                    [
+                        [9, 0, 0, 0],
+                        [9, 0, 0, 0],
+                        [9, 23, 23, 0],
+                        [9, 17, 0, 0],
+                        [9, 0, 0, 0],
+                        [9, 17, 17, 17],
+                    ],
+                )
+                self.assertFalse(ids[:, 4:].any())
+                self.assertEqual(
+                    valid.sum(1).tolist(), [0, 0, 1, 1, 0, 3] if inject else [0] * 6
+                )
+                self.assertFalse(features[~valid].any())
+                if inject:
+                    self.assertEqual(
+                        features[valid][:, 0].tolist(), [23, 17, 17, 17, 17]
+                    )
+
+    def test_rejection_unlocks_entire_selector(self):
+        ids = torch.tensor([[7, 7, 7, 7, 7, 7, 7, 7]])
+        one = torch.tensor([1])
+        branch = (one, one * 4, ids, torch.ones(1, 8, 2), ids.bool())
+        tokens, width, _, valid = strict_hybrid_head(
+            one, one * 4, torch.arange(8), (branch,), True
+        )
+        self.assertEqual(width.item(), 1)
+        self.assertFalse(valid.any())
+        model = SimpleNamespace(
+            candidate_selector=FakeSelector(),
+            compute_candidates=lambda x: (
+                torch.tensor([2, 3]).expand(len(x), -1),
+                torch.zeros(len(x), 2),
+            ),
+        )
+        out, _ = selector_tail(
+            model,
+            torch.zeros(1, 7, 4),
+            tokens,
+            width,
+            torch.zeros(1, 7),
+            torch.zeros(1),
+            None,
+        )
+        self.assertEqual(out.tolist(), [[4, 2, 2, 2, 2, 2, 2, 2]])
 
 
 def cpu():
@@ -102,7 +181,7 @@ def cpu():
     for sampling in [True, False]:
         t = torch.ones(2) if sampling else torch.zeros(2)
 
-        def run(width):
+        def run(width, t=t, sampling=sampling):
             return selector_tail(
                 model,
                 torch.zeros(2, 7, 4),
@@ -128,9 +207,9 @@ def cpu():
 
 
 def checkpoint(path):
-    from transformers import Qwen3Config
     from safetensors.torch import load_file
     from sglang.srt.models.dflash import CandidateSelector, DFlashGroupedConv
+    from transformers import Qwen3Config
 
     cfg = Qwen3Config(**json.loads((path / "config.json").read_text()))
     validate_dflash2_config(

@@ -219,6 +219,7 @@ def service_command(
     *,
     v2=False,
     paired_draft=None,
+    greedy_ablation=False,
 ):
     draft = Path.home() / "models" / (model + "-DFlash2")
     if paired_draft is not None:
@@ -227,7 +228,7 @@ def service_command(
             or paired_draft != draft.with_name(draft.name + "-onpolicy100k")
             or model not in MODELS[:2]
             or method not in ("dflash2", "lcsh-dflash2")
-            or (model == MODELS[0] and method != "lcsh-dflash2")
+            or (model == MODELS[0] and method != "lcsh-dflash2" and not greedy_ablation)
         ):
             raise ValueError("Invalid paired on-policy draft")
         draft = paired_draft
@@ -469,6 +470,7 @@ def server(
         calibration_length,
         v2="draft_sha256" in job or sampling_v2,
         paired_draft=paired_draft,
+        greedy_ablation=job["stage"] == "greedy-ablation" and not job["sampling"],
     )
     if "draft_sha256" in job:
         from paper_ouro26 import check_command

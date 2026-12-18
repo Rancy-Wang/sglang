@@ -6052,3 +6052,29 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 |paper-main-20261217.csv|78845f09cced2f4c49d89e65beaf33e837fbb2db37d6b683e501234965ac8c7c|
 |paper-sampling-20261217.csv|c9904c40de950549d75030fdf6475d8a929f905b4fea0549f30407d2fdf803e1|
 |paper-v2-20261217.csv|7434418fab5376be6f29b60b6997324d53d06f81c08a53fb6fb63bd97b3b28cd|
+
+## 2026-12-18 双 Ouro Greedy LCSH v2 拒绝分支修复与重测
+
+独立任务，用户明确给出新的 10 轮预算。起点 loopspec-test 9fb58adc0d27d2ebb6bd41c542ef4af8e1012cd3。旧任务 67/10 保留。旧归档和正式分支保持原样。既有未跟踪的其他研究目录不参与提交。
+
+### 修改前计划
+
+1. 目的。旧 Greedy reuse_head 从被拒残尾开始填充，并吸收任意根候选。即使浅层链没有命中最终修正根，selector_tail 仍按虚高的 head_width 锁定这些槽。消除污染，提升接受长度和同卡吞吐。
+2. 步骤。先做纯张量回归测试，然后仅选择一条同时命中位置、修正 token 的有效链。未命中只传修正根，清空浅层特征有效位。按同一套输入比较允许浅层特征和禁用浅层特征两种策略。
+3. 范围。python/sglang/srt/speculative/{lcs_info,lcs_utils}.py 中 Ouro Greedy LCSH，当前实验目录 test_hybrid.py、消融与重测脚本及其测试。复用 bench.py 的服务、paper_repair 的校验、safety 与 sampling_guard。纯 LCS、Sampling、R32、其他方法的运行时行为不变。
+4. 验收。无错误分支 token、特征或 KV 进入新头部。常规 BF16 优化模式对照同卡完整深度 AR 的逐 token 和停止位置，单列首差。两个模型均要求实测接受长度显著优于同口径 Pure v2 及自身 Sampling，满足正确性与接受长度后按吞吐选统一方案。全量 30 组与 8 个独立 B=4 尾批均绑定实际 AR，单列原版对照。
+5. 风险。同根异链拼接、旧特征泄漏、模型对非训练分布输入敏感、同卡争用、近并列和版本混用。只对自己的服务让卡，4 MiB、0%、compute apps 空、pmon 明确空闲，再核实进程与端口归属。
+6. 验证。ruff、compileall、test_hybrid.py 与 unittest，git diff --check，提交推送仅 loopspec-test，远端独立检出 pull，核对 sglang.__file__、权重、模板及 total_ut_steps=4。GSM8K 和 MATH-500 B=1 Greedy 实题预热后按同卡 AR、Pure DFlash2 v2、修复两方案测量。保留原始 token、计时、停止、批次及接受计数。验收通过后按同输入同卡复用可证实的 AR 或同卡新测，正式数据归档至 /homes/ruoxi07/local/lcs/data_for_paper/<新提交>/，尾批单独结算。
+
+### 1/10 严格根复用和上下文消融
+
+- 旧 5 个 PTY 句柄均已失效。经核实存活的 X5 主连接 cm-loopspec-21d5-X5 新建 PTY 88829（ruoxi，shell 3530722），通过该主连接 -W 转发至 ruoxi07 的 A10 19355、A11 15277、A12 72525、A13 14462，目标 socket ~/.ssh/ls-01a26ffa-gr-A{10..13}，四机来源均为 X5。13:51:05 四机共用 s1-ib:/data_raid5/NFS/home，A10/A11 各 8 卡空闲，A12 八卡在用，A13 0 有应用、其余 9–11 MiB 超限。只读复核后优先使用 A10。
+- 假设与修改范围沿用上面六项。先落回归测试，再改实现。
+
+- 1/10 本地 uv run --offline --no-project --with torch python -m unittest -v test_hybrid 2/2 与 python test_hybrid.py 均退出 0。运行时 ruff F/E9、compileall、git diff --check 退出 0，test_hybrid.py 的完整 ruff --isolated 退出 1（导入顺序、测试循环闭包）。GPU 未运行。A10 在 NFS 通过 git clone 建立专用检出 /homes/ruoxi07/repo/sglang-fg-01a26ffa-gr，origin 已复核，起点 9fb58adc0。沿用 /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python 和 compat，sglang.__file__ 位于专用检出 python/sglang/__init__.py。paper_repair_plan.check_exports() 核验两份 v2 与目标模型退出 0。
+
+### 2/10 测试静态检查与同卡消融
+
+- 六项计划沿用。显式绑定测试变量，整理导入。新增 greedy_trial.py，bench.py 仅允许本次显式 ablation 用 2.6B Pure v2 作对照。两模型各取 GSM8K、MATH-500 首 32 个 B=1 原输入，128 token 上限，预热后一次逐题计数，分别用 AR 原始 top8、独立回放、无审计 AR 对照、Pure v2、开/关浅层上下文。与同输入旧版及 Sampling 只比较接受长度。优先复用原版同卡的 A10 5/6 和 A11 1/7。先验证，后正式派工。
+
+- 2/10 离线验证。ruff --isolated 检查 test_hybrid.py 与 greedy_trial.py 通过，bench.py 及两个运行时文件 F/E9、compileall、git diff --check 均返回 0。test_hybrid.py 独立 CPU oracle 与 2 个新增回归用例通过。unittest test_bench test_paper_repair test_sampling_guard test_hybrid 共 25 项，24 通过、1 项需远端参考环境。greedy_trial.work() 生成 30 个目标组。

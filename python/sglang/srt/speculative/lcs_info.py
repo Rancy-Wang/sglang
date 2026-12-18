@@ -22,7 +22,13 @@ from sglang.srt.model_executor.forward_context import ForwardContext, forward_co
 from sglang.srt.runtime_context import get_parallel
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
-from .lcs_utils import GraphTiming, draw, probabilities, reject_sample, selector_tail, verify_block
+from .lcs_utils import GraphTiming, draw, probabilities, reject_sample, selector_tail, strict_hybrid_head, verify_block
+
+
+def _inject_head_context(hybrid, greedy):
+    # A capture-time ablation. The full-depth committed prefix is unchanged.
+    return not (greedy and hybrid is not None and not hybrid.r32 and hybrid.dflash2
+                and os.environ.get("SGLANG_LCSH_GREEDY_HEAD_CONTEXT") == "0")
 
 
 @dataclass
@@ -665,6 +671,17 @@ class CycleGraph:
         Missing features stay masked; a verified target feature is not a shallow
         draft feature. All reused tokens still undergo full-depth verification.
         """
+        hybrid = self.worker.hybrid
+        if not hybrid.r32 and hybrid.dflash2:
+            # Ouro LCSH refines only at phase 1. The remaining phases append
+            # to the live branch and never populate a second archive.
+            saved = (self.archive_base[:, 0], self.archive_length[:, 0],
+                     self.archive_tokens[:, 0], self.archive_context[:, 0],
+                     self.archive_context_valid[:, 0])
+            live = (self.base, self.spec_len, self.chain, self.chain_context,
+                    self.chain_context_valid)
+            return strict_hybrid_head(count, correction, self.columns, (saved, live),
+                                      _inject_head_context(hybrid, self.greedy))
         desired = count[:, None] + self.columns[None]
         index = desired.clamp(0, self.block_width - 1)
         tokens = self.tokens.gather(1, index)
@@ -833,8 +850,9 @@ class MixedCycleGraph(CycleGraph):
             hybrid = getattr(self.worker, "hybrid", None) is not None
             model.dflash_feature_profile = self.profile if self.timing is not None else None
             prefill_capture = getattr(model, "capture_current_loop", False)
-            model.capture_current_loop = hybrid and self.fixed_phase != 0
             draft_features_only = hybrid and self.fixed_phase in (1, 2)
+            model.capture_current_loop = hybrid and self.fixed_phase != 0 and (
+                not draft_features_only or _inject_head_context(self.worker.hybrid, self.greedy))
             model.dflash_capture_rows = ((self.batch, self.block_width + 1, self.block_width,
                                          self.block_width + 1) if draft_features_only else None)
             try:
@@ -939,7 +957,8 @@ class MixedCycleGraph(CycleGraph):
         with self.profile("model"):
             hidden, logits = self.advance_model(hidden, fb, first)
         hybrid = getattr(self.worker, "hybrid", None)
-        if hybrid is not None and not self.bank.private_kv and self.fixed_phase != 0:
+        if (hybrid is not None and not self.bank.private_kv and self.fixed_phase != 0
+                and _inject_head_context(hybrid, self.greedy)):
             feature_rows = 1 if self.fixed_phase in (1, 2) else self.block_width + 1
             draft_features = [self.model.model.dflash_features[i].view(self.batch, feature_rows, -1)[:, -1]
                               for i in hybrid.layer_ids]
@@ -1129,6 +1148,7 @@ class HybridTailGraph:
         self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
         self.timing = GraphTiming() if os.environ.get("SGLANG_LCS_CYCLE_PROFILE") == "1" else None
         self.hybrid, self.batch, self.greedy = worker.hybrid, batch, greedy
+        self.use_head_context = not self.hybrid.r32 and _inject_head_context(self.hybrid, greedy)
         self.device, self.capture, self.graphs = self.runner.device, capture, []
         self.width = 8 if self.hybrid.dflash2 else worker.block_width
         self.hidden_size = self.hybrid.hidden_size
@@ -1151,6 +1171,9 @@ class HybridTailGraph:
         self.head_k, self.head_v = [torch.empty(
             (batch, self.context_width, heads, dim), device=self.device, dtype=torch.bfloat16)
             for _ in range(2)]
+        if not self.use_head_context and not self.hybrid.r32:
+            self.head_k.zero_()
+            self.head_v.zero_()
         self.output = torch.empty((batch, self.width, self.hybrid.query_heads, dim), device=self.device, dtype=torch.bfloat16)
         if not greedy:
             self.bank.ensure_sampling()
@@ -1175,10 +1198,10 @@ class HybridTailGraph:
             hidden = torch.where((self.columns[None] < head_width[:, None])[:, :, None], hidden, hybrid.mask_embedding)
             hidden = hidden + hybrid.slot_embedding
         hidden = hidden.flatten(0, 1)
-        known_context = self.bank.head_context[self.bank_ids, :self.context_width].flatten(0, 1)
-        known_positions = positions.view(batch, width)[:, :self.context_width].reshape(-1)
         known_mask = torch.zeros((batch, width), device=self.device, dtype=torch.bool)
-        if not hybrid.r32:
+        if self.use_head_context:
+            known_context = self.bank.head_context[self.bank_ids, :self.context_width].flatten(0, 1)
+            known_positions = positions.view(batch, width)[:, :self.context_width].reshape(-1)
             known_mask[:, :self.context_width] = (
                 (self.columns[None, :self.context_width] < (head_width - 1)[:, None])
                 & self.bank.head_context_valid[self.bank_ids, :self.context_width]
@@ -1204,7 +1227,7 @@ class HybridTailGraph:
                 q, k = attn.rotary_emb(positions, q, k)
             self.noise_k.copy_(k.view_as(self.noise_k))
             self.noise_v.copy_(v.view_as(self.noise_v))
-            if not hybrid.r32:
+            if self.use_head_context:
                 with self.profile(f"known_context_kv.{index}"):
                     k, v = hybrid.context_kv(known_context, known_positions, layer)
                 self.head_k.copy_(k.view_as(self.head_k))

@@ -340,6 +340,32 @@ class SharedPagedTailAttention:
         return self.output.flatten(0, 1).flatten(1)
 
 
+def strict_hybrid_head(count, correction, columns, branches, inject_context):
+    """Choose one rooted branch per row, in order of increasing priority.
+
+    A shorter matching branch replaces the *whole* older branch. Its last
+    token has not been processed yet, so it cannot supply a context feature.
+    No verifier suffix or previously published head is a candidate.
+    """
+    width = torch.ones_like(count)
+    tokens = torch.zeros_like(branches[-1][2])
+    context = torch.zeros_like(branches[-1][3])
+    valid = torch.zeros_like(branches[-1][4])
+    for base, length, source, features, feature_valid in branches:
+        match = (length > 0) & (base == count) & (source[:, 0] == correction)
+        width = torch.where(match, length, width)
+        tokens = torch.where(match[:, None], source, tokens)
+        if inject_context:
+            context = torch.where(match[:, None, None], features, context)
+            valid = torch.where(match[:, None], feature_valid, valid)
+    tokens = torch.where(columns[None] < width[:, None], tokens, 0)
+    tokens[:, 0] = correction
+    if inject_context:
+        valid &= columns[None] < width[:, None] - 1
+        context = torch.where(valid[:, :, None], context, 0)
+    return tokens, width, context, valid
+
+
 def selector_tail(model, readout, tokens, head_width, uniforms, temperature, proposals):
     """Walk a DFlash2 lattice conditioned on the realized LCS head.
 
