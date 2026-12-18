@@ -1082,6 +1082,7 @@ class Req(ReqDllmMixin):
         self.context_transfer_plan = None
         self.context_transfer_progress = None
         self.context_window_plan = None
+        self._context_drop_progress = None
         self.context_usage = None
         self.context_cache_published = False
         self.context_prefill_started = False
@@ -1687,6 +1688,15 @@ class Req(ReqDllmMixin):
                 layout=program.layout,
                 source_positions=positions,
             )
+        # A deferred match has no physical ownership. Only equivalent logical
+        # demand may survive a fresh Radix lookup.
+        cached = getattr(self, "_context_drop_progress", None)
+        if cached is not None and (
+            cached.program is not program
+            or cached.key != (matched, recovery.intervals)
+            or self.context_exact_prefix_len != matched
+        ):
+            self._context_drop_progress = None
         self.context_recovery_plan = recovery
         self.context_recovery_source = None
         self.context_gap_prefix = None
@@ -1786,6 +1796,7 @@ class Req(ReqDllmMixin):
             keep &= program.visible_until[:query_end] > query_end
         plan = self.context_state.plan(window, keep, staged=self.context_staged)
         self.context_window_plan = (window, plan)
+        self._context_drop_progress = None
         return plan.extra_page_count
 
     def init_next_round_input(
@@ -2203,6 +2214,7 @@ class Req(ReqDllmMixin):
         # since we are tracking the total number of retractions for each request.
         self.retraction_count += 1
         if self.context_program is not None:
+            self._context_drop_progress = None
             self.context_transfer_plan = None
             self.context_transfer_progress = None
             self.context_decode_reuse = None
@@ -3341,6 +3353,7 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
                 )
             req.context_prefill_started = True
             req.context_window_plan = None
+            req._context_drop_progress = None
             sequences.append(ContextSequence.from_window(window))
             slots.append(step.occurrence_slots)
             sources.append(step.copy_source_slots)

@@ -838,7 +838,9 @@ class PrefillAdder:
             return self._mamba_slot_cost
         return 0
 
-    def _fit_context_admission(self, req: Req, admission: _PrefillAdmission):
+    def _fit_context_admission(
+        self, req: Req, admission: _PrefillAdmission, *, chunk_slot_busy: Optional[bool] = None
+    ):
         """Charge occurrence pages before allocation, keeping query budgets raw.
 
         The usual native shape is tried once. Only memory pressure triggers
@@ -847,7 +849,10 @@ class PrefillAdder:
         """
         if getattr(req, "context_program", None) is None:
             return admission
-        from sglang.srt.context_system.request_storage import prefill_progress_reserve
+        from sglang.srt.context_system.request_storage import (
+            exact_drop_progress,
+            prefill_progress_reserve,
+        )
 
         if not getattr(self, "_context_decode_reserved", False):
             # A long Context prefill must leave enough space for existing
@@ -882,14 +887,52 @@ class PrefillAdder:
             length = req.context_stage_plan[1].next_end(
                 admission.prefix_len, admission.prefix_len + length
             ) - admission.prefix_len
+
+        # Only add_one_req knows the continuation slot and holds the temporary
+        # source lease. Direct callers (including continuations) stay eager.
+        drop = None
+        minimum = None
+        if (
+            chunk_slot_busy is not None
+            and recovery is not None
+            and getattr(req, "_context_admission_receipt", None) is not None
+            and length > 0
+            and not self.is_hybrid_ssm_cache
+            and not self._mamba_slot_cost
+            and not self.kv_shard_granule
+            and self.prefill_delayer_single_pass is None
+            and not req.needs_host_load_back()
+            and get_disagg().disaggregation_mode == "null"
+        ):
+            drop = exact_drop_progress(req)
+        if drop is not None and self.rem_chunk_tokens is not None and length > 1:
+            # Moving one birth into the persistent chunk removes at most one
+            # live future page. The minimum legal chunk is therefore a lower
+            # bound, and also the exact last attempt used for capacity errors.
+            minimum = prefill_progress_reserve(req, admission.prefix_len + 1, drop=drop)
+            if (
+                minimum + self.page_size >= self.rem_total_tokens
+                or 1 + self.page_size > self.cur_rem_tokens
+            ):
+                length = 1
+
         while length > 0:
             truncated = (
                 admission.is_chunked
                 or admission.prefix_len + length < len(req.full_untruncated_fill_ids)
             )
             max_new = 0 if truncated else admission.max_new_tokens
-            extra = req.plan_context_prefill(admission.prefix_len + length)
-            progress = prefill_progress_reserve(req, admission.prefix_len + length)
+            query_end = admission.prefix_len + length
+            if drop is None:
+                extra = req.plan_context_prefill(query_end)
+                progress = prefill_progress_reserve(req, query_end)
+            else:
+                extra = 0
+                progress = (
+                    minimum
+                    if length == 1 and minimum is not None
+                    else prefill_progress_reserve(req, query_end, drop=drop)
+                )
             full = max(length + extra + max_new, progress) + self.page_size
             fits = full < self.rem_total_tokens and (
                 length + extra + self.page_size <= self.cur_rem_tokens
@@ -898,6 +941,17 @@ class PrefillAdder:
                 swa = self.memory_budget.swa_tokens(length, max_new) + extra
                 fits = fits and swa <= self.memory_budget.remaining_swa
             if fits:
+                if drop is not None:
+                    # A blocked shape still has to pass fit before OTHER can
+                    # take precedence over NO_TOKEN. Do not build a dead plan.
+                    if truncated and chunk_slot_busy:
+                        req.context_window_plan = None
+                        return AddReqResult.OTHER
+                    if req.plan_context_prefill(query_end) != 0:
+                        # No allocation or budget debit has occurred. Re-run
+                        # the original search with real ownership accounting.
+                        req.context_window_plan = None
+                        return self._fit_context_admission(req, admission)
                 return _PrefillAdmission(
                     admission.prefix_len, length, max_new, truncated, extra,
                     full - length - extra - max_new - self.page_size,
@@ -1718,6 +1772,12 @@ class PrefillAdder:
         if (verdict := self._check_prefill_tile_budget(tile_tokens)) is not None:
             return verdict
 
+        if recovery is not None:
+            return self._fit_context_admission(
+                req,
+                _PrefillAdmission(prefix_len, extend_len, max_new_tokens, is_chunked),
+                chunk_slot_busy=has_chunked_req or self.new_chunked_req is not None,
+            )
         return self._fit_context_admission(
             req, _PrefillAdmission(prefix_len, extend_len, max_new_tokens, is_chunked)
         )

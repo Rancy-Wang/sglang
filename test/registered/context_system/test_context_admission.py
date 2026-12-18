@@ -311,7 +311,7 @@ def test_native_admission_charges_copies_once(factory, compiler, ignore_eos):
     assert req.extend_range.length == 64
     _, plan = req.context_window_plan
     assert plan.extra_page_count > 0
-    assert adder.cur_rem_token_offset == 64 + 1 + plan.extra_page_count
+    assert adder.memory_budget.current_offset == 64 + 1 + plan.extra_page_count
     assert adder.rem_chunk_tokens == 0
     assert adder.rem_input_tokens == 10000 - 64
 
@@ -332,11 +332,11 @@ def test_continuation_shrinks_before_allocation(factory, compiler):
     # reservation must shrink before allocation rather than discard Drop KV.
     assert 0 < req.extend_range.length < 128
     _, plan = req.context_window_plan
-    assert adder.cur_rem_token_offset == (
+    assert adder.memory_budget.current_offset == (
         req.extend_range.length + plan.extra_page_count + 1
     )
     assert adder.cur_rem_tokens > 0
-    assert adder.rem_total_token_offset > adder.cur_rem_token_offset
+    assert adder.memory_budget.total_offset > adder.memory_budget.current_offset
     factory.mock_token_allocator.alloc.assert_not_called()
 
 
@@ -347,7 +347,7 @@ def test_no_capacity_does_not_publish_a_plan(factory, compiler):
     assert adder.add_chunked_req(req) is req
     assert adder.can_run_list == []
     assert req.context_window_plan is None
-    assert adder.cur_rem_token_offset == 0
+    assert adder.memory_budget.current_offset == 0
 
 
 def test_started_chunk_uses_exact_forward_budget(factory, compiler):
@@ -371,7 +371,7 @@ def test_started_chunk_uses_exact_forward_budget(factory, compiler):
     assert adder.can_run_list == [req]
     assert 0 < req.extend_range.length < 16
     _, plan = req.context_window_plan
-    assert adder.cur_rem_token_offset == req.extend_range.length + plan.extra_page_count + 1
+    assert adder.memory_budget.current_offset == req.extend_range.length + plan.extra_page_count + 1
     factory.mock_token_allocator.alloc.assert_not_called()
 
 
@@ -619,8 +619,8 @@ def test_ordinary_chunk_continuation_skips_context_admission(factory):
     with patch.object(adder, "_fit_context_admission", side_effect=AssertionError("ordinary admission")):
         assert adder.add_chunked_req(req) is req
     assert req.extend_range.length == 8
-    assert adder.rem_total_token_offset == 12
-    assert adder.cur_rem_token_offset == 12
+    assert adder.memory_budget.total_offset == 12
+    assert adder.memory_budget.current_offset == 12
 
 
 def test_ordinary_request_round_and_retract_skip_context_recovery():
@@ -636,3 +636,120 @@ def test_ordinary_request_round_and_retract_skip_context_recovery():
     req.reset_for_retract()
     assert req.is_retracted and req.retraction_count == 1
     assert req.context_state is None and req.context_usage is None
+
+
+def _new_drop_candidate(compiler):
+    from sglang.srt.context_system.planner import ContextProgram
+    from sglang.srt.managers.schedule_batch import Req
+    from sglang.srt.sampling.sampling_params import SamplingParams
+    from test_occurrence_ownership import expiry_for
+
+    tokens = list(range(128))
+    drops = {96: [(0, 80)]}
+    program = ContextProgram(compiler(*args(tokens, drops, [])), expiry_for(128, drops))
+    req = Req("pure-drop", "", array("q", tokens), SamplingParams(max_new_tokens=4),
+              context_program=program.to_wire())
+    req._refresh_fill_ids()
+    req.prepare_context_recovery()
+    return req
+
+
+@pytest.mark.parametrize("busy", ["free", "existing", "new"])
+@pytest.mark.parametrize("available,chunk", [(97, 64), (98, 64), (134, None), (135, None)])
+def test_drop_selection_matches_eager_fit_and_materializes_once(
+    factory, compiler, monkeypatch, available, chunk, busy
+):
+    from unittest.mock import Mock
+    from sglang.srt.context_system import request_storage
+    from sglang.srt.managers.schedule_policy import AddReqResult
+
+    factory.mock_token_allocator.available_size.return_value = available
+    factory.mock_tree_cache.context_leased_page_count.return_value = 0
+
+    def select(eager):
+        adder = factory.create_adder(factory.create_running_batch(), rem_chunk_tokens=chunk)
+        if busy == "new":
+            adder.new_chunked_req = object()
+        req = _new_drop_candidate(compiler)
+        req.plan_context_prefill = Mock(wraps=req.plan_context_prefill)
+        with monkeypatch.context() as patch:
+            if eager:
+                patch.setattr(request_storage, "exact_drop_progress", lambda _: None)
+            result = adder.add_one_req(req, busy == "existing", None)
+        length = req.extend_range.length if adder.can_run_list else 0
+        if not eager:
+            assert req.plan_context_prefill.call_count == int(length > 0)
+            assert (req.context_window_plan is not None) == bool(length)
+            assert req._context_admission_receipt is None
+            if length:
+                assert req.context_window_plan[1].extra_page_count == 0
+                assert req._context_drop_progress is None
+        return (result, length, req.context_admission_error,
+                adder.memory_budget.total_offset, adder.memory_budget.current_offset)
+
+    actual = select(False)
+    assert actual == select(True)
+    if available in (97, 134):
+        assert actual[:2] == (AddReqResult.NO_TOKEN, 0)
+    elif available == 98 and busy != "free":
+        assert actual[:2] == (AddReqResult.OTHER, 0)
+    else:
+        assert actual[1] == (32 if chunk else 128)
+    factory.mock_token_allocator.alloc.assert_not_called()
+
+
+def test_minimum_drop_capacity_error_survives_busy_slot(factory, compiler):
+    from sglang.srt.managers.schedule_policy import AddReqResult
+
+    factory.mock_token_allocator.available_size.return_value = 97
+    factory.mock_token_allocator.size_full = 97
+    factory.mock_tree_cache.context_leased_page_count.return_value = 0
+    req = _new_drop_candidate(compiler)
+    adder = factory.create_adder(factory.create_running_batch(), rem_chunk_tokens=64)
+    assert adder.add_one_req(req, True, None) == AddReqResult.NO_TOKEN
+    assert "needs 97 reserved KV tokens" in req.context_admission_error
+    assert req.context_window_plan is None
+    assert req._context_admission_receipt is None
+
+
+def test_drop_cache_rematch_and_retraction(compiler):
+    import torch
+    from sglang.srt.context_system.request_storage import exact_drop_progress
+
+    req = _new_drop_candidate(compiler)
+    cached = exact_drop_progress(req)
+    req.prepare_context_recovery()
+    assert cached is not None and exact_drop_progress(req) is cached
+    req.prefix_indices = torch.arange(16)
+    req.context_source_positions = req.context_program.layout.positions[:16]
+    req.context_exact_prefix_len = 16
+    req.prepare_context_recovery()
+    assert req._context_drop_progress is None
+    assert exact_drop_progress(req) is not cached
+    req.reset_for_retract()
+    assert req._context_drop_progress is None
+
+
+def test_unexpected_copy_restarts_before_debit(factory, compiler, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from sglang.srt.context_system import request_storage
+
+    # Deliberately misclassify a Reposition program. A real occurrence plan
+    # must disprove zero-copy before any debit or second source lock.
+    req = make_req(compiler)
+    req.prepare_context_recovery()
+    assert request_storage.exact_drop_progress(req) is None
+    provisional = SimpleNamespace(reserve=lambda end, output: end + output)
+    monkeypatch.setattr(request_storage, "exact_drop_progress", lambda _: provisional)
+    req.plan_context_prefill = Mock(wraps=req.plan_context_prefill)
+    factory.mock_token_allocator.available_size.return_value = 4096
+    adder = factory.create_adder(factory.create_running_batch(), rem_chunk_tokens=64)
+    adder.add_one_req(req, False, None)
+    assert adder.can_run_list == [req]
+    assert req.plan_context_prefill.call_count == 2
+    _, plan = req.context_window_plan
+    assert plan.extra_page_count > 0
+    assert adder.memory_budget.current_offset == 64 + 1 + plan.extra_page_count
+    assert factory.mock_tree_cache.inc_lock_ref.call_count == 2

@@ -297,3 +297,68 @@ def test_assistant_prefix_keeps_native_separate_tokenization(context_modules):
     assert result.offsets == [(0, 3), (3, 4), (4, 5)]
     assert result.rendered_text == "[A]xy"
     assert trace.input_ids == [10]
+
+
+def test_owner_runs_preserve_unicode_offsets_and_public_list(context_modules):
+    import re
+
+    _, provenance, _ = context_modules
+    pattern = re.compile(r"\[([BEGH]):(-?\d+)\]")
+    text, runs = provenance._parse_character_owners(
+        "头[B:0]甲[B:-1]a[E:-1][E:0]-[B:1]😀乙[E:1]尾",
+        pattern, message_count=2, add_generation_prompt=True,
+    )
+    assert text == "头甲a-😀乙尾"
+    assert runs.ends == [4, 6, 7]
+    expected = [0] * 4 + [1, 1, 2]
+    offsets = [(0, 0), (0, 4), (3, 6), (4, 5), (4, 5), (6, 7), (0, 0), (1, 7)]
+
+    def tokenizer(value, **kwargs):
+        assert value == text
+        return {"input_ids": range(len(offsets)), "offset_mapping": offsets}
+
+    actual = provenance._token_provenance(tokenizer, text, runs, add_special_tokens=False)
+    dense = provenance._token_provenance(tokenizer, text, expected, add_special_tokens=False)
+    assert actual == dense
+    assert type(actual.char_owners) is list
+    assert actual.char_owners[3:] + [3] == [0, 1, 1, 2, 3]
+    assert actual.cross_owner_tokens == 2
+    assert actual.owners == [0, 0, 0, 1, 1, 2, 2, 0]
+    with pytest.raises(RuntimeError, match="outside traceable"):
+        provenance._parse_character_owners(
+            "not traced", pattern, message_count=2, add_generation_prompt=False,
+        )
+    for value, expected in [
+        ("", []), ("X", [0]), ("[B:0]x[E:0]YZ", [0, 1, 1]),
+        ("[B:0]x[E:0][G:-1]y[H:-1]Z", [0, 1, 1]),
+    ]:
+        _, parsed = provenance._parse_character_owners(
+            value, pattern, message_count=1, add_generation_prompt=True,
+        )
+        assert parsed.expand() == expected
+
+
+def test_disjoint_drop_ranges_match_first_effective_event_oracle(context_modules, monkeypatch):
+    import torch
+
+    _, _, planner = context_modules
+    compiler = planner.TokenEventCompiler
+    rng = random.Random(20261219)
+    epochs = [i // 4 * 2 for i in range(128)]
+    for overlap in (False, True):
+        for _ in range(100):
+            events = {}
+            for start in range(0, 120, 4):
+                event = rng.randint(epochs[start + 3], epochs[-1] + 2)
+                events.setdefault(event, []).append((start, start + rng.randint(1, 4)))
+            if overlap:
+                events.setdefault(epochs[-1] + 4, []).append((0, 120))
+            assert (compiler._disjoint_drop_events(events, epochs) is None) == overlap
+            actual = compiler._build_position_range_drop_plan(events, epochs)
+            with monkeypatch.context() as patch:
+                patch.setattr(compiler, "_disjoint_drop_events", staticmethod(lambda *_: None))
+                expected = compiler._build_position_range_drop_plan(events, epochs)
+            for name in vars(expected):
+                assert torch.equal(getattr(actual, name), getattr(expected, name)), name
+    with pytest.raises(ValueError, match="cannot hide"):
+        compiler._build_position_range_drop_plan({0: [(0, 5)]}, epochs)

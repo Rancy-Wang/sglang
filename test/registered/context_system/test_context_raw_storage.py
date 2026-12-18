@@ -444,3 +444,124 @@ def test_native_pool_lazily_routes_overflow_and_restores_reused_rows(decode):
     pool.write((reused, 0), 77)
     assert storage.request_row(pool, reused)[0] == 77
     pool.free(req)
+
+
+def test_exact_drop_progress_matches_all_candidate_windows(compiler, monkeypatch):
+    """Exercise the unoptimized ownership and reserve code as a numeric oracle."""
+    import random
+    import sys
+    import types
+    from dataclasses import replace
+
+    from test_ir import args
+    from test_occurrence_ownership import expiry_for
+
+    package = types.ModuleType("drop_differential")
+    package.__path__ = [str(ROOT / "python/sglang/srt/context_system")]
+    monkeypatch.setitem(sys.modules, package.__name__, package)
+    from drop_differential import occurrence, recovery, request_storage as capacity
+
+    rng = random.Random(20261219)
+    sparse = 0
+    for case in range(1000):
+        n = rng.randint(4, 32)
+        drops = {}
+        for boundary in sorted(rng.sample(range(1, n + 1), rng.randint(1, min(8, n)))):
+            a = rng.randrange(boundary)
+            drops[boundary] = [(a, rng.randint(a + 1, boundary))]
+        layout = compiler(*args(list(range(n)), drops, []))
+        expiry = expiry_for(n, drops)
+        matched = 0 if case % 4 == 0 else rng.randrange(n)
+        resident = torch.tensor(
+            [rng.random() > 0.35 for _ in range(matched)], dtype=torch.bool
+        )
+        rec = recovery.plan_recovery(resident, expiry, n)
+        sparse += len(rec.intervals) > 1
+        start, limit = rec.intervals[0]
+        slots = torch.arange(matched, dtype=torch.int64) + 1
+        slots[~resident] = -1
+        positions = layout.positions[:matched]
+        req = SimpleNamespace(
+            context_program=SimpleNamespace(layout=layout, visible_until=expiry),
+            context_prefill_started=False, context_state=None, context_staged=False,
+            context_recompute_program=None, context_source_lease=None,
+            context_transfer_progress=None, retracted_stain=False,
+            context_recovery_plan=rec, context_exact_prefix_len=matched,
+            context_recovery_source=(slots, positions, resident, matched)
+            if start < matched else None,
+            context_source_positions=positions[:start], context_resident=resident[:start],
+            prefix_indices=slots[:start], full_untruncated_fill_ids=range(n),
+            output_ids=[], sampling_params=SimpleNamespace(max_new_tokens=rng.randint(1, 64)),
+            _context_drop_progress=None,
+        )
+        demand = capacity.exact_drop_progress(req)
+        assert demand is not None
+        if case == 0:
+            for field, value in (
+                ("context_staged", True), ("context_prefill_started", True),
+                ("context_source_lease", object()), ("context_transfer_progress", object()),
+                ("context_state", object()), ("context_recompute_program", object()),
+                ("retracted_stain", True), ("output_ids", [1]),
+            ):
+                with monkeypatch.context() as patch:
+                    patch.setattr(req, field, value)
+                    assert capacity.exact_drop_progress(req) is None
+            with monkeypatch.context() as patch:
+                patch.setattr(req, "context_program", SimpleNamespace(
+                    layout=replace(layout, cache_policy=2), visible_until=expiry,
+                ))
+                assert capacity.exact_drop_progress(req) is None
+        req.context_recovery_plan = replace(rec)
+        assert capacity.exact_drop_progress(req) is demand
+        state = occurrence.OccurrenceState.from_match(
+            slots[:start], positions[:start], exact_prefix_len=start,
+            resident=resident[:start],
+        )
+        expected, actual = [], []
+        for end in range(start + 1, limit + 1):
+            window = occurrence.compile_occurrence_window(
+                layout, expiry, layout.positions, query_start=start, query_end=end,
+            )
+            plan = state.plan(window, state.prefill_terminal_keep(layout, end, expiry))
+            assert plan.extra_page_count == 0
+            req.context_window_plan = window, plan
+            expected.append(capacity.prefill_progress_reserve(req, end))
+            req.context_window_plan = None
+            actual.append(capacity.prefill_progress_reserve(req, end, drop=demand))
+        assert actual == expected == sorted(expected), (case, drops, rec.intervals)
+
+        # Compare full/guard, selected length and future debit including exact
+        # equality at the strict total and inclusive current capacity limits.
+        output = req.sampling_params.max_new_tokens
+        total = rng.choice(expected) + rng.choice((0, 1, 2))
+        current = rng.randint(1, limit - start + 2)
+
+        def select(values, prune):
+            length = len(values)
+            if prune and (values[0] + 1 >= total or current < 2):
+                length = 1
+            while length:
+                decode = output if start + length == n else 0
+                full = max(length + decode, values[length - 1]) + 1
+                if full < total and length + 1 <= current:
+                    return length, full, full - length - decode - 1
+                length //= 2
+            return 0, full, 0
+
+        assert select(actual, True) == select(expected, False)
+        req.sampling_params.max_new_tokens += 100
+        future_final = sum(
+            int(expiry[i]) >= n
+            for a, b in rec.intervals[1:] for i in range(a, b)
+        )
+        assert demand.reserve(limit, output + 101) == limit - start + future_final + output + 101
+        if matched:
+            req.context_exact_prefix_len -= 1
+            assert capacity.exact_drop_progress(req) is None
+            req.context_exact_prefix_len = matched
+            if start < matched:
+                req.context_recovery_source = (slots, positions + 1, resident, matched)
+            else:
+                req.context_source_positions = positions + 1
+            assert capacity.exact_drop_progress(req) is None
+    assert sparse > 100

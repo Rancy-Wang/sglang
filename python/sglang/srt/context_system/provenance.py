@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from bisect import bisect_right
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -265,13 +266,27 @@ def _render_traced_template(
     return traced, marker_prefix, pattern
 
 
+@dataclass(frozen=True)
+class _OwnerRuns:
+    """Adjacent runs have different owners. Ends are exclusive character offsets."""
+
+    ends: list[int]
+    owners: list[int]
+
+    def expand(self) -> list[int]:
+        result = []
+        for end, owner in zip(self.ends, self.owners, strict=True):
+            result.extend([owner] * (end - len(result)))
+        return result
+
+
 def _parse_character_owners(
     traced_text: str,
     marker_pattern: re.Pattern[str],
     *,
     message_count: int,
     add_generation_prompt: bool,
-) -> tuple[str, list[int]]:
+) -> tuple[str, _OwnerRuns]:
     clean_parts: list[str] = []
     owners: list[int] = []
     active: list[int] = []
@@ -285,8 +300,9 @@ def _parse_character_owners(
 
     for match in marker_pattern.finditer(traced_text):
         chunk = traced_text[cursor : match.start()]
-        clean_parts.append(chunk)
-        owners.extend([active_owner()] * len(chunk))
+        if chunk:
+            clean_parts.append(chunk)
+            owners.append(active_owner())
 
         phase = match.group(1)
         marker_owner = int(match.group(2))
@@ -305,46 +321,43 @@ def _parse_character_owners(
         cursor = match.end()
 
     tail = traced_text[cursor:]
-    clean_parts.append(tail)
-    owners.extend([active_owner()] * len(tail))
+    if tail:
+        clean_parts.append(tail)
+        owners.append(active_owner())
     if active or generation_depth:
         raise RuntimeError("Unbalanced chat-template provenance marker.")
 
     clean_text = "".join(clean_parts)
-    if len(owners) != len(clean_text):
-        raise RuntimeError(
-            "Character ownership length does not match canonical chat text."
-        )
-    if len(owners) == 0:
-        return clean_text, owners
-
-    known = [idx for idx, owner in enumerate(owners) if owner >= 0]
+    known = [i for i, owner in enumerate(owners) if owner >= 0]
     if not known:
-        if message_count > 1:
+        if clean_text and message_count > 1:
             raise RuntimeError(
                 "Chat template emitted multiple messages outside traceable message loops."
             )
-        fallback = message_count if add_generation_prompt and message_count == 0 else 0
-        owners = [fallback] * len(owners)
-        return clean_text, owners
+        previous = message_count if add_generation_prompt and message_count == 0 else 0
+    else:
+        previous = 0 if message_count else owners[known[0]]
+        # The unmarked tail belongs to generation only if no explicit
+        # generation owner was emitted. Interior gaps inherit the left owner.
+        if (
+            add_generation_prompt
+            and message_count not in owners
+            and known[-1] + 1 < len(owners)
+        ):
+            owners[known[-1] + 1] = message_count
 
-    first_known = known[0]
-    first_owner = owners[first_known]
-    leading_owner = 0 if message_count > 0 else first_owner
-    owners[:first_known] = [leading_owner] * first_known
-
-    previous_owner = owners[first_known]
-    for idx in range(first_known + 1, len(owners)):
-        if owners[idx] < 0:
-            owners[idx] = previous_owner
+    ends, resolved = [], []
+    offset = 0
+    for part, owner in zip(clean_parts, owners, strict=True):
+        offset += len(part)
+        if owner >= 0:
+            previous = owner
+        if resolved and resolved[-1] == previous:
+            ends[-1] = offset
         else:
-            previous_owner = owners[idx]
-
-    if add_generation_prompt and message_count not in owners:
-        last_known = known[-1]
-        if last_known + 1 < len(owners):
-            owners[last_known + 1 :] = [message_count] * (len(owners) - last_known - 1)
-    return clean_text, owners
+            ends.append(offset)
+            resolved.append(previous)
+    return clean_text, _OwnerRuns(ends, resolved)
 
 
 def _encode_with_offsets(tokenizer, text, *, add_special_tokens):
@@ -422,11 +435,27 @@ def _token_provenance(tokenizer, canonical_text, char_owners, *, add_special_tok
     owners: list[int] = []
     cross_owner_tokens = 0
     previous_owner = 0
+    runs = char_owners if isinstance(char_owners, _OwnerRuns) else None
+    size = len(canonical_text) if runs is not None else len(char_owners)
+    run = 0
+    monotone = True
     for token_idx, (start, end) in enumerate(offsets):
-        if start < 0 or end < start or end > len(char_owners):
+        if start < 0 or end < start or end > size:
             raise RuntimeError(f"Token {token_idx} has an invalid character offset.")
         if start == end:
             owner = previous_owner
+        elif runs is not None:
+            # Token offsets can repeat, overlap or move backwards (including
+            # byte fallback tokens). Only advance the cursor when safe.
+            if run and start < runs.ends[run - 1]:
+                monotone = False
+            if not monotone:
+                run = bisect_right(runs.ends, start)
+            else:
+                while start >= runs.ends[run]:
+                    run += 1
+            owner = runs.owners[run]
+            cross_owner_tokens += end > runs.ends[run]
         else:
             token_owners = char_owners[start:end]
             if any(owner < 0 for owner in token_owners):
@@ -444,7 +473,8 @@ def _token_provenance(tokenizer, canonical_text, char_owners, *, add_special_tok
         owners=owners,
         offsets=offsets,
         rendered_text=canonical_text,
-        char_owners=char_owners,
+        # Keep the public list contract, including assistant-prefix addition.
+        char_owners=runs.expand() if runs is not None else char_owners,
         cross_owner_tokens=cross_owner_tokens,
     )
 

@@ -58,7 +58,137 @@ def needs_context_source_lease(req):
     )
 
 
-def prefill_progress_reserve(req, query_end):
+class _DropProgress:
+    """Pending query demand for one immutable program and exact source match.
+
+    Between expiration boundaries the live count can only increase. Keep the
+    count immediately before each boundary and at the last query. Neither
+    borrowed slots nor resident gaps contribute a new allocation.
+    """
+
+    def __init__(self, program, key):
+        import numpy as np
+
+        self.program = program
+        self.key = key
+        _, intervals = key
+        self.start, self.limit = intervals[0]
+        n = len(program.visible_until)
+        pending = np.zeros(n, dtype=np.bool_)
+        for a, b in intervals:
+            pending[a:b] = True
+        expiry = program.visible_until.numpy()
+        deaths = np.bincount(np.minimum(expiry[pending], n), minlength=n + 1)
+        self.ends = np.append(np.flatnonzero(deaths[:n]), n)
+        self.live = (pending.cumsum() - deaths[:-1].cumsum())[self.ends - 1]
+        self.peaks = {}
+
+    def reserve(self, end, output):
+        import numpy as np
+
+        if not self.start < end <= self.limit:
+            raise ValueError("Drop admission must stay within the first repair interval")
+        if end == self.ends[-1]:
+            return end - self.start + output
+        if end not in self.peaks:
+            # Every birth in [start, end) persists through this forward. At
+            # stop-1 the live curve already includes those still visible.
+            # Add back only births whose expiry is strictly before stop.
+            expiry = self.program.visible_until.numpy()[self.start:end]
+            bins = self.ends.searchsorted(expiry)
+            expired = np.bincount(bins, minlength=len(self.ends) + 1)
+            charged = self.live.copy()
+            charged[1:] += expired[: len(charged) - 1].cumsum()
+            first = self.ends.searchsorted(end, side="right")
+            if len(self.peaks) >= 32:
+                self.peaks.clear()
+            self.peaks[end] = int(charged[first:].max()), int(charged[-1])
+        peak, last = self.peaks[end]
+        return max(peak, last + output)
+
+
+def exact_drop_progress(req):
+    """Prove zero extra pages for a fresh legacy Drop admission, or fall back."""
+    import numpy as np
+
+    program = req.context_program
+    recovery = req.context_recovery_plan
+    if (
+        recovery is None
+        or req.context_prefill_started
+        or req.context_state is not None
+        or req.context_staged
+        or req.context_recompute_program is not None
+        or req.context_source_lease is not None
+        or req.context_transfer_progress is not None
+        or req.output_ids
+        or req.retracted_stain
+    ):
+        return None
+    layout = program.layout
+    n = len(layout.positions)
+    matched = recovery.matched_length
+    start = recovery.start
+    if (
+        layout.cache_policy
+        or not layout.drop_insert_offsets.numel()
+        or layout.insert_spans.numel()
+        or layout.logical_order.numel()
+        or layout.logical_ranks.numel()
+        or layout.transition_offsets.numel() != 1
+        or int(layout.transition_offsets[0]) != 0
+        or layout.transition_raw_tokens.numel()
+        or layout.transition_old_positions.numel()
+        or layout.transition_new_positions.numel()
+        or layout.effective_repositions.numel()
+        or np.any(layout.birth_stages.numpy())
+        or not torch.equal(layout.positions, layout.birth_positions)
+        or len(req.full_untruncated_fill_ids) != n
+        or n * (1 + layout.drop_insert_offsets.numel()) > np.iinfo(np.int32).max
+        or start != len(req.prefix_indices)
+        or req.context_exact_prefix_len != matched
+    ):
+        return None
+
+    # The prefix on Req may already be truncated to the first hole. Validate
+    # the selected source including future gaps, even on a demand cache hit.
+    source = req.context_recovery_source
+    if source is not None:
+        _, positions, resident, exact = source
+        if exact != matched or positions is None or resident is None:
+            return None
+        # plan_context_prefill reads the truncated view, whereas the future
+        # demand uses the full source. Both must describe the same match.
+        if (
+            req.context_source_positions is None
+            or req.context_resident is None
+            or not torch.equal(req.context_source_positions, positions[:start])
+            or not torch.equal(req.context_resident, resident[:start])
+        ):
+            return None
+    else:
+        if start != matched:
+            return None
+        positions, resident = req.context_source_positions, req.context_resident
+    if positions is not None and not torch.equal(positions, layout.positions[:matched]):
+        return None
+    if resident is not None and (
+        len(resident) != matched
+        or np.any(
+            ~resident.numpy()[:start] & (program.visible_until.numpy()[:start] > start)
+        )
+    ):
+        return None
+    # Equal source positions and an exact match are mandatory above. The
+    # remaining demand depends only on the program and pending raw intervals.
+    key = (matched, recovery.intervals)
+    cached = getattr(req, "_context_drop_progress", None)
+    if cached is None or cached.program is not program or cached.key != key:
+        cached = req._context_drop_progress = _DropProgress(program, key)
+    return cached
+
+
+def prefill_progress_reserve(req, query_end, *, drop=None):
     """Reserve singleton progress through future repair stages and final decode.
 
     Existing owners are already excluded from allocator availability. Future
@@ -81,6 +211,8 @@ def prefill_progress_reserve(req, query_end):
     program = req.context_recompute_program or req.context_program
     n = len(program.layout.positions)
     output = max(0, req.sampling_params.max_new_tokens - len(req.output_ids)) + 1
+    if drop is not None:
+        return drop.reserve(query_end, output)
     window, plan = req.context_window_plan
     start = int(window.segment_query_starts[0])
     kept = plan.terminal_occurrences.numpy()

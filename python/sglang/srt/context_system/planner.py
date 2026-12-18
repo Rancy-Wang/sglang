@@ -138,6 +138,28 @@ class TokenEventCompiler:
                 merged.append((start, end))
         return merged
 
+    @staticmethod
+    def _disjoint_drop_events(event_ranges, query_epoch):
+        """A message's disjoint token runs can be emitted without subtraction."""
+        ordered = sorted(
+            (int(start), int(end), event)
+            for event, ranges in event_ranges.items()
+            for start, end in ranges
+        )
+        previous = 0
+        delta = {}
+        for start, end, event in ordered:
+            # Keep the original validation and first-effective semantics for
+            # overlaps, partial text selection and invalid ranges.
+            if start < previous or end <= start:
+                return None
+            boundary = bisect_right(query_epoch, event)
+            if end > boundary:
+                return None
+            delta.setdefault(boundary, []).append((start, end))
+            previous = end
+        return delta
+
     @classmethod
     def _build_position_range_drop_plan(
         cls,
@@ -146,23 +168,25 @@ class TokenEventCompiler:
     ) -> TokenDropEvents:
         """Compile rule-produced absolute ranges into the generic delta wire."""
 
-        delta_by_pos: dict[int, list[tuple[int, int]]] = {}
-        covered_ranges: list[tuple[int, int]] = []
-        for event_n in sorted(event_ranges):
-            canonical = cls._canonicalize_position_ranges(event_ranges[event_n])
-            newly_effective = cls._subtract_position_ranges(canonical, covered_ranges)
-            covered_ranges = cls._canonicalize_position_ranges(
-                covered_ranges + canonical
-            )
-            if not newly_effective:
-                continue
-            insertion_pos = bisect_right(query_epoch, event_n)
-            if any(end > insertion_pos for _, end in newly_effective):
-                raise ValueError(
-                    "A Drop event cannot hide a token before that token has been computed: "
-                    f"event={event_n}, insertion_pos={insertion_pos}, ranges={newly_effective}"
+        delta_by_pos = cls._disjoint_drop_events(event_ranges, query_epoch)
+        if delta_by_pos is None:
+            delta_by_pos = {}
+            covered_ranges: list[tuple[int, int]] = []
+            for event_n in sorted(event_ranges):
+                canonical = cls._canonicalize_position_ranges(event_ranges[event_n])
+                newly_effective = cls._subtract_position_ranges(canonical, covered_ranges)
+                covered_ranges = cls._canonicalize_position_ranges(
+                    covered_ranges + canonical
                 )
-            delta_by_pos.setdefault(insertion_pos, []).extend(newly_effective)
+                if not newly_effective:
+                    continue
+                insertion_pos = bisect_right(query_epoch, event_n)
+                if any(end > insertion_pos for _, end in newly_effective):
+                    raise ValueError(
+                        "A Drop event cannot hide a token before that token has been computed: "
+                        f"event={event_n}, insertion_pos={insertion_pos}, ranges={newly_effective}"
+                    )
+                delta_by_pos.setdefault(insertion_pos, []).extend(newly_effective)
 
         event_positions: list[int] = []
         range_offsets: list[int] = [0]
