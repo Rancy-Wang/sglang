@@ -35,8 +35,9 @@ class DropEvictionCandidates:
     The tree updates a candidate only when its locks, children, residency or
     recency change. Reclaim never scans the tree or reads device page indices.
     ``kind=0`` denotes an ordinary leaf and ``kind=1`` a proven Drop edge,
-    including a Drop edge that has become a leaf. ``kind=2`` is a B historical
-    edge: still reclaimable, but competes with ordinary leaves by priority.
+    including a Drop edge that has become a leaf. ``kind=2`` covers B historical
+    edges and optionally short internal legacy Drop edges. Both remain
+    reclaimable and compete with ordinary leaves by priority.
     """
 
     def __init__(self):

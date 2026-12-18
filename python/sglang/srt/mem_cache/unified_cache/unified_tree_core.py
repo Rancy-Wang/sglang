@@ -438,6 +438,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
     ):
         self.page_size = params.page_size
         self.is_eagle = params.is_eagle and ComponentType.MAMBA not in components
+        self.drop_aware_priority_min_tokens = (
+            params.drop_aware_priority_min_tokens
+            if self.page_size == 1 and tuple(components) == (ComponentType.FULL,)
+            else 0
+        )
         self.enable_hicache = False
         self.is_host_memory_buffer_only = False
         self.enable_storage = False
@@ -817,6 +822,17 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             # Do not discard a hot B edge ahead of every cold ordinary leaf.
             context = node.key.context
             kind = 2 if context is not None and context.cache_policy == 2 else 1
+            # Change only the heap, never eligibility or the Full-page ledger.
+            # Leaves retain Drop priority. Splits reclassify both fragments.
+            if (
+                self.drop_aware_priority_min_tokens
+                and node.children
+                and node.full_page_count < self.drop_aware_priority_min_tokens
+                and context is not None
+                and context.cache_policy == 0
+                and not context.has_insert
+            ):
+                kind = 2
         elif node in self.evictable_device_leaves:
             kind = 0
         full = self.components_by_type[BASE_COMPONENT_TYPE]

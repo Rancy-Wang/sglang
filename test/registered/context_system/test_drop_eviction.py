@@ -627,3 +627,84 @@ def test_shared_req_recovery_publication_and_pressure(
         assert_allocator(cache, allocator, 0)
     finally:
         reset_context()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="native SRT runtime")
+@pytest.mark.parametrize("threshold", [0, 512])
+def test_priority_threshold_cli_round_trip(threshold):
+    import argparse
+
+    from sglang.srt.runtime_context import get_memory, publish, reset_context
+    from sglang.srt.server_args import ServerArgs
+
+    parser = argparse.ArgumentParser()
+    ServerArgs.add_cli_args(parser)
+    argv = ["--model-path", "dummy", "--device", "cpu", "--page-size", "1"]
+    if threshold:
+        argv += ["--drop-aware-priority-min-tokens", str(threshold)]
+    parsed = ServerArgs.from_cli_args(parser.parse_args(argv))
+    reset_context()
+    try:
+        publish(parsed, role="scheduler")
+        assert get_memory().drop_aware_priority_min_tokens == threshold
+    finally:
+        reset_context()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="native SRT runtime")
+@pytest.mark.parametrize("threshold,width,split,kind", [
+    (0, 511, False, 1), (512, 511, False, 2), (512, 512, False, 1),
+    (512, 513, False, 1), (512, 513, True, 2),
+])
+def test_internal_priority_preserves_readers_and_final_reclaim(
+    compiler, threshold, width, split, kind
+):
+    from sglang.srt.mem_cache.allocator.token import TokenToKVPoolAllocator
+    from sglang.srt.mem_cache.base_prefix_cache import EvictParams, InsertParams, MatchPrefixParams
+    from sglang.srt.mem_cache.cache_init_params import CacheInitParams
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+    from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
+    from sglang.srt.mem_cache.unified_radix_cache import UnifiedRadixCache
+
+    n, cold = width + 4, 16
+    allocator = TokenToKVPoolAllocator(
+        size=n + cold, dtype=torch.bfloat16, device="cpu", kvcache=None, need_sort=False
+    )
+    cache = UnifiedRadixCache(CacheInitParams(
+        disable=False, req_to_token_pool=None, token_to_kv_pool_allocator=allocator,
+        tree_components=(ComponentType.FULL,), page_size=1,
+        drop_aware_priority_min_tokens=threshold,
+    ))
+    leaf = RadixKey(array("q", range(2000, 2000 + cold)))
+    cache.insert(InsertParams(key=leaf, value=allocator.alloc(cold)))
+    layout = compiler(*args(list(range(n)), {width + 2: [(1, width + 1)]}, []))
+    key = RadixKey.from_context(layout)
+    slots = allocator.alloc(n)
+    cache.insert(InsertParams(key=key, value=slots))
+    hit = cache.match_prefix(MatchPrefixParams(key=key, need_context_metadata=True))
+    lease = cache.inc_lock_ref(hit.last_device_node)
+    reader = cache.inc_lock_ref(hit.last_device_node)
+    cache.configure_context_drop_lock(hit.last_device_node, lease, layout.keep_mask)
+    assert lease.context_skip_ranges == ((1, width + 1),)
+    candidates = cache.tree_core.context_eviction_candidates
+    assert all(k == 0 for k, _ in candidates.entries.values())
+    assert cache.full_evictable_size() == cold
+    cache.dec_lock_ref(hit.last_device_node, reader.to_dec_params())
+    if split:
+        cache.match_prefix(MatchPrefixParams(key=key[:512], need_context_metadata=True))
+    actual = [k for k, _ in candidates.entries.values() if k]
+    assert actual == [kind] * (2 if split else 1)
+    assert cache.full_evictable_size() == cold + width
+    cache.evict(EvictParams(num_tokens=1))
+    assert allocator.available_size() == (cold if kind == 2 else width)
+    # With the ordinary leaf gone, a demoted edge must still be reclaimable.
+    cache.evict(EvictParams(num_tokens=n + cold))
+    remaining = cache.match_prefix(MatchPrefixParams(key=key, need_context_metadata=True))
+    assert torch.equal(remaining.context_resident, layout.keep_mask)
+    assert torch.equal(remaining.device_indices[layout.keep_mask], slots[layout.keep_mask])
+    assert allocator.available_size() == cold + width
+    cache.dec_lock_ref(hit.last_device_node, lease.to_dec_params())
+    cache.evict(EvictParams(num_tokens=n + cold))
+    assert allocator.available_size() == n + cold
+    assert len(allocator.get_all_free_pages().unique()) == n + cold
+    cache.tree_core.sanity_check([], [])

@@ -74,6 +74,16 @@ class Memory(msgspec.Struct):
         "Context requests. Drop-aware eviction is enabled by default and "
         "retains path references. Ordinary requests keep native eviction.",
     ] = False
+    drop_aware_priority_min_tokens: A[
+        int,
+        Arg(
+            help=(
+                "Experimental minimum length for internal legacy Drop edges to receive "
+                "Drop-first priority (page_size=1, Full only). Shorter edges remain "
+                "reclaimable by normal priority. Zero preserves Drop-first eviction."
+            ),
+        ),
+    ] = 0
     enable_page_major_kv_layout: A[
         bool,
         "Enable the page-major KV layout: lay out the Mamba state and full/SWA "
