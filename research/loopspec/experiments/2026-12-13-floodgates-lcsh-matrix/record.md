@@ -6156,3 +6156,21 @@ A10 3 号卡 `GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c` 已完成 15 个整批�
 - A11 执行 greedy_paper.py export $R、A12 执行 greedy_report.py --final --audit 均退出 0，核查 47,360 条请求。日志 $B/verify-qXJ8CbwJ.log。另以只读方式重新逐 token 比较所有正式 AR 与 LCSH 输出，38 份差异列表均与独立复算一致，退出 0。23,680 对中有 8,091 个首差 / 2,529,374 可比位置，1 处停止变化，见 8/10 诊断。正式输出不作逐 token 完全一致声明。
 - 三份正式 CSV 从 37 行增至 38 行，所有原行逐字段不变。完整表按 group、cohort、host、uuid、输入及历史哈希逐行校验 AR 配对并复算 token、吞吐和倍率。greedy-lcsh-01ff94f44.csv SHA256 `5e4cd57c13041ce7bde1ca43b5f5604acd8af4bcbec774f240aaa0ac41860bb7`，ar-pairs.csv `7a50ab36908c89304bcd6f2e37611a382970b3aa1d491f89a34ec05f5c39ad19`，comparison.csv `da143d5d249cfbea9d439d0333843d4be1d67e0e7ea56cafa9ecafc2ce59c402`。NFS 报告使用 $B/reports/<报告提交>/SHA256SUMS 与 current 链接，控制器导出的 CSV 在 $B 根目录。
 - 各模型 15 个整批等权，独立尾批不参与。1.4B 平均接受长度 3.954 → 4.697，同卡相对 AR 几何平均倍率 2.741× → 3.333×。2.6B 为 4.452 → 4.984，3.401× → 3.882×。严格限于新旧同设备同历史，1.4B 的 11/11 组及 2.6B 的 7/7 组吞吐都提升。2.6B MT-Bench 旧版以及两模型 MT-Bench Sampling 的第二轮历史不同，逐组差值留空。2.6B Pure v2 只有消融数据。完成本次重测，停止修改。
+
+## 2026-12-18 Ouro-2.6B-Thinking Pure DFlash2 v2 主表双模式补测
+
+- 新任务 pure26-onpolicy100k，起点 loopspec-test e6e422b5495e87d2e47e6c6087950acfa9ff1b2b，python/sglang 与 01ff94f446d5f662a377be691387ce3404c4b409 相同。上一任务双 Ouro Greedy LCSH 已结算。本次单独计轮，不晋升正式分支。
+- 上次连接的五个 PTY 与 master 均已失效。北京时间 23:08 从本机 X5 别名重建保活 master，~/.ssh/cm-loopspec-21d5-X5，PID 25985，X5 PTY 64578，ruoxi，shell 3886337。复用同一 X5 经 -W 跳转到 ruoxi07，A10 PTY 37980、A11 71860、A12 81556、A13 6174，目标 socket ~/.ssh/ls-01a26ffa-pure-A{10..13}，四机均核实登录来源为 X5。A10 0–7 和 A11 0、4–7 通过 4 MiB、0%、compute apps 空和 pmon 明确空闲的初检。A11 1–3 和 A12 全卡有其他任务，A13 有进程或 9–11 MiB 超限。各机均见 s1-ib:/data_raid5/NFS/home。
+- 原始根 $PAPER=/homes/ruoxi07/local/lcs/data_for_paper，实验 $ROOT=/homes/ruoxi07/experiments/loopspec/2026-12-13-floodgates-lcsh-matrix。$PY=/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python。四机首次只读检出 /homes/ruoxi07/repo/sglang-fg-01a26ffa-gr-report 均为 e6e422b54。A10 paper_ouro26.verify_export(targets=True) 返回 0，/homes/ruoxi07/models/Ouro-2.6B-Thinking-DFlash2-onpolicy100k 核实 global_step=4689，SHA256 a93330778835c7962924a322a62b5f57e3a8fc0d513c5d31e4f027b9a2ca5a6c，目标、模板文件及 manifest 匹配。
+
+### 修改前计划与 1/10
+
+1. 目的。补齐两种解码模式的 Pure DFlash2 v2。原实现 DFlash2DraftModel 复用 DFLASH worker，e6e422b54 的命令解析没有 DFLASH2 名称，bench 仅开放过 2.6B Pure v2 的 Greedy 消融。
+2. 步骤。通过原生 SGLang 插件仅为该实验增加受限的 DFLASH2 参数别名。逐请求复核旧 AR，优先使用刚结算的 Greedy 和 paired-20261217 的 Sampling 分母。双模式短组通过后按 UUID 顺序接续。原卡持续被占用则在 A10 > A11 > A12 > A13 的新空卡同卡重测整组 AR 与 Pure，不合并跨设备数据。
+3. 范围。只在本实验目录更新 bench.py 和公用配对辅助、新建 pure_cli、pure_paper.py、证据核验与汇总脚本及其测试。保留 python/sglang、旧版任务、历史归档与正式分支。只用实际带 --speculative-algorithm DFLASH2 的 sglang.launch_server 和 /generate 流式服务，另记解析后的 DFLASH 及 DFlash2DraftModel。
+4. 验收。2.6B Greedy 与 Sampling 各 15 个整批与 4 个单独 B=4 尾批。四圈 target，自带模板，BF16 optimized，显存比例 0.88。Greedy 0 / top_k=1，Sampling 1.0 / top_p=0.7。每段 SHA、UUID、输入和 MT 二轮历史、停止、计数与时间可追溯。比较旧 Pure v1、Greedy 01ff94f44 或 Sampling 38ef3afe0 LCSH v2 以及 Floodgates fixed/cost，仅各自同卡 AR 计算倍率。
+5. 风险。插件作用域、旧 v1 或 LCSH 误入、混合分母、二轮输入偏移、GPU 临时竞争。检查启动命令、实际服务信息、完整权重哈希、四项判空、锁和服务独占，遇外部作业只让出自己的服务。重试保留痕迹。
+6. 验证。ruff、compileall、unittest 与 git diff --check。只向 loopspec-test 推送并在新检出 pull，校验解释器与包路径。先检查真实短组，再运行 38 段。复算请求 ID、token、耗时、接受长度及倍率，逐 token 审计 Greedy 首差与停止，检查 Sampling 请求完整性。结果写 $PAPER/<新提交>/，Git 仅收轻量汇总及报告。
+
+- 1/10 A10 通过 Git 从只读起点建立独立检出 /homes/ruoxi07/repo/sglang-fg-01a26ffa-pure，origin 已核对，起点 e6e422b54。新增按旧卡优先、原 GPU 外部占用连续 120 秒后才考虑新卡的派工。已绑定且仍运行的分组占用原卡时，同卡排队不抢跑。预先采用原卡 AIME25 Greedy B=1、HumanEval Sampling B=4 两组作为首批，核验通过后计入正式表，不额外重跑。
+- 1/10 本地 git diff --check、ruff format/check、compileall 和 unittest test_pure_paper test_greedy_paper test_greedy_report test_paper_repair test_sampling_guard test_bench test_hybrid 均返回 0。39 项中 38 通过、1 项需远端参考环境。

@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ouro-pure-alias"
+version = "1.0.0"
+
+[project.entry-points."sglang.srt.plugins"]
+ouro_pure = "ouro_pure_alias:register"
+
+[tool.setuptools]
+py-modules = ["ouro_pure_alias"]

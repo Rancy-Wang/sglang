@@ -214,7 +214,12 @@ def prior_ar(name, part, sub, job, cases):
 def run_method(root, binding, sub, part, job, cases, tag):
     out = sub / tag
     method = tag.removesuffix("-v2")
-    path, sha = draft(job["model"], tag)
+    pure = tag == "dflash2-v2"
+    if pure:
+        require(job.get("pure26") and job["model"] == OURO26, "invalid pure campaign")
+        from paper_ouro26 import DRAFT as path, V2_WEIGHT as sha
+    else:
+        path, sha = draft(job["model"], tag)
     stamp = dict(job, draft_sha256=sha)
     uuid = job["uuid"]
     idx = binding["index"]
@@ -241,6 +246,7 @@ def run_method(root, binding, sub, part, job, cases, tag):
                 guard=guard,
                 paired_draft=path,
                 paired_index=idx,
+                pure_v2=pure,
             ) as run,
         ):
             launch = read(out / "launch.json")
@@ -257,9 +263,14 @@ def run_method(root, binding, sub, part, job, cases, tag):
                     cap,
                     size,
                     paired_draft=path,
+                    pure_v2=pure,
                 ),
                 "service mismatch",
             )
+            if pure:
+                from pure_evidence import pure_service
+
+                pure_service(out, job)
             run([r["input_ids"] for r in cases[0]["rows"]], 32, set())
 
             def safe_run(*args):
@@ -274,7 +285,7 @@ def run_method(root, binding, sub, part, job, cases, tag):
     row = dict(
         model=job["model"],
         dataset=job["datasets"][0],
-        mode="greedy",
+        mode="sampling" if job["sampling"] else "greedy",
         requested_batch=job["requested_batch"],
         batch=job["batch"],
         cohort=part,
@@ -305,11 +316,11 @@ def run_method(root, binding, sub, part, job, cases, tag):
     return row
 
 
-def compare(sub, ar):
+def compare(sub, ar, tag=V2):
     events = []
     comparable = stops = 0
     for _, f in report.files(sub):
-        a, b = read(ar / f), read(sub / V2 / f)
+        a, b = read(ar / f), read(sub / tag / f)
         for i, (x, y) in enumerate(zip(a["output_ids"], b["output_ids"], strict=True)):
             same_stop = (
                 len(x) == len(y) and a["stop_reasons"][i] == b["stop_reasons"][i]
@@ -329,7 +340,7 @@ def compare(sub, ar):
                     "row": i,
                     "pos": j,
                     "ar": x[j : j + 1],
-                    "lcsh": y[j : j + 1],
+                    ("lcsh" if tag == V2 else tag): y[j : j + 1],
                     "same_stop": same_stop,
                 }
             )

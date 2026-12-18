@@ -220,15 +220,21 @@ def service_command(
     v2=False,
     paired_draft=None,
     greedy_ablation=False,
+    pure_v2=False,
 ):
     draft = Path.home() / "models" / (model + "-DFlash2")
+    if pure_v2 and (
+        model != MODELS[0] or method != "dflash2" or paired_draft is None
+        or greedy_ablation or v2
+    ):
+        raise ValueError("Expected a paired Ouro-2.6B Pure DFlash2 v2 launch")
     if paired_draft is not None:
         if (
             v2
             or paired_draft != draft.with_name(draft.name + "-onpolicy100k")
             or model not in MODELS[:2]
             or method not in ("dflash2", "lcsh-dflash2")
-            or (model == MODELS[0] and method != "lcsh-dflash2" and not greedy_ablation)
+            or (model == MODELS[0] and method != "lcsh-dflash2" and not (greedy_ablation or pure_v2))
         ):
             raise ValueError("Invalid paired on-policy draft")
         draft = paired_draft
@@ -365,7 +371,7 @@ def service_command(
     if method == "dflash2":
         cmd += [
             "--speculative-algorithm",
-            "DFLASH",
+            "DFLASH2" if pure_v2 else "DFLASH",
             "--speculative-draft-model-path",
             str(draft),
             "--speculative-dflash-block-size",
@@ -450,6 +456,7 @@ def server(
     guard=None,
     paired_draft=None,
     paired_index=None,
+    pure_v2=False,
 ):
     if (sampling_v2 or profile_sampling) and (
         not job["sampling"] or method not in ("lcs", "lcsh-dflash2")
@@ -471,6 +478,7 @@ def server(
         v2="draft_sha256" in job or sampling_v2,
         paired_draft=paired_draft,
         greedy_ablation=job["stage"] == "greedy-ablation" and not job["sampling"],
+        pure_v2=pure_v2,
     )
     if "draft_sha256" in job:
         from paper_ouro26 import check_command
@@ -480,6 +488,15 @@ def server(
     path = directory / f"server-{time.time_ns()}.log"
     audit = method == "ar" and not job["sampling"] and job["stage"] != "main"
     env = dict(os.environ)
+    if pure_v2:
+        from prompts import ROOT
+
+        plugin = ROOT / "pure-cli" / job["env"]["sha"]
+        source = Path(__file__).parent / "pure_cli" / "ouro_pure_alias.py"
+        if (plugin / source.name).read_bytes() != source.read_bytes():
+            raise ValueError("DFLASH2 alias package mismatch")
+        env["PYTHONPATH"] = str(plugin) + os.pathsep + env["PYTHONPATH"]
+        env["SGLANG_PLUGINS"] = "ouro_pure"
     env.pop("SGLANG_LOOPSPEC_AR_AUDIT", None)
     env.pop("SGLANG_LOOPSPEC_NUCLEUS_AUDIT", None)
     if profile_sampling or job["stage"] == "sampling-retest":
@@ -578,6 +595,8 @@ def server(
                         time.sleep(0.02)
                         text += logs.read()
                 measured = http_metrics(rows, job["batch"], method, stats, stops)
+                if job.get("pure26"):
+                    measured["sampling_params"] = opts
                 if nucleus and stops:
                     source = {
                         "ar": "ar-reconstructed",
