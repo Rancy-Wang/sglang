@@ -40,6 +40,8 @@ def check_files(folder):
     meta = read(folder / "complete.json")
     assert meta["model_file_sha256"] == sha(folder / "model.pt")
     assert meta["canonical_sha256"] == hashes(folder / "canonical")
+    assert meta["profiles"] == hashes(folder / "profiles")
+    assert len(meta["profiles"]) == meta["recipe"]["world_size"]
     assert len(meta["ranks_sha256"]) == meta["recipe"]["world_size"]
     for rank, digest in enumerate(meta["ranks_sha256"]):
         assert sha(folder / f"rank{rank}.pt") == digest
@@ -68,6 +70,18 @@ def compare(a, b):
             assert x == y
 
     ma, mb = map(check_files, (a, b))
+    for rank in range(ma["recipe"]["world_size"]):
+
+        def batches(root):
+            return (root / f"batches-{rank}.jsonl").read_text().splitlines()
+
+        assert (
+            batches(a.parent) == batches(b.parent)[2 * ma["recipe"]["accumulation"] :]
+        )
+    print(
+        "Post-resume sample IDs, input IDs, masks and raw target features match",
+        flush=True,
+    )
     for field in (
         "step",
         "consumed_samples",

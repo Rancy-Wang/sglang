@@ -114,12 +114,18 @@ def test_reject_partial_and_corrupt(tmp_path):
 
     with pytest.raises(ValueError):
         validate_completion({"smoke": True}, {}, {}, {})
-    for name in ("model.pt", "rank0.pt", "canonical/model.safetensors"):
+    for name in (
+        "model.pt",
+        "rank0.pt",
+        "canonical/model.safetensors",
+        "profiles/rank0.pkl",
+    ):
         f = tmp_path / name
         f.parent.mkdir(exist_ok=True)
         f.write_bytes(b"x")
     meta = dict(
         recipe=dict(world_size=1),
+        profiles=hashes(tmp_path / "profiles"),
         model_file_sha256=sha(tmp_path / "model.pt"),
         ranks_sha256=[sha(tmp_path / "rank0.pt")],
         canonical_sha256=hashes(tmp_path / "canonical"),

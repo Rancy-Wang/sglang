@@ -59,3 +59,21 @@
 - 固定 49aa7be50 的 data2 退出 0。先完整扫描 1420909 行，六分片联接。预留 200000 个训练候选、3072 个验证候选，均为未生成的提示词，$R/prompts/pools/reserved.json SHA-256 447346e255fb6c2d7d269393a039c4e648be64826941232ebe9ab1135140fbb5。模板 offsets 与 assistant_masks 测试通过。Epoch 1 缓存 $R/datasets/epoch1/manifest.json SHA-256 68a6d2f2b1b069d05026126f2df472771d306f449124ff309872e5b9230e1834。训练 869630 行、506733521 tokens、最长 8192；验证 1218 行、1013577 tokens、最长 4073。二者 mask 冲突均 0。GBS 64 为 13588 步，尾批 62。另执行正式前的独立用户关联组与文件摘要审计。
 - 本地 python -m pytest -q -p no:cacheprovider test_pipeline.py --tb=short 退出 0（6 passed，2.21s），涵盖两种数据规模的分片尾批、缓存拒绝损坏、采样质量、成对重采样与首差、导出拒绝损坏、W&B 同步合并事件。ruff check --no-cache --select F,E9 *.py、bash -n env.sh 退出 0。
 - 后续顺序为 gate_train.py、formal.py 1、export_dory.py、generate_onpolicy.py、build_onpolicy_cache.py、formal.py 2、export_dory.py、eval_compare.py。正式评测锁定 smoke7 加 AR 历史第二轮（256 tokens）、suite48（512 tokens）和 B=1/2/4/8/16 各 8 批（256 tokens）。主指标为 suite48 sampling 的整批 decode 吞吐比，输入配对，10000 次 bootstrap、种子 20261219。accept length 为去首 token 后输出数 / 活跃行验证轮数，accept rate 为接受的草稿数 / 提议数。
+
+- 0873eb54c453ca2f58dc7bb4457ce7d2465648fb 已推送并在独立 CPU 检出 pull --ff-only origin loopspec-test，退出 0。dory2-01a28e82-audit3 运行 python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short，A11 CPU 6 passed（4.33s），随后 formal.audit(1) 退出 0。文件完整、验证用户及关联组与训练交集均为 0。七个评测源按 1319/500/30/164/500/6511/160 个文本检查（MT-Bench 两轮）。dory2-01a28e82-plan3 运行 eval_compare.plan(tokenizer()) 退出 0，190 个批次加两次共用 AR 历史的 MT 第二轮；第一轮最长 prompt 366，单批最大含生成预算 6033。日志 $R/logs/{audit3,plan3}.log。service3 的 Graph/eager 均退出 0，各 312 个验证周期，无外部进程冲突。
+
+### 3/10 · 门禁 1 至 3 通过
+
+- dory2-01a28e82-target3 退出 0。$R/service3/report.json 中 diffs 为空，原生 LoopSpec 与 LCS 各 2/2，独立进程均退出 0。AR、DFLASH graph、eager 的 9 个自然输入在逐 token 和停止位置上分别一致，另各验证 3 个强制接受用例和 2 个采样用例。$R/service3/{graph,eager}/cycles.jsonl 分别包含 312 个周期、块位置、槽位、前缀、bonus、接受与提交数。采样时检查 q 归一化及 dense buffer 清零，greedy 不使用 q。
+- $R/service3/sampling/evidence.json。Triton 验证 16384 次真实前缀（位置 1033，p 最大概率 0.38740042），未训练草稿在该位置的 q 与 p 无重叠，理论/实测接受率 0/0，最终分布与残差的最大概率差均为 0.00660208。合成分布 16384 次接受率 0.30017090，理论 0.30000001，残差最大差 0.00368653。131072 词表 BF16 含并列的 K=32 测试、FlashInfer、Triton 与 3 次 replay 通过。2 × 7 × 32 × 32 的 walk 24.23 µs，top‑k + walk Graph replay 85.94 µs（200 次均值）。
+- dory2-01a28e82-fixture3 的 gate_train.cache 退出 0。14:26 UTC A10 仍有 8 个外部进程，A11 初查未见 retriever，八卡无计算进程，主机可用 1792 GiB，swap 使用 7 GiB，NFS 可用 5.3 TiB，/dev/shm 850 GiB。14:27:31 UTC 独立 GPU 检出 pull --ff-only origin loopspec-test 至 0873eb54c，退出 0。dory2-01a28e82-traincheck3 在各卡 preflight、lease 及 PID 监控下执行 CUDA_VISIBLE_DEVICES= python -u gate_train.py $R/gate2 $R/service3 $R/gate4-3 --gpus 0 1 2 3 4 5 6 7。日志 $R/logs/traincheck3.log 和 $R/gate4-3/*/torchrun.log。未启用正式训练。
+
+### 3/10 · Gate 4 拒绝
+
+- 正式训练未启动。$R/gate4-3/{first,resume,continuous} 的 torchrun 均退出 0。每卡驻留 TP1 原生 target，8 份 capture-provenance 验证通过。8192 长度、micro_bs 2、chunk 256，整卡采样最高 32731 MiB，训练进程 reserved 峰值 18341691392 bytes。step 2 消费 128 条，权重 9e9d1f55c22f522d010e360ea5b41862cb2007791c46ecae10602365d1852f78 在恢复时核验成功。两路均到绝对 8 步、512 条。
+- gate_train.py:78 在比较完整训练权重时退出 1。恢复的 step 8 权重 ed2b8dd33b96e4f3ad19c6837aa80944f34b0d85a32176ebdcd9c381a66e6a32，连续路径 698b276db4a211ddb0c48e14f603c92c33456cda4605a1abd69d6f99a9caaed0。两路前两步指标完全相同，恢复后首次 loss 为 26.9744510651，对照为 26.9753360748。只读 CPU torch.load 检查 rank0..7 后确认所有调度器与 CPU、CUDA RNG 相同，主权重不等，详见 logs/diff43.log。
+- 对照 $R/inductor/a11 中的 FlexAttention 编译记录，首次任务先处理 8192，随后 640 走动态 KV（IS_DIVISIBLE=False）；恢复从 640 开始，4736 的 KV 专门化为静态（IS_DIVISIBLE=True）。这是路径差异，因果关系待复验。
+
+## 候选 4/10 · 修改前
+
+只调整实验脚本的恢复行为与诊断。为训练进程启用 PyTorch 2.14 本地编译形状记录，按运行和 rank 隔离，检查点保存并在恢复前按 SHA 复原。独立启动的连续 8 步和 weights-only 仍从空记录开始。加入 smoke 输入及 features 摘要以排除数据游标或捕获漂移。保持 8192、GBS、两步后恢复、逐元素和整段指标相等要求，复跑 Gate 4。SGLang、SpecForge 核心、权重和采样推理均保持不变。

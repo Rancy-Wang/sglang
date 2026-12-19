@@ -8,6 +8,7 @@ import json
 import math
 import os
 import random
+import shutil
 import signal
 import socket
 import subprocess
@@ -76,6 +77,30 @@ def state_hash(state):
         h.update(str((tuple(t.shape), t.dtype)).encode())
         h.update(t.reshape(-1).view(torch.uint8).numpy().tobytes())
     return h.hexdigest()
+
+
+def shape_profile(torch, args, rank):
+    """A cold resume must not specialize a previously dynamic FlexAttention.
+
+    PyTorch 2.14 writes the job's local PGO file after successful compiles.
+    Give each launch a fresh key and restore only the selected checkpoint.
+    """
+    from torch._dynamo import pgo
+
+    torch.compiler.config.job_id = (
+        "dory-" + hashlib.sha256(str(args.output.resolve()).encode()).hexdigest()[:24]
+    )
+    path = Path(pgo.code_state_path(pgo.get_cache_key()))
+    assert not path.exists()
+    if args.resume:
+        source = args.resume / "profiles" / f"rank{rank}.pkl"
+        assert (
+            sha(source) == read(args.resume / "complete.json")["profiles"][source.name]
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, path)
+        assert pgo.get_code_state(), "Missing dynamic shape profile"
+    return path
 
 
 def main(stage=2):
@@ -176,6 +201,7 @@ def main(stage=2):
     torch.cuda.set_device(local)
     dist.init_process_group("nccl", timeout=timedelta(minutes=5))
     rank, world = dist.get_rank(), dist.get_world_size()
+    profile = shape_profile(torch, a, rank)
     hosts = [None] * world
     dist.all_gather_object(hosts, socket.gethostname().split(".")[0])
     capture_gpu = visible[local]
@@ -458,6 +484,12 @@ def main(stage=2):
             batch = collate(rows)
             batch["hidden_states"] = capture(batch)
             ids = [str(i) for i in batch.pop("sample_ids")]
+            if a.stop_after and dataset is train:
+                digest = hashlib.sha256()
+                for tensor in batch.values():
+                    digest.update(tensor.contiguous().view(torch.uint8).numpy())
+                with (a.output / f"batches-{rank}.jsonl").open("a") as f:
+                    print(json.dumps([ids, digest.hexdigest()]), file=f)
             return TrainBatch(ids, "dflash", batch)
 
         def checkpoint():
@@ -465,8 +497,10 @@ def main(stage=2):
             destination = a.output / f"step-{step:07d}"
             if rank == 0:
                 destination.mkdir(exist_ok=False)
+                (destination / "profiles").mkdir()
             dist.barrier()
             destination.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(profile, destination / "profiles" / f"rank{rank}.pkl")
             tmp = destination / f"rank{rank}.pt.partial"
             torch.save({"optimizer": state["optimizer"], "rng": state["rng"]}, tmp)
             tmp.rename(destination / f"rank{rank}.pt")
@@ -493,6 +527,7 @@ def main(stage=2):
                     epoch_cursor=step // steps_per_epoch,
                     step_in_epoch=step % steps_per_epoch,
                     canonical_sha256=hashes(destination / "canonical"),
+                    profiles=hashes(destination / "profiles"),
                     ranks_sha256=rank_shas,
                     model_file_sha256=sha(destination / "model.pt"),
                     weight_tensor_sha256=digest,
