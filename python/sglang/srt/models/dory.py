@@ -33,6 +33,15 @@ def unit(x):
     return (y * torch.rsqrt((y * y).sum(-1, keepdim=True) + 1e-6)).to(x.dtype)
 
 
+def projection_rows(x):
+    # Small decode cohorts otherwise switch between matrix-vector and
+    # matrix-matrix accumulation across AR, speculative lanes and verification.
+    # Only pad GEMM input rows. No extra positions reach RoPE or paged KV.
+    if 0 < len(x) < 16:
+        return F.pad(x, (0, 0, 0, 16 - len(x)))
+    return x
+
+
 class DoryAttention(nn.Module):
     def __init__(self, c, kind, slots, prefix):
         super().__init__()
@@ -70,8 +79,9 @@ class DoryAttention(nn.Module):
             layer.dory_window = window
 
     def forward(self, x, positions, groups):
-        q, k, v = self.qkv_proj(x)[0].split(self.sizes, -1)
-        gate = self.g_proj(x)[0]
+        rows = projection_rows(x)
+        q, k, v = self.qkv_proj(rows)[0][: len(x)].split(self.sizes, -1)
+        gate = self.g_proj(rows)[0][: len(x)]
         q, k = self.rope(positions, q, k)
         # Q and K are strided slices of the packed projection. Split only
         # their last dimension, preserving the original token stride.
@@ -96,7 +106,7 @@ class DoryAttention(nn.Module):
         a = parts[0] if len(parts) == 1 else torch.cat(parts)
         gain = (self.s_gate.float() * self.g_gain).square()
         y = (a.float() * torch.sigmoid(gate.float() * gain)).to(x.dtype)
-        return self.o_proj(unit(y))[0]
+        return self.o_proj(projection_rows(unit(y)))[0][: len(y)]
 
 
 class DoryMLP(nn.Module):
@@ -114,11 +124,11 @@ class DoryMLP(nn.Module):
         self.gain = h**0.5
 
     def forward(self, x):
-        gate, up = self.gate_up_proj(x)[0].chunk(2, -1)
+        gate, up = self.gate_up_proj(projection_rows(x))[0][: len(x)].chunk(2, -1)
         gate = (gate.float() * (self.suv_gate.float() * self.gain)).to(x.dtype)
         up = (up.float() * (self.suv_up.float() * self.gain)).to(x.dtype)
         h = (F.silu(gate.float()) * up.float()).to(x.dtype)
-        return self.down_proj(unit(h))[0]
+        return self.down_proj(projection_rows(unit(h)))[0][: len(h)]
 
 
 class DoryLayer(nn.Module):
@@ -151,7 +161,9 @@ class DoryLogitsProcessor(LogitsProcessor):
         self.std = config.initializer_range
 
     def _compute_lm_head(self, hidden_states, lm_head, embedding_bias=None):
-        logits = super()._compute_lm_head(hidden_states, lm_head, embedding_bias)
+        logits = super()._compute_lm_head(
+            projection_rows(hidden_states), lm_head, embedding_bias
+        )[: len(hidden_states)]
         return logits.float() * (lm_head.logit_scale.float() / self.std)
 
 

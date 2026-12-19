@@ -6,12 +6,13 @@ import time
 from pathlib import Path
 
 from devices import command, inventory, lease, preflight
-from prompts import MODELS, STOPS, render, tokenizer
-from sampling_guard import protect
 from serve import METHODS, bench, save
 
 
 def main(index, model):
+    from prompts import MODELS, STOPS, render, tokenizer
+    from sampling_guard import protect
+
     if model not in (MODELS[0], MODELS[2], MODELS[3]):
         raise ValueError(model)
     repo = command("git", "rev-parse", "HEAD")
@@ -26,6 +27,8 @@ def main(index, model):
     job = {"model": model, "stage": "main", "batch": 1, "sampling": False, "uuid": uuid}
     answers = {}
     for method in METHODS:
+        if answers:
+            time.sleep(3)
         folder = base / method
         folder.mkdir()
         observed = preflight(folder, index, bench.paired_port(index))

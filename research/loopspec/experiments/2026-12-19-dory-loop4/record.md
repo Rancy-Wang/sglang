@@ -75,3 +75,15 @@ A11-0 Greedy、A11-1 Sampling 共两套 phase2.py 均在 AR 通过后 LoopSpec �
 4. 标准。前述全部门槛和已有三模型 AR / LoopSpec / LCS 同卡小样本冒烟。
 5. 风险。窗口 scratch 上界、图内地址、低精度分歧和外部占用。所有冒烟使用 guard 保护，保留错误证据。
 6. 验证。延用离线、GPU 和 HTTP 套件，A11 上对各架构用 regression.py 单卡 8 token 测试，执行显式 unittest 发现和基线对照。
+
+4/10 实机。861bb3134f04f105e650c5799f88d5074322f41c，离线 lint/compileall/diff、5/5 单测、push/pull 退出 0。A10 全忙。A11-2 kernel 退出 0。CPU 第一次 unittest 缺 sampling_handoff 相对导入退出 1，补 PYTHONPATH=$REPO/python:$REPO/$O 同命令连同 top_p 与 sampling law 退出 0。A11-1 Sampling 退出 0，三种方法 504 步/方法，AR、LoopSpec、LCS 单样本 PIT p=0.5025、0.3779、0.7920。A11-0 Greedy 退出 1，长 1425 单行第 3 token AR=1395、两方法=25747，完全相同输入混批时 AR 和两方法均为 25747。B=16 LCS 在行 11、12 零基位置 23、15 首差，重复批复现。五档图可用，不能以图成功替代严格一致性。详见 $ROOT/861bb3134f04f105e650c5799f88d5074322f41c/phase2/{greedy,sampling}/*/audit.json。旧三模型 AR 输出正常，服务刚退出后 GPU 采样 util 仍为 100%，切换方法时安全拒绝，3 个回归进程退出 1，未认作通过。NFS tmp 在指标服务退出后报目录非空，迁移临时 IPC 至主机独立临时目录。
+A13 对七套数据按旧主表 source 与 Dory 原模板只读分词。GSM8K、MATH-500、AIME25、HumanEval、MBPP、BBH、MT-Bench 各 1319/500/30/164/500/6511/80 条，首轮最长 204/834/818/407/63/585/390 tokens，SGLang tokenizer 对直接读取 tokenizer.json 全 9104 条首轮零差异（样本总数以各行相加为准）。
+
+### 5/10 Phase 2
+
+1. 目的。消除不同并行行数对相同 Dory 输入的 Greedy 分歧。现象同时出现在 AR 自身，先验证普通 BF16 线性层的行数选择。
+2. 步骤。仅在 Dory 小行数投影和读出上补齐最小 tensor-core 矩阵行数并立即切回，不补 token、不写虚拟 KV，保持原生 BF16 dispatch。GPU 比较各投影尺寸的单行与宽批差异。
+3. 范围。models/dory.py 和本任务 gpu_checks.py、regression.py、phase2.py。保留既有模型、全图、高速路径、采样验证和输入。
+4. 标准。复跑全部 AR 验收、相同 Greedy 和 Sampling 检查，严格零首差和停止一致，三种旧架构同卡 smoke 通过。
+5. 风险。不同宽度仍可能触发其他 GEMM 选择，额外访存成本。记录实际偏差和吞吐，不针对特定题目改值。服务退出后等待统计窗口刷新并重新四项判空，绝不放松准入。
+6. 验证。与前四轮相同，PYTHONPATH=$REPO/python:$REPO/$O 用于旧回归，A11 0/1 分别同卡 Greedy/Sampling，2 号 kernel，其他空卡验证 AR 与回归，按空闲状态交叉进行。

@@ -20,6 +20,29 @@ class Kernel(unittest.TestCase):
         self.map = torch.arange(4 * 2200, device="cuda").view(4, -1)
         self.depth = torch.tensor([1, 3], device="cuda")
 
+    def test_projection_shapes(self):
+        from sglang.srt.models.dory import projection_rows
+
+        for n, k in (
+            (6144, 2560),
+            (4096, 2560),
+            (2560, 4096),
+            (14336, 2560),
+            (2560, 7168),
+            (131072, 2560),
+        ):
+            w = torch.randn(n, k, device="cuda", dtype=torch.bfloat16)
+            x = torch.randn(80, k, device="cuda", dtype=torch.bfloat16)
+            ref = torch.nn.functional.linear(x[:16], w)[0]
+            report = {}
+            for m in (1, 2, 4, 5, 8, 10, 16, 20, 32, 40, 64, 80):
+                raw = torch.nn.functional.linear(x[:m], w)[0]
+                projected = torch.nn.functional.linear(projection_rows(x[:m]), w)[0]
+                report[m] = (int((raw != ref).sum()), int((projected != ref).sum()))
+                if m <= 16:
+                    torch.testing.assert_close(projected, ref, rtol=0, atol=0)
+            print("projection", n, k, report, flush=True)
+
     def test_gqa_window(self):
         for h, kh, d in ((16, 4, 256), (8, 8, 64)):
 

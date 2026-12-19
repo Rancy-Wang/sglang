@@ -56,7 +56,7 @@ def audit_sampling(folder, method, runs):
 
     from scipy.stats import kstest
 
-    rng = random.Random(719)
+    rng = random.Random(719 + METHODS.index(method))
     path = folder / "trace.jsonl"
     events = [json.loads(line) for line in path.read_text().splitlines()]
     samples = []
@@ -238,6 +238,9 @@ def main():
             if path.exists():
                 path.rename(folder / (method + "-failed-" + str(time.time_ns())))
             exercise(path, idx, method, sampling, expected, cases)
+            # The last utilization sample can still include our retiring GPU
+            # context. Keep all four checks in force on the next admission.
+            time.sleep(3)
         compare(folder, sampling, cases)
     save(folder / "passed.json", {"device": device, "revision": revision})
     print("PASS", args.suite, flush=True)
