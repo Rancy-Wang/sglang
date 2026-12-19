@@ -374,9 +374,15 @@ class DoryPagedTailAttention(NativePagedTailAttention):
 class SharedPagedTailAttention:
     """Tensor Core MQ attention for dec0 current-depth R32 private slots."""
 
-    def __init__(self, batch, rows, heads, kv_heads, dim, max_length, device, splits=8):
-        if heads % kv_heads or rows not in (1, 9) or dim not in (64, 96):
+    def __init__(self, batch, rows, heads, kv_heads, dim, max_length, device, splits=8,
+                 *, positions=None, spec_loops=4):
+        if kv_heads <= 0 or heads % kv_heads or rows not in (1, 5, 9) or dim not in (64, 96, 256):
             raise ValueError("Unsupported shared-prefix R32 layout")
+        self.positions = positions
+        self.spec_loops = spec_loops
+        self.tile = {}
+        if dim == 256:
+            self.tile = dict(group=heads // kv_heads, bn=32, warps=4, stages=2)
         self.batch, self.rows, self.heads = batch, rows, heads
         self.kv_heads, self.dim = kv_heads, dim
         self.partial = torch.empty((batch, heads, splits, rows, dim), device=device, dtype=torch.float32)
@@ -397,7 +403,8 @@ class SharedPagedTailAttention:
                            value.view(-1, self.kv_heads, self.dim))
         private_mq_attention(query.view(self.batch, self.rows, self.heads, self.dim),
             pool.get_key_buffer(layer.layer_id), pool.get_value_buffer(layer.layer_id),
-            *self.inputs, self.partial, self.lse, self.output)
+            *self.inputs, self.partial, self.lse, self.output, self.spec_loops,
+            positions=self.positions, window=getattr(layer, "dory_window", 0), **self.tile)
         return self.output.flatten(0, 1).flatten(1)
 
 

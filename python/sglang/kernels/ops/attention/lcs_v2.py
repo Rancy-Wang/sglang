@@ -468,7 +468,7 @@ def paged_mq_bf16(
 
 @triton.jit
 def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
-                      Partial, LSE,
+                      Partial, LSE, Positions,
                       R: tl.constexpr, H: tl.constexpr, KH: tl.constexpr,
                       D: tl.constexpr, BD: tl.constexpr, S: tl.constexpr,
                       WIDTH: tl.constexpr, MAP_S: tl.constexpr,
@@ -477,30 +477,44 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
                       TAIL_B: tl.constexpr, MASK_B: tl.constexpr, MASK_R: tl.constexpr,
                       T: tl.constexpr, KN: tl.constexpr, KS: tl.constexpr,
                       SCALE: tl.constexpr, SPEC_LOOPS: tl.constexpr = 4,
-                      BN: tl.constexpr = 64):
-    """One prefix scan shared by up to nine queries; private tails stay causal."""
-    b, h, split = tl.program_id(0).to(tl.int64), tl.program_id(1), tl.program_id(2)
-    r, d, n = tl.arange(0, 16), tl.arange(0, BD), tl.arange(0, BN)
+                      BN: tl.constexpr = 64, WINDOW: tl.constexpr = 0,
+                      GROUP: tl.constexpr = 1, BR: tl.constexpr = 16):
+    """One scan per Q head or KV group, with causal private slots on split zero."""
+    b, tile, split = tl.program_id(0).to(tl.int64), tl.program_id(1), tl.program_id(2)
+    lane, d, n = tl.arange(0, BR), tl.arange(0, BD), tl.arange(0, BN)
+    r = lane // GROUP
+    h = tile * GROUP + lane % GROUP
+    kv_head = tile // ((H // KH) // GROUP)
     owner = tl.load(Owners + b).to(tl.int64)
     length = tl.where(owner != 0, tl.load(Lengths + b), 0)
     depth = tl.load(Depths + b * DEPTH_B).to(tl.int64) if MAP_S else 0
-    q = tl.load(Q + b * QB + r[:, None] * QR + h * QH + d[None, :],
+    q = tl.load(Q + b * QB + r[:, None] * QR + h[:, None] * QH + d[None, :],
                 (r[:, None] < R) & (d[None, :] < D), 0)
-    chunk = tl.cdiv(tl.cdiv(length, S), BN) * BN
-    start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
-    maximum = tl.full((16,), -float("inf"), tl.float32)
-    denominator = tl.zeros((16,), tl.float32)
-    acc = tl.zeros((16, BD), tl.float32)
+    if WINDOW:
+        # Compact tail counts cannot recover positions after a skipped slot.
+        query_pos = tl.load(Positions + b * R + r, r < R, 0)
+        left = tl.maximum(query_pos + 1 - WINDOW, 0)
+        first = tl.min(tl.where(r < R, tl.minimum(left, length), length), 0)
+    else:
+        first = 0
+    chunk = tl.cdiv(tl.cdiv(length - first, S), BN) * BN
+    start = first + split * chunk
+    end = tl.minimum(start + chunk, length)
+    maximum = tl.full((BR,), -float("inf"), tl.float32)
+    denominator = tl.zeros((BR,), tl.float32)
+    acc = tl.zeros((BR, BD), tl.float32)
     for offset in range(start, end, BN):
         pos = offset + n
         valid = (pos < end) & (owner != 0)
         logical = tl.load(Table + owner * WIDTH + pos, valid, 0).to(tl.int64)
         physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
-        k = tl.load(K + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+        k = tl.load(K + physical[:, None] * KN + kv_head * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
-        v = tl.load(V + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+        v = tl.load(V + physical[:, None] * KN + kv_head * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
         allowed = valid[None, :] & (r[:, None] < R)
+        if WINDOW:
+            allowed = allowed & (pos[None, :] >= left[:, None])
         score = tl.dot(q, tl.trans(k)).to(tl.float32) * SCALE
         score = tl.where(allowed, score, -float("inf"))
         new_maximum = tl.maximum(maximum, tl.max(score, 1))
@@ -514,17 +528,20 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
     # Only split zero contributes this one block, including empty prefixes.
     if split == 0:
         valid = (n < T) & (owner != 0)
+        causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + n[None, :],
+                         (r[:, None] < R) & (n[None, :] < T), 0)
+        allowed = valid[None, :] & causal & (r[:, None] < R)
+        if D == 256:
+            # Unpublished private storage can contain non-finite stale bytes.
+            valid = valid & (tl.max(allowed.to(tl.int32), 0) != 0)
         logical = tl.load(Tail + b * TAIL_B + n, valid, 0).to(tl.int64)
         # Verify tail slots [0, T//2) live at target depth; spec tail slots [T//2, T) wrap over step 0..SPEC_LOOPS-1.
         slot_depth = tl.where(n < (T // 2), depth, depth % SPEC_LOOPS) if MAP_S else 0
         physical = tl.load(Map + slot_depth * MAP_S + logical, valid, 0).to(tl.int64)
-        k = tl.load(K + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+        k = tl.load(K + physical[:, None] * KN + kv_head * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
-        v = tl.load(V + physical[:, None] * KN + (h // (H // KH)) * KS + d[None, :],
+        v = tl.load(V + physical[:, None] * KN + kv_head * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
-        causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + n[None, :],
-                         (r[:, None] < R) & (n[None, :] < T), 0)
-        allowed = valid[None, :] & causal & (r[:, None] < R)
         score = tl.dot(q, tl.trans(k)).to(tl.float32) * SCALE
         score = tl.where(allowed, score, -float("inf"))
         new_maximum = tl.maximum(maximum, tl.max(score, 1))
@@ -560,16 +577,25 @@ def _private_mq_merge(Partial, LSE, Output, R: tl.constexpr, H: tl.constexpr,
 
 def private_mq_attention(q, k, v, table, owners, depth_map, depths, lengths,
                          tail_slots, tail_mask, partial, lse, output,
-                         spec_loops=4):
+                         spec_loops=4, *, positions=None, window=0,
+                         group=1, bn=64, warps=4, stages=3):
     batch, rows, heads, dim = q.shape
     splits = partial.shape[2]
-    _private_mq_split[(batch, heads, splits)](
+    if window and (positions is None or positions.numel() != batch * rows
+                   or not positions.is_contiguous()):
+        raise ValueError("Windowed shared attention needs one position per query")
+    if group < 1 or heads % (k.shape[1] * group):
+        raise ValueError("Query tile cannot cross KV heads")
+    br = max(16, triton.next_power_of_2(rows * group))
+    compiled = _private_mq_split[(batch, heads // group, splits)](
         q, k, v, table, owners, depth_map, depths, lengths, tail_slots, tail_mask,
-        partial, lse, rows, heads, k.shape[1], dim, triton.next_power_of_2(dim), splits,
+        partial, lse, positions, rows, heads, k.shape[1], dim, triton.next_power_of_2(dim), splits,
         table.shape[1], depth_map.stride(0) if depth_map.shape[0] > 1 else 0,
         q.stride(0), q.stride(1), q.stride(2), depths.stride(0), depths.stride(1), tail_slots.stride(0),
         tail_mask.stride(0), tail_mask.stride(1), tail_slots.shape[1],
-        k.stride(0), k.stride(1), dim ** -.5, spec_loops, num_warps=4)
+        k.stride(0), k.stride(1), dim ** -.5, spec_loops, bn, window, group, br,
+        num_warps=warps, num_stages=stages)
     _private_mq_merge[(batch, heads, rows)](
         partial, lse, output, rows, heads, dim, triton.next_power_of_2(dim),
         splits, triton.next_power_of_2(splits), num_warps=4)
+    return compiled

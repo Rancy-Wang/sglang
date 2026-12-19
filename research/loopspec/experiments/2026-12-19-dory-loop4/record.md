@@ -294,3 +294,16 @@ A13 于北京时间 2026-12-19 17:50:04 启动 `$PY -u $D/paper.py prepare`，�
 17:53:49 的 [matrix-status.csv](matrix-status.csv) SHA256 c9b40e7fab04ecf73027f0894f9324aa5673b2eb65352470dee0f91ed252e5fb。控制器按进度文件计每组 29 批，原始文件与该计数有数批时差。三张卡均复查本机进程，端口 18005/18006/18007，服务配置四圈 per_loop、常规模式，无审计采集。首 10 个正式批的每个输入、请求、选卡、版本、输出、停止、计时与原始文件哈希均通过 paper_jobs.check 及额外同卡核对，按 report.reduce_rows 聚合，见 [初始明细](initial-ar-c277b2cf1.csv)。manifest.json 文件字节 SHA256 a2d659faaeb95834f712856158bada0593c133fbbb441086a11d528f4910c8b3，前文 37758491… 指排序规范化后的对象摘要。
 
 控制器第 18 次心跳索引，0 重试、0 让卡、3 方法分段运行、6 已绑待前序、105 待领取，结算 0/114。主表仍在运行。服务检出保持 c277b2cf1，轻量报告单独推送到 loopspec-test，不在活跃工作树上拉取报告提交。
+
+## 2026-12-19 第 14–18 轮授权
+
+同一任务追加五轮，总上限 18。起点 3efefc7d6，已用 13 轮。原会话 socket 已拒绝连接，恢复保活 X5 ruoxi 68120（shell 290147），同一 X5 ControlMaster 经 -W 转至 A11 ruoxi07 61180（4061662）和 A13 ruoxi07 57097（2309202）。路径 ~/.ssh/ls-01a26ffa-d14-{X5,A11,A13}。按指令只在 A11 验收、A13 正式。19:12 初查 A11 8 卡可用。A13 控制器 1904645 心跳 455，无失败，5–7 运行旧表，1–4 有外部进程，0 永久排除。两机共用 NFS。A11 在 $NEW=/homes/ruoxi07/repo/sglang-01a26ffa-dory-mq 验证，$OLD=/homes/ruoxi07/repo/sglang-01a26ffa-dory 留在 c277b2cf1，验收前不切换。
+
+### 14/18 六项计划
+
+1. 目的。将现有 LCS 共享前缀核扩展到 Dory，减少独立查询对 KV 前缀的重复访问，维持所有原始语义和高性能模式。
+2. 步骤。逐查询 positions 定位左界，从最小左界分片并精确掩码；核内按循环数寻址验证与草稿平面，Dory 默认走共享路径，保留 Q1 调试回退。实测每 Q 头和每 KV 头四个 Q 头共享读取的 BN、warps、stages、splits 与 spill。
+3. 范围。python/sglang/kernels/ops/attention/lcs_v2.py 的 private_mq，srt/speculative/lcs_utils.py 的 SharedPagedTailAttention，lcs_info.py 的 R32CycleGraph，以及本目录测量、验证、调度门禁和切换工具。LCSH、其他模型与原始权重均不改。
+4. 标准。D=256，16:4，1/5 行，窗口 0/1024 对照独立 SDPA（含 1024 内外、逐行不同、跳槽、四深度、拒绝回滚）；旧 64/96 九行四圈核及 Huginn/Raven HTTP 无回归。Full Decode 图、Greedy 沿用 13 轮口径、Sampling 两类 KS p≥0.001。A11 同卡旧版对比要求 15 点整批吞吐与 GPU 验证耗时总体改善，逐点公开波动。
+5. 风险。防止混读未提交槽、全空分片 NaN、GQA 错行、D=256 寄存器溢出、舍入误差和计时干扰。先在隔离检出验证。仅可按 UID、PID、argv、进程树、服务记录核实旧测量任务后让出设备，严禁干扰其他作业。
+6. 验证。ruff、compileall、CPU 单测、git diff --check，本地 loopspec-test 提交推送，A11 独立 pull 并核验 SHA、导入与四项准入。执行 GPU 核测试与 CUDA Events 微测、regression.py、devices.py、phase2.py、必要时 greedy_witness.py。A/B 用 31/834/1425 token、B=1/2/4/8/16，同 GPU UUID 同 prompt 比较服务流式吞吐与单独 profile 时间。通过后才在 A13 释放旧组、核验回落，快进后重新 prepare/control，1–7 号按 ≤32 MiB、0%、无应用且 pmon 空闲准入，保留让卡，三方法 30 组 38 分段，独立 $PAPER/<SHA>/dory/。

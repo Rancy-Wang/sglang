@@ -1032,14 +1032,16 @@ class R32CycleGraph(MixedCycleGraph):
             raise ValueError("R32 LCS current-depth policy requires decoupled_layers=0")
         attention_type = SharedPagedTailAttention if shared else NativePagedTailAttention
         dory = self.model.config.model_type == "dory"
-        if dory:
+        if dory and not shared:
             from .lcs_utils import DoryPagedTailAttention
             attention_type = DoryPagedTailAttention
         self.role_attention = {rows: attention_type(
             batch, rows, self.model.config.num_attention_heads,
             self.pool.head_num, self.dim, self.table.shape[1], self.device,
             splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
-            **(dict(positions=self.forward_batches[rows].positions,
+            **(dict(positions=self.forward_batches[rows].positions if dory else None,
+                    spec_loops=worker.policy.loops_per_stage) if shared else
+               dict(positions=self.forward_batches[rows].positions,
                     window=self.model.config.sliding_window) if dory else {}),
         ) for rows in (1, self.block_width + 1)}
         self.native_attention = self.role_attention[self.block_width + 1]
