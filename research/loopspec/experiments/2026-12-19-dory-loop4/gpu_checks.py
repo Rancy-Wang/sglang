@@ -21,7 +21,23 @@ class Kernel(unittest.TestCase):
         self.depth = torch.tensor([1, 3], device="cuda")
 
     def test_projection_shapes(self):
-        from sglang.srt.models.dory import projection_rows
+        from sglang.srt.models.dory import projection_precision, projection_rows
+
+        backend = torch.backends.cuda.matmul
+
+        def flags():
+            return (
+                backend.allow_bf16_reduced_precision_reduction,
+                getattr(
+                    backend, "allow_bf16_reduced_precision_reduction_split_k", False
+                ),
+            )
+
+        initial = flags()
+        with self.assertRaisesRegex(ValueError, "restore"), projection_precision():
+            self.assertEqual(flags(), (False, False))
+            raise ValueError("restore")
+        self.assertEqual(flags(), initial)
 
         for n, k in (
             (6144, 2560),
@@ -32,12 +48,18 @@ class Kernel(unittest.TestCase):
             (131072, 2560),
         ):
             w = torch.randn(n, k, device="cuda", dtype=torch.bfloat16)
-            x = torch.randn(80, k, device="cuda", dtype=torch.bfloat16)
-            ref = torch.nn.functional.linear(x[:16], w)[0]
+            x = torch.randn(1487, k, device="cuda", dtype=torch.bfloat16)
+            with projection_precision():
+                ref = torch.nn.functional.linear(x[:16], w)[0]
             report = {}
-            for m in (1, 2, 4, 5, 8, 10, 16, 20, 32, 40, 64, 80):
+            sizes = (1, 2, 4, 5, 8, 10, 16, 20, 31, 32, 40, 64, 80)
+            if n < 131072:
+                sizes += (465, 1487)
+            for m in sizes:
                 raw = torch.nn.functional.linear(x[:m], w)[0]
-                projected = torch.nn.functional.linear(projection_rows(x[:m]), w)[0]
+                with projection_precision():
+                    projected = torch.nn.functional.linear(projection_rows(x[:m]), w)[0]
+                self.assertEqual(flags(), initial)
                 report[m] = (int((raw != ref).sum()), int((projected != ref).sum()))
                 if m <= 16:
                     torch.testing.assert_close(projected, ref, rtol=0, atol=0)

@@ -5,7 +5,7 @@ Numerical conventions follow vllm-project/vllm#60149.
 """
 
 import logging
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 
 import torch
 import torch.nn.functional as F
@@ -31,6 +31,24 @@ from torch import nn
 def unit(x):
     y = x.float()
     return (y * torch.rsqrt((y * y).sum(-1, keepdim=True) + 1e-6)).to(x.dtype)
+
+
+@contextmanager
+def projection_precision():
+    # Verification and AR multiply identical rows at different batch widths.
+    # Avoid rounding split-K partial sums to BF16. Keep native BF16 GEMMs
+    # and scope the settings to this worker's Dory forward/capture.
+    backend = torch.backends.cuda.matmul
+    flag = backend.allow_bf16_reduced_precision_reduction
+    split = getattr(backend, "allow_bf16_reduced_precision_reduction_split_k", None)
+    previous = flag if split is None else (flag, split)
+    try:
+        backend.allow_bf16_reduced_precision_reduction = (
+            False if split is None else (False, False)
+        )
+        yield
+    finally:
+        backend.allow_bf16_reduced_precision_reduction = previous
 
 
 def projection_rows(x):
@@ -160,6 +178,7 @@ class DoryLogitsProcessor(LogitsProcessor):
         super().__init__(config)
         self.std = config.initializer_range
 
+    @projection_precision()
     def _compute_lm_head(self, hidden_states, lm_head, embedding_bias=None):
         logits = super()._compute_lm_head(
             projection_rows(hidden_states), lm_head, embedding_bias
@@ -182,6 +201,7 @@ class DoryBackbone(nn.Module):
             for i, slots in enumerate(mapping)
         )
 
+    @projection_precision()
     def section(self, first, last, x, positions, groups):
         for i in range(first, last):
             x = self.layers[i](x, positions, groups)

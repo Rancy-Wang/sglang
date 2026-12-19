@@ -87,3 +87,14 @@ A13 对七套数据按旧主表 source 与 Dory 原模板只读分词。GSM8K、
 4. 标准。复跑全部 AR 验收、相同 Greedy 和 Sampling 检查，严格零首差和停止一致，三种旧架构同卡 smoke 通过。
 5. 风险。不同宽度仍可能触发其他 GEMM 选择，额外访存成本。记录实际偏差和吞吐，不针对特定题目改值。服务退出后等待统计窗口刷新并重新四项判空，绝不放松准入。
 6. 验证。与前四轮相同，PYTHONPATH=$REPO/python:$REPO/$O 用于旧回归，A11 0/1 分别同卡 Greedy/Sampling，2 号 kernel，其他空卡验证 AR 与回归，按空闲状态交叉进行。
+
+5/10 实机。f1f249dd8a3cabaafca655b4de6dcd85fb9c0e8d，离线和远端 CPU 5/5、push/pull 退出 0。A11 AR 8/8 退出 0，48/48 Greedy，最大误差 0.878027 和 RMSE 0.136448，96 个图输出与 eager 一致。A11-3/4/5 上 regression.py 对 Ouro、Huginn、Raven 三方法同卡各 8 token 一致，三次退出 0。kernel 4/4、sampling、CPU law 均退出 0。A11-0 greedy 退出 1，长输入单行已一致，但混批两算法第 0 行第 27 位 AR=1049、投机=12598，B=16 LCS 行 11、12 仍在 23、15 处首差。短例 B=1 AR 约 24.8→24.1 tok/s。microprobe 同一个 BF16 输入行经 o_proj，M=16 对 M=20/32/40 均有 1002/2560 分量不同。HTTP 合批先后导致 prefill 行数也可变。没有放宽门槛。
+
+### 6/10 Phase 2
+
+1. 目的。消除小批和长 prefill 由 BF16 split-K 导致的不同累加舍入。
+2. 步骤。在 Dory 的层段和词表投影作用域内禁用 BF16 部分和降精度与 split-K，退出恢复原始设置。沿用原生 tensor core 和图，扩展行数观测至长 prefill。
+3. 范围。models/dory.py、任务 gpu_checks.py。无需修改其他模型。远端 torch 2.14.1+cu130，两开关初值均为 True。
+4. 标准。前轮全部正确性、采样及 AR 图标准不变，保留两个以上重复批复查首差。
+5. 风险。cuBLAS 设置是进程级，限制在独立模型进程、最小词表与层段上下文并测试恢复。关注吞吐与其他归约顺序差异。
+6. 验证。沿用 lint/compileall、CPU、A11 phase1 八模式、phase2.py kernel、greedy、sampling 同卡矩阵。旧架构如无可达行为变化则复用第 5 轮实测。
