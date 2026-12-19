@@ -1111,7 +1111,14 @@ class ModelConfig:
         self.swa_attention_layer_ids: Optional[List[int]] = None
         self.full_attention_layer_ids: Optional[List[int]] = None
 
-        if self.is_hybrid_swa:
+        if self.hf_config.model_type == "dory":
+            # Timeline addresses must survive every loop. Retain full-capacity
+            # paged KV and apply local visibility in the attention backend.
+            self.is_hybrid_swa = False
+            self.swa_attention_layer_ids, self.full_attention_layer_ids = (
+                get_hybrid_layer_ids(self.hf_config.architectures, self.hf_text_config)
+            )
+        elif self.is_hybrid_swa:
             logger.debug(f"Hybrid swa model: {self.hf_config.architectures=}")
 
             self.is_deepseek_v4_arch = any(
@@ -1471,7 +1478,7 @@ class ModelConfig:
             )
         self.num_hidden_layers = self.hf_text_config.num_hidden_layers
         self.num_attention_layers = self.num_hidden_layers
-        if "RavenForCausalLM" in self.hf_config.architectures:
+        if self.hf_config.architectures[0] in ("RavenForCausalLM", "DoryForCausalLM"):
             self.num_attention_layers = self.hf_text_config.logical_attention_layers
         if "OuroForCausalLM" in self.hf_config.architectures:
             self.num_attention_layers *= self.hf_text_config.total_ut_steps
@@ -2116,6 +2123,8 @@ class ModelConfig:
             return {}
 
         config = self.hf_generation_config.to_dict()
+        if self.hf_config.model_type == "dory" and config.get("top_k") == 0:
+            config["top_k"] = -1
 
         available_params = [
             "repetition_penalty",
@@ -2542,6 +2551,7 @@ def is_hybrid_swa_model(
     hf_text_config: Optional[PretrainedConfig] = None,
 ):
     hybrid_swa_archs = {
+        "DoryForCausalLM",
         "Llama4ForConditionalGeneration",
         "DeepseekV4ForCausalLM",
         "DeepseekV4ForCausalLMNextN",
@@ -2586,6 +2596,11 @@ def get_hybrid_layer_ids(
     hf_text_config: PretrainedConfig,
 ):
     num_hidden_layers = hf_text_config.num_hidden_layers
+    if "DoryForCausalLM" in model_architectures:
+        return (
+            hf_text_config.layer_ids("sliding_attention"),
+            hf_text_config.layer_ids("full_attention"),
+        )
     if "Llama4ForConditionalGeneration" in model_architectures:
         swa_attention_layer_ids = [
             i for i in range(num_hidden_layers) if (i + 1) % 4 != 0

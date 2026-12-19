@@ -1,0 +1,262 @@
+"""Native Dory with physical sublayers and depth-indexed paged attention.
+
+The raw NVIDIA checkpoint uses alternating attention and MLP sublayers.
+Numerical conventions follow vllm-project/vllm#60149.
+"""
+
+import logging
+from contextlib import nullcontext
+
+import torch
+import torch.nn.functional as F
+from sglang.srt.layers.linear import (
+    MergedColumnParallelLinear,
+    QKVParallelLinear,
+    ReplicatedLinear,
+)
+from sglang.srt.layers.logits_processor import LogitsProcessor
+from sglang.srt.layers.radix_attention import RadixAttention
+from sglang.srt.layers.rotary_embedding import get_rope
+from sglang.srt.layers.vocab_parallel_embedding import (
+    ParallelLMHead,
+    VocabParallelEmbedding,
+)
+from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
+from sglang.srt.model_loader.weight_utils import default_weight_loader
+from sglang.srt.runtime_context import get_parallel
+from sglang.srt.utils import add_prefix
+from torch import nn
+
+
+def unit(x):
+    y = x.float()
+    return (y * torch.rsqrt((y * y).sum(-1, keepdim=True) + 1e-6)).to(x.dtype)
+
+
+class DoryAttention(nn.Module):
+    def __init__(self, c, kind, slots, prefix):
+        super().__init__()
+        h, d = c.hidden_size, c.head_dim
+        heads, kv = c.num_attention_heads, c.num_key_value_heads
+        n = heads * d
+        self.dim = d
+        self.sizes = (n, kv * d, kv * d)
+        self.qkv_proj = QKVParallelLinear(
+            h, d, heads, kv, bias=False, prefix=f"{prefix}.qkv_proj"
+        )
+        self.g_proj = ReplicatedLinear(h, n, bias=False, prefix=f"{prefix}.g_proj")
+        self.o_proj = ReplicatedLinear(n, h, bias=False, prefix=f"{prefix}.o_proj")
+        self.sqk = nn.Parameter(torch.empty(n))
+        self.s_gate = nn.Parameter(torch.empty(n))
+        self.q_gain = d**0.5 / c.initializer_range
+        g = c.attention_output_gate_logit_scale_init
+        self.g_gain = (h**0.5 if g is None else g) ** 0.5 / c.initializer_range
+        self.rope = get_rope(
+            d,
+            d,
+            c.max_position_embeddings,
+            c.rope_parameters[kind]["rope_theta"],
+            is_neox_style=True,
+            dtype=torch.float32,
+        )
+        # Triton extend masks distances > sliding_window_size. Decode uses
+        # the count returned by get_attention_sliding_window_size instead.
+        window = c.sliding_window if kind == "sliding_attention" else 0
+        self.attn = nn.ModuleList(
+            RadixAttention(heads, d, d**-0.5, kv, slot, sliding_window_size=window - 1)
+            for slot in slots
+        )
+        for layer in self.attn:
+            layer.dory_window = window
+
+    def forward(self, x, positions, groups):
+        q, k, v = self.qkv_proj(x)[0].split(self.sizes, -1)
+        gate = self.g_proj(x)[0]
+        q, k = self.rope(positions, q, k)
+        q = unit(q.view(-1, self.dim)).view_as(q)
+        q = (q.float() * (self.sqk.float() * self.q_gain).square()).to(x.dtype)
+        k = unit(k.view(-1, self.dim)).view_as(k)
+        parts = []
+        for depth, start, end, fb, backend in groups:
+            # In last_loop every loop replaces only this invocation's new
+            # slots. Earlier tokens retain the final loop of their own step.
+            layer = self.attn[0 if len(self.attn) == 1 else depth]
+            with (
+                forward_context(ForwardContext(backend))
+                if backend is not None
+                else nullcontext()
+            ):
+                parts.append(layer(q[start:end], k[start:end], v[start:end], fb))
+        a = parts[0] if len(parts) == 1 else torch.cat(parts)
+        gain = (self.s_gate.float() * self.g_gain).square()
+        y = (a.float() * torch.sigmoid(gate.float() * gain)).to(x.dtype)
+        return self.o_proj(unit(y))[0]
+
+
+class DoryMLP(nn.Module):
+    def __init__(self, c, prefix):
+        super().__init__()
+        h, m = c.hidden_size, c.intermediate_size
+        self.gate_up_proj = MergedColumnParallelLinear(
+            h, [m, m], bias=False, prefix=f"{prefix}.gate_up_proj"
+        )
+        self.down_proj = ReplicatedLinear(
+            m, h, bias=False, prefix=f"{prefix}.down_proj"
+        )
+        self.suv_gate = nn.Parameter(torch.empty(m))
+        self.suv_up = nn.Parameter(torch.empty(m))
+        self.gain = h**0.5
+
+    def forward(self, x):
+        gate, up = self.gate_up_proj(x)[0].chunk(2, -1)
+        gate = (gate.float() * (self.suv_gate.float() * self.gain)).to(x.dtype)
+        up = (up.float() * (self.suv_up.float() * self.gain)).to(x.dtype)
+        h = (F.silu(gate.float()) * up.float()).to(x.dtype)
+        return self.down_proj(unit(h))[0]
+
+
+class DoryLayer(nn.Module):
+    def __init__(self, c, i, slots, prefix):
+        super().__init__()
+        kind = c.layer_types[i]
+        self.dory_mlp_only = kind == "mlp"
+        alpha = nn.Parameter(torch.empty(c.hidden_size))
+        self.scale = c.ngpt_alpha_init / c.initializer_range
+        if self.dory_mlp_only:
+            self.mlp_alpha = alpha
+            self.mixer = DoryMLP(c, prefix)
+        else:
+            self.attn_alpha = alpha
+            self.mixer = DoryAttention(c, kind, slots, prefix)
+
+    def forward(self, x, positions, groups):
+        if self.dory_mlp_only:
+            alpha, y = self.mlp_alpha, self.mixer(x)
+        else:
+            alpha, y = self.attn_alpha, self.mixer(x, positions, groups)
+        rate = (alpha.float() * self.scale).abs()
+        old = unit(x).float()
+        return unit(old + rate * (unit(y).float() - old)).to(x.dtype)
+
+
+class DoryLogitsProcessor(LogitsProcessor):
+    def __init__(self, config):
+        super().__init__(config)
+        self.std = config.initializer_range
+
+    def _compute_lm_head(self, hidden_states, lm_head, embedding_bias=None):
+        logits = super()._compute_lm_head(hidden_states, lm_head, embedding_bias)
+        return logits.float() * (lm_head.logit_scale.float() / self.std)
+
+
+class DoryBackbone(nn.Module):
+    def __init__(self, c, prefix):
+        super().__init__()
+        self.start_layer, self.end_layer = 0, c.num_hidden_layers
+        self.embeddings = VocabParallelEmbedding(
+            c.vocab_size, c.hidden_size, prefix=add_prefix("embeddings", prefix)
+        )
+        mapping = [[] for _ in c.layer_types]
+        for slot, i in enumerate(c.attention_order):
+            mapping[i].append(slot)
+        self.layers = nn.ModuleList(
+            DoryLayer(c, i, slots, add_prefix(f"layers.{i}.mixer", prefix))
+            for i, slots in enumerate(mapping)
+        )
+
+    def section(self, first, last, x, positions, groups):
+        for i in range(first, last):
+            x = self.layers[i](x, positions, groups)
+        return x
+
+
+class DoryForCausalLM(nn.Module):
+    def __init__(self, config, quant_config=None, prefix=""):
+        super().__init__()
+        config.validate_layout()
+        if (
+            get_parallel().tp_size != 1
+            or get_parallel().pp_size != 1
+            or quant_config is not None
+        ):
+            raise ValueError("Native Dory requires TP=PP=1 and unquantized weights")
+        self.config = config
+        self.model = DoryBackbone(config, add_prefix("model", prefix))
+        self.start_layer, self.end_layer = 0, config.num_hidden_layers
+        self.first = config.n_input_layers
+        self.last = self.first + config.n_recurrent_layers
+        self.lm_head = ParallelLMHead(
+            config.vocab_size, config.hidden_size, prefix=add_prefix("lm_head", prefix)
+        )
+        self.lm_head.logit_scale = nn.Parameter(torch.empty(config.vocab_size))
+        self.logits_processor = DoryLogitsProcessor(config)
+
+    def get_input_embeddings(self):
+        return self.model.embeddings
+
+    def get_attention_sliding_window_size(self):
+        return self.config.sliding_window
+
+    def prepare_recurrent(self, input_ids, positions, batch, input_embeds=None):
+        x = self.model.embeddings(input_ids) if input_embeds is None else input_embeds
+        x = self.model.section(
+            0, self.first, x, positions, [(0, 0, len(x), batch, None)]
+        )
+        return x, x
+
+    def advance_recurrent(self, hidden, positions, groups, injected):
+        combined = unit(hidden + injected)
+        return unit(
+            self.model.section(self.first, self.last, combined, positions, groups)
+        )
+
+    def post_hidden(self, hidden, positions, groups):
+        return self.model.section(self.last, self.end_layer, hidden, positions, groups)
+
+    @torch.no_grad()
+    def forward(self, input_ids, positions, forward_batch, input_embeds=None, **kwargs):
+        x, initial = self.prepare_recurrent(
+            input_ids, positions, forward_batch, input_embeds
+        )
+        for depth in range(self.config.total_ut_steps):
+            groups = [(depth, 0, len(x), forward_batch, None)]
+            x = self.advance_recurrent(x, positions, groups, initial)
+        x = self.post_hidden(x, positions, groups)
+        return self.logits_processor(input_ids, x, self.lm_head, forward_batch)
+
+    def load_weights(self, weights):
+        params = dict(self.named_parameters())
+        packed = {
+            "qkv_proj": [("q_proj", "q"), ("k_proj", "k"), ("v_proj", "v")],
+            "gate_up_proj": [("gate_proj", 0), ("up_proj", 1)],
+        }
+        expected = {}
+        for target in params:
+            path = target.replace("model.", "backbone.", 1)
+            chunks = packed.get(target.split(".")[-2], ())
+            if chunks:
+                for src, shard in chunks:
+                    expected[path.replace(target.split(".")[-2], src)] = (target, shard)
+            else:
+                expected[path] = (target, None)
+        self.loaded_tensor_count = 0
+        for name, tensor in weights:
+            if name not in expected:
+                raise ValueError(f"Unexpected or duplicate Dory weight {name}")
+            target, shard = expected.pop(name)
+            param = params[target]
+            loader = getattr(param, "weight_loader", default_weight_loader)
+            if shard is None:
+                loader(param, tensor)
+            else:
+                loader(param, tensor, shard)
+            self.loaded_tensor_count += 1
+        if expected:
+            raise ValueError(f"Missing Dory weights {list(expected)[:8]}")
+        logging.getLogger(__name__).info(
+            "Loaded %d Dory checkpoint tensors", self.loaded_tensor_count
+        )
+        return set(params)
+
+
+EntryClass = DoryForCausalLM

@@ -40,6 +40,8 @@ def compute_attention_and_moe_layers(layer_model: Any) -> AttentionAndMoeLayers:
     if isinstance(layers, nn.ModuleDict):
         layers = layers.values()
     for layer in layers:
+        if getattr(layer, "dory_mlp_only", False):
+            continue
         attn_layer = None
         mha_companion_layer = None
         if hasattr(layer, "self_attn"):
@@ -154,6 +156,22 @@ def resolve_layer_indices(
     )
     pp_range = _resolve_pp_layer_range(model=model, model_num_layers=model_num_layers)
     num_effective_layers = pp_range.end_layer - pp_range.start_layer
+    if getattr(model_config.hf_config, "model_type", None) == "dory":
+        # Physical PP indices and depth-expanded KV slots have different units.
+        # Dory currently owns the complete model on a single rank.
+        if (pp_range.start_layer, pp_range.end_layer) != (0, model_config.num_hidden_layers):
+            raise ValueError("Dory requires all physical layers on one pipeline rank")
+        slots = model_config.num_attention_layers
+        swa, full = _resolve_local_hybrid_swa_layer_ids(
+            model_config=model_config, owned_layers=range(slots)
+        )
+        return ModelLayerInfo(
+            start_layer=0,
+            end_layer=pp_range.end_layer,
+            num_effective_layers=slots,
+            swa_attention_layer_ids=swa,
+            full_attention_layer_ids=full,
+        )
 
     # For LoopCoder models, each loop has its own layer_id, so we need to multiply by loop_num
     loop_num = _get_loop_num(model_config.hf_config)
@@ -212,6 +230,8 @@ def _compute_model_num_layers(
     # model_num_layers=0, sizing the draft KV pool to zero and producing an IndexError on
     # the first forward (`set_mla_kv_buffer` -> `self.kv_buffer[layer_id - self.start_layer]`).
     _nnpl = model_config.num_nextn_predict_layers
+    if getattr(model_config.hf_config, "model_type", None) == "dory":
+        return model_config.num_hidden_layers
     model_has_mtp_layers = _nnpl is not None and _nnpl > 0
     model_num_layers = (
         getattr(model, "num_stages", model_config.num_nextn_predict_layers)
