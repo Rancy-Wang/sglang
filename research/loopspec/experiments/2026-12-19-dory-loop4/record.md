@@ -162,3 +162,13 @@ A13 对七套数据按旧主表 source 与 Dory 原模板只读分词。GSM8K、
 8/10 末项结算。A11-1 $PY -u $D/phase2.py 1 sampling 退出 0。每方法 504 步，AR/LoopSpec/LCS 非退化步 58/62/61，单样本 p=0.260720/0.357426/0.588029，后两者对 AR 两样本 p=0.247537/0.467465。与 Greedy、kernel 共同通过，无改变门槛。三种历史模型回归复用 f1f249dd8，后续运行时修改仅位于 Dory 类。第 9 轮开始执行，主表完整性仍待测试。
 
 9/10 离线。新文件 ruff 首次 BLE001 退出 1，缩小硬件读取异常捕获后，沿用 ruff、compileall、diff check、test_dory.py 5/5、python3 $D/test_matrix.py -v 4/4 退出 0。模拟测试含错卡与输入拒绝、原子断点、独立尾批重算、审计检出注入的一处首差，模拟值不进入 NFS。验证后待 A13 实测。
+
+9/10 A13 首批，2026-12-19 14:04 北京时间。提交 bf1cafaf01183e088bab159d13af381b31f064e0，python/sglang 树 944b7ccc186197340343d66fff4667bab6b20c02，和 87f3e952e 逐文件相同。Git push、A13 pull --ff-only、$PY $D/test_matrix.py -v 和 $PY $D/test_dory.py -v 共 9/9 退出 0。由 X5 持久通道在 a13.mit.edu 的 $REPO 执行 $PY -u $D/paper.py prepare（退出 0）后 exec $PY -u $D/paper.py control（PID 588264 运行中）。NFS 正式路径 $B=/homes/ruoxi07/local/lcs/data_for_paper/bf1cafaf01183e088bab159d13af381b31f064e0/dory，$R=$ROOT/bf1cafaf01183e088bab159d13af381b31f064e0，控制器和各组日志在 $R，服务证据含 preflight/command/info 在 $R/services。manifest 规范化 SHA256 5bd0aee0f8ff5e3c2214b4fc8d763b9007136f9d9e933631c25783e6d01604a1。NFS nfs4，A13 临时目录 /tmp/ruoxi07-dory-JdWLibGb，CUDA 13，SGLang 从 $REPO/python 加载。HF 的通用 tokenizer 正则提醒保留，原模板及首轮全部 ID 与 tokenizer.json 直接编码一致，未改分词器。
+
+| A13 | GPU UUID | 首组 | 初始显存 MiB | 首批 AR tok/s | 首批 prefill s |
+|---|---|---|---:|---:|---:|
+| 5 | GPU-59f5ff86-90f7-34a8-f400-c047533e8548 | BBH Greedy | 9 | 23.863 | 0.17997 |
+| 6 | GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906 | BBH Sampling | 11 | 23.762 | 0.17640 |
+| 7 | GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f | GSM8K Greedy | 10 | 23.855 | 0.18698 |
+
+三服务首批均有 128 个输出 token、EOS 2/11、http-stream、Full Decode 图日志与同 UUID 证据，单批不当作完整结果。1–4 号有外部进程且约 17 GiB，0 号始终排除。动态派发每轮等待 10 秒并核验空闲卡，运行中另有独立让卡线程。主表全程固定此检出，汇报提交不在运行中 pull。后续完整审计命令 $PY -u $D/paper.py verify，未完成前不宣称通过。
