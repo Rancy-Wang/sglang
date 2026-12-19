@@ -186,6 +186,8 @@ def _resolve_dflash_aux_hidden_state(
                 * target_config.n_layers_in_recurrent_block
                 + target_config.n_layers_in_coda
             )
+        elif getattr(target_config, "model_type", None) == "dory":
+            target_num_layers = target_config.logical_attention_layers
         else:
             num_loops = getattr(target_config, "num_loops", 1)
             target_num_layers = target_num_layers * int(num_loops)

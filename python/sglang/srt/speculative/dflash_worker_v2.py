@@ -219,6 +219,11 @@ def _commit_accept(candidates, accept_len, bonus_tokens):
     return out_tokens, accept_len.to(torch.int32) + 1
 
 
+def _resolve_dflash_lm_head(target_model):
+    resolve = getattr(target_model, "get_dflash_lm_head", None)
+    return resolve() if resolve is not None else getattr(target_model, "lm_head", None)
+
+
 def _resolve_dflash_embedding_module(draft_model, target_model):
     if getattr(draft_model, "is_nemotron_35_draft", False):
         embed_module = draft_model.get_input_embeddings()
@@ -458,7 +463,7 @@ class DFlashWorkerV2(BaseSpecWorker):
                 )
             target_model = self.target_worker.model_runner.model
             target_embedding = target_model.get_input_embeddings()
-            lm_head = getattr(target_model, "lm_head", None)
+            lm_head = _resolve_dflash_lm_head(target_model)
             prefix_gru = getattr(self.draft_model, "prefix_gru", None)
             embed_proj = getattr(self.draft_model, "embed_proj", None)
             if lm_head is None or prefix_gru is None or embed_proj is None:
@@ -829,7 +834,7 @@ class DFlashWorkerV2(BaseSpecWorker):
         if self.block_size <= 1:
             return _eager("block_size<=1")
         target_model = self._target_worker.model_runner.model
-        lm_head = unwrap_lora_layer(getattr(target_model, "lm_head", None))
+        lm_head = unwrap_lora_layer(_resolve_dflash_lm_head(target_model))
         if lm_head is None:
             return _eager("no target lm_head")
 
@@ -2460,7 +2465,7 @@ class DFlashWorkerV2(BaseSpecWorker):
         embed_module = unwrap_lora_layer(
             _resolve_dflash_embedding_module(self.draft_model, target_model)
         )
-        lm_head = unwrap_lora_layer(getattr(target_model, "lm_head", None))
+        lm_head = unwrap_lora_layer(_resolve_dflash_lm_head(target_model))
         if lm_head is None or not (
             hasattr(lm_head, "weight")
             or callable(getattr(getattr(lm_head, "quant_method", None), "apply", None))

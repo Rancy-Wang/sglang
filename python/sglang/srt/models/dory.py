@@ -178,10 +178,25 @@ class DoryBackbone(nn.Module):
             DoryLayer(c, i, slots, add_prefix(f"layers.{i}.mixer", prefix))
             for i, slots in enumerate(mapping)
         )
+        self.dflash_layer_ids = ()
+        self.dflash_features = {}
+        self._dflash_capture_active = False
 
     def section(self, first, last, x, positions, groups):
+        capture = self._dflash_capture_active
+        if capture:
+            if len(groups) != 1 or groups[0][1:3] != (0, len(x)):
+                raise ValueError("Dory DFLASH capture requires one full depth group")
+            depth = groups[0][0]
         for i in range(first, last):
             x = self.layers[i](x, positions, groups)
+            if capture and i % 2:
+                # The preceding attention owns the slot for this visit. Capture
+                # before advance_recurrent normalizes the end of the section.
+                attn = self.layers[i - 1].mixer.attn
+                index = attn[depth if len(attn) > 1 else 0].layer_id
+                if index in self.dflash_layer_ids:
+                    self.dflash_features[index] = x.clone()
         return x
 
 
@@ -208,9 +223,59 @@ class DoryForCausalLM(nn.Module):
         )
         self.lm_head.logit_scale = nn.Parameter(torch.empty(config.vocab_size))
         self.logits_processor = DoryLogitsProcessor(config)
+        self._dflash_head = None
+        self._dflash_started = False
 
     def get_input_embeddings(self):
         return self.model.embeddings
+
+    def get_embed_and_head(self):
+        return self.model.embeddings.weight, self.lm_head.weight
+
+    def get_dflash_noise_embedding_scale(self):
+        return self.config.hidden_size**0.5
+
+    def set_dflash_layers_to_capture(self, layer_ids):
+        c = self.config
+        if (c.total_ut_steps, c.recurrent_kv_cache_mode, c.post_kv_repeats) != (
+            4,
+            "per_loop",
+            1,
+        ):
+            raise ValueError(
+                "Dory DFLASH requires four loops, per_loop and one post pass"
+            )
+        limit = c.logical_attention_layers - 1
+        if (
+            not layer_ids
+            or any(type(i) is not int or not 0 <= i < limit for i in layer_ids)
+            or any(a >= b for a, b in zip(layer_ids, layer_ids[1:]))
+        ):
+            raise ValueError("Dory taps must be increasing non-final logical block IDs")
+        self.model.dflash_layer_ids = tuple(layer_ids)
+
+    @torch.no_grad()
+    def _refresh_dflash_head(self):
+        # Dense TP1 only. Preserve the original target readout and the address
+        # used by the selector. Never register another checkpoint parameter.
+        weight = self.lm_head.weight
+        if self._dflash_head is None:
+            head = nn.Module()
+            head.org_vocab_size = self.config.vocab_size
+            head.register_buffer("weight", torch.empty_like(weight), persistent=False)
+            self._dflash_head = head
+        denom = self.config.initializer_range * self.get_dflash_noise_embedding_scale()
+        gain = self.lm_head.logit_scale.float() / denom
+        for start in range(0, len(gain), 4096):
+            rows = slice(start, start + 4096)
+            self._dflash_head.weight[rows].copy_(
+                weight[rows].float() * gain[rows, None]
+            )
+
+    def get_dflash_lm_head(self):
+        if self._dflash_head is None:
+            self._refresh_dflash_head()
+        return self._dflash_head
 
     def get_attention_sliding_window_size(self):
         return self.config.sliding_window
@@ -241,6 +306,22 @@ class DoryForCausalLM(nn.Module):
 
     @torch.no_grad()
     def forward(self, input_ids, positions, forward_batch, input_embeds=None, **kwargs):
+        if not self.model.dflash_layer_ids:
+            return self._forward_target(
+                input_ids, positions, forward_batch, input_embeds
+            )
+        self.model.dflash_features = {}
+        self.model._dflash_capture_active = True
+        if self._dflash_head is not None:
+            self._dflash_started = True
+        try:
+            return self._forward_target(
+                input_ids, positions, forward_batch, input_embeds
+            )
+        finally:
+            self.model._dflash_capture_active = False
+
+    def _forward_target(self, input_ids, positions, forward_batch, input_embeds):
         runtime = getattr(self, "timeline_runtime", None)
         endpoints = {self.config.total_ut_steps}
         if get_spec().speculative_algorithm == "LOOPSPEC":
@@ -268,9 +349,15 @@ class DoryForCausalLM(nn.Module):
             if depth + 1 in endpoints:
                 groups = [(depth, 0, len(x), *view("post", depth))]
                 post = self.post_hidden(x, positions, groups)
-        return self.logits_processor(input_ids, post, self.lm_head, forward_batch)
+        ids = self.model.dflash_layer_ids
+        aux = [self.model.dflash_features[i] for i in ids] if ids else None
+        return self.logits_processor(
+            input_ids, post, self.lm_head, forward_batch, aux_hidden_states=aux
+        )
 
     def load_weights(self, weights):
+        if self._dflash_started:
+            raise RuntimeError("Rebuild the Dory DFLASH worker before updating weights")
         params = dict(self.named_parameters())
         packed = {
             "qkv_proj": [("q_proj", "q"), ("k_proj", "k"), ("v_proj", "v")],
@@ -299,6 +386,11 @@ class DoryForCausalLM(nn.Module):
             self.loaded_tensor_count += 1
         if expected:
             raise ValueError(f"Missing Dory weights {list(expected)[:8]}")
+        if (
+            self._dflash_head is not None
+            or get_spec().speculative_algorithm == "DFLASH"
+        ):
+            self._refresh_dflash_head()
         logging.getLogger(__name__).info(
             "Loaded %d Dory checkpoint tensors", self.loaded_tensor_count
         )

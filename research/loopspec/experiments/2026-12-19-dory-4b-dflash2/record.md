@@ -1,0 +1,27 @@
+# 2026-12-19 Dory 4B DFlash2 B8
+
+## 身份与预算
+
+用户授权按工作区 docs/2026-12-19-dory-dflash2-plan.md v2 实施，初始 0/10。SGLang loopspec-test 基线 2e8d88d76d56479b1f2efc3982251cc9ad342df3，runtime 530b7fcad。SpecForge test 仅从 f13a31bf0f0209c0c06a7b8928b3d126ae879156 建立。只读参考 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56。不得晋升 loopspec，不改 fork main、原模型或历史实验。不使用 A13 主表的检出、GPU、端口或日志。排除 A13 GPU 0、A11 retriever 与任何其他占用。
+
+## 修改前计划
+
+1. 目的。复用 SGLang DFLASH 和 SpecForge DFlash2，为原始 BF16 Dory 四圈 per_loop、post_kv_repeats=1 训练两份独立草稿。target 仍使用原生逐词增益。
+2. 步骤。独立分支与检出 → 两仓适配 → 四圈配置视图和数据隔离 → 小规模验证四项门禁 → 全量 Epoch 1 和独立导出 → 轨迹与种子复验 → 100000 条三轮退火与导出 → 同卡三路评测。两段 W&B 项目 dory-1.0-4b-dflash2，online。
+3. 范围。SGLang srt 下 configs/dory.py、models/dory.py、model_executor/model_runner_components/spec_aux_hidden_state.py、speculative/dflash_worker_v2.py 和本实验目录。SpecForge 的 checkpoint/target.py、config/draft/architecture/features.py、Dory preset 和 tests/test_dory_target_binding.py。保留原注意力、selector、采样、绑定与转换内核。
+4. 标准。原始 507/507、72 子层、96 逻辑块。五层 7/47/67/87/94 在相同分块和批宽下逐位一致，拒绝 95/96。B8 K32 正确提交 1+A，核对 greedy 全序列及停止、sampling 接受与残差。2→8 对照连续 8 步。正式导出须独立重载，Stage 2 仅从 Stage 1 权重开始，验证全量零 mask 冲突、去泄漏、种子摘要，再完成 4689 步、300000 样本、最终 lr=0。报告真实结果，提升为假设。
+5. 风险。防止共享 core 错层、回滚污染、图地址失效、重复缩放、131072 词表峰值显存、数据和评测交叉、挂载或包版本错配。用单独配置副本，不覆盖模型或其他作业。
+6. 验证。静态语法、git diff --check、python -m pytest tests/test_dory_target_binding.py。经 X5 按 A10>A11>A12>A13>X5 查验资源及包路径。tmux 内依次测实际头、AR 与特征、跨 1024 和 2048、回滚与 Graph/eager、原生回归、共卡 8192 与断点及 smoke 重载。使用 chat_template.jinja、记录完整 IDs，EOS 2/11，T=1、p=.95、k=-1 及 greedy。主指标为同一 UUID 在固定 suite 上采样 B=1 的批量解码 token/s 比值（Stage 2 对 Stage 1），按相同输入成对重采样 95% 区间，另报 1/2/4/8/16、AR、prefill、TTFT、decode、e2e、输出数、接受长度与接受率。若失败保留首差，按轮次修复。
+
+## 候选 1/10 · 进行中
+
+修改前证据。原生 Dory 未开放 DFLASH，原两圈静态配置在 SpecForge 会拒绝后续 taps。假设在上述范围内复用已有逻辑层号、固定地址的草稿专用头和延迟缩放引用即可解决。四项门禁及正式训练均待实测。
+
+### 1/10 · 基线与绑定
+
+- 本地与 origin 的 loopspec-test 一致。git clone --no-checkout --single-branch -b main --origin upstream 后核实非浅克隆，f13a31b 可达历史 2036 个提交。git switch -c test f13a31bf0f0209c0c06a7b8928b3d126ae879156，添加 fork origin，git push -u origin HEAD:refs/heads/test，均退出 0。SpecForge 候选 74ba268618455eeee36bdbfee3d99aea989c2bef，git push origin HEAD:refs/heads/test 和 git ls-remote 均 0。
+- X5 PTY 98976、shell 379021、主连接 71247。经 ~/.ssh/ls-01a28e82-d2-X5 的 -W 通道连接 ruoxi07，A10 PTY 78408、shell 1366310，A11 PTY 90905、shell 146092。目标 socket 使用同前缀和主机名。13:49 UTC 初查 A10 八卡全部有外部进程，A11 八张 A100-SXM4-80GB 为 0–4 MiB、无 compute 或 pmon 进程。A11 可用内存 1.8 TiB，swap 已满，NFS 余 5.3 TiB。每次运行重新准入。
+- A11 独立仓库 /homes/ruoxi07/repo/sglang-01a28e82-dory-d2 和 /homes/ruoxi07/repo/SpecForge-dory-test，git clone 各自指定分支以及 git pull --ff-only origin test 均 0。任务根 /homes/ruoxi07/experiments/loopspec/2026-12-19-dory-4b-dflash2，下文简称 $R。Python /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python。torch 2.14.1+cu130、Triton 3.8.0、transformers 5.19.0、flashinfer-python 0.7.1、liger-kernel 0.8.3、wandb 0.31.3。netrc 存在有效条目，wandb.Api().viewer 查询 0（logs/viewer.log）。
+- A 系列的 /homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16 头部读取 507 个张量，原始两圈。词表 16 为工具标记，18 为保留位，embedding 行范数 1.00001454，未见 <|MASK|>，全量语料冲突待审计。沿用 Ouro 草稿 NeoX theta=1000000，最大上下文与 Dory 对齐 262144。模板注入前缀不监督。
+- python -m pytest -p no:cacheprovider -q tests/test_dory_target_binding.py --tb=short 本地 macOS 独立 CPU venv 9 passed（34.95s）和 A11 CPU tmux dory2-01a28e82-cpu 9 passed（26.54s），退出 0。两进程 Gloo 分片、保存/重新绑定、转换通过。A11 裸 CPU 环境有驱动版本警告，GPU 运行使用项目既有 CUDA 13 兼容库。日志 $R/logs/cpu-test.log。两仓 git diff --check 和 ruff check --select F,E9 退出 0。
+- 后续命令为 source env.sh，python preflight.py <目录>，python gate_target.py <目录> <GPU>。比较实际 post，FP32 atol .001、rtol .0001，BF16 全量头相对 L2 < .004，logits RMSE < .35，Top1 ≥ .8、Top32 ≥ .85。独立 AR 沿用 Dory-19 阈值，graph/eager 逐位相同。未通过前不作性能推断。
