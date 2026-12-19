@@ -258,3 +258,39 @@ A11-0 phase2.py 0 greedy 三个服务退出 0，比较命令退出 1，$ROOT/<V1
 4. 标准。实际 B=1 证据与原始 top2 及分数逐位相符，非最大值、伪同分、不同增益、不同历史、大间距均拒绝。重做受保护的六批宽原卡对照，A13 再核验原始门禁及补充证据。
 5. 风险。精确相等的分数需核实实际 argmax 选词，不能仅凭候选出现于 topk 通过。此轮为追加预算最后一轮，不修改其他误差口径。
 6. 验证。ruff、compileall、diff、CPU 单测及第 12 轮只读实测样例回放。提交并 push 后 A11-0 复验，通过后立即 A13 独立核验并执行 paper.py prepare/control，记录数据状态与同卡吞吐。
+
+### 13/13 验证及 A13 启动
+
+- 验收及正式启动提交 `c277b2cf17700991ff50928ae9bf16300a6ae39e`，运行时 `23dae0ab6f2fcc49f01281dcc5312c053376f483`。两版间 `git diff --exit-code` 核对 python、旧矩阵脚本和 Dory 的 devices、serve、phase2、reference、verify_ar、gpu_checks。实际只改审计和文档。未改通用 GEMM、LCSH 或共享前缀注意力。预算已用 13/13。
+- 本地 ruff、compileall、diff --check、test_dory.py 5/5、test_matrix.py 6/6、第 12 轮原始样例回放、git push、本次 A11 git pull --ff-only、A11/A13 test_matrix.py 均退出 0。两机运行目录 $REPO，sglang.__file__=$REPO/python/sglang/__init__.py。两机 swap 已满，启动前可用物理内存分别约 1.83 和 1.96 百万 MiB，运行前独立核查进程与端口。
+- A11-0（GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de）执行 $PY -u $D/greedy_witness.py 0，进程 3975294 及子程序均退出 0。$ROOT/c277b2cf17700991ff50928ae9bf16300a6ae39e/projection/1797673720729297895/samples.json SHA256 b9e60eef42f98345dfae4dba4af878968165df0fb61c3dcb494450a6eb1e6e17，与第 12 轮逐字节一致。GSM8K 0 自然前缀 46 个 token 全部一致。投影在 B=1 时为 0.326171875 和 0.32421875，共用 gain 75.47669219970703，编码 16039 和 16038。B=2 变为 16039/16039，B=4 为 16038/16038，argmax 均取 1394，复现 LoopSpec。B=5/8/16 同 B=1 取 1454。计为 1 个 BF16 投影间距，仍在 CSV 单独保留最终得分 1.179 ULP；前 11 轮比较结果保持原样。Greedy 61 条停止均由长度触发，未覆盖自然 EOS。少量首差后的后续生成也可能改变，不能声称逐 token 全同。
+- A11-1（GPU-a60cb678-4cad-2398-4792-51350e82fc83）Sampling 审计与 A11-0 Greedy 审计的 102 条吞吐记录按输入 SHA256、host、UUID、解码配置复核后与 cec657a6d 逐项对比，见 [CSV](validation-23dae0ab6.csv)。新 Greedy AR 验收带原始 logits 的设备快照，HTTP 窗口外冲刷。A13 主表不启用快照。[首差 CSV](validation-greedy-diffs-23dae0ab6.csv) 含全部 15 个首差。旧模型按 V11 与 f1f249dd8 之间 python 差异仅有 Dory 模型文件以及既有同卡回归记录复核，未新增重跑。
+- A11-2（GPU-ad5d9cfb-e3d2-310e-1371-9a1666fcbdd9）$ROOT/23dae0ab6f2fcc49f01281dcc5312c053376f483/phase2/kernel/1797673044103133188/attention/service.log，D=256，16 个 Q 头与 4 个 K 头。CUDA Graph 预热后每组 100 回放，五组中位数。计入 packed 切片连续化，单位 µs/对。所有测点保留融合路径。
+
+| 行数 | 原生 Q+K | FLA Q+K |
+|---:|---:|---:|
+| 1 | 34.007 | 5.192 |
+| 2 | 36.639 | 11.796 |
+| 4 | 36.966 | 11.940 |
+| 5 | 37.069 | 11.858 |
+| 8 | 37.949 | 12.104 |
+| 16 | 39.178 | 12.462 |
+| 20 | 39.649 | 12.431 |
+| 40 | 41.216 | 12.759 |
+| 80 | 44.380 | 13.455 |
+| 128 | 47.677 | 14.336 |
+| 1425 | 172.431 | 53.668 |
+
+A13 于北京时间 2026-12-19 17:50:04 启动 `$PY -u $D/paper.py prepare`，独立验证 41 份证据、模型和模板摘要及 9,104 个首轮 prompt 原生 tokenizer 一致性，退出 0。Transformers 关于正则的警告保留，未启用替代正则。manifest 摘要 3775849172232a832146965fa9586ca2bdad5c2382e141746a4eb23edbd7efda。17:50:37 控制器 `$PY -u $D/paper.py control`（PID 1904645）完成首轮派工。$ROOT/c277b2cf17700991ff50928ae9bf16300a6ae39e/controller.log 为调度日志，$PAPER/c277b2cf17700991ff50928ae9bf16300a6ae39e/dory/ 存正式输入、原始结果、绑定、heartbeat、报告和 CSV。旧 bf1cafaf01183e088bab159d13af381b31f064e0 目录仅作历史诊断。A13-0 始终排除。1–4 有外部进程，5–7 准入 9/11/10 MiB、0%、无计算进程且 pmon 无占用。每次调用重新检查、按 UUID 租约、sampling_guard 遇竞争只让出自己的服务。
+
+#### A13 首批正式请求核验（北京时间 17:53:53）
+
+| GPU | UUID | 工作者 PID | 组别 | 原始 AR 已存 | 前 10 个请求整批 tok/s |
+|---:|---|---:|---|---:|---:|
+| 5 | GPU-59f5ff86-90f7-34a8-f400-c047533e8548 | 1907536 | BBH B=1 Greedy | 33/6511 | 34.630 |
+| 6 | GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906 | 1907537 | BBH B=1 Sampling | 33/6511 | 34.449 |
+| 7 | GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f | 1907538 | GSM8K B=1 Greedy | 33/1319 | 34.559 |
+
+17:53:49 的 [matrix-status.csv](matrix-status.csv) SHA256 c9b40e7fab04ecf73027f0894f9324aa5673b2eb65352470dee0f91ed252e5fb。控制器按进度文件计每组 29 批，原始文件与该计数有数批时差。三张卡均复查本机进程，端口 18005/18006/18007，服务配置四圈 per_loop、常规模式，无审计采集。首 10 个正式批的每个输入、请求、选卡、版本、输出、停止、计时与原始文件哈希均通过 paper_jobs.check 及额外同卡核对，按 report.reduce_rows 聚合，见 [初始明细](initial-ar-c277b2cf1.csv)。manifest.json 文件字节 SHA256 a2d659faaeb95834f712856158bada0593c133fbbb441086a11d528f4910c8b3，前文 37758491… 指排序规范化后的对象摘要。
+
+控制器第 18 次心跳索引，0 重试、0 让卡、3 方法分段运行、6 已绑待前序、105 待领取，结算 0/114。主表仍在运行。服务检出保持 c277b2cf1，轻量报告单独推送到 loopspec-test，不在活跃工作树上拉取报告提交。
