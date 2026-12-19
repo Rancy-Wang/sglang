@@ -23,7 +23,7 @@ from sglang.srt.layers.vocab_parallel_embedding import (
 )
 from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
 from sglang.srt.model_loader.weight_utils import default_weight_loader
-from sglang.srt.runtime_context import get_parallel, get_spec
+from sglang.srt.runtime_context import get_parallel, get_schedule, get_spec
 from sglang.srt.utils import add_prefix
 from torch import nn
 
@@ -57,18 +57,34 @@ def projection_precision():
             torch.backends.cuda.preferred_blas_library(blas)
 
 
-def projection_rows(x):
+def cross_depth_layout(config):
+    # All methods, including the AR denominator, use the same policy. Other
+    # cache/depth layouts are AR-only and need no multi-lane projections.
+    return config.total_ut_steps == 4 and config.recurrent_kv_cache_mode == "per_loop"
+
+
+def projection_floor(config):
+    if not cross_depth_layout(config):
+        return 16
+    # Up to four verification positions plus one new draft per request.
+    # Size for the supported graph buckets, capped at the B=16 bucket.
+    limit = min(16, get_schedule().max_running_requests or 16)
+    return max(16, ((limit * (config.total_ut_steps + 1) + 15) // 16) * 16)
+
+
+def projection_rows(x, minimum):
     # Small decode cohorts otherwise switch between matrix-vector and
     # matrix-matrix accumulation across AR, speculative lanes and verification.
     # Only pad GEMM input rows. No extra positions reach RoPE or paged KV.
-    if 0 < len(x) < 16:
-        return F.pad(x, (0, 0, 0, 16 - len(x)))
+    if 0 < len(x) < minimum:
+        return F.pad(x, (0, 0, 0, minimum - len(x)))
     return x
 
 
 class DoryAttention(nn.Module):
     def __init__(self, c, kind, slots, prefix):
         super().__init__()
+        self.minimum = projection_floor(c)
         h, d = c.hidden_size, c.head_dim
         heads, kv = c.num_attention_heads, c.num_key_value_heads
         n = heads * d
@@ -103,7 +119,7 @@ class DoryAttention(nn.Module):
             layer.dory_window = window
 
     def forward(self, x, positions, groups):
-        rows = projection_rows(x)
+        rows = projection_rows(x, self.minimum)
         q, k, v = self.qkv_proj(rows)[0][: len(x)].split(self.sizes, -1)
         gate = self.g_proj(rows)[0][: len(x)]
         q, k = self.rope(positions, q, k)
@@ -130,12 +146,13 @@ class DoryAttention(nn.Module):
         a = parts[0] if len(parts) == 1 else torch.cat(parts)
         gain = (self.s_gate.float() * self.g_gain).square()
         y = (a.float() * torch.sigmoid(gate.float() * gain)).to(x.dtype)
-        return self.o_proj(projection_rows(unit(y)))[0][: len(y)]
+        return self.o_proj(projection_rows(unit(y), self.minimum))[0][: len(y)]
 
 
 class DoryMLP(nn.Module):
     def __init__(self, c, prefix):
         super().__init__()
+        self.minimum = projection_floor(c)
         h, m = c.hidden_size, c.intermediate_size
         self.gate_up_proj = MergedColumnParallelLinear(
             h, [m, m], bias=False, prefix=f"{prefix}.gate_up_proj"
@@ -148,11 +165,13 @@ class DoryMLP(nn.Module):
         self.gain = h**0.5
 
     def forward(self, x):
-        gate, up = self.gate_up_proj(projection_rows(x))[0][: len(x)].chunk(2, -1)
+        gate, up = self.gate_up_proj(projection_rows(x, self.minimum))[0][
+            : len(x)
+        ].chunk(2, -1)
         gate = (gate.float() * (self.suv_gate.float() * self.gain)).to(x.dtype)
         up = (up.float() * (self.suv_up.float() * self.gain)).to(x.dtype)
         h = (F.silu(gate.float()) * up.float()).to(x.dtype)
-        return self.down_proj(projection_rows(unit(h)))[0][: len(h)]
+        return self.down_proj(projection_rows(unit(h), self.minimum))[0][: len(h)]
 
 
 class DoryLayer(nn.Module):
@@ -183,18 +202,23 @@ class DoryLogitsProcessor(LogitsProcessor):
     def __init__(self, config):
         super().__init__(config)
         self.std = config.initializer_range
+        self.minimum = projection_floor(config)
+        self.precision = (
+            projection_precision if cross_depth_layout(config) else nullcontext
+        )
 
-    @projection_precision()
     def _compute_lm_head(self, hidden_states, lm_head, embedding_bias=None):
-        logits = super()._compute_lm_head(
-            projection_rows(hidden_states), lm_head, embedding_bias
-        )[: len(hidden_states)]
+        with self.precision():
+            logits = super()._compute_lm_head(
+                projection_rows(hidden_states, self.minimum), lm_head, embedding_bias
+            )[: len(hidden_states)]
         return logits.float() * (lm_head.logit_scale.float() / self.std)
 
 
 class DoryBackbone(nn.Module):
     def __init__(self, c, prefix):
         super().__init__()
+        self.precision = projection_precision if cross_depth_layout(c) else nullcontext
         self.start_layer, self.end_layer = 0, c.num_hidden_layers
         self.embeddings = VocabParallelEmbedding(
             c.vocab_size, c.hidden_size, prefix=add_prefix("embeddings", prefix)
@@ -207,10 +231,10 @@ class DoryBackbone(nn.Module):
             for i, slots in enumerate(mapping)
         )
 
-    @projection_precision()
     def section(self, first, last, x, positions, groups):
-        for i in range(first, last):
-            x = self.layers[i](x, positions, groups)
+        with self.precision():
+            for i in range(first, last):
+                x = self.layers[i](x, positions, groups)
         return x
 
 

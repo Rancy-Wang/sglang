@@ -52,7 +52,7 @@ class Kernel(unittest.TestCase):
             w = torch.randn(n, k, device="cuda", dtype=torch.bfloat16)
             x = torch.randn(1487, k, device="cuda", dtype=torch.bfloat16)
             with projection_precision():
-                ref = torch.nn.functional.linear(x[:16], w)[0]
+                ref = torch.nn.functional.linear(x[:80], w)[0]
             report = {}
             sizes = (1, 2, 4, 5, 8, 10, 16, 20, 31, 32, 40, 64, 80)
             if n < 131072:
@@ -60,11 +60,13 @@ class Kernel(unittest.TestCase):
             for m in sizes:
                 raw = torch.nn.functional.linear(x[:m], w)[0]
                 with projection_precision():
-                    projected = torch.nn.functional.linear(projection_rows(x[:m]), w)[0]
+                    projected = torch.nn.functional.linear(
+                        projection_rows(x[:m], 80), w
+                    )[0]
                 self.assertEqual(flags(), initial)
                 self.assertEqual(torch.backends.cuda.preferred_blas_library(), blas)
                 report[m] = (int((raw != ref).sum()), int((projected != ref).sum()))
-                if m <= 16:
+                if m <= 80:
                     torch.testing.assert_close(projected, ref, rtol=0, atol=0)
             print("projection", n, k, report, flush=True)
 
