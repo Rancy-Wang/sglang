@@ -186,3 +186,37 @@ A13 对七套数据按旧主表 source 与 Dory 原模板只读分词。GSM8K、
 4. 标准。所有第 8 轮标准，另加 8 条 GSM8K 128 token、检查不同图宽度的 L2 一致性、主表按新提交全新同卡重测。新旧结果绝不混用。
 5. 风险。FP32 归约与独立参考的 BF16 边界、短 prefill 成本、非连续内存、真实数据仍可能出现差异。若本轮失败，保留原始证据，不自行启动第 11 轮。
 6. 验证。延用 lint、compileall、两套 CPU 测试，A11 全 8 配置、kernel、Greedy 与 Sampling、原三架构回归证据复核、A13 的分批逐请求审计。仅以同一新提交全部验收为准。
+
+10/10 运行时与验证提交 cec657a6dc6b7b908a8480cbfb6ad01a5a71d6be。仅在 Dory 四圈 per_loop 的 2D 宽向量路径调用 sglang.kernels.ops.attention.fla.l2norm.l2norm_fwd；不改变 256 维 Q/K、KV 或控制流。短 prefill 使用 128 行投影下限，decode 保留小服务优化。离线 ruff、compileall、diff check、两套 CPU 单测 9/9、push 和 pull --ff-only 退出 0。A11 5/5 配置、A13 4/4 调度、A11-2 kernel 5/5 及旧 sampling CUDA 测试和 CPU 测试退出 0。A11 用 devices.py <index> <loops> <mode> 的各次验收全部退出 0，checkpoint 507/507，48/48 参考 token，96/96 CUDA Graph 回放，最大绝对误差 0.875010，最大 RMSE 0.179134。表中每行均使用 31、1425 个真实模板输入 token，在 5 档短批、1 档长批上验证。
+
+| 圈数与模式 | A11 卡 | UUID | KV 层 | MaxAbs | RMSE 上界 | Greedy 一致/6 | Graph 与 eager 最大差 | 回放 | rc |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1-last_loop | 3 | GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608 | 36 | 0.709531 | 0.117078 | 6 | 0.0 | 12 | 0 |
+| 1-per_loop | 4 | GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41 | 36 | 0.709531 | 0.117078 | 6 | 0.0 | 12 | 0 |
+| 2-last_loop | 3 | GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608 | 36 | 0.744836 | 0.130312 | 6 | 0.0 | 12 | 0 |
+| 2-per_loop | 4 | GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41 | 56 | 0.734921 | 0.135815 | 6 | 0.0 | 12 | 0 |
+| 3-last_loop | 5 | GPU-b05e21bb-50bb-3e8e-e8a5-3dba8e0bd24c | 36 | 0.675654 | 0.129818 | 6 | 0.0 | 12 | 0 |
+| 3-per_loop | 5 | GPU-b05e21bb-50bb-3e8e-e8a5-3dba8e0bd24c | 76 | 0.671209 | 0.126839 | 6 | 0.0 | 12 | 0 |
+| 4-last_loop | 7 | GPU-9a38aceb-c791-48f7-802f-58e1df195ee3 | 36 | 0.7485 | 0.136448 | 6 | 0.0 | 12 | 0 |
+| 4-per_loop | 6 | GPU-14379b9a-07a2-0406-94ca-368a777cd712 | 96 | 0.87501 | 0.179134 | 6 | 0.0 | 12 | 0 |
+
+10/10 门禁。$ROOT/cec657a6dc6b7b908a8480cbfb6ad01a5a71d6be 以下记为 $V。$PY -u $D/phase2.py 0 greedy 退出 1，1 sampling 退出 0。每方法、每模式各 17 批 61 条 2360 个生成 token，五档完整，均按长度停止，未观察到自然 EOS。除原 9 个场景外加测 GSM8K 8 个长输出，故这些通过率不代表随机测试集准确率。详细时间、accept_length、请求、主机及哈希在 validation-cec657a6d.csv，SHA256 f93ece4101748bc3c9eb921404aca7f53d6cce6a89a3b3ec78d6da01f3226721。正式数据未放行。
+- A11-0 GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de，$V/phase2/greedy/1797668318024158740/audit.json SHA256 0aa51b5d8c4c06f8c760bd9a10dc8ac254e9b30d147a2b823cab6defba80cb03。Greedy 逐请求 60/61 LoopSpec、59/61 LCS，停止各 61/61 相同。0 基索引 7 的输出第 87 位 AR=12598、两者=28191，19 的第 101 位 AR=3367、LCS=45074。A11-2 GPU-ad5d9cfb-e3d2-310e-1371-9a1666fcbdd9 在 max_batch=1 同一张卡三方法复核，$V/diagnose-2-1.log，退出 0 表示采集成功，差异相同；独立审计 AR top2 分别为 24.20716286/24.03905869 和 16.82863235/16.79199409。无豁免。
+- A11-1 GPU-a60cb678-4cad-2398-4792-51350e82fc83，$V/phase2/sampling/1797668318024667919/audit.json SHA256 bc462f454ec1a03d7292baac0a8aeb36345778ec76055e86d8ac114a13d598a9。单样本 PIT p=0.369239、0.911477、0.042542，两个方法相对 AR 的 KS p=0.392015、0.025664。各 504 步中有 59/54/59 步支持非退化，满足预设 0.001，仅表示本检验未拒绝，非分布相等证明。
+- 追加只读诊断，均用现有 Git 提交与受保护设备。A11-3 $V/diagnose/cohort_observation-1797668691710600160/service.log 退出 0，使用完整 AR ModelRunner eager、相同 prompt 和强制对齐的真实 AR 生成前缀，记录第一行输出。索引 7 复现于 AR 自身。B=1 第 87 位选 12598，B=4/5 均选 28191，后两者在该位的两个分数仅差 0.00000191。第 57 步、展开第 134 个子层（均零基，第三圈物理层 54）最先观察到 B=4/5 与单行分歧。B=16 第 1 步就有浮点差异但这段 argmax 一致。需区分首次浮点差异与首次 token 差异。
+
+A11-2 $V/diagnose/layer_observation-1797668795495209664/service.log 退出 0，SHA256 8461c47804208b95092617c5b7150855fceaae3a85d45586901344573c79f797。逐算子只读观测 GSM8K 7，纯 AR 第 57 步、物理层 54、第三圈。固定第一行和历史。B=4、5 分别与 B=1 比较，两次均得到下表。跨批观测原始日志 SHA256 0c51b54c006c4498198ac1e56aa41378dca03b5b42d3bcef19501c1c68bca91c。
+
+| 位置 | 不同分量 | 最大绝对差 |
+|---|---:|---:|
+| 层输入、QKV 和门投影 | 0 | 0 |
+| RoPE 后 Q 与 K | 0 | 0 |
+| 传入 RadixAttention 的 Q 与 V | 0 | 0 |
+| 传入 RadixAttention 的 K | 5/1024 | 0.00048828125 |
+| 注意力输出 | 77/4096 | 0.00006103515625 |
+| 输出投影输入 | 94/4096 | 0.0001220703125 |
+| 输出投影结果 | 387/2560 | 0.000244140625 |
+
+该路径的首次差异在 models/dory.py DoryAttention.forward 中 RoPE 到 K 入池之间，即 unit(k.unflatten(...)) 对 256 维的归一化。第 10 轮已稳定宽向量，这个 256 维输入使用独立的非连续打包视图。单圈 Q 当前未见差异，不能由此排除其风险，也未证明 GSM8K 19 首差必为相同原因。建议取得额外预算后先测试打包与连续布局的逐头 FP32 归一化，对每个头固定归约次序，覆盖 Q/K 与长生成，复验 AR 八模式、全部推测门禁、再放行新 SHA。未实施该候选。
+
+10/10 预算用完。按工作区 AGENTS.md 和 loopspec-code-change，停止代码变更与正式派工。状态表 30 个组、114 个方法分段均标注 blocked_greedy_validation。未放宽验收，未使用旧 SHA 数据填表。A13-0 未派工，无租约或本任务残留。仅将文档、轻量验证 CSV 与准确状态提交至 loopspec-test。

@@ -1,10 +1,40 @@
-# Dory 4B BF16 · 四圈 per_loop
+# Dory 4B BF16 验收与 A13 主表状态
 
-测量提交 `bf1cafaf01183e088bab159d13af381b31f064e0`，已验证的运行时代码 `87f3e952e837af736fcb39a997f9dd1a692963b7`。A13 同 UUID 配对。已测 0/114 个方法分段，Greedy 首差 0 行。
+**Greedy 严格验收未通过，主表已暂停。** 评测代码 `cec657a6dc6b7b908a8480cbfb6ad01a5a71d6be` 在 `loopspec-test`。当前版本正式结果 0/114 方法分段。下表均为 A11 验收数据。完整实验边界、设备 UUID、路径和轮次见 [实验记录](record.md)。
 
-HTTP 流式，预热 32，正式至多 128 个新 token，停止 ID 2 和 11。Greedy 使用 T=0、k=1，Sampling 使用 T=1、p=0.7、k=-1。按最后一行首 token 到最后一行结束计算整批吞吐，活跃吞吐只计所有行同时解码的区间。每行周期发出量为去除各行首 token 后的输出数除以活跃行周期数。LoopSpec 的流水步可以没有提交，LCS 按整块周期计。尾批单独配对，详见 main-summary.csv。
+## 验收结论
 
-原始数据 `/homes/ruoxi07/local/lcs/data_for_paper/bf1cafaf01183e088bab159d13af381b31f064e0/dory/groups`，服务证据 `/homes/ruoxi07/experiments/loopspec/2026-12-19-dory-loop4/bf1cafaf01183e088bab159d13af381b31f064e0/services`。
+| 检查 | 实测 | 判定 |
+|---|---|---|
+| 原始权重、模型与模板 | 507/507，EOS 2、11，默认 top_k 从 0 转成 -1，原始模板与 tokenizer.json 校对 9,104 条首轮 ID 一致 | 通过 |
+| AR 独立 PyTorch 对照 | 1–4 圈 × per_loop、last_loop，31 和 1,425 token 输入。48/48 个参考位置 Greedy 相同，全词表误差 MaxAbs 0.87501、最大 RMSE 0.179134 | 通过 |
+| AR 完整解码图 | B=1/2/4/8/16，共 96 次回放与 eager logits 最大差 0 | 通过 |
+| GPU 单测 | 5/5，含 16:4 GQA、维度 256、窗口 0/1024、跨界、私有 KV 隔离和回滚、宽向量归一化 | 通过 |
+| 四圈 per_loop Greedy | LoopSpec 60/61 条完全一致，LCS 59/61 条完全一致。各 61/61 条停止一致 | 未通过 |
+| 四圈 per_loop Sampling | T=1、p=0.7，LoopSpec 和 LCS 对 AR 的双样本 KS p 值分别 0.392015 和 0.025664 | 通过预设 0.001 门槛 |
+| 旧架构回归 | Ouro-2.6B、Huginn、Raven 同卡 8 token 三方法冒烟通过。旧 CPU 四套测试 12/15，与改动前同样的 3 项失败 | 仅限已测路径 |
 
-| 模式 | 数据集 | 设定 B | 分段 | 实际 B | 卡 | 方法 | 整批 tok/s | 同卡倍率 | 每行周期发出 | 首差 |
-|---|---|---:|---|---:|---:|---|---:|---:|---:|---:|
+[验收明细 CSV](validation-cec657a6d.csv) 包括 2 模式 × 3 方法 × 17 用例，每种方法每模式 61 条请求、2,360 个输出 token。9 个原用例均一致，新增 8 条 GSM8K 来自旧轮首差，不能据此估计全数据集分歧率。验收输出全部按长度停止，未覆盖自然 EOS 命中。Sampling 另按各 504 个条件分布做概率积分变换，AR、LoopSpec、LCS 的非退化步数分别为 59、54、59。通过表示未检出显著差异。
+
+## Greedy 首差
+
+索引及位置从 0 起。A11-0 最大服务 B=16 与 A11-2 最大服务 B=1 分别按本卡 AR 比较，复现相同首差。分数来自 A11-2 的独立 AR 审计。
+
+| GSM8K 索引 | 位置 | AR | LoopSpec | LCS | AR 前两名分差 | 长度 |
+|---:|---:|---:|---:|---:|---:|---|
+| 7 | 87 | 12598 | 28191 | 28191 | 0.168104 | 均 128 |
+| 19 | 101 | 3367 | 3367 | 45074 | 0.036638 | 均 128 |
+
+### 只读定位
+
+A11-3 的纯 AR 也复现了索引 7 的首差。固定同一前缀，B=1 选 12598，B=4 和 B=5 选 28191。A11-2 逐层检查显示，第 57 个解码步第三圈物理层 54 的输入、QKV、RoPE 后的 Q 和 K 全相同。传入注意力之前，K 在 256 维归一化后首次有 5/1024 个分量不同，最大差 0.00048828125。随后注意力输出有 77/4096 个分量不同。已定位到 [DoryAttention.forward](../../../../python/sglang/srt/models/dory.py) 的 K 归一化。索引 19 的具体分歧来源仍待核验。
+
+第 10 轮复用了已有的逐行 L2 算子，覆盖宽向量。Q/K 的 256 维归一化仍由原生 PyTorch 处理。当前预算已用完，追加修改须有新授权。
+
+## 主表与归档
+
+[主表状态 CSV](matrix-status.csv) 列出七个数据集、30 组、38 个整批或尾批分段和三种方法。当前均标记为 `blocked_greedy_validation`。正式口径为 HTTP 流式，预热 32，最多 128 个新 token。MT-Bench 第二轮使用同卡 AR 第一轮历史。整批吞吐计最后一个首 token 到最后一个完成事件之间的新增 token，活跃行吞吐只计全部请求共同活跃的区间。接受长度为去除每行首 token 后的总发出数除以活跃行周期。LoopSpec 流水步可能不提交 token，LCS 以整个验证块为周期。尾批使用自己的同卡 AR。
+
+- A11 本轮验证证据在 `/homes/ruoxi07/experiments/loopspec/2026-12-19-dory-loop4/cec657a6dc6b7b908a8480cbfb6ad01a5a71d6be/`。
+- A13 旧测量归档保留在 `/homes/ruoxi07/local/lcs/data_for_paper/bf1cafaf01183e088bab159d13af381b31f064e0/dory/`。旧版 GSM8K Greedy AR 在 GPU 7 完成 1,319 条，整批 23.804 tok/s。LoopSpec 已存的 170 条中 49 条首差，故旧版整组排除。旧版两组 BBH AR 各存 1,414 和 1,406 批，同样排除。控制器已停止，旧目录内心跳和状态 CSV 为停机前快照。
+- 未对未通过的数据发布正式倍率。尚无可用于确认 D=256 或局部窗口性能瓶颈的完整对照。
