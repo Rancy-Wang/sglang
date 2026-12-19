@@ -35,7 +35,22 @@ def validate_projection(detail, samples):
     hi, lo = one["bits"]
     require(0 < lo < hi < 0x7F80 and hi - lo == 1, "not adjacent BF16")
     for s in samples:
-        require(s["gain"] == one["gain"] and s["winner"] == s["top"][0], "cohort")
+        # scores are recorded in original AR/candidate order. topk has
+        # unspecified ordering on ties, while argmax takes the first index.
+        scores = dict(zip(pair, s["scores"], strict=True))
+        require(s["gain"] == one["gain"] and s["natural_prefix"], "cohort")
+        require(len(scores) == 2 and sorted(s["top"]) == sorted(pair), "AR top two")
+        require(all(math.isfinite(x) for x in scores.values()), "non-finite score")
+        require(
+            all(abs(a - b) <= 1 for a, b in zip(one["bits"], s["bits"], strict=True)),
+            "projection drift",
+        )
+        require(
+            (s["bits"][0] == s["bits"][1]) == (scores[pair[0]] == scores[pair[1]]),
+            "inconsistent tie",
+        )
+        winner = max(scores, key=lambda token: (scores[token], -token))
+        require(s["winner"] == winner, "AR argmax")
         require(s["prefix_length"] == detail["position"], "incorrect prefix length")
     require(any(s["winner"] == pair[1] for s in samples[1:]), "no pure AR reproduction")
 

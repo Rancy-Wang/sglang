@@ -247,3 +247,14 @@ A11-0 phase2.py 0 greedy 三个服务退出 0，比较命令退出 1，$ROOT/<V1
 4. 标准。所有原始门禁保留。对唯一超出最终分数间距的项，需实际 BF16 投影相邻、同一正 gain、同卡 B=1 复现原始 top2 顺序与得分、跨 batch AR 证据，停止一致。严禁将不同 gain、缺失证据或大于 1 个 BF16 投影间隔的差异按此项放行。
 5. 风险。不同 token 的 gain 可不同，反推可能受舍入影响，必须实测投影。控制实验不混入正式吞吐，原审计失败记录不得改写。
 6. 验证。重跑离线 lint、compileall、CPU 正反例。V11 通过的 AR、KV、Sampling 验收基于逐文件一致性复用，复核全部 51 条 Greedy 用例汇总与设备、输出证据，执行受监护的 A11 同卡验证。A13 prepare/control 必须独立复查证据后才可派工，其他边界同第 11 轮。
+
+12/13 结果。提交 291e8cf71f26d55c4ecf0028857de097ea0780a7。离线 ruff、compileall、diff check 和 CPU 5+6、push、A11 快进、git diff --exit-code V11 HEAD -- python 及相同测量脚本、A11 CPU test_matrix.py 6/6 均退出 0。A11-0 原卡 $PY -u $D/greedy_witness.py 0 的纯 AR 子进程退出 0，未发生竞争，$ROOT/291e8cf71f26d55c4ecf0028857de097ea0780a7/projection/1797673570614142873/samples.json SHA256 b9e60eef42f98345dfae4dba4af878968165df0fb61c3dcb494450a6eb1e6e17。六种宽度的自然历史均与 46 个输入历史 token 一致。B=1/5/8/16 的原始 BF16 编码 16039、16038，B=2/4 两候选分别都为 16039、都为 16038，均产生相等最高分，纯 AR 选出 1394，与 LoopSpec 相同。校验主程序退出 1，因把 topk(2) 在精确同分时返回的第一个 ID 1454 当作 argmax 的获胜 ID，导致与实际 token 1394 不符。未派工。
+
+### 13/13 六项计划
+
+1. 目的。修正审计器在 topk 同分排序上的错误，维持原卡、相邻 BF16、跨批 AR 复现与完整停止检查。
+2. 步骤。对所有纯 AR 对照，核对两候选集合、原始前缀、分数，按最大值和同分最小 ID 校验 argmax，不依赖 topk 同分排序。要求复现来自同一自然历史。
+3. 范围。仅 greedy_witness.py 和 test_matrix.py 的证据判定与测试、任务记录。运行时和计时脚本与 V11 相同。
+4. 标准。实际 B=1 证据与原始 top2 及分数逐位相符，非最大值、伪同分、不同增益、不同历史、大间距均拒绝。重做受保护的六批宽原卡对照，A13 再核验原始门禁及补充证据。
+5. 风险。精确相等的分数需核实实际 argmax 选词，不能仅凭候选出现于 topk 通过。此轮为追加预算最后一轮，不修改其他误差口径。
+6. 验证。ruff、compileall、diff、CPU 单测及第 12 轮只读实测样例回放。提交并 push 后 A11-0 复验，通过后立即 A13 独立核验并执行 paper.py prepare/control，记录数据状态与同卡吞吐。

@@ -71,12 +71,27 @@ class Protocol(unittest.TestCase):
             "winner": 3,
             "top": [3, 2],
             "prefix_length": 41,
+            "natural_prefix": True,
         }
         rows = [dict(first, width=b) for b in WIDTHS]
         with self.assertRaises(ValueError):
             validate_projection(d, rows)
-        rows[1] = dict(rows[1], top=[2, 3], winner=2)
+        rows[1] = dict(
+            rows[1], top=[2, 3], winner=2, scores=[23.85, 24.0], bits=[12344, 12345]
+        )
         validate_projection(d, rows)
+        rows[1] = dict(rows[1], top=[3, 2], scores=[24.0, 24.0], bits=[12345, 12345])
+        validate_projection(d, rows)
+        for mismatch in (
+            {"top": [3, 4]},
+            {"natural_prefix": False},
+            {"winner": 3},
+            {"scores": [24.0, 23.85]},
+            {"bits": [12347, 12347]},
+            {"scores": [24.0, 23.85], "bits": [12345, 12344]},
+        ):
+            with self.assertRaises(ValueError):
+                validate_projection(d, [rows[0], {**rows[1], **mismatch}, *rows[2:]])
         for change in (
             {"gain": [75.0, 74.0]},
             {"bits": [12346, 12344]},
