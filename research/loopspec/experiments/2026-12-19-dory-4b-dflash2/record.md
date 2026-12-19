@@ -52,3 +52,10 @@
 保持 SGLang 和 SpecForge 核心代码与数值阈值不变。服务按次申请空闲端口，继续由原生 preflight 重新绑定验证、核对监听进程；torchrun 多次启动同样隔离端口。重跑服务端全套对照。保持运行中 CPU 数据检出不变。补齐 CLI 子进程版本记录与正式发布校验。
 
 - 同轮改动前独立运行旧版 gate_sampling.py（dory2-01a28e82-sample2，$R/sample2/evidence.json）退出 0。16384 次合成接受率 0.3001709，理论 0.3000000，残差最大概率差 0.0036865；首个真实前缀的 p 为单点，q 无重合。因此复测时加入短前缀，从实测分布挑选峰值最小者，要求 p 有至少两个正值。加测 K=32 的 selector walk 和 Graph replay 时间。
+
+### 3/10 · 数据与训练准备
+
+- SGLang 2a58363f7f114605b2a26f2d511b2c7cc2508c9a，push、ls-remote 和独立运行检出 pull --ff-only origin loopspec-test 退出 0。14:16 UTC A10 八卡忙，A11 仍空闲，tmux dory2-01a28e82-target3 运行 python -u gate_service.py $R/gate2 $R/service3 0，日志 $R/logs/target3.log。AR 和 Graph 完成，eager 进入实测。
+- 固定 49aa7be50 的 data2 退出 0。先完整扫描 1420909 行，六分片联接。预留 200000 个训练候选、3072 个验证候选，均为未生成的提示词，$R/prompts/pools/reserved.json SHA-256 447346e255fb6c2d7d269393a039c4e648be64826941232ebe9ab1135140fbb5。模板 offsets 与 assistant_masks 测试通过。Epoch 1 缓存 $R/datasets/epoch1/manifest.json SHA-256 68a6d2f2b1b069d05026126f2df472771d306f449124ff309872e5b9230e1834。训练 869630 行、506733521 tokens、最长 8192；验证 1218 行、1013577 tokens、最长 4073。二者 mask 冲突均 0。GBS 64 为 13588 步，尾批 62。另执行正式前的独立用户关联组与文件摘要审计。
+- 本地 python -m pytest -q -p no:cacheprovider test_pipeline.py --tb=short 退出 0（6 passed，2.21s），涵盖两种数据规模的分片尾批、缓存拒绝损坏、采样质量、成对重采样与首差、导出拒绝损坏、W&B 同步合并事件。ruff check --no-cache --select F,E9 *.py、bash -n env.sh 退出 0。
+- 后续顺序为 gate_train.py、formal.py 1、export_dory.py、generate_onpolicy.py、build_onpolicy_cache.py、formal.py 2、export_dory.py、eval_compare.py。正式评测锁定 smoke7 加 AR 历史第二轮（256 tokens）、suite48（512 tokens）和 B=1/2/4/8/16 各 8 批（256 tokens）。主指标为 suite48 sampling 的整批 decode 吞吐比，输入配对，10000 次 bootstrap、种子 20261219。accept length 为去首 token 后输出数 / 活跃行验证轮数，accept rate 为接受的草稿数 / 提议数。
