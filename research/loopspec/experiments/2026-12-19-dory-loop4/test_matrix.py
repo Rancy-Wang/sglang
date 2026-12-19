@@ -12,6 +12,7 @@ for key in ("ROOT", "M", "REPO"):
 from paper import choose, export
 from paper_jobs import compare, filename, promote, reduce_method
 from paper_matrix import batches, binding, digest, matrix, once, read, save
+from phase2 import greedy_errors
 from serve import STOPS, bench
 
 
@@ -29,6 +30,29 @@ class Protocol(unittest.TestCase):
             "datasets": {"HumanEval": {"sha256": "data"}},
         }
         self.g = self.groups["greedy-HumanEval-b16"]
+
+    def test_greedy_gate(self):
+        detail = {
+            "gap": 0.125,
+            "bf16_ulp": 0.125,
+            "near_tie": True,
+            "audit_rid": "meter-test",
+            "stop_diff": False,
+            "exact_tie": False,
+        }
+
+        def errors(tokens=100, **kw):
+            return greedy_errors(
+                [{"method": "lcs", "tokens": tokens, "diffs": [{**detail, **kw}]}]
+            )
+
+        self.assertFalse(errors())
+        self.assertFalse(errors(10, gap=0, exact_tie=True))
+        self.assertTrue(errors(99))
+        self.assertTrue(errors(stop_diff=True))
+        self.assertTrue(errors(near_tie=False))
+        self.assertTrue(errors(gap=0.126))
+        self.assertTrue(errors(audit_rid=None))
 
     def test_scope(self):
         requests = 0

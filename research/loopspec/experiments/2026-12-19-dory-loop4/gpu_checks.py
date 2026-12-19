@@ -20,55 +20,49 @@ class Kernel(unittest.TestCase):
         self.map = torch.arange(4 * 2200, device="cuda").view(4, -1)
         self.depth = torch.tensor([1, 3], device="cuda")
 
-    def test_projection_shapes(self):
-        from sglang.srt.models.dory import projection_precision, projection_rows
+    def test_qk_normalization(self):
+        from statistics import median
 
-        backend = torch.backends.cuda.matmul
+        from sglang.srt.models.dory import unit, wide_unit
 
-        def flags():
-            return (
-                backend.allow_bf16_reduced_precision_reduction,
-                getattr(
-                    backend, "allow_bf16_reduced_precision_reduction_split_k", False
-                ),
-            )
+        def bench(fn, q, k):
+            def run():
+                return fn(q), fn(k)
 
-        initial = flags()
-        blas = torch.backends.cuda.preferred_blas_library()
-        with self.assertRaisesRegex(ValueError, "restore"), projection_precision():
-            self.assertEqual(flags(), (False, False))
-            raise ValueError("restore")
-        self.assertEqual(flags(), initial)
-        self.assertEqual(torch.backends.cuda.preferred_blas_library(), blas)
+            for _ in range(4):
+                run()
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                out = run()
+            # Include both contiguous conversions in the fused variant.
+            for _ in range(10):
+                graph.replay()
+            start, end = [torch.cuda.Event(enable_timing=True) for _ in range(2)]
+            times = []
+            for _ in range(5):
+                start.record()
+                for _ in range(100):
+                    graph.replay()
+                end.record()
+                end.synchronize()
+                times.append(start.elapsed_time(end) * 10)
+            return out, median(times)
 
-        for n, k in (
-            (6144, 2560),
-            (4096, 2560),
-            (2560, 4096),
-            (14336, 2560),
-            (2560, 7168),
-            (131072, 2560),
-        ):
-            w = torch.randn(n, k, device="cuda", dtype=torch.bfloat16)
-            x = torch.randn(1487, k, device="cuda", dtype=torch.bfloat16)
-            with projection_precision():
-                ref = torch.nn.functional.linear(x[:80], w)[0]
-            report = {}
-            sizes = (1, 2, 4, 5, 8, 10, 16, 20, 31, 32, 40, 64, 80)
-            if n < 131072:
-                sizes += (465, 1487)
-            for m in sizes:
-                raw = torch.nn.functional.linear(x[:m], w)[0]
-                with projection_precision():
-                    projected = torch.nn.functional.linear(
-                        projection_rows(x[:m], 80), w
-                    )[0]
-                self.assertEqual(flags(), initial)
-                self.assertEqual(torch.backends.cuda.preferred_blas_library(), blas)
-                report[m] = (int((raw != ref).sum()), int((projected != ref).sum()))
-                if m <= 80:
-                    torch.testing.assert_close(projected, ref, rtol=0, atol=0)
-            print("projection", n, k, report, flush=True)
+        for n in (1, 2, 4, 5, 8, 16, 20, 40, 80, 128, 1425):
+            packed = torch.randn(n, 24, 256, device="cuda", dtype=torch.bfloat16)
+            q, k, _ = packed.split([16, 4, 4], dim=1)
+            ref, raw_us = bench(unit, q, k)
+            actual, fused_us = bench(wide_unit, q, k)
+            for a, b in zip(actual, ref, strict=True):
+                torch.testing.assert_close(a.float(), b.float(), atol=1e-6, rtol=0.009)
+                torch.testing.assert_close(
+                    wide_unit(a.new_zeros(a.shape)), torch.zeros_like(a)
+                )
+            for inp, out in zip((q, k), actual, strict=True):
+                torch.testing.assert_close(
+                    wide_unit(inp[-1:]), out[-1:], atol=0, rtol=0
+                )
+            print("QK_us rows native fused", n, raw_us, fused_us, flush=True)
 
     def test_wide_normalization(self):
         from sglang.srt.models.dory import unit, wide_unit

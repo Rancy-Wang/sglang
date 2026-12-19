@@ -5,7 +5,7 @@ Numerical conventions follow vllm-project/vllm#60149.
 """
 
 import logging
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 
 import torch
 import torch.nn.functional as F
@@ -23,7 +23,7 @@ from sglang.srt.layers.vocab_parallel_embedding import (
 )
 from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
 from sglang.srt.model_loader.weight_utils import default_weight_loader
-from sglang.srt.runtime_context import get_parallel, get_schedule, get_spec
+from sglang.srt.runtime_context import get_parallel, get_spec
 from sglang.srt.utils import add_prefix
 from torch import nn
 
@@ -33,40 +33,9 @@ def unit(x):
     return (y * torch.rsqrt((y * y).sum(-1, keepdim=True) + 1e-6)).to(x.dtype)
 
 
-@contextmanager
-def projection_precision():
-    # Verification and AR multiply identical rows at different batch widths.
-    # Avoid rounding split-K partial sums to BF16. Keep native BF16 GEMMs
-    # and scope the settings to this worker's Dory forward/capture.
-    backend = torch.backends.cuda.matmul
-    flag = backend.allow_bf16_reduced_precision_reduction
-    split = getattr(backend, "allow_bf16_reduced_precision_reduction_split_k", None)
-    previous = flag if split is None else (flag, split)
-    # PyTorch supports disabling split-K only with cuBLASLt.
-    blas = torch.backends.cuda.preferred_blas_library() if split is not None else None
-    try:
-        if blas is not None:
-            torch.backends.cuda.preferred_blas_library("cublaslt")
-        backend.allow_bf16_reduced_precision_reduction = (
-            False if split is None else (False, False)
-        )
-        yield
-    finally:
-        backend.allow_bf16_reduced_precision_reduction = previous
-        if blas is not None:
-            torch.backends.cuda.preferred_blas_library(blas)
-
-
-def cross_depth_layout(config):
-    # All methods, including the AR denominator, use the same policy. Other
-    # cache/depth layouts are AR-only and need no multi-lane projections.
-    return config.total_ut_steps == 4 and config.recurrent_kv_cache_mode == "per_loop"
-
-
 def wide_unit(x):
-    # A torch reduction over a wide row can change its reduction tree with
-    # the number of other rows. One FLA program per vector keeps the FP32
-    # sum local to that vector, even across AR and mixed-depth replays.
+    # FLA reduces each vector in FP32. Its flat view requires compact
+    # rows, including the Q/K slices of the packed projection.
     if x.is_cuda and x.numel():
         from sglang.kernels.ops.attention.fla.l2norm import l2norm_fwd
 
@@ -74,28 +43,9 @@ def wide_unit(x):
     return unit(x)
 
 
-def projection_floor(config):
-    if not cross_depth_layout(config):
-        return 16
-    # Up to four verification positions plus one new draft per request.
-    # Size for the supported graph buckets, capped at the B=16 bucket.
-    limit = min(16, get_schedule().max_running_requests or 16)
-    return max(16, ((limit * (config.total_ut_steps + 1) + 15) // 16) * 16)
-
-
-def projection_rows(x, minimum):
-    # Small decode cohorts otherwise switch between matrix-vector and
-    # matrix-matrix accumulation across AR, speculative lanes and verification.
-    # Only pad GEMM input rows. No extra positions reach RoPE or paged KV.
-    if 0 < len(x) < minimum:
-        return F.pad(x, (0, 0, 0, minimum - len(x)))
-    return x
-
-
 class DoryAttention(nn.Module):
     def __init__(self, c, kind, slots, prefix):
         super().__init__()
-        self.normalize = wide_unit if cross_depth_layout(c) else unit
         h, d = c.hidden_size, c.head_dim
         heads, kv = c.num_attention_heads, c.num_key_value_heads
         n = heads * d
@@ -129,16 +79,14 @@ class DoryAttention(nn.Module):
         for layer in self.attn:
             layer.dory_window = window
 
-    def forward(self, x, positions, groups, minimum):
-        rows = projection_rows(x, minimum)
-        q, k, v = self.qkv_proj(rows)[0][: len(x)].split(self.sizes, -1)
-        gate = self.g_proj(rows)[0][: len(x)]
+    def forward(self, x, positions, groups):
+        q, k, v = self.qkv_proj(x)[0].split(self.sizes, -1)
+        gate = self.g_proj(x)[0]
         q, k = self.rope(positions, q, k)
-        # Q and K are strided slices of the packed projection. Split only
-        # their last dimension, preserving the original token stride.
-        q = unit(q.unflatten(-1, (-1, self.dim))).flatten(-2)
+        # Normalize independently over each 256-dimensional head.
+        q = wide_unit(q.unflatten(-1, (-1, self.dim))).flatten(-2)
         q = (q.float() * (self.sqk.float() * self.q_gain).square()).to(x.dtype)
-        k = unit(k.unflatten(-1, (-1, self.dim))).flatten(-2)
+        k = wide_unit(k.unflatten(-1, (-1, self.dim))).flatten(-2)
         parts = []
         for depth, start, end, fb, backend in groups:
             # In last_loop every loop replaces only this invocation's new
@@ -157,13 +105,12 @@ class DoryAttention(nn.Module):
         a = parts[0] if len(parts) == 1 else torch.cat(parts)
         gain = (self.s_gate.float() * self.g_gain).square()
         y = (a.float() * torch.sigmoid(gate.float() * gain)).to(x.dtype)
-        return self.o_proj(projection_rows(self.normalize(y), minimum))[0][: len(y)]
+        return self.o_proj(wide_unit(y))[0]
 
 
 class DoryMLP(nn.Module):
     def __init__(self, c, prefix):
         super().__init__()
-        self.normalize = wide_unit if cross_depth_layout(c) else unit
         h, m = c.hidden_size, c.intermediate_size
         self.gate_up_proj = MergedColumnParallelLinear(
             h, [m, m], bias=False, prefix=f"{prefix}.gate_up_proj"
@@ -175,21 +122,18 @@ class DoryMLP(nn.Module):
         self.suv_up = nn.Parameter(torch.empty(m))
         self.gain = h**0.5
 
-    def forward(self, x, minimum):
-        gate, up = self.gate_up_proj(projection_rows(x, minimum))[0][: len(x)].chunk(
-            2, -1
-        )
+    def forward(self, x):
+        gate, up = self.gate_up_proj(x)[0].chunk(2, -1)
         gate = (gate.float() * (self.suv_gate.float() * self.gain)).to(x.dtype)
         up = (up.float() * (self.suv_up.float() * self.gain)).to(x.dtype)
         h = (F.silu(gate.float()) * up.float()).to(x.dtype)
-        return self.down_proj(projection_rows(self.normalize(h), minimum))[0][: len(h)]
+        return self.down_proj(wide_unit(h))[0]
 
 
 class DoryLayer(nn.Module):
     def __init__(self, c, i, slots, prefix):
         super().__init__()
         kind = c.layer_types[i]
-        self.normalize = wide_unit if cross_depth_layout(c) else unit
         self.dory_mlp_only = kind == "mlp"
         alpha = nn.Parameter(torch.empty(c.hidden_size))
         self.scale = c.ngpt_alpha_init / c.initializer_range
@@ -200,41 +144,29 @@ class DoryLayer(nn.Module):
             self.attn_alpha = alpha
             self.mixer = DoryAttention(c, kind, slots, prefix)
 
-    def forward(self, x, positions, groups, minimum):
+    def forward(self, x, positions, groups):
         if self.dory_mlp_only:
-            alpha, y = self.mlp_alpha, self.mixer(x, minimum)
+            alpha, y = self.mlp_alpha, self.mixer(x)
         else:
-            alpha, y = self.attn_alpha, self.mixer(x, positions, groups, minimum)
+            alpha, y = self.attn_alpha, self.mixer(x, positions, groups)
         rate = (alpha.float() * self.scale).abs()
-        old = self.normalize(x).float()
-        return self.normalize(old + rate * (self.normalize(y).float() - old)).to(
-            x.dtype
-        )
+        old = wide_unit(x).float()
+        return wide_unit(old + rate * (wide_unit(y).float() - old)).to(x.dtype)
 
 
 class DoryLogitsProcessor(LogitsProcessor):
     def __init__(self, config):
         super().__init__(config)
         self.std = config.initializer_range
-        self.minimum = projection_floor(config)
-        self.precision = (
-            projection_precision if cross_depth_layout(config) else nullcontext
-        )
 
     def _compute_lm_head(self, hidden_states, lm_head, embedding_bias=None):
-        with self.precision():
-            logits = super()._compute_lm_head(
-                projection_rows(hidden_states, self.minimum), lm_head, embedding_bias
-            )[: len(hidden_states)]
+        logits = super()._compute_lm_head(hidden_states, lm_head, embedding_bias)
         return logits.float() * (lm_head.logit_scale.float() / self.std)
 
 
 class DoryBackbone(nn.Module):
     def __init__(self, c, prefix):
         super().__init__()
-        self.precision = projection_precision if cross_depth_layout(c) else nullcontext
-        self.minimum = projection_floor(c)
-        self.cross_depth = cross_depth_layout(c)
         self.start_layer, self.end_layer = 0, c.num_hidden_layers
         self.embeddings = VocabParallelEmbedding(
             c.vocab_size, c.hidden_size, prefix=add_prefix("embeddings", prefix)
@@ -248,14 +180,8 @@ class DoryBackbone(nn.Module):
         )
 
     def section(self, first, last, x, positions, groups):
-        # A prompt may arrive alone or packed alongside a longer request.
-        # Use the large-M projection family for both prefill schedules.
-        minimum = self.minimum
-        if self.cross_depth and groups[0][3].forward_mode.is_extend():
-            minimum = 128
-        with self.precision():
-            for i in range(first, last):
-                x = self.layers[i](x, positions, groups, minimum)
+        for i in range(first, last):
+            x = self.layers[i](x, positions, groups)
         return x
 
 
@@ -273,7 +199,6 @@ class DoryForCausalLM(nn.Module):
         ):
             raise ValueError("Native Dory requires TP=PP=1 and unquantized weights")
         self.config = config
-        self.normalize = wide_unit if cross_depth_layout(config) else unit
         self.model = DoryBackbone(config, add_prefix("model", prefix))
         self.start_layer, self.end_layer = 0, config.num_hidden_layers
         self.first = config.n_input_layers
@@ -298,8 +223,8 @@ class DoryForCausalLM(nn.Module):
         return x, x
 
     def advance_recurrent(self, hidden, positions, groups, injected):
-        combined = self.normalize(hidden + injected)
-        return self.normalize(
+        combined = wide_unit(hidden + injected)
+        return wide_unit(
             self.model.section(self.first, self.last, combined, positions, groups)
         )
 

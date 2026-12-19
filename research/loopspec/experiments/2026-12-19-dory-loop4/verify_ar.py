@@ -102,6 +102,15 @@ def run(model, ids, bs, graph):
     actual = r.decode_cuda_graph_runner
     forward = r.forward
     flags = []
+    observed = []
+    handle = None
+    if not graph:
+        attn = next(
+            layer.mixer for layer in r.model.model.layers if not layer.dory_mlp_only
+        )
+        handle = attn.qkv_proj.register_forward_pre_hook(
+            lambda _module, args: observed.append(len(args[0]))
+        )
 
     def observe(*a, **kw):
         out = forward(*a, **kw)
@@ -132,12 +141,17 @@ def run(model, ids, bs, graph):
             token, logits = model.decode(token, batch)
             rows.append(logits.float().cpu())
             generated.append(token.cpu().tolist())
+        if not graph:
+            # SGLang receives the actual prompt and batch rows, including B=1.
+            assert observed == [bs * len(ids), bs, bs], observed
         assert flags == [False, graph, graph], flags
         data = torch.stack(rows)
         assert list(data.shape) == [3, bs, 131072] and data.isfinite().all()
         assert generated == data.argmax(-1).tolist(), generated
         return data, flags
     finally:
+        if handle is not None:
+            handle.remove()
         r.decode_cuda_graph_runner = actual
         r.forward = forward
 
@@ -235,6 +249,7 @@ def verify(folder, port, loops, mode):
         row["same"] and row["max_abs"] <= 2 and row["rmse"] <= 0.35
         for row in evidence["reference"] + evidence["graphs"]
     )
+    assert all(row["max_abs"] == 0 for row in evidence["graphs"])
     bench.destroy_model_parallel()
     bench.destroy_distributed_environment()
     (folder / "evidence.json").write_text(json.dumps(evidence, indent=2))

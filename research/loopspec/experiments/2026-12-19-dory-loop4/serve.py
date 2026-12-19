@@ -110,6 +110,11 @@ def server(
         "SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE": "1",
         "SPECVQ_REQUIRE_CUDA_GRAPH": "1" if audit else "0",
     }
+    record_ar = audit and method == "ar" and not sampling
+    if record_ar:
+        trace_path = folder / "ar.jsonl"
+        env["SGLANG_LOOPSPEC_AR_AUDIT"] = str(trace_path)
+        timed_path = folder / "ar.jsonl.timed"
     if audit and sampling:
         env.update(
             SGLANG_LOOPSPEC_NUCLEUS_AUDIT=str(folder / "trace.jsonl"),
@@ -169,7 +174,10 @@ def server(
                 with ThreadPoolExecutor(max_workers=len(ids)) as pool:
                     rows = list(
                         pool.map(
-                            lambda x: bench.stream(url, x, opts, nucleus=trace), ids
+                            lambda x: bench.stream(
+                                url, x, opts, nucleus=trace, record=record_ar
+                            ),
+                            ids,
                         )
                     )
                 if proc.poll() is not None:
@@ -188,6 +196,16 @@ def server(
                 data = bench.http_metrics(rows, len(ids), method, stats, stops)
                 bench.validate(data, ids, stops, limit)
                 data["sampling_params"] = opts
+                if record_ar:
+                    # One post-measurement request flushes snapshots from the
+                    # original stream. No second decode contributes to timing.
+                    timed_path.touch()
+                    with timed_path.open() as recorded:
+                        recorded.seek(0, os.SEEK_END)
+                        bench.stream(
+                            url, ids[0], bench.params(False, 1, stops), audit=True
+                        )
+                        data["ar_original"] = bench.replay(rows, recorded)
                 return data
 
             yield run, guard, data

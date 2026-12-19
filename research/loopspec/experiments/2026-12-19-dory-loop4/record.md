@@ -220,3 +220,16 @@ A11-2 $V/diagnose/layer_observation-1797668795495209664/service.log 退出 0，S
 该路径的首次差异在 models/dory.py DoryAttention.forward 中 RoPE 到 K 入池之间，即 unit(k.unflatten(...)) 对 256 维的归一化。第 10 轮已稳定宽向量，这个 256 维输入使用独立的非连续打包视图。单圈 Q 当前未见差异，不能由此排除其风险，也未证明 GSM8K 19 首差必为相同原因。建议取得额外预算后先测试打包与连续布局的逐头 FP32 归一化，对每个头固定归约次序，覆盖 Q/K 与长生成，复验 AR 八模式、全部推测门禁、再放行新 SHA。未实施该候选。
 
 10/10 预算用完。按工作区 AGENTS.md 和 loopspec-code-change，停止代码变更与正式派工。状态表 30 个组、114 个方法分段均标注 blocked_greedy_validation。未放宽验收，未使用旧 SHA 数据填表。A13-0 未派工，无租约或本任务残留。仅将文档、轻量验证 CSV 与准确状态提交至 loopspec-test。
+
+## 2026-12-19 用户追加预算与 11/13 六项计划
+
+用户明确授权追加 3 轮（11–13），同任务累计上限 13 轮。前十轮记录、失败样本和旧归档均保留。第 11/13 轮从 loopspec-test 的 0a108736c 开始。旧 SSH socket 拒绝连接，重新建立保活 X5（ruoxi，session 55768，shell 235058），复用其 ControlMaster 到 A11（ruoxi07，73662，3935205）和 A13（ruoxi07，77237，1869844），ControlPath 为 ~/.ssh/ls-01a26ffa-d11-{X5,A11,A13}。两机核实 s1-ib:/data_raid5/NFS/home nfs4，共用 /homes/ruoxi07/repo/sglang-01a26ffa-dory 同一干净提交。按用户指定选择 A11 验收和 A13 主表，跳过其他主机。
+
+1. 目的。恢复常规 BF16 与实际行数的公平 AR 分母，统一 Dory 全模式归一化，验证移除投影补丁后的真实精度与性能。
+2. 步骤。移除精度上下文、行数下限和短 prefill 补行。统一 wide_unit，用含打包切片/连续化开销的 CUDA Graph + Events 比较 D=256 Q/K 的融合与原生路径。保留完整 17 样本族，增加同卡 AR 的首差证据，记录真值、位置、长度、停止条件。
+3. 范围。运行时只改 python/sglang/srt/models/dory.py。验证限本目录 gpu_checks.py、verify_ar.py、phase2.py、serve.py、paper_matrix.py 和相关测试、审计与报告。不改共享前缀核、LCSH、原始权重和正式分支。
+4. 验收。507/507，八配置长短上下文参考 Greedy 48/48，96/96 图回放与 eager 零差，GPU 5/5，KV 隔离、回滚与采样验证通过，T=1.0 top_p=0.7 的 KS p≥0.001。按用户本轮口径记录少量 BF16 近并列漂移及 AR 跨批复现，停止差异与无证据的语义错误仍阻断。
+5. 风险。GEMM 恢复默认后不同 batch 形状可能影响后续 argmax；打包 Q/K 非连续，需校验归约维度、计入拷贝开销。短验收吞吐与正式值、运行中部分值均分开标记。
+6. 验证。本地 ruff、compileall、test_dory.py、test_matrix.py、git diff --check。仅 loopspec-test 提交与 push，经 A11 快进核验 SHA 和导入，devices.py 覆盖 1–4 圈两种布局，phase2.py kernel/greedy/sampling 与既有采样单测。与 cec657a6d 的同卡短长样本比较。通过后 A13 paper.py prepare/control，限 1–7 号卡、显存≤32 MiB、利用率 0%、无 compute apps、pmon 空闲且持续让卡保护，同机同 UUID 同输入 AR 配对。30 组 38 分段 114 个方法分段独立存入 /homes/ruoxi07/local/lcs/data_for_paper/<新提交>/dory/，按 http-stream 记录 prefill、decode、E2E、whole/live B、接受长度与分母。
+
+11/13 本地。只改 Dory 运行时与本目录六个验证文件。uvx --offline ruff check --isolated（含 E9,F）与 format、python3 -m compileall -q、git diff --check、uv run --no-project --offline --with transformers python $D/test_dory.py -v 和 python3 $D/test_matrix.py -v 均退出 0，5+5 项。A11-0/1 空闲，2–7 有进程。A13-5/6/7 首查 9/11/10 MiB 空闲，1–4 有进程，0 排除。各次启动再次核验。

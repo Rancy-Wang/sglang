@@ -7,12 +7,19 @@ import sys
 from pathlib import Path
 
 from devices import HERE, HOST, PREVIOUS, VALID, command
+from phase2 import greedy_errors
 from serve import METHODS, SIZES, M, save
 
 # Identify the tested revision even after report-only commits. Require all
 # of its evidence and check the runtime and harness diff again at launch.
 GATE = command(
-    "git", "log", "-1", "--format=%H", "--", ":(top)python/sglang/srt/models/dory.py"
+    "git",
+    "log",
+    "-1",
+    "--format=%H",
+    "--",
+    ":(top)python/sglang/srt/models/dory.py",
+    str(HERE / "*.py"),
 )
 REGRESSION = "f1f249dd8a3cabaafca655b4de6dcd85fb9c0e8d"
 ROOT = Path(os.environ["ROOT"])
@@ -183,6 +190,7 @@ def verify_gate():
             )
             require(
                 len(data["reference"]) == len(data["graphs"]) == 6
+                and all(x["max_abs"] == 0 for x in data["graphs"])
                 and sum(sum(x["replays"]) for x in data["graphs"]) == 12
                 and set(data["capture_bs"]) >= set(SIZES),
                 rel,
@@ -215,8 +223,14 @@ def verify_gate():
                 ),
                 k,
             )
-            require(not any(x["diffs"] for x in audit["comparisons"]), k)
-            if k == "sampling":
+            if k == "greedy":
+                require(
+                    audit["stop_diffs"] == 0
+                    and not greedy_errors(audit["comparisons"]),
+                    k,
+                )
+            else:
+                require(not any(x["diffs"] for x in audit["comparisons"]), k)
                 require(
                     set(audit["pvalues"]) == set(METHODS)
                     and min(min(pair) for pair in audit["pvalues"].values()) >= 0.001,

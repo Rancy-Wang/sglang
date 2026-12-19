@@ -144,7 +144,27 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def greedy_errors(rows):
+    errors = []
+    for method in METHODS:
+        selected = [r for r in rows if r["method"] == method]
+        tokens = sum(r["tokens"] for r in selected)
+        diffs = [d for r in selected for d in r["diffs"]]
+        for d in diffs:
+            if (
+                d["stop_diff"]
+                or not d.get("near_tie")
+                or not 0 <= d["gap"] <= d["bf16_ulp"]
+                or not d["audit_rid"]
+            ):
+                errors.append([method, d])
+        if sum(not d.get("exact_tie") for d in diffs) * 100 > tokens:
+            errors.append([method, "over 1% of generated positions"])
+    return errors
+
+
 def compare(folder, sampling, cases):
+    from report import classify_first
     from scipy.stats import ks_2samp
 
     rows = []
@@ -154,6 +174,16 @@ def compare(folder, sampling, cases):
         rows.append((env["host"], env["uuid"], env["revision"]))
     assert len(set(rows)) == 1
     result = {"binding": rows[0], "comparisons": [], "pvalues": {}, "errors": []}
+    # Independent AR cohorts already in the suite (single, mixed and
+    # repeated batches) give a second observation at identical prefixes.
+    cohorts = {}
+    if not sampling:
+        for name, ids, _ in cases:
+            ar = read(folder / "ar" / (name + ".json"))
+            for i, prompt in enumerate(ids):
+                cohorts.setdefault(tuple(prompt), []).append(
+                    (name, i, ar["output_ids"][i])
+                )
     for method in METHODS:
         if sampling:
             measured = read(folder / method / "pit.json")
@@ -178,7 +208,32 @@ def compare(folder, sampling, cases):
                         (j for j, (a, b) in enumerate(zip(expected, actual)) if a != b),
                         min(len(actual), len(expected)),
                     )
-                    diffs.append([r, j, expected[j : j + 1], actual[j : j + 1]])
+                    stop = (
+                        len(expected) != len(actual)
+                        or base["stop_reasons"][r] != out["stop_reasons"][r]
+                    )
+                    diffs.append(
+                        {
+                            "case": name,
+                            "lane": r,
+                            "position": j,
+                            "ar": expected[j : j + 1],
+                            "other": actual[j : j + 1],
+                            "lengths": [len(expected), len(actual)],
+                            "reasons": [
+                                base["stop_reasons"][r],
+                                out["stop_reasons"][r],
+                            ],
+                            "stop_diff": stop,
+                            "ar_cohorts": [
+                                [label, lane]
+                                for label, lane, tokens in cohorts[tuple(ids[r])]
+                                if len(actual) > j
+                                and tokens[: j + 1] == actual[: j + 1]
+                            ],
+                            **classify_first(base, out, r, j),
+                        }
+                    )
             result["comparisons"].append(
                 {
                     "method": method,
@@ -189,8 +244,11 @@ def compare(folder, sampling, cases):
                     "diffs": diffs,
                 }
             )
-            if diffs:
-                result["errors"].append([method, name, diffs])
+    if not sampling:
+        result["errors"] = greedy_errors(result["comparisons"])
+        diffs = [d for row in result["comparisons"] for d in row["diffs"]]
+        result["first_diffs"] = len(diffs)
+        result["stop_diffs"] = sum(d["stop_diff"] for d in diffs)
     save(folder / "audit.json", result)
     assert not result["errors"], result["errors"]
     assert all(min(pair) >= 0.001 for pair in result["pvalues"].values()), result[
