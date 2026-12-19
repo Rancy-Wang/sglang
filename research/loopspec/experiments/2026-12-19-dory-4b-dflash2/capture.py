@@ -41,6 +41,7 @@ class Capture:
                  '--model-key', model_key,
                  '--fd', str(child.fileno()),
                  '--directory', self.directory.name,
+                 '--port', str(27460 + 20 * int(os.environ.get('LOCAL_RANK',0))),
                  '--max-length', str(max_length)],
                 env=env,
                 pass_fds=(child.fileno(),),

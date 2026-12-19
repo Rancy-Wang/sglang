@@ -35,3 +35,9 @@
 ## 候选 2/10 · 修改前
 
 假设 CUDA 对 Python 标量除法的倒数优化触发了上述差异。仅将 Dory 草稿头分母显式建为单元素 FP32 设备向量，记录原算法差异数，保持目标头与所有验收条件。重新执行完整 preflight、独立 AR、capture，随后按计划对照服务端五层、边界回滚、采样和原路径，继续建设训练和数据流水线。
+
+### 2/10 · 数值与特征捕获
+
+- 33d40f7f2f36bccf143556e123c05f82e1a55f83，push、ls-remote、独立检出 git pull --ff-only origin loopspec-test 和版本核对退出 0。14:05 UTC A10 八卡占用，A11 无计算进程，GPU 0 UUID 同前。tmux dory2-01a28e82-target2，$R/logs/target2.log。
+- python preflight.py $R/gate2 与 python gate_target.py $R/gate2 0 退出 0。独立 AR、capture 各退出 0，证据见 gate2/{ar,capture}/evidence.json。原标量实现对应 81906 个 BF16 差异，向量除法后 0。原址刷新、热更新拒绝、非法 tap、独立钩子和开启/关闭 capture 的 logits 逐位核对通过。short、1025、2049 的 FP32 最大误差分别 0.0001831/0.0000496/0.0000544，BF16 RMSE 0.016348/0.012454/0.012870，Top1 1/0.96875/1，Top32 0.99093/0.99121/0.99609。服务端核对命令 python gate_service.py $R/gate2 $R/service2 0，进行中。
+- 继续同轮计划内训练与数据脚本。D2_ROOT=/tmp M=/tmp python train_epoch.py --cpu-contract 退出 0，覆盖尾批与每轮 1563 步。Gate 4 默认 micro_bs=2、chunk=256、GBS=64。正式 Stage 1 沿用 5e-4 constant，5% warmup。数据按全量 1420909 行和六个原始分片联接；先保留多轮用户关联组，排除 demo、原 content-hash 验证和七个数据集，旧 user-hash 验证单列为 Dory legacy。先冻结 Stage 2 各领域 768 条验证候选及训练候选，再制备 Epoch 1。Stage 2 最终训练配额 math/code/reasoning/chat 各 30000/20000/25000/25000，验证各 256。工作在独立 CPU 检出，避免改动运行中服务的工作树。
