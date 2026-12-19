@@ -77,3 +77,15 @@
 ## 候选 4/10 · 修改前
 
 只调整实验脚本的恢复行为与诊断。为训练进程启用 PyTorch 2.14 本地编译形状记录，按运行和 rank 隔离，检查点保存并在恢复前按 SHA 复原。独立启动的连续 8 步和 weights-only 仍从空记录开始。加入 smoke 输入及 features 摘要以排除数据游标或捕获漂移。保持 8192、GBS、两步后恢复、逐元素和整段指标相等要求，复跑 Gate 4。SGLang、SpecForge 核心、权重和采样推理均保持不变。
+
+### 4/10 · 精确恢复和热启动
+
+- 本地 ruff check --no-cache --select F,E9 *.py、git diff --check 退出 0。python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short 再次退出 0（6 passed，2.15s）。本地 torch 2.14.1 用两个不同长度验证 torch.compile 的逐任务形状记录写出。SpecForge 原生 build_lr_scheduler CPU 模拟完整 13588 步 constant 和 4689 步 cosine，退出 0。后者基础学习率 0.0003，原生实现第 234 步峰值 0.00030000003729628957，第 4689 步精确为 0.0。
+- 1f47c9fd25b1df1ed37952adff77193ca8eae23c，git push、ls-remote、独立 GPU 检出 git pull --ff-only origin loopspec-test 和 SHA 验证退出 0。14:40 UTC 重新准入，A10 八卡占用，A11 八卡空闲。14:40:45 UTC tmux dory2-01a28e82-traincheck4 执行 CUDA_VISIBLE_DEVICES= python -u gate_train.py $R/gate2 $R/service3 $R/gate4-4 --gpus 0 1 2 3 4 5 6 7。日志 $R/logs/traincheck4.log。
+- first、resume、continuous、warm 的 torchrun 均退出 0。整卡每两秒采样分别最高 32731、30873、32731、32731 MiB，单训练进程最大 allocated 16804948480 bytes。step 2 权重与上轮相同，恢复后第 3 步 loss 26.9753360748291 与连续路径相同。8 张卡的输入、标签掩码、target 特征、优化器（含主权重）、LR 调度器和随机状态、恢复段指标与验证结果逐项一致。两条路径的 step 8 权重均为 698b276db4a211ddb0c48e14f603c92c33456cda4605a1abd69d6f99a9caaed0。结论支持恢复编译形状记录解决本例分叉。
+- $R/seed-checkpoints/smoke-gate4-4 备份后验证 weights-only，warm/init-check.json 的摘要完全相同，额外完成 1 步。临时 canonical 的 config.json 为 f342ee7227e070dbce0f1d126072d57a86acff757b125ac88ba3b4f58eba7629，model.safetensors 为 f119e34d3c3d8fe5203dded9c44c020d2ea71d3c2c11fb65eb920ab0fcecd83a。SpecForge CLI 自证两个包均从当前独立检出加载。
+- 14:57 UTC 前临时模型由真实 DFLASH 服务加载，同 UUID 下 31/1025/2049 各 greedy 和 sampling 共 6 条均完成验证。gate_train.py 退出 0，$R/gate4-4/report.json SHA-256 7d0d5ebc1c3f0dc603a6500f9a1bd5b5075beb676a0d9b5e30111b1b6e7217a6，临时 model.safetensors SHA-256 ace185ce99b2e49741a6ed749a47e3d34bd06ec6d95042c47fbce4c11d069f10。四项前置门禁均通过。
+
+### 4/10 · 正式 Stage 1 准入
+
+14:57:18 UTC A10 仅 GPU 6 空闲，不能满足已验证的八卡布局。14:57:20 UTC A11 八张 A100 空闲，无外部 compute、无 retriever，GPU 显存 0–4 MiB，主机可用 1784 GiB，swap 7 GiB 已用，NFS 可用 5.2 TiB。重新检查分支、包路径、门禁、SHA、数据与 W&B 身份后才可执行正式训练。计划命令为 CUDA_VISIBLE_DEVICES= python -u formal.py 1 $R/gate4-4 epoch1-r4 --gpus 0 1 2 3 4 5 6 7，内部 torchrun 明确 --wandb-mode online --wandb-project dory-1.0-4b-dflash2。tmux dory2-01a28e82-stage1r4，独立总日志 $R/logs/stage1r4.log。
