@@ -70,6 +70,24 @@ class Kernel(unittest.TestCase):
                     torch.testing.assert_close(projected, ref, rtol=0, atol=0)
             print("projection", n, k, report, flush=True)
 
+    def test_wide_normalization(self):
+        from sglang.srt.models.dory import unit, wide_unit
+
+        for d in (2560, 4096, 7168):
+            for dtype in (torch.float32, torch.bfloat16):
+                values = torch.randn(7, d, device="cuda", dtype=dtype)
+                ref = wide_unit(values)
+                torch.testing.assert_close(
+                    ref.float(), unit(values).float(), atol=1e-6, rtol=0.009
+                )
+                for n in (1, 2, 4, 5, 16, 20, 40, 64, 80):
+                    # Compare a real row against the same row embedded in a
+                    # cohort. No equality reference is taken from a padded row.
+                    y = values[-1:].expand(n, d).contiguous()
+                    torch.testing.assert_close(
+                        wide_unit(y), ref[-1:].expand(n, d), atol=0, rtol=0
+                    )
+
     def test_gqa_window(self):
         for h, kh, d in ((16, 4, 256), (8, 8, 64)):
 

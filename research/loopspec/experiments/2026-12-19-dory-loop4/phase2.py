@@ -48,6 +48,13 @@ def inputs():
             ("repeat", short[:16], 24),
         ]
     )
+    # Keep the initial formal-run failures as long-form regression cases.
+    # These are original dataset rows, including the model's chat template.
+    from prompts import source
+
+    problems, _ = source("GSM8K")
+    for i in (0, 5, 6, 7, 10, 17, 19, 26):
+        cases.append((f"gsm8k-{i}", [render(problems[i][0])], 128))
     return cases
 
 

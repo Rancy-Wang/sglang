@@ -9,7 +9,11 @@ from pathlib import Path
 from devices import HERE, HOST, PREVIOUS, VALID, command
 from serve import METHODS, SIZES, M, save
 
-GATE = "87f3e952e837af736fcb39a997f9dd1a692963b7"
+# Identify the tested revision even after report-only commits. Require all
+# of its evidence and check the runtime and harness diff again at launch.
+GATE = command(
+    "git", "log", "-1", "--format=%H", "--", ":(top)python/sglang/srt/models/dory.py"
+)
 REGRESSION = "f1f249dd8a3cabaafca655b4de6dcd85fb9c0e8d"
 ROOT = Path(os.environ["ROOT"])
 PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper")
@@ -200,7 +204,15 @@ def verify_gate():
                 audit["binding"]
                 == [passed["device"]["host"], passed["device"]["uuid"], GATE]
                 and not audit["errors"]
-                and len(audit["comparisons"]) == 27,
+                and len(audit["comparisons"]) == 51
+                and all(
+                    sum(
+                        row["method"] == m and row["case"].startswith("gsm8k-")
+                        for row in audit["comparisons"]
+                    )
+                    == 8
+                    for m in METHODS
+                ),
                 k,
             )
             require(not any(x["diffs"] for x in audit["comparisons"]), k)
