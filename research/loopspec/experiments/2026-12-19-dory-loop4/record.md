@@ -98,3 +98,14 @@ A13 对七套数据按旧主表 source 与 Dory 原模板只读分词。GSM8K、
 4. 标准。前轮全部正确性、采样及 AR 图标准不变，保留两个以上重复批复查首差。
 5. 风险。cuBLAS 设置是进程级，限制在独立模型进程、最小词表与层段上下文并测试恢复。关注吞吐与其他归约顺序差异。
 6. 验证。沿用 lint/compileall、CPU、A11 phase1 八模式、phase2.py kernel、greedy、sampling 同卡矩阵。旧架构如无可达行为变化则复用第 5 轮实测。
+
+6/10 实机。e508eb9b461a72e4246fa99774f78fb90f1f2820，ruff 首次 SIM117 退出 1，合并上下文声明后离线与远端 CPU 校验、push/pull 均退出 0。A11 GPU kernel、第一批 5 个 AR 配置及两个服务在首个 linear 报 requires the cuBLASLt backend，退出 1，后续串行配置未启动。没有可报告的 GPU 速度或验收结论。为原生 torch 后端约束，与投机算法无关。
+
+### 7/10 Phase 2
+
+1. 目的。显式满足远端 torch 原生 cuBLASLt 依赖并在真实图中核验累加一致性。
+2. 步骤。仅在支持 split_k 的 Dory BF16 投影期间暂用 cublaslt，finally 恢复，增加退出后后端断言。
+3. 范围。models/dory.py 和 gpu_checks.py，无环境安装或驱动修改。
+4. 标准。保留第 6 轮全部标准，默认后端可直接启动。
+5. 风险。cuBLASLt 可能回退、不支持对应矩阵或影响速度；用 microprobe、图和同卡多行服务复核。
+6. 验证。第 6 轮同组命令全部重跑，测试作用域退出及异常路径，未通过不进入主表。

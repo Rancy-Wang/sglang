@@ -42,13 +42,19 @@ def projection_precision():
     flag = backend.allow_bf16_reduced_precision_reduction
     split = getattr(backend, "allow_bf16_reduced_precision_reduction_split_k", None)
     previous = flag if split is None else (flag, split)
+    # PyTorch supports disabling split-K only with cuBLASLt.
+    blas = torch.backends.cuda.preferred_blas_library() if split is not None else None
     try:
+        if blas is not None:
+            torch.backends.cuda.preferred_blas_library("cublaslt")
         backend.allow_bf16_reduced_precision_reduction = (
             False if split is None else (False, False)
         )
         yield
     finally:
         backend.allow_bf16_reduced_precision_reduction = previous
+        if blas is not None:
+            torch.backends.cuda.preferred_blas_library(blas)
 
 
 def projection_rows(x):

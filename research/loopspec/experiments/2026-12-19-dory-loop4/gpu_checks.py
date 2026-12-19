@@ -34,10 +34,12 @@ class Kernel(unittest.TestCase):
             )
 
         initial = flags()
+        blas = torch.backends.cuda.preferred_blas_library()
         with self.assertRaisesRegex(ValueError, "restore"), projection_precision():
             self.assertEqual(flags(), (False, False))
             raise ValueError("restore")
         self.assertEqual(flags(), initial)
+        self.assertEqual(torch.backends.cuda.preferred_blas_library(), blas)
 
         for n, k in (
             (6144, 2560),
@@ -60,6 +62,7 @@ class Kernel(unittest.TestCase):
                 with projection_precision():
                     projected = torch.nn.functional.linear(projection_rows(x[:m]), w)[0]
                 self.assertEqual(flags(), initial)
+                self.assertEqual(torch.backends.cuda.preferred_blas_library(), blas)
                 report[m] = (int((raw != ref).sum()), int((projected != ref).sum()))
                 if m <= 16:
                     torch.testing.assert_close(projected, ref, rtol=0, atol=0)
