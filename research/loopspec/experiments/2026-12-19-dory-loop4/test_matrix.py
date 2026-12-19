@@ -9,6 +9,7 @@ from types import SimpleNamespace
 for key in ("ROOT", "M", "REPO"):
     os.environ.setdefault(key, str(Path(__file__).absolute().parent))
 
+from greedy_witness import WIDTHS, validate_projection
 from paper import choose, export
 from paper_jobs import compare, filename, promote, reduce_method
 from paper_matrix import batches, binding, digest, matrix, once, read, save
@@ -53,6 +54,37 @@ class Protocol(unittest.TestCase):
         self.assertTrue(errors(near_tie=False))
         self.assertTrue(errors(gap=0.126))
         self.assertTrue(errors(audit_rid=None))
+
+    def test_projection_witness(self):
+        d = {
+            "ar": [3],
+            "other": [2],
+            "stop_diff": False,
+            "ar_max": 24.0,
+            "gap": 0.15,
+            "position": 41,
+        }
+        first = {
+            "scores": [24.0, 23.85],
+            "gain": [75.0, 75.0],
+            "bits": [12345, 12344],
+            "winner": 3,
+            "top": [3, 2],
+            "prefix_length": 41,
+        }
+        rows = [dict(first, width=b) for b in WIDTHS]
+        with self.assertRaises(ValueError):
+            validate_projection(d, rows)
+        rows[1] = dict(rows[1], top=[2, 3], winner=2)
+        validate_projection(d, rows)
+        for change in (
+            {"gain": [75.0, 74.0]},
+            {"bits": [12346, 12344]},
+            {"scores": [24.0, 23.75]},
+            {"prefix_length": 42},
+        ):
+            with self.assertRaises(ValueError):
+                validate_projection(d, [{**rows[0], **change}, *rows[1:]])
 
     def test_scope(self):
         requests = 0

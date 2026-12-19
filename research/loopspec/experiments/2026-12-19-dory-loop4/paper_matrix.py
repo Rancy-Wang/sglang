@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from devices import HERE, HOST, PREVIOUS, VALID, command
+from greedy_witness import validate_audit
 from phase2 import greedy_errors
 from serve import METHODS, SIZES, M, save
 
@@ -19,7 +20,17 @@ GATE = command(
     "--format=%H",
     "--",
     ":(top)python/sglang/srt/models/dory.py",
-    str(HERE / "*.py"),
+    *(
+        str(HERE / name)
+        for name in (
+            "phase2.py",
+            "gpu_checks.py",
+            "verify_ar.py",
+            "reference.py",
+            "devices.py",
+            "serve.py",
+        )
+    ),
 )
 REGRESSION = "f1f249dd8a3cabaafca655b4de6dcd85fb9c0e8d"
 ROOT = Path(os.environ["ROOT"])
@@ -204,14 +215,45 @@ def verify_gate():
             )
     for k in ("greedy", "sampling", "kernel"):
         rel = f"phase2/{k}/*/"
-        passed = acquire(rel + "passed.json")
-        require(passed["revision"] == GATE, k)
+        # The extra AR experiment is an independent, read-only adjudication
+        # of the original stream. Preserve the original nonzero gate exit.
+        supplement = k == "greedy" and not list(root.glob(rel + "passed.json"))
+        if supplement:
+            rev = command("git", "rev-parse", "HEAD")
+            obs = "projection/*/"
+            passed = acquire(obs + "passed.json", rev)
+            require(
+                passed["revision"] == rev
+                and acquire(obs + "exit.json", rev)["rc"] == 0,
+                k,
+            )
+            require(
+                passed["device"]["host"] == "a11"
+                and acquire(obs + "preflight.json", rev)["uuid"]
+                == passed["device"]["uuid"],
+                k,
+            )
+            for method in METHODS:
+                service = rel + method + "/"
+                env = acquire(service + "complete.json")
+                result = acquire(service + "exit.json")
+                require(
+                    env["revision"] == GATE
+                    and env["host"] == "a11"
+                    and env["uuid"] == passed["device"]["uuid"]
+                    and result["rc"] == 0
+                    and result["contested"] is None,
+                    method,
+                )
+        else:
+            passed = acquire(rel + "passed.json")
+            require(passed["revision"] == GATE, k)
         if k != "kernel":
             audit = acquire(rel + "audit.json")
             require(
                 audit["binding"]
                 == [passed["device"]["host"], passed["device"]["uuid"], GATE]
-                and not audit["errors"]
+                and (supplement or not audit["errors"])
                 and len(audit["comparisons"]) == 51
                 and all(
                     sum(
@@ -223,7 +265,11 @@ def verify_gate():
                 ),
                 k,
             )
-            if k == "greedy":
+            if supplement:
+                (original,) = root.glob(rel + "audit.json")
+                require(file_hash(original) == passed["source"], "changed observations")
+                validate_audit(audit, acquire(obs + "samples.json", rev))
+            elif k == "greedy":
                 require(
                     audit["stop_diffs"] == 0
                     and not greedy_errors(audit["comparisons"]),

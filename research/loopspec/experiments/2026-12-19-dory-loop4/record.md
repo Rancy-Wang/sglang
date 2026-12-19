@@ -233,3 +233,17 @@ A11-2 $V/diagnose/layer_observation-1797668795495209664/service.log 退出 0，S
 6. 验证。本地 ruff、compileall、test_dory.py、test_matrix.py、git diff --check。仅 loopspec-test 提交与 push，经 A11 快进核验 SHA 和导入，devices.py 覆盖 1–4 圈两种布局，phase2.py kernel/greedy/sampling 与既有采样单测。与 cec657a6d 的同卡短长样本比较。通过后 A13 paper.py prepare/control，限 1–7 号卡、显存≤32 MiB、利用率 0%、无 compute apps、pmon 空闲且持续让卡保护，同机同 UUID 同输入 AR 配对。30 组 38 分段 114 个方法分段独立存入 /homes/ruoxi07/local/lcs/data_for_paper/<新提交>/dory/，按 http-stream 记录 prefill、decode、E2E、whole/live B、接受长度与分母。
 
 11/13 本地。只改 Dory 运行时与本目录六个验证文件。uvx --offline ruff check --isolated（含 E9,F）与 format、python3 -m compileall -q、git diff --check、uv run --no-project --offline --with transformers python $D/test_dory.py -v 和 python3 $D/test_matrix.py -v 均退出 0，5+5 项。A11-0/1 空闲，2–7 有进程。A13-5/6/7 首查 9/11/10 MiB 空闲，1–4 有进程，0 排除。各次启动再次核验。
+
+### 11/13 验证结果
+
+提交 23dae0ab6f2fcc49f01281dcc5312c053376f483（记作 V11）。本地提交、push、A11 pull --ff-only 和 A11/A13 的包路径检查均退出 0。A11 2–7 也已释放，预检通过后并行执行。$ROOT/<V11> 下 chain-*.log 记录 devices.py <index> <loops> <mode> 八次退出 0，每模式 507/507，参考 Greedy 48/48（最大全词表绝对误差 0.943653，最大 RMSE 0.192487），96/96 图回放与 eager 的最大差均为 0。真实 QKV 行数 hook 通过。CPU 头两套 5+5、test_sampling_handoff、test_top_p、test_lcs_sampling 全部退出 0。A11-2 phase2.py 2 kernel 退出 0，GPU 5/5 和采样 CUDA 检查通过。A11-1 phase2.py 1 sampling 退出 0，audit.json SHA256 bfebc596558d3b2b92738217009c4c8186b379da60ff00919b8541a271074b7b，AR、LoopSpec、LCS 非退化步数 60/44/69，单样本 p=0.617647/0.690684/0.359363，后两者对 AR 为 0.810036/0.137268。
+A11-0 phase2.py 0 greedy 三个服务退出 0，比较命令退出 1，$ROOT/<V11>/phase2/greedy/1797673044104538630/audit.json SHA256 fe4ba258b839a9bff79a8cb6186106e2eb54f04bc22b112ae4e662974cc32b96。LoopSpec 6/2360、LCS 9/2360 个首差（按每请求至多一次计，分别为 6/61、9/61 条），停止各 0/61。14 个在缩放后 ≤1 ULP。唯一待核项是 LoopSpec 在 gsm8k-0 第 46 位（零基）1454→1394，24.61837387−24.47095871=0.14741516，相当于最终分数 1.179 ULP。Dory 先生成 BF16 输出再以每个 token 的 FP32 gain 乘回，二者对应相同 gain，推算未缩放数值相邻。尚需用实际模型原卡验证。A13 未启动。
+
+### 12/13 六项计划
+
+1. 目的。区分实际 BF16 GEMM 相邻值与 Dory 逐词缩放后 FP32 分数的间距，验证跨批漂移。
+2. 步骤。A11-0 原卡在完全相同输入和历史上运行纯 AR，用原生 ModelRunner 记录首差处未缩放投影、gain、真实 logits 和不同批宽的获胜 token。保存完整证据并对原审计单独复核。
+3. 范围。仅本目录 greedy_witness.py、paper_matrix.py、test_matrix.py 及记录。V11 的运行时、测量和验收脚本原样保留，Git diff 限定复用边界，旧 audit/exit 文件只读。正式任务使用实际启动提交命名。
+4. 标准。所有原始门禁保留。对唯一超出最终分数间距的项，需实际 BF16 投影相邻、同一正 gain、同卡 B=1 复现原始 top2 顺序与得分、跨 batch AR 证据，停止一致。严禁将不同 gain、缺失证据或大于 1 个 BF16 投影间隔的差异按此项放行。
+5. 风险。不同 token 的 gain 可不同，反推可能受舍入影响，必须实测投影。控制实验不混入正式吞吐，原审计失败记录不得改写。
+6. 验证。重跑离线 lint、compileall、CPU 正反例。V11 通过的 AR、KV、Sampling 验收基于逐文件一致性复用，复核全部 51 条 Greedy 用例汇总与设备、输出证据，执行受监护的 A11 同卡验证。A13 prepare/control 必须独立复查证据后才可派工，其他边界同第 11 轮。
