@@ -55,3 +55,7 @@ A11 临时模型服务验证已通过。Graph 和 eager 各有 9/9 个自然输�
 在 A11 八张 A100 上按每卡 2 条、累积 4 次、全局 64 条、chunk 256 进行短测。8192 长度下整卡采样最高 32731 MiB。首次恢复出现数值分叉，见第 3 轮记录。第 4 轮断点包含各 rank 的 PyTorch 本地动态形状记录。恢复 2 → 8 和连续 8 步的指标、验证结果、输入与状态逐项一致，训练权重 SHA-256 为 698b276db4a211ddb0c48e14f603c92c33456cda4605a1abd69d6f99a9caaed0。仅加载临时种子权重时复核为同一摘要。
 
 临时导出已通过真实重载。A11 同一 GPU 上 31、1025、2049 三个长度的 greedy 和 sampling 共 6 个请求均完成，临时 model.safetensors SHA-256 为 ace185ce99b2e49741a6ed749a47e3d34bd06ec6d95042c47fbce4c11d069f10。Phase 1 四项门禁全部通过。
+
+## 正式训练进展
+
+Stage 1 于 2026-12-19 14:57:58 UTC 在 A11 启动。代码版本为 149ea7130dbd98e78e007d054ea91d8b1c734ad3，数据清单 SHA-256 为 68a6d2f2b1b069d05026126f2df472771d306f449124ff309872e5b9230e1834。[W&B 训练与验证曲线](https://forge.coreweave.com/wandb/529513043-tsinghua-university/dory-1.0-4b-dflash2/runs/d6d5da39) 已读回第 0 步验证数据及训练初始指标。第 0 步全量验证 loss 14.542907，CE 14.542664，acc 0，accepted_draft_tokens 0。

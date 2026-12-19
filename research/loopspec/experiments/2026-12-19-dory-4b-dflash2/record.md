@@ -89,3 +89,7 @@
 ### 4/10 · 正式 Stage 1 准入
 
 14:57:18 UTC A10 仅 GPU 6 空闲，不能满足已验证的八卡布局。14:57:20 UTC A11 八张 A100 空闲，无外部 compute、无 retriever，GPU 显存 0–4 MiB，主机可用 1784 GiB，swap 7 GiB 已用，NFS 可用 5.2 TiB。重新检查分支、包路径、门禁、SHA、数据与 W&B 身份后才可执行正式训练。计划命令为 CUDA_VISIBLE_DEVICES= python -u formal.py 1 $R/gate4-4 epoch1-r4 --gpus 0 1 2 3 4 5 6 7，内部 torchrun 明确 --wandb-mode online --wandb-project dory-1.0-4b-dflash2。tmux dory2-01a28e82-stage1r4，独立总日志 $R/logs/stage1r4.log。
+
+### 4/10 · Stage 1 正式运行
+
+149ea7130dbd98e78e007d054ea91d8b1c734ad3 在 loopspec-test push、ls-remote、A11 pull --ff-only 和 SHA 核验均退出 0。2026-12-19 14:57:58 UTC 按上项命令创建 tmux dory2-01a28e82-stage1r4，启动返回 0，训练退出码待完成后核对。独立检查路径 $R/evidence/epoch1-r4/{audit,gates}.json。训练目录 $R/checkpoints/epoch1-r4（torchrun.log、training.jsonl、gpu.jsonl 和各 rank 的 capture-provenance）。项目 dory-1.0-4b-dflash2，[W&B d6d5da39](https://forge.coreweave.com/wandb/529513043-tsinghua-university/dory-1.0-4b-dflash2/runs/d6d5da39)。独立 CPU 端 wandb.Api().run(...).scan_history 检查退出 0，见 $R/logs/wb1b.log。已从在线服务读回 step 0 全部 1218 条验证，loss 14.54290676，acc 0，及 steps 1–3 的 loss 与学习率。下一步持续检查训练、验证和 checkpoint 文件，确认完整退出并复核 W&B 后才可发布。
