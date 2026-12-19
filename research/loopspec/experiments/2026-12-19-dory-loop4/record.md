@@ -38,3 +38,27 @@
 ### 2/10 Phase 1
 
 目的与步骤。只在 models/dory.py 的 DoryAttention 保留 token 维、拆分末维为 heads×dim，避免额外 contiguous 复制。逐头 L2 与由 RoPE 返回的视图必须保持布局，误合并会污染其他 token。重复第 1 轮离线和 A11 原命令，先四圈再全八配置。成功标准不变。
+
+2/10 通过。提交 3f21ef5bcb53758c861ac58751b5a2232d09c900，重复 1/10 离线命令、git push/pull、A11 CPU 4/4 全部退出 0。设备命令同上，测试目录 $ROOT/3f21ef5bcb53758c861ac58751b5a2232d09c900/phase1/<配置>/<attempt>/，preflight.json、service.log、evidence.json、exit.json 和两份 logits PT。短长模板输入分别 31、1425 token，完整 prefill 加两个解码位置。每配置 507/507，EOS 2 和 11，默认 k=-1，模板逐字符匹配。Transformers 提示 tokenizer 正则检查警告，保留原文件与原分词规则，后续方法共用 token ID。全词表比较独立 PyTorch SDPA。每组图在短文本五档、长文本 B=1 分别两次 decode，不计 prefill。
+
+| 配置 | A11 卡 | UUID | 逻辑 KV | 最大绝对误差 | 最大 RMSE | 参考命中 /6 | 图与 eager 最大差 | 图回放 | 退出码 |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1-last_loop | 4 | GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41 | 36 | 0.686214 | 0.118571 | 6 | 0.0 | 12 | 0 |
+| 1-per_loop | 1 | GPU-a60cb678-4cad-2398-4792-51350e82fc83 | 36 | 0.686214 | 0.118571 | 6 | 0.0 | 12 | 0 |
+| 2-last_loop | 5 | GPU-b05e21bb-50bb-3e8e-e8a5-3dba8e0bd24c | 36 | 0.777467 | 0.125971 | 6 | 0.0 | 12 | 0 |
+| 2-per_loop | 2 | GPU-ad5d9cfb-e3d2-310e-1371-9a1666fcbdd9 | 56 | 0.768327 | 0.134722 | 6 | 0.0 | 12 | 0 |
+| 3-last_loop | 6 | GPU-14379b9a-07a2-0406-94ca-368a777cd712 | 36 | 0.689663 | 0.119526 | 6 | 0.0 | 12 | 0 |
+| 3-per_loop | 3 | GPU-5ee22192-4a69-c09b-7d2b-03ce1c64e608 | 76 | 0.671209 | 0.113575 | 6 | 0.0 | 12 | 0 |
+| 4-last_loop | 7 | GPU-9a38aceb-c791-48f7-802f-58e1df195ee3 | 36 | 0.765741 | 0.136343 | 6 | 0.0 | 12 | 0 |
+| 4-per_loop | 0 | GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de | 96 | 0.697031 | 0.133146 | 6 | 0.0 | 12 | 0 |
+
+### 3/10 Phase 2
+
+1. 目标。原生接入现有推测调度，四圈 per_loop，无 Dory 混合草稿。
+2. 步骤。模型提供 injection 与分段 pre/core/post、按深度读出；LoopSpec 显式 post_kv_repeats=4，LCS 仅最终 post，独立保留各请求暂存槽。补直接 verify 的窗口、GQA 和两阶段划分。Dory 实际私有注意力复用原生 grouped decode 的因果索引，按查询裁剪窗口，draft 深度模 1，避免套用 Raven 的四圈余数。
+3. 范围。models/dory.py、speculative/loopspec/{worker,config}.py、lcs_utils 的纯 LCS 策略与注意力、lcs_info 的 private attention 选择、kernels/ops/attention/lcs_v2.py、实验目录。无 LCSH 代码或行为变更。
+4. 标准。拒绝 last_loop 和非四圈，显式测试 D=256、16:4、1024、深度隔离和回滚，同卡 AR/两方法 B=1/2/4/8/16 图覆盖，短/长输入 Greedy 逐 token 和停止完全一致，Sampling 统计 p≥0.001。
+5. 风险。GQA 跨头读取、非连续切片、拒绝或浅层污染前缀、语义相同但归约次序不同、图容量与吞吐。保留原有默认分支并测试已有模型。
+6. 验证。延用前两轮 lint、编译和分支约束；A11 受保护的 GPU 内核单测与 /generate，重复混合长短请求，核对停止、采样与接受统计、图回放和池状态，旧回归单测，所有通过后才开发主表调度。
+
+实装补充。ModelConfig 按算法设定 post_kv_repeats，显式冲突直接报错。所有服务固定原生 Triton 8 splits，普通 BF16、关闭 Lean 自动切换，不用确定性或 invariant linear。LCS 复用现有原生 grouped decode 算子，先按查询实际位置裁剪已映射的因果索引。离线新增配置拒绝测试和准入测试 5/5，ruff 对未使用 noqa 首扫 1，自动排版清理后同上检查、compileall 和 git diff --check 退出 0。远端命令 `$PY -u $D/phase2.py <card> kernel|greedy|sampling`。统计方案为按服务记录每步最终分布 top12 + 合并尾部，对有随机性的步做随机化概率积分变换，单样本均匀和对 AR 双样本 KS 检验，均 p≥0.001，另核对 LCS 逐位 top-p 与既有拒绝采样单测。

@@ -18,6 +18,23 @@ Config = mod.DoryConfig
 
 
 class Layout(unittest.TestCase):
+    def test_speculation(self):
+        for algo, slots in (("LCS", 96), ("LOOPSPEC", 120)):
+            c = Config(n_recurrent_loops=4)
+            c.configure_speculation(algo, {})
+            self.assertEqual(c.logical_attention_layers, slots)
+            c.recurrent_kv_cache_mode = "last_loop"
+            with self.assertRaisesRegex(ValueError, "per_loop"):
+                c.configure_speculation(algo, {})
+            for loops in (1, 2, 3):
+                c = Config(n_recurrent_loops=loops)
+                with self.assertRaisesRegex(ValueError, "four loops"):
+                    c.configure_speculation(algo, {})
+        with self.assertRaises(ValueError):
+            Config(n_recurrent_loops=4).configure_speculation(
+                "LOOPSPEC", {"post_kv_repeats": 1}
+            )
+
     def test_depth_mapping(self):
         for loops in range(1, 5):
             for mode in ("per_loop", "last_loop"):

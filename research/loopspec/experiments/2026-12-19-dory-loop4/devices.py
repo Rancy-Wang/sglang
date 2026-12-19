@@ -127,7 +127,7 @@ def preflight(folder, index, port):
 
 
 @contextmanager
-def supervised(folder, index, port, argv):
+def supervised(folder, index, port, argv, *, extra_env=None):
     sys.path.insert(0, str(PREVIOUS))
     from sampling_guard import protect
 
@@ -145,7 +145,7 @@ def supervised(folder, index, port, argv):
         with (folder / "service.log").open("x") as log:
             proc = subprocess.Popen(
                 argv,
-                env=dict(os.environ, CUDA_VISIBLE_DEVICES=uuid),
+                env=dict(os.environ, **(extra_env or {}), CUDA_VISIBLE_DEVICES=uuid),
                 start_new_session=True,
                 stdin=subprocess.DEVNULL,
                 stdout=log,

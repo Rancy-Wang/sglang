@@ -38,6 +38,7 @@ class ModelPolicy:
 def model_policy(config):
     policies = {
         "ouro": ModelPolicy(4, 4, 1, False, 2),
+        "dory": ModelPolicy(4, 4, 1, True, 0),
         "huginn_raven": ModelPolicy(8, 8, 4, True, 0),
     }
     try:
@@ -90,6 +91,10 @@ class LMHeadMethod:
 
 def install(model):
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    # Dory's native LM head applies an independent per-token FP32 gain.
+    if getattr(getattr(model, "config", None), "model_type", None) == "dory":
+        raise ValueError("Dory requires the native scaled LM head")
 
     for module in model.modules():
         method = getattr(module, "quant_method", None)
@@ -195,7 +200,10 @@ def handle_server_args(server_args):
     # Same native recurrent scheduler, model, backend and ownership constraints.
     cfg = resolving_view(server_args)
     hybrid = cfg.speculative_algorithm == "LCSH"
-    base_validate(server_args, allowed_models=("OuroForCausalLM", "RavenForCausalLM"), allow_draft=hybrid)
+    allowed = ("OuroForCausalLM", "RavenForCausalLM")
+    if cfg.speculative_algorithm in ("LCS", "LCS_V2"):
+        allowed += ("DoryForCausalLM",)
+    base_validate(server_args, allowed_models=allowed, allow_draft=hybrid)
     model = model_config_of(server_args).hf_config
     policy = model_policy(model)
     if hybrid:
@@ -211,6 +219,8 @@ def handle_server_args(server_args):
     if policy.private_kv and (cfg.tp_size != 1 or model.post_kv_repeats != 1):
         raise ValueError('R32 LCS requires TP1 and compact target coda KV')
     decoupled = policy.decoupled_layers if cfg.lcs_decoupled_layers is None else cfg.lcs_decoupled_layers
+    if model.model_type == "dory" and decoupled:
+        raise ValueError("Dory LCS requires current-depth KV")
     if not 0 <= decoupled <= layers:
         raise ValueError('lcs_decoupled_layers exceeds physical core layers')
     if cfg.dtype not in ('bfloat16', 'bf16') or cfg.kv_cache_dtype not in ('auto','bf16','bfloat16'):
@@ -306,6 +316,57 @@ class NativePagedTailAttention:
                        pool.get_key_buffer(layer.layer_id),
                        pool.get_value_buffer(layer.layer_id), self.output,
                        self.indptr, self.indices, self.partial, self.lse,
+                       self.split_counts, self.splits, self.dim ** -0.5, 1.0)
+        return self.output.flatten(1)
+
+
+class DoryPagedTailAttention(NativePagedTailAttention):
+    """Full and per-query local views of the same private Timeline slots."""
+
+    def __init__(self, *args, positions, window, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.dim != 256 or (self.heads, self.kv_heads) != (16, 4):
+            raise ValueError("Expected Dory 16:4 GQA with 256-dimensional heads")
+        self.positions, self.window = positions, window
+        self.local_ptr = torch.zeros_like(self.indptr)
+        self.local_indices = self.indices.new_empty(self.batch * self.rows * window)
+
+    def prepare(self, table, owners, depth_map, depths, lengths, tail_slots,
+                tail_mask, write_slots, write_depths=None):
+        from sglang.kernels.ops.attention.lcs_v2 import crop_causal_indices
+        from sglang.kernels.ops.kvcache.recurrent_tail import private_tail_indices
+
+        active = (owners != 0)[:, None]
+        sizes = torch.where(active, lengths[:, None] + tail_mask.sum(-1), 0).clamp_min(1)
+        self.indptr[1:].copy_(sizes.flatten().cumsum(0))
+        if depth_map.shape[0] == 1:
+            depths = torch.zeros_like(depths)
+        # Dory advances one loop per stage. Draft slots are always written on
+        # plane zero, even while a target row is reading a deeper plane.
+        private_tail_indices(table, owners, depth_map, depths.contiguous(), lengths,
+                             tail_slots, tail_mask.contiguous(), self.indptr, self.indices,
+                             spec_loops=1)
+        write = depths if write_depths is None or depth_map.shape[0] == 1 else write_depths
+        self.locations.copy_(torch.where(active, depth_map[write, write_slots], 0).flatten())
+        # Phase-zero draft readout may skip intervening post slots. Use the
+        # actual query position for the left edge, not the compacted row size.
+        left = (self.positions.flatten() + 1 - self.window).clamp_min(0)
+        local = (sizes.flatten() - left).clamp(min=1, max=self.window)
+        self.local_ptr[1:].copy_(local.cumsum(0))
+        crop_causal_indices(self.indptr, self.indices, self.local_ptr, self.local_indices, self.window)
+
+    def __call__(self, query, key, value, pool, layer):
+        if not layer.dory_window:
+            return super().__call__(query, key, value, pool, layer)
+        if layer.dory_window != self.window:
+            raise ValueError("Inconsistent Dory window")
+        pool.set_kv_buffer(layer, self.locations,
+                           key.view(-1, self.kv_heads, self.dim),
+                           value.view(-1, self.kv_heads, self.dim))
+        self.operation(query.view(-1, self.heads, self.dim),
+                       pool.get_key_buffer(layer.layer_id),
+                       pool.get_value_buffer(layer.layer_id), self.output,
+                       self.local_ptr, self.local_indices, self.partial, self.lse,
                        self.split_counts, self.splits, self.dim ** -0.5, 1.0)
         return self.output.flatten(1)
 

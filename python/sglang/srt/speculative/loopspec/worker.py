@@ -88,8 +88,8 @@ class LoopSpecWorker(BaseSpecWorker):
             raise RuntimeError("LoopSpec requires the ordinary recurrent CDB executor")
         self.executor = RecurrentRunner(self.model_runner, max_rows=self.max_rows, request_pool=self.private_pool)
         model = self.model_runner.model
-        if model.config.model_type not in ("ouro", "huginn_raven"):
-            raise ValueError("LoopSpec resident state requires Ouro or Raven/Huginn models")
+        if model.config.model_type not in ("ouro", "huginn_raven", "dory"):
+            raise ValueError(f"Unsupported LoopSpec model {model.config.model_type}")
         embedding = model.get_input_embeddings()
         self.embedding_table = None
         if get_parallel().tp_size > 1:

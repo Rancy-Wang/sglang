@@ -1021,7 +1021,7 @@ class MixedCycleGraph(CycleGraph):
 
 
 class R32CycleGraph(MixedCycleGraph):
-    """Eight mixed phases, each advancing four exact target core recurrences."""
+    """Per-request private KV with one or more core recurrences per phase."""
 
     def __init__(self, worker, batch, greedy, capture=True, phase=None):
         from .lcs_utils import NativePagedTailAttention, SharedPagedTailAttention
@@ -1031,10 +1031,16 @@ class R32CycleGraph(MixedCycleGraph):
         if worker.decoupled_layers:
             raise ValueError("R32 LCS current-depth policy requires decoupled_layers=0")
         attention_type = SharedPagedTailAttention if shared else NativePagedTailAttention
+        dory = self.model.config.model_type == "dory"
+        if dory:
+            from .lcs_utils import DoryPagedTailAttention
+            attention_type = DoryPagedTailAttention
         self.role_attention = {rows: attention_type(
             batch, rows, self.model.config.num_attention_heads,
             self.pool.head_num, self.dim, self.table.shape[1], self.device,
             splits=getattr(self.runner.attn_backend, "max_kv_splits", 8),
+            **(dict(positions=self.forward_batches[rows].positions,
+                    window=self.model.config.sliding_window) if dory else {}),
         ) for rows in (1, self.block_width + 1)}
         self.native_attention = self.role_attention[self.block_width + 1]
         for fb in self.forward_batches.values():

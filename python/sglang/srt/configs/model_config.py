@@ -548,6 +548,10 @@ class ModelConfig:
                 **kwargs,
             )
         )
+        if self.hf_config.model_type == "dory":
+            self.hf_config.configure_speculation(
+                self.speculative_algorithm, self.model_override_args
+            )
         self.hf_text_config = get_hf_text_config(self.hf_config)
         self.decision_config = None
         if self.hf_config.architectures == ["Qwen3_5Model"]:

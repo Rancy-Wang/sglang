@@ -16,7 +16,7 @@ def validate_depths(depths, total):
     return tuple(depths)
 
 
-def handle_server_args(server_args, allowed_models=("OuroForCausalLM", "RavenForCausalLM"), allow_draft=False):
+def handle_server_args(server_args, allowed_models=("OuroForCausalLM", "RavenForCausalLM", "DoryForCausalLM"), allow_draft=False):
     from sglang.srt.arg_groups.overrides import (
         declare_resolution,
         model_config_of,
@@ -26,7 +26,12 @@ def handle_server_args(server_args, allowed_models=("OuroForCausalLM", "RavenFor
     cfg = resolving_view(server_args)
     model = model_config_of(server_args).hf_config
     if len(model.architectures) != 1 or model.architectures[0] not in allowed_models:
-        raise ValueError("LoopSpec currently requires Ouro or Raven/Huginn models")
+        raise ValueError(f"Expected one recurrent architecture in {allowed_models}")
+    if model.model_type == "dory":
+        if cfg.tp_size != 1 or model.total_ut_steps != 4 or model.recurrent_kv_cache_mode != "per_loop":
+            raise ValueError("Dory speculation requires TP1, four loops and per_loop KV")
+        if cfg.speculative_algorithm == "LOOPSPEC" and model.post_kv_repeats != 4:
+            raise ValueError("Dory LoopSpec requires separate post KV for every depth")
     if (
         cfg.speculative_algorithm == "LOOPSPEC"
         and model.model_type == "huginn_raven"

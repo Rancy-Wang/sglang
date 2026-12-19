@@ -121,6 +121,19 @@ class DoryConfig(PretrainedConfig):
     def total_ut_steps(self):
         return self.n_recurrent_loops
 
+    def configure_speculation(self, algorithm, overrides):
+        self.validate_layout()
+        if algorithm is None:
+            return
+        if algorithm not in ("LOOPSPEC", "LCS", "LCS_V2"):
+            raise ValueError("Dory supports only LoopSpec and LCS speculation")
+        if self.recurrent_kv_cache_mode != "per_loop" or self.total_ut_steps != 4:
+            raise ValueError("Dory speculation requires four loops and per_loop KV")
+        repeats = 4 if algorithm == "LOOPSPEC" else 1
+        if "post_kv_repeats" in overrides and self.post_kv_repeats != repeats:
+            raise ValueError(f"Dory {algorithm} requires post_kv_repeats={repeats}")
+        self.post_kv_repeats = repeats
+
     @property
     def n_layers_in_recurrent_block(self):
         return self.n_recurrent_layers // 2

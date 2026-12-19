@@ -13,16 +13,20 @@ def _ar_verify_row(
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
-    MAP_S: tl.constexpr,
+    MAP_S: tl.constexpr, WINDOW: tl.constexpr, KV_HEADS: tl.constexpr,
 ):
     d, n, t = tl.arange(0, D), tl.arange(0, 64), tl.arange(0, W)
     row, prefix = tl.load(Rows + b).to(tl.int64), tl.load(Lengths + b)
     map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
     length = prefix + tl.sum(valid_tail.to(tl.int32), 0)
+    # Clip each query *before* partitioning, including its causal tail.
+    left = tl.maximum(length - WINDOW, 0) if WINDOW else 0
+    length -= left
+    kv_head = h // (H // KV_HEADS)
     # Match decode_attention._fwd_kernel_stage1, including MIN_BLOCK_KV=32.
     chunk = tl.cdiv(tl.cdiv(length, S), 32) * 32
-    start, end = split * chunk, tl.minimum((split + 1) * chunk, length)
+    start, end = left + split * chunk, left + tl.minimum((split + 1) * chunk, length)
     maximum, denominator = -float("inf"), 0.0
     acc = tl.zeros((D,), tl.float32)
     if end > start:
@@ -34,9 +38,9 @@ def _ar_verify_row(
             slot = tl.load(DepthMap + map_offset + logical, committed, 0).to(tl.int64)
             tail = pos - prefix
             uncommitted = (tail >= 0) & (pos < end)
-            pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
-            pv = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
-            tail_offset = ((b * W + tail[:, None]) * H + h) * D + d[None, :]
+            pk = tl.load(K + slot[:, None] * KN + kv_head * KH + d[None, :], committed[:, None], 0)
+            pv = tl.load(V + slot[:, None] * KN + kv_head * KH + d[None, :], committed[:, None], 0)
+            tail_offset = ((b * W + tail[:, None]) * KV_HEADS + kv_head) * D + d[None, :]
             tk = tl.load(VK + tail_offset, uncommitted[:, None], 0)
             tv = tl.load(VV + tail_offset, uncommitted[:, None], 0)
             k = tl.where(committed[:, None], pk, tk)
@@ -63,13 +67,13 @@ def _ar_verify_stage1(
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
-    MAP_S: tl.constexpr,
+    MAP_S: tl.constexpr, WINDOW: tl.constexpr, KV_HEADS: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh, split = tl.program_id(1), tl.program_id(2)
     _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
                    b, rh // H, rh % H, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
-                   H, D, W, S, SCALE, MAP_S)
+                   H, D, W, S, SCALE, MAP_S, WINDOW, KV_HEADS)
 
 
 @triton.jit
@@ -79,7 +83,7 @@ def _ar_verify_pair_stage1(
     KN: tl.constexpr, KH: tl.constexpr, WIDTH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
     H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, SCALE: tl.constexpr,
-    MAP_S: tl.constexpr,
+    MAP_S: tl.constexpr, WINDOW: tl.constexpr, KV_HEADS: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh, split = tl.program_id(1), tl.program_id(2)
@@ -89,14 +93,18 @@ def _ar_verify_pair_stage1(
     map_offset = tl.load(Depths + b).to(tl.int64) * MAP_S if MAP_S else 0
     length0 = prefix + tl.sum((tl.load(Mask + b * MB + r * MQ + t) != 0).to(tl.int32), 0)
     length1 = prefix + tl.sum((tl.load(Mask + b * MB + (r + 1) * MQ + t) != 0).to(tl.int32), 0)
+    kv_head = h // (H // KV_HEADS)
+    # Neighbouring queries may have different left edges. The full-attention
+    # specialization retains its paired load and has no window comparisons.
+    clipped = (tl.maximum(length0, length1) > WINDOW) if WINDOW else False
     chunk0 = tl.cdiv(tl.cdiv(length0, S), 32) * 32
     chunk1 = tl.cdiv(tl.cdiv(length1, S), 32) * 32
-    if chunk0 != chunk1:
+    if (chunk0 != chunk1) | clipped:
         # Preserve native per-query partitions at a 32*S boundary.
         for i in tl.static_range(2):
             _ar_verify_row(Q, K, V, Table, Rows, DepthMap, Depths, Lengths, VK, VV, Mask, Partial, LSE,
                            b, r + i, h, split, QB, QQ, QH, KN, KH, WIDTH, MB, MQ,
-                           H, D, W, S, SCALE, MAP_S)
+                           H, D, W, S, SCALE, MAP_S, WINDOW, KV_HEADS)
     else:
         start = split * chunk0
         end0 = tl.minimum((split + 1) * chunk0, length0)
@@ -115,9 +123,9 @@ def _ar_verify_pair_stage1(
                 slot = tl.load(DepthMap + map_offset + logical, committed, 0).to(tl.int64)
                 tail = pos - prefix
                 uncommitted = (tail >= 0) & (pos < end)
-                pk = tl.load(K + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
-                pv = tl.load(V + slot[:, None] * KN + h * KH + d[None, :], committed[:, None], 0)
-                tail_offset = ((b * W + tail[:, None]) * H + h) * D + d[None, :]
+                pk = tl.load(K + slot[:, None] * KN + kv_head * KH + d[None, :], committed[:, None], 0)
+                pv = tl.load(V + slot[:, None] * KN + kv_head * KH + d[None, :], committed[:, None], 0)
+                tail_offset = ((b * W + tail[:, None]) * KV_HEADS + kv_head) * D + d[None, :]
                 tk = tl.load(VK + tail_offset, uncommitted[:, None], 0)
                 tv = tl.load(VV + tail_offset, uncommitted[:, None], 0)
                 k = tl.where(committed[:, None], pk, tk)
@@ -156,7 +164,7 @@ def _ar_verify_stage2(
     Partial, LSE, Out, Lengths, Mask,
     OB: tl.constexpr, OQ: tl.constexpr, OH: tl.constexpr,
     MB: tl.constexpr, MQ: tl.constexpr,
-    H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr,
+    H: tl.constexpr, D: tl.constexpr, W: tl.constexpr, S: tl.constexpr, WINDOW: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     rh = tl.program_id(1)
@@ -165,6 +173,8 @@ def _ar_verify_stage2(
     prefix = tl.load(Lengths + b)
     valid_tail = tl.load(Mask + b * MB + r * MQ + t) != 0
     length = prefix + tl.sum(valid_tail.to(tl.int32), 0)
+    if WINDOW:
+        length = tl.minimum(length, WINDOW)
     chunk = tl.cdiv(tl.cdiv(length, S), 32) * 32
     maximum, denominator = -float("inf"), 0.0
     acc = tl.zeros((D,), tl.float32)
@@ -186,22 +196,46 @@ def _ar_verify_stage2(
 
 
 def ar_equivalent_verify(q, k, v, table, rows, depth_map, lengths, vk, vv,
-                         mask, out, partial, lse, splits, paired=True, depths=None):
+                         mask, out, partial, lse, splits, paired=True, depths=None,
+                         sliding_window=0):
     """Read causal target tails without committing them into the target pool."""
     b, _, h, d = q.shape
     width = vk.shape[1]
+    kv_heads = vk.shape[2]
+    if h % kv_heads or sliding_window < 0 or width not in (1, 2, 4, 8):
+        raise ValueError("Unsupported causal verify shape or window")
+    paired = paired and width > 1
     stage1 = _ar_verify_pair_stage1 if paired else _ar_verify_stage1
     stage1[(b, (width // 2 if paired else width) * h, splits)](
         q, k, v, table, rows, depth_map, depths, lengths, vk, vv, mask, partial, lse,
         *q.stride()[:3], *k.stride()[:2], table.stride(0), *mask.stride()[:2],
         h, d, width, splits, d**-0.5, depth_map.stride(0) if depths is not None else 0,
-        num_warps=4, num_stages=2,
+        sliding_window, kv_heads, num_warps=8 if d == 256 else 4,
+        num_stages=1 if d == 256 else 2,
     )
     _ar_verify_stage2[(b, width * h)](
         partial, lse, out, lengths, mask, *out.stride()[:3], *mask.stride()[:2],
-        h, d, width, splits, num_warps=4, num_stages=2,
+        h, d, width, splits, sliding_window, num_warps=4, num_stages=2,
     )
     return out
+
+
+@triton.jit
+def _crop_causal_indices(FullPtr, Full, LocalPtr, Local, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    stop = tl.load(FullPtr + row + 1)
+    a = tl.load(LocalPtr + row)
+    size = tl.load(LocalPtr + row + 1) - a
+    offset = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)
+    ids = tl.load(Full + stop - size + offset, offset < size, 0)
+    tl.store(Local + a + offset, ids, offset < size)
+
+
+def crop_causal_indices(ptr, indices, local_ptr, local_indices, window):
+    """Gather the visible suffix once per role, shared by its local layers."""
+    _crop_causal_indices[(ptr.numel() - 1, triton.cdiv(window, 256))](
+        ptr, indices, local_ptr, local_indices, 256,
+    )
 
 
 @triton.jit

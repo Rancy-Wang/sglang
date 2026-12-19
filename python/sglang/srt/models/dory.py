@@ -23,7 +23,7 @@ from sglang.srt.layers.vocab_parallel_embedding import (
 )
 from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
 from sglang.srt.model_loader.weight_utils import default_weight_loader
-from sglang.srt.runtime_context import get_parallel
+from sglang.srt.runtime_context import get_parallel, get_spec
 from sglang.srt.utils import add_prefix
 from torch import nn
 
@@ -83,6 +83,10 @@ class DoryAttention(nn.Module):
             # In last_loop every loop replaces only this invocation's new
             # slots. Earlier tokens retain the final loop of their own step.
             layer = self.attn[0 if len(self.attn) == 1 else depth]
+            private = getattr(fb, "lcs_private_attention", None)
+            if private is not None:
+                parts.append(private(q[start:end], k[start:end], v[start:end], layer))
+                continue
             with (
                 forward_context(ForwardContext(backend))
                 if backend is not None
@@ -173,6 +177,9 @@ class DoryBackbone(nn.Module):
 
 
 class DoryForCausalLM(nn.Module):
+    has_injection = True
+    supports_recurrent_execution = True
+
     def __init__(self, config, quant_config=None, prefix=""):
         super().__init__()
         config.validate_layout()
@@ -215,16 +222,44 @@ class DoryForCausalLM(nn.Module):
     def post_hidden(self, hidden, positions, groups):
         return self.model.section(self.last, self.end_layer, hidden, positions, groups)
 
+    def finish_recurrent(self, hidden, positions, groups):
+        return self.post_hidden(hidden, positions, groups)
+
+    def readout_recurrent(self, hidden, positions, groups):
+        return self.logits_processor._compute_lm_head(
+            self.post_hidden(hidden, positions, groups), self.lm_head
+        )
+
     @torch.no_grad()
     def forward(self, input_ids, positions, forward_batch, input_embeds=None, **kwargs):
-        x, initial = self.prepare_recurrent(
-            input_ids, positions, forward_batch, input_embeds
-        )
+        runtime = getattr(self, "timeline_runtime", None)
+        endpoints = {self.config.total_ut_steps}
+        if get_spec().speculative_algorithm == "LOOPSPEC":
+            endpoints.update(get_spec().speculative_draft_depth or ())
+        if runtime is not None:
+            runtime.ensure_prefill(forward_batch.out_cache_loc, endpoints)
+
+        def view(role, depth):
+            if runtime is None:
+                return forward_batch, None
+            return runtime.target_batch(forward_batch, role, depth)
+
+        batch, backend = view("pre", 0)
+        with (
+            forward_context(ForwardContext(backend))
+            if backend is not None
+            else nullcontext()
+        ):
+            x, initial = self.prepare_recurrent(
+                input_ids, positions, batch, input_embeds
+            )
         for depth in range(self.config.total_ut_steps):
-            groups = [(depth, 0, len(x), forward_batch, None)]
+            groups = [(depth, 0, len(x), *view("core", depth))]
             x = self.advance_recurrent(x, positions, groups, initial)
-        x = self.post_hidden(x, positions, groups)
-        return self.logits_processor(input_ids, x, self.lm_head, forward_batch)
+            if depth + 1 in endpoints:
+                groups = [(depth, 0, len(x), *view("post", depth))]
+                post = self.post_hidden(x, positions, groups)
+        return self.logits_processor(input_ids, post, self.lm_head, forward_batch)
 
     def load_weights(self, weights):
         params = dict(self.named_parameters())
