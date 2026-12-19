@@ -307,3 +307,16 @@ A13 于北京时间 2026-12-19 17:50:04 启动 `$PY -u $D/paper.py prepare`，�
 4. 标准。D=256，16:4，1/5 行，窗口 0/1024 对照独立 SDPA（含 1024 内外、逐行不同、跳槽、四深度、拒绝回滚）；旧 64/96 九行四圈核及 Huginn/Raven HTTP 无回归。Full Decode 图、Greedy 沿用 13 轮口径、Sampling 两类 KS p≥0.001。A11 同卡旧版对比要求 15 点整批吞吐与 GPU 验证耗时总体改善，逐点公开波动。
 5. 风险。防止混读未提交槽、全空分片 NaN、GQA 错行、D=256 寄存器溢出、舍入误差和计时干扰。先在隔离检出验证。仅可按 UID、PID、argv、进程树、服务记录核实旧测量任务后让出设备，严禁干扰其他作业。
 6. 验证。ruff、compileall、CPU 单测、git diff --check，本地 loopspec-test 提交推送，A11 独立 pull 并核验 SHA、导入与四项准入。执行 GPU 核测试与 CUDA Events 微测、regression.py、devices.py、phase2.py、必要时 greedy_witness.py。A/B 用 31/834/1425 token、B=1/2/4/8/16，同 GPU UUID 同 prompt 比较服务流式吞吐与单独 profile 时间。通过后才在 A13 释放旧组、核验回落，快进后重新 prepare/control，1–7 号按 ≤32 MiB、0%、无应用且 pmon 空闲准入，保留让卡，三方法 30 组 38 分段，独立 $PAPER/<SHA>/dory/。
+
+14/18。提交 c86285d15c935b0bb053c3fd4a41082bcaffc3b1。初扫 ruff 报未用变量，自动清理后 ruff、compileall、diff --check、CPU 5+6、push、A11 快进及 $NEW/python/sglang/__init__.py 导入核对均退出 0。A11-2 $PY -u $D/mq_check.py 2 mqcheck 退出 0，独立 SDPA 对照和回滚通过，见 $ROOT/c86285d15c935b0bb053c3fd4a41082bcaffc3b1/mqcheck/1797678988402933566/service.log。A11-3 $PY -u $D/mq_check.py 3 tune 正在完成同提交测量，初始 GQA 32/4/2 有 spill，32/8/2 B=1 无 spill，实测短于逐头，无需改变模型语义。A13 c277b2cf1 旧表保持运行，已结算 GSM8K Greedy AR。
+
+### 15/18 六项计划
+
+1. 目的。选取 A100 无溢出的 GQA 配置，验证生产服务同卡收益。
+2. 步骤。依据第 14 轮测量按批量确定 tile 和分片，模型与注意力数学不变。分开测无插桩吞吐和 CUDA Events。独立复核配对数据和进程身份。
+3. 范围。只调 LCS shared 路径，本目录 mq_check、A/B 脚本、paper_matrix 门禁、受保护旧进程停止工具及其测试。原版 Dory、Greedy 审计器、LCSH、正式分支不改。
+4. 标准。全部原核测试、服务非回归、八种 AR 和四圈推测门禁通过。15 对同 UUID 同输入 LCS，报告四阶段 GPU 验证模型时间和提交开销，几何平均吞吐上升且 GPU 模型耗时下降。旧表切换前二次验证。
+5. 风险。混批时钟不等于逐请求周期，分开记录。v11 单独运行的旧模型回归证据不足以覆盖共享核，本轮在当前提交重跑。精确验证 PID 与所属私有会话，拒绝身份不匹配、卡 0 或额外未知子服务。
+6. 验证。延用第 14 轮离线检查，A11 mq_check、phase2、devices、regression、mq_ab。无插桩同卡吞吐与 SGLANG_LCS_CYCLE_PROFILE=1 独立采样。A13 通过门禁后仅停止已核实的本任务旧控制器和服务，等 worker 正常清理、确认空闲后 pull 启动，核对首批实测与新旧路径。
+
+14/18 调优补记。A11-3 tune 退出 0，完成 180 个 CUDA Events 配置，原件 $ROOT/c86285d15c935b0bb053c3fd4a41082bcaffc3b1/tune/1797678988410517191/tiles.json，SHA256 aee77a623655f73e0b8cfb28d4040405cffa1d93305c98276ad0437ed6e4775e。1425 token、五行，比较各组无 spill 的最佳测量，逐头→GQA（μs，全局 / 局部）分别为 B1 32.30→24.15 / 26.34→20.87，B4 82.76→43.93 / 66.83→41.41，B16 239.41→138.83 / 207.95→123.21。部分更快配置实际溢出，未选。15/18 默认 4 头共读、8 warps、2 stages，B≤2 采用 BN32、16 splits，B4/8 与 B16 采用 BN64、8 与 4 splits。15/18 本地 ruff、compileall、diff --check、5+7 个 CPU 用例退出 0。

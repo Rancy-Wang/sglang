@@ -166,16 +166,31 @@ def check():
             v[mapping[0, slots[:, w:][:, 0]]] = float("nan")
         for window in (0, 1024) if dim == 256 else (0,):
             expected = ref(window)
-            for group in (1, 4) if dim == 256 else (1,):
-                run = op(
-                    window,
-                    group,
-                    32 if dim == 256 else 64,
-                    4,
-                    2 if dim == 256 else 3,
-                    8,
+            configs = (
+                (
+                    (1, 32, 4, 1, 8),
+                    (4, 32, 8, 2, 16),
+                    (4, 64, 8, 2, 8),
+                    (4, 64, 8, 2, 4),
                 )
-                run()
+                if dim == 256
+                else ((1, 64, 4, 3, 8),)
+            )
+            for group, bn, warps, stages, splits in configs:
+                run = op(window, group, bn, warps, stages, splits)
+                kernel = run()
+                if dim == 256 and group == 4:
+                    print(
+                        "resources",
+                        rows,
+                        window,
+                        bn,
+                        warps,
+                        splits,
+                        kernel.n_regs,
+                        kernel.n_spills,
+                        flush=True,
+                    )
                 graph = torch.cuda.CUDAGraph()
                 with torch.cuda.graph(graph):
                     run()

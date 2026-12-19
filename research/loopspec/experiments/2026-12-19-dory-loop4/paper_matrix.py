@@ -8,6 +8,7 @@ from pathlib import Path
 
 from devices import HERE, HOST, PREVIOUS, VALID, command
 from greedy_witness import validate_audit
+from mq_ab import OLD_SHA, aggregate
 from phase2 import greedy_errors
 from serve import METHODS, SIZES, M, save
 
@@ -20,11 +21,16 @@ GATE = command(
     "--format=%H",
     "--",
     ":(top)python/sglang/srt/models/dory.py",
+    ":(top)python/sglang/kernels/ops/attention/lcs_v2.py",
+    ":(top)python/sglang/srt/speculative/lcs_info.py",
+    ":(top)python/sglang/srt/speculative/lcs_utils.py",
     *(
         str(HERE / name)
         for name in (
             "phase2.py",
             "gpu_checks.py",
+            "mq_check.py",
+            "mq_ab.py",
             "verify_ar.py",
             "reference.py",
             "devices.py",
@@ -32,7 +38,7 @@ GATE = command(
         )
     ),
 )
-REGRESSION = "f1f249dd8a3cabaafca655b4de6dcd85fb9c0e8d"
+REGRESSION = GATE
 ROOT = Path(os.environ["ROOT"])
 PAPER = Path("/homes/ruoxi07/local/lcs/data_for_paper")
 REPO = Path(os.environ["REPO"])
@@ -160,6 +166,8 @@ def workspace():
                 "reference.py",
                 "verify_ar.py",
                 "gpu_checks.py",
+                "mq_check.py",
+                "mq_ab.py",
             )
         ],
     )
@@ -284,8 +292,16 @@ def verify_gate():
                 )
     require("cpu-ok" in (root / "cpu-sampling.log").read_text(), "Missing CPU gate")
     require(
-        command("git", "diff", "--name-only", REGRESSION, GATE, "--", "python")
-        == "python/sglang/srt/models/dory.py",
+        set(
+            command(
+                "git", "diff", "--name-only", OLD_SHA, GATE, "--", "python"
+            ).splitlines()
+        )
+        == {
+            "python/sglang/kernels/ops/attention/lcs_v2.py",
+            "python/sglang/srt/speculative/lcs_info.py",
+            "python/sglang/srt/speculative/lcs_utils.py",
+        },
         "regression scope",
     )
     for model in ("Ouro-2.6B-Thinking", "Huginn-3.5B", "Raven-Llama-3.2"):
@@ -297,6 +313,18 @@ def verify_gate():
             and all(v == outs["ar"] for v in outs.values()),
             model,
         )
+    mq = acquire("mqcheck/*/passed.json")
+    require(
+        mq["host"] == "a11"
+        and mq["revision"] == GATE
+        and acquire("mqcheck/*/exit.json")["rc"] == 0,
+        "MQ SDPA",
+    )
+    ab = acquire("ab/summary.json")
+    require(
+        ab == aggregate(GATE) and min(ab["throughput"], ab["verify"]) > 1,
+        "A11 LCS comparison",
+    )
     return evidence
 
 

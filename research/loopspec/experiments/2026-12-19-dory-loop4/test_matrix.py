@@ -1,5 +1,6 @@
 """CPU-only protocol tests with synthetic records in a temporary directory."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ for key in ("ROOT", "M", "REPO"):
     os.environ.setdefault(key, str(Path(__file__).absolute().parent))
 
 from greedy_witness import WIDTHS, validate_projection
+from mq_ab import profile
 from paper import choose, export
 from paper_jobs import compare, filename, promote, reduce_method
 from paper_matrix import batches, binding, digest, matrix, once, read, save
@@ -100,6 +102,24 @@ class Protocol(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 validate_projection(d, [{**rows[0], **change}, *rows[1:]])
+
+    def test_profile_timing(self):
+        def line(phase, n=4):
+            return "LCS_GPU_PROFILE " + json.dumps(
+                {
+                    "phase": phase,
+                    "batch": 4,
+                    "active_rows": n,
+                    "ms": {"model": 2.0, "replay": 2.5, "verify_commit": 0.125},
+                }
+            )
+
+        logs = "\n".join([line(i) for i in range(4)] + [line(0, n=3)])
+        self.assertEqual(profile(logs, 4)["model_ms"], 8)
+        self.assertEqual(profile(logs, 4)["counts"], [1] * 4)
+        self.assertEqual(profile(line(None), 4)["phase_mode"], "mixed")
+        with self.assertRaises(ValueError):
+            profile(line(0), 4)
 
     def test_scope(self):
         requests = 0

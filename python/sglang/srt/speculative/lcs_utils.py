@@ -382,7 +382,11 @@ class SharedPagedTailAttention:
         self.spec_loops = spec_loops
         self.tile = {}
         if dim == 256:
-            self.tile = dict(group=heads // kv_heads, bn=32, warps=4, stages=2)
+            # Four Q heads x five rows amortize a single A100 KV read.
+            # Eight warps avoid spilling the 32x256 output accumulator.
+            group = 4 if heads // kv_heads == 4 else 1
+            splits = 16 if batch <= 2 else 8 if batch <= 8 else 4
+            self.tile = dict(group=group, bn=32 if batch <= 2 else 64, warps=8, stages=2)
         self.batch, self.rows, self.heads = batch, rows, heads
         self.kv_heads, self.dim = kv_heads, dim
         self.partial = torch.empty((batch, heads, splits, rows, dim), device=device, dtype=torch.float32)
