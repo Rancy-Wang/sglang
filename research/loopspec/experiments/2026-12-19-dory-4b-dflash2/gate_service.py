@@ -113,6 +113,7 @@ def main(root, dest, gpu):
             for n in (0, 3, 7):
                 request("force" + str(n), "1020" if n != 7 else "2044", n)
             request("sample", "1025", sample=True)
+            request("sample-short", "short", sample=True)
     for method in ("loopspec", "lcs"):
         with server(dest / method, gpu, method, expected=uuid) as (run, _):
             for name in ("short", "1025"):

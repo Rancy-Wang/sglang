@@ -72,8 +72,7 @@ def export(directory, output):
     subprocess.run(
         [
             sys.executable,
-            "-m",
-            "specforge.cli",
+            str(Path(__file__).with_name("convert.py")),
             "export",
             "--converter",
             "sglang",

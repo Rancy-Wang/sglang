@@ -23,11 +23,11 @@ def training(output, stage, gpus, data, batch, chunk, args):
     output = Path(output)
     assert output.resolve().is_relative_to(ROOT.resolve())
     output.mkdir(parents=True, exist_ok=False)
-    port = 27680 + min(gpus)
     uuids = []
     with ExitStack() as stack:
         with socket.socket() as s:
-            s.bind(("127.0.0.1", port))
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
         for rank, i in enumerate(gpus):
             folder = output / f"admit-{i}"
             folder.mkdir()

@@ -3,7 +3,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
+import socket
 import sys
+import tempfile
 import time
 from threading import Barrier
 
@@ -28,7 +30,11 @@ def server(
     context=4096,
     expected=None,
 ):
-    port = 27570 + gpu
+    # Previous HTTP connections can still be in TIME_WAIT. supervised()
+    # independently checks the port and we also verify the listener PID.
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
     cmd = cli("ar" if draft else method, port, bs, context, capacity)
     env = {
         "SGLANG_TRITON_DECODE_ATTN_STATIC_KV_SPLITS": "1",
@@ -54,7 +60,12 @@ def server(
         env["D2_AUDIT"] = str(folder)
     print("launch", folder, flush=True)
     url = f"http://127.0.0.1:{port}"
-    with supervised(folder, gpu, port, cmd, extra_env=env) as (proc, guard, device):
+    with (
+        tempfile.TemporaryDirectory(dir="/dev/shm", prefix="dory-http-") as tmp,
+        supervised(
+            folder, gpu, port, cmd, extra_env=dict(env, TMPDIR=tmp, TEMP=tmp, TMP=tmp)
+        ) as (proc, guard, device),
+    ):
         if expected and device["uuid"] != expected:
             raise ValueError("Physical GPU changed")
         path = folder / "service.log"
@@ -77,6 +88,19 @@ def server(
             else {"ar": None, "loopspec": "LOOPSPEC", "lcs": "LCS"}[method]
         )
         assert "Loaded 507 Dory checkpoint tensors" in text
+        if mode == "graph":
+            markers = {
+                "ar": ["Capture target decode CUDA graph end"],
+                "dflash2": [
+                    "Capture target verify CUDA graph end",
+                    "Capture draft verify CUDA graph end",
+                    "DFLASH selector decode folded",
+                ],
+                "loopspec": ["LoopSpec reuses CDB graphs"],
+                "lcs": [f"LCS captured mixed-depth graph BS={bs} "],
+            }
+            for marker in markers[method]:
+                assert marker in text, marker
         save(folder / "server.json", dict(info=info, owner=owner, env=env))
         print("ready", device["uuid"], flush=True)
 

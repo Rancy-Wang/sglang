@@ -41,3 +41,14 @@
 - 33d40f7f2f36bccf143556e123c05f82e1a55f83，push、ls-remote、独立检出 git pull --ff-only origin loopspec-test 和版本核对退出 0。14:05 UTC A10 八卡占用，A11 无计算进程，GPU 0 UUID 同前。tmux dory2-01a28e82-target2，$R/logs/target2.log。
 - python preflight.py $R/gate2 与 python gate_target.py $R/gate2 0 退出 0。独立 AR、capture 各退出 0，证据见 gate2/{ar,capture}/evidence.json。原标量实现对应 81906 个 BF16 差异，向量除法后 0。原址刷新、热更新拒绝、非法 tap、独立钩子和开启/关闭 capture 的 logits 逐位核对通过。short、1025、2049 的 FP32 最大误差分别 0.0001831/0.0000496/0.0000544，BF16 RMSE 0.016348/0.012454/0.012870，Top1 1/0.96875/1，Top32 0.99093/0.99121/0.99609。服务端核对命令 python gate_service.py $R/gate2 $R/service2 0，进行中。
 - 继续同轮计划内训练与数据脚本。D2_ROOT=/tmp M=/tmp python train_epoch.py --cpu-contract 退出 0，覆盖尾批与每轮 1563 步。Gate 4 默认 micro_bs=2、chunk=256、GBS=64。正式 Stage 1 沿用 5e-4 constant，5% warmup。数据按全量 1420909 行和六个原始分片联接；先保留多轮用户关联组，排除 demo、原 content-hash 验证和七个数据集，旧 user-hash 验证单列为 Dory legacy。先冻结 Stage 2 各领域 768 条验证候选及训练候选，再制备 Epoch 1。Stage 2 最终训练配额 math/code/reasoning/chat 各 30000/20000/25000/25000，验证各 256。工作在独立 CPU 检出，避免改动运行中服务的工作树。
+
+### 2/10 · 服务中断
+
+- 49aa7be5034faadffbfe947e019b2ae266e09a7c 的 push、ls-remote 和 A11 新检出 /homes/ruoxi07/repo/sglang-01a28e82-dory-data 的 pull --ff-only origin loopspec-test 均退出 0。tmux dory2-01a28e82-data2，CUDA_VISIBLE_DEVICES 置空，nice -n 10 python -u prepare_prompts.py --workers 12 进行中，见 $R/logs/data2.log。
+- 固定 33d40f7f2 的服务端 AR 和 graph 子进程退出 0，独占监控无冲突。$R/service2/graph 留存逐周期记录与 raw tensors，31/1025/2049 三条输入的五层最大绝对差均为 0。A=0/3/7 实测 commit=1/4/8，未见 greedy 首差。graph 关闭时 NFS 临时目录回收警告。gate_service.py 退出 1，eager 预检 bind 27570 失败。ss -tan 显示前次 /get_server_info 请求停留在 TIME-WAIT，ss -ltnp 无对应监听。未清除任何外部连接。另用 gate_target.checked 在同卡单独验证 graph/sample.pt，日志 logs/sample2.log。未开训。
+
+## 候选 3/10 · 修改前
+
+保持 SGLang 和 SpecForge 核心代码与数值阈值不变。服务按次申请空闲端口，继续由原生 preflight 重新绑定验证、核对监听进程；torchrun 多次启动同样隔离端口。重跑服务端全套对照。保持运行中 CPU 数据检出不变。补齐 CLI 子进程版本记录与正式发布校验。
+
+- 同轮改动前独立运行旧版 gate_sampling.py（dory2-01a28e82-sample2，$R/sample2/evidence.json）退出 0。16384 次合成接受率 0.3001709，理论 0.3000000，残差最大概率差 0.0036865；首个真实前缀的 p 为单点，q 无重合。因此复测时加入短前缀，从实测分布挑选峰值最小者，要求 p 有至少两个正值。加测 K=32 的 selector walk 和 Graph replay 时间。

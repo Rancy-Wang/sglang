@@ -85,6 +85,7 @@ def main(folder, source):
     p = sample["p"].float()
     q = torch.zeros_like(p).scatter_(0, sample["ids"].long(), sample["q"].float())
     assert len(p) == 131072
+    assert sample["peak"] < 1.0 and (p > 0).sum() >= 2
     real = trial(p, q)
     synthetic = trial(
         torch.tensor([0.1, 0.3, 0.6] + [0.0] * 61, device="cuda"),
@@ -124,8 +125,34 @@ def main(folder, source):
             assert all(torch.equal(a, b) for a, b in zip(eager, replay))
         torch.cuda.synchronize()
         assert (eager[3].sum(-1) - 1).abs().max() < 1e-5
+
+        def profile(step):
+            start, end = (
+                torch.cuda.Event(enable_timing=True),
+                torch.cuda.Event(enable_timing=True),
+            )
+            start.record()
+            for _ in range(200):
+                step()
+            end.record()
+            end.synchronize()
+            return start.elapsed_time(end) * 1000 / 200
+
+        selected = eager[1].long().view(2, 7, 32)
+        walk = lambda: selector_walk_triton(
+            candidate_ids=selected,
+            scores=scores,
+            uniforms=u,
+            temperatures=temp,
+            greedy_mask=greedy,
+        )
         result = dict(
             real=real,
+            prefix=sample["prefix"],
+            case=sample["case"],
+            peak=sample["peak"],
+            selector_walk_us=profile(walk),
+            topk_walk_replay_us=profile(graph.replay),
             synthetic=synthetic,
             anchor=sample["anchor"],
             tied_ids=eager[1][0].tolist(),

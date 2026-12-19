@@ -72,7 +72,7 @@ def accept_hook(self, **kw):
             assert (prob.sum(-1) - 1).abs().max() < 1e-5
             assert not self._draft_probs_buf.count_nonzero()
             sample_path = ROOT / "sample.pt"
-            if not sample_path.exists():
+            if case["name"].startswith("sample"):
                 from sglang.srt.speculative.dflash_utils import (
                     build_speculative_verify_target_probs,
                 )
@@ -83,15 +83,22 @@ def accept_hook(self, **kw):
                     draft_token_num=8,
                     bs=1,
                 )
-                torch.save(
-                    dict(
-                        p=p[0, 0].cpu(),
-                        ids=ids[0, 0].cpu(),
-                        q=prob[0, 0].cpu(),
-                        anchor=int(kw["candidates"][0, 0]),
-                    ),
-                    sample_path,
-                )
+                # Keep the least concentrated true prefix distribution for replay.
+                peak = float(p[0, 0].max())
+                if peak < getattr(self, "audit_peak", 2.0):
+                    self.audit_peak = peak
+                    torch.save(
+                        dict(
+                            case=case["name"],
+                            prefix=int(kw["prefix_lens"][0]),
+                            peak=peak,
+                            p=p[0, 0].cpu(),
+                            ids=ids[0, 0].cpu(),
+                            q=prob[0, 0].cpu(),
+                            anchor=int(kw["candidates"][0, 0]),
+                        ),
+                        sample_path,
+                    )
         self.audit_row = dict(
             case=case["name"],
             prefix=kw["prefix_lens"].tolist(),
