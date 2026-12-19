@@ -230,7 +230,8 @@ def main():
             assert read(folder / "cases.json") == json.loads(json.dumps(cases))
         else:
             save(folder / "cases.json", cases)
-        for method in METHODS:
+        order = ("ar", "lcs", "loopspec") if sampling else METHODS
+        for method in order:
             path = folder / method
             if (path / "complete.json").exists():
                 continue

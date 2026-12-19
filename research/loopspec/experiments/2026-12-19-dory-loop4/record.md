@@ -62,3 +62,16 @@
 6. 验证。延用前两轮 lint、编译和分支约束；A11 受保护的 GPU 内核单测与 /generate，重复混合长短请求，核对停止、采样与接受统计、图回放和池状态，旧回归单测，所有通过后才开发主表调度。
 
 实装补充。ModelConfig 按算法设定 post_kv_repeats，显式冲突直接报错。所有服务固定原生 Triton 8 splits，普通 BF16、关闭 Lean 自动切换，不用确定性或 invariant linear。LCS 复用现有原生 grouped decode 算子，先按查询实际位置裁剪已映射的因果索引。离线新增配置拒绝测试和准入测试 5/5，ruff 对未使用 noqa 首扫 1，自动排版清理后同上检查、compileall 和 git diff --check 退出 0。远端命令 `$PY -u $D/phase2.py <card> kernel|greedy|sampling`。统计方案为按服务记录每步最终分布 top12 + 合并尾部，对有随机性的步做随机化概率积分变换，单样本均匀和对 AR 双样本 KS 检验，均 p≥0.001，另核对 LCS 逐位 top-p 与既有拒绝采样单测。
+
+3/10 实机。aca436f0b24ab3b401afcce871cd479e08b90305 推送、同步、远端 CPU 5/5 退出 0。A10-1 初检 4 MiB 后二次准入发现 8295 MiB 并有外部进程，退出 1，未占用。A11-2 kernel 套件退出 0，D256 GQA、D64 MHA、window=0/1024、单行和双行共 8 项最大误差 0.0009765625，另通过实际 private 索引深度隔离、拒绝回滚和政策测试，旧 test_lcs_sampling.py --cuda 图测试通过。$O/test_top_p.py、$O/test_lcs_sampling.py 单测退出 0，test_sampling_handoff.py 直接执行退出 0 但未发现 unittest，不能计为已测。
+A11-0 Greedy、A11-1 Sampling 共两套 phase2.py 均在 AR 通过后 LoopSpec 捕获失败，退出 1。AR 的 504 步中 59 个有随机性的条件分布 PIT p=0.5025。TimelineTokenToKVPool 物理 36、逻辑 120，MixedTimelineRuntime 在 update_sliding_window_buffer 的 torch.empty(window_kv_indptr[-1]) 读 GPU 标量。无外部冲突。
+旧 2026-10-25-native-migration-plan 的 test_ouro、test_raven、test_timeline、test_loopspec 用 python -m unittest -v 执行，在当前提交与从 $OLD/python 加载的基线 05a6c85fe 均退出 1，同为 12/15，Raven 的 CPU 构造缺 vllm、假权重未提供 layout、旧断言重复 post 期望 9 而当前默认紧凑 6。保留原测试和错误摘要，未更动旧模型或安装依赖。
+
+### 4/10 Phase 2
+
+1. 目的。解除 Timeline 图捕获同步并核验其他模型真实服务。
+2. 步骤。在 Timeline 已启用滑窗且未提供 workspace 的路径，用 bs × window 静态上界，仍用真实 indptr 标记有效长度；启动已有监控指标获得 prefill；Greedy 和 Sampling 两条服务按相反顺序验证两种投机算法。
+3. 文件。layers/attention/triton_backend.py，任务内 serve.py、phase2.py 和 regression.py。未使用 Timeline 的普通路径保持不变。
+4. 标准。前述全部门槛和已有三模型 AR / LoopSpec / LCS 同卡小样本冒烟。
+5. 风险。窗口 scratch 上界、图内地址、低精度分歧和外部占用。所有冒烟使用 guard 保护，保留错误证据。
+6. 验证。延用离线、GPU 和 HTTP 套件，A11 上对各架构用 regression.py 单卡 8 token 测试，执行显式 unittest 发现和基线对照。

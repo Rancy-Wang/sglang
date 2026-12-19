@@ -67,6 +67,7 @@ def cli(method, port, max_batch, context, capacity):
         "--sampling-defaults",
         "model",
         "--disable-overlap-schedule",
+        "--enable-metrics",
         "--return-output-ids",
         "--incremental-streaming-output",
         "--stream-interval",

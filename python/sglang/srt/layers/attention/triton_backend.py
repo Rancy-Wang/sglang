@@ -2724,8 +2724,16 @@ def update_sliding_window_buffer(
     window_kv_indptr[1 : bs + 1] = torch.cumsum(window_kv_lens, dim=0)
     window_kv_indptr = window_kv_indptr[: bs + 1]
     if window_kv_indices is None:
+        # Mixed recurrent CUDA graphs enter the ordinary metadata builder.
+        # The last indptr is device data and cannot size a host allocation
+        # during capture. Only the packed prefix is consumed by attention.
+        capacity = (
+            bs * sliding_window_size
+            if hasattr(token_to_kv_pool, "timeline")
+            else window_kv_indptr[-1]
+        )
         window_kv_indices = torch.empty(
-            window_kv_indptr[-1], dtype=torch.int64, device=device
+            capacity, dtype=torch.int64, device=device
         )
     window_kv_start_idx = seq_lens - window_kv_lens
     token_mapping = (
