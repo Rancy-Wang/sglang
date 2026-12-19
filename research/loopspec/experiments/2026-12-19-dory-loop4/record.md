@@ -32,3 +32,9 @@
 修改前假设与范围见上。先实现原生 AR、配置与层元数据以及独立参考、设备保护和图/单测。推测入口等 AR 验收完成后再改。
 
 本地 1/10 离线。ruff 默认样式初扫退出 1（含既有文件全量与 dict 语法提示）。仅新文件自动排版后 `uvx --offline ruff check --isolated --ignore SIM118`（safe_open 需要显式 keys）及全部修改文件 `--select E9,F` 退出 0，`python3 -m compileall -q`、`git diff --check` 退出 0。Transformers 5.12.1 本地 CPU `uv run --no-project --offline --with transformers python $D/test_dory.py -v` 4/4 通过。计划远端命令为 `$PY $D/test_dory.py -v` 和 `$PY -u $D/devices.py <index> <loops> <mode>`，独立目录 $ROOT/<HEAD>/phase1/<loops>-<mode>/<attempt>。
+
+1/10 实机。e0ff3ad39658a6f775d6637ebcd217d188acc3a9，Git push/pull 0。A11 远端 4/4 CPU 退出 0，sglang.__file__=$REPO/python/sglang/__init__.py。A11 GPU 0 GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de，devices.py 0 4 per_loop 退出 1。权重加载 507/507，8192 槽位 K/V 各 1.50 GiB。B=16 捕获失败，models/dory.py:76 将带行间距的 QKV 视图合并 token 与 head。未出验收结论。
+
+### 2/10 Phase 1
+
+目的与步骤。只在 models/dory.py 的 DoryAttention 保留 token 维、拆分末维为 heads×dim，避免额外 contiguous 复制。逐头 L2 与由 RoPE 返回的视图必须保持布局，误合并会污染其他 token。重复第 1 轮离线和 A11 原命令，先四圈再全八配置。成功标准不变。

@@ -73,9 +73,11 @@ class DoryAttention(nn.Module):
         q, k, v = self.qkv_proj(x)[0].split(self.sizes, -1)
         gate = self.g_proj(x)[0]
         q, k = self.rope(positions, q, k)
-        q = unit(q.view(-1, self.dim)).view_as(q)
+        # Q and K are strided slices of the packed projection. Split only
+        # their last dimension, preserving the original token stride.
+        q = unit(q.unflatten(-1, (-1, self.dim))).flatten(-2)
         q = (q.float() * (self.sqk.float() * self.q_gain).square()).to(x.dtype)
-        k = unit(k.view(-1, self.dim)).view_as(k)
+        k = unit(k.unflatten(-1, (-1, self.dim))).flatten(-2)
         parts = []
         for depth, start, end, fb, backend in groups:
             # In last_loop every loop replaces only this invocation's new
