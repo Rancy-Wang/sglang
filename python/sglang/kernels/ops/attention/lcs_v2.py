@@ -479,7 +479,7 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
                       SCALE: tl.constexpr, SPEC_LOOPS: tl.constexpr = 4,
                       BN: tl.constexpr = 64, WINDOW: tl.constexpr = 0,
                       GROUP: tl.constexpr = 1, BR: tl.constexpr = 16):
-    """One scan per Q head or KV group, with causal private slots on split zero."""
+    """One scan per Q head or KV group. Dory packs the partial prefix tile."""
     b, tile, split = tl.program_id(0).to(tl.int64), tl.program_id(1), tl.program_id(2)
     lane, d, n = tl.arange(0, BR), tl.arange(0, BD), tl.arange(0, BN)
     r = lane // GROUP
@@ -497,47 +497,40 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
         first = tl.min(tl.where(r < R, tl.minimum(left, length), length), 0)
     else:
         first = 0
-    chunk = tl.cdiv(tl.cdiv(length - first, S), BN) * BN
+    # Dory shares the last partial prefix tile with the causal tail. Keeping
+    # the slots in order avoids a second BF16 P@V reduction for short inputs.
+    extent = length + T if D == 256 else length
+    chunk = tl.cdiv(tl.cdiv(extent - first, S), BN) * BN
     start = first + split * chunk
-    end = tl.minimum(start + chunk, length)
+    end = tl.minimum(start + chunk, extent)
     maximum = tl.full((BR,), -float("inf"), tl.float32)
     denominator = tl.zeros((BR,), tl.float32)
     acc = tl.zeros((BR, BD), tl.float32)
     for offset in range(start, end, BN):
         pos = offset + n
         valid = (pos < end) & (owner != 0)
-        logical = tl.load(Table + owner * WIDTH + pos, valid, 0).to(tl.int64)
-        physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
-        k = tl.load(K + physical[:, None] * KN + kv_head * KS + d[None, :],
-                    valid[:, None] & (d[None, :] < D), 0)
-        v = tl.load(V + physical[:, None] * KN + kv_head * KS + d[None, :],
-                    valid[:, None] & (d[None, :] < D), 0)
-        allowed = valid[None, :] & (r[:, None] < R)
+        prefix = valid & (pos < length) if D == 256 else valid
+        logical = tl.load(Table + owner * WIDTH + pos, prefix, 0).to(tl.int64)
+        allowed = prefix[None, :] & (r[:, None] < R)
         if WINDOW:
             allowed = allowed & (pos[None, :] >= left[:, None])
-        score = tl.dot(q, tl.trans(k)).to(tl.float32) * SCALE
-        score = tl.where(allowed, score, -float("inf"))
-        new_maximum = tl.maximum(maximum, tl.max(score, 1))
-        safe_maximum = tl.where(new_maximum == -float("inf"), 0., new_maximum)
-        rescale = tl.exp(maximum - safe_maximum)
-        p = tl.exp(score - safe_maximum[:, None])
-        acc = acc * rescale[:, None] + tl.dot(p.to(v.dtype), v)
-        denominator = denominator * rescale + tl.sum(p, 1)
-        maximum = new_maximum
-    # Private slots and their causal mask are invariant across prefix blocks.
-    # Only split zero contributes this one block, including empty prefixes.
-    if split == 0:
-        valid = (n < T) & (owner != 0)
-        causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + n[None, :],
-                         (r[:, None] < R) & (n[None, :] < T), 0)
-        allowed = valid[None, :] & causal & (r[:, None] < R)
         if D == 256:
-            # Unpublished private storage can contain non-finite stale bytes.
-            valid = valid & (tl.max(allowed.to(tl.int32), 0) != 0)
-        logical = tl.load(Tail + b * TAIL_B + n, valid, 0).to(tl.int64)
-        # Verify tail slots [0, T//2) live at target depth; spec tail slots [T//2, T) wrap over step 0..SPEC_LOOPS-1.
-        slot_depth = tl.where(n < (T // 2), depth, depth % SPEC_LOOPS) if MAP_S else 0
-        physical = tl.load(Map + slot_depth * MAP_S + logical, valid, 0).to(tl.int64)
+            # Slots are at most T positions from the query. Their visibility
+            # is determined by the branch mask, not by compacted row lengths.
+            t = pos - length
+            causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + t[None, :],
+                             (r[:, None] < R) & ((t >= 0) & valid)[None, :], 0)
+            allowed = allowed | causal
+            # Do not fetch unpublished slots, even when their P would be 0:
+            # stale V can be NaN. Draft reads wrap only over the draft planes.
+            used = tl.max(causal.to(tl.int32), 0) != 0
+            tail = tl.load(Tail + b * TAIL_B + t, used, 0).to(tl.int64)
+            logical = tl.where(used, tail, logical)
+            valid = prefix | used
+            plane = tl.where(t < T // 2, depth, depth % SPEC_LOOPS) if MAP_S else 0
+            physical = tl.load(Map + plane * MAP_S + logical, valid, 0).to(tl.int64)
+        else:
+            physical = tl.load(Map + depth * MAP_S + logical, valid, 0).to(tl.int64)
         k = tl.load(K + physical[:, None] * KN + kv_head * KS + d[None, :],
                     valid[:, None] & (d[None, :] < D), 0)
         v = tl.load(V + physical[:, None] * KN + kv_head * KS + d[None, :],
@@ -551,6 +544,30 @@ def _private_mq_split(Q, K, V, Table, Owners, Map, Depths, Lengths, Tail, Mask,
         acc = acc * rescale[:, None] + tl.dot(p.to(v.dtype), v)
         denominator = denominator * rescale + tl.sum(p, 1)
         maximum = new_maximum
+    # Huginn/Raven retain their existing split-zero private block.
+    if D != 256:
+        if split == 0:
+            valid = (n < T) & (owner != 0)
+            causal = tl.load(Mask + b * MASK_B + r[:, None] * MASK_R + n[None, :],
+                             (r[:, None] < R) & (n[None, :] < T), 0)
+            allowed = valid[None, :] & causal & (r[:, None] < R)
+            logical = tl.load(Tail + b * TAIL_B + n, valid, 0).to(tl.int64)
+            # Verify tail slots [0, T//2) live at target depth; spec tail slots [T//2, T) wrap over step 0..SPEC_LOOPS-1.
+            slot_depth = tl.where(n < (T // 2), depth, depth % SPEC_LOOPS) if MAP_S else 0
+            physical = tl.load(Map + slot_depth * MAP_S + logical, valid, 0).to(tl.int64)
+            k = tl.load(K + physical[:, None] * KN + kv_head * KS + d[None, :],
+                        valid[:, None] & (d[None, :] < D), 0)
+            v = tl.load(V + physical[:, None] * KN + kv_head * KS + d[None, :],
+                        valid[:, None] & (d[None, :] < D), 0)
+            score = tl.dot(q, tl.trans(k)).to(tl.float32) * SCALE
+            score = tl.where(allowed, score, -float("inf"))
+            new_maximum = tl.maximum(maximum, tl.max(score, 1))
+            safe_maximum = tl.where(new_maximum == -float("inf"), 0., new_maximum)
+            rescale = tl.exp(maximum - safe_maximum)
+            p = tl.exp(score - safe_maximum[:, None])
+            acc = acc * rescale[:, None] + tl.dot(p.to(v.dtype), v)
+            denominator = denominator * rescale + tl.sum(p, 1)
+            maximum = new_maximum
     base = ((b * H + h) * S + split) * R + r
     tl.store(Partial + base[:, None] * D + d[None, :],
              acc / tl.maximum(denominator[:, None], 1.e-20),

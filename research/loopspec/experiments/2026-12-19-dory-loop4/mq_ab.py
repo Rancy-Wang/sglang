@@ -37,9 +37,19 @@ def prompts():
             + "\nOn which day did shipment 63 arrive? Give only the number."
         )
 
-    words = (
-        ["Please", "check", "the", "records", "carefully", "before", "you", "give", "your", "final", "answer"]
-    )
+    words = [
+        "Please",
+        "check",
+        "the",
+        "records",
+        "carefully",
+        "before",
+        "you",
+        "give",
+        "your",
+        "final",
+        "answer",
+    ]
     medium = next(
         ids
         for end in range(1, len(words) + 1)

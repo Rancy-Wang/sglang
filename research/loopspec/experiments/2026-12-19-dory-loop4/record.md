@@ -320,3 +320,16 @@ A13 于北京时间 2026-12-19 17:50:04 启动 `$PY -u $D/paper.py prepare`，�
 6. 验证。延用第 14 轮离线检查，A11 mq_check、phase2、devices、regression、mq_ab。无插桩同卡吞吐与 SGLANG_LCS_CYCLE_PROFILE=1 独立采样。A13 通过门禁后仅停止已核实的本任务旧控制器和服务，等 worker 正常清理、确认空闲后 pull 启动，核对首批实测与新旧路径。
 
 14/18 调优补记。A11-3 tune 退出 0，完成 180 个 CUDA Events 配置，原件 $ROOT/c86285d15c935b0bb053c3fd4a41082bcaffc3b1/tune/1797678988410517191/tiles.json，SHA256 aee77a623655f73e0b8cfb28d4040405cffa1d93305c98276ad0437ed6e4775e。1425 token、五行，比较各组无 spill 的最佳测量，逐头→GQA（μs，全局 / 局部）分别为 B1 32.30→24.15 / 26.34→20.87，B4 82.76→43.93 / 66.83→41.41，B16 239.41→138.83 / 207.95→123.21。部分更快配置实际溢出，未选。15/18 默认 4 头共读、8 warps、2 stages，B≤2 采用 BN32、16 splits，B4/8 与 B16 采用 BN64、8 与 4 splits。15/18 本地 ruff、compileall、diff --check、5+7 个 CPU 用例退出 0。
+
+15/18，d07ee5d4cc4a43fdd59ecc0155dab1f85cbaad8e，push、A11 独立快进及导入 0。$ROOT/<SHA>/ 下 cpu-sampling.log 为 cpu-ok，mq_check.py 4 mqcheck 和 phase2.py 5 kernel 退出 0（独立 SDPA、隔离、回滚、旧 5 项、Graph handoff/top-p，默认生产组合 12 种均 0 spill）。devices.py 4/5/6 八组退出 0，507/507，参考 48/48，最大差 0.943653，最大 RMSE 0.192487，回放 96/96 差 0。regression.py 在 2/3/7 号复核 Huginn、Ouro、Raven 的三方法，退出 0。phase2.py 1 sampling 退出 0，AR、LoopSpec、LCS 单样本 KS 分别为 0.617647、0.846410、0.827660，相对 AR 为 1、0.928437、0.611875。
+phase2.py 0 greedy 退出 1。LoopSpec 首差 6/2360，LCS 9/2360，停止差 0；greedy_witness.py 0 同卡补测仍退出 1。LoopSpec gsm8k-0 第 46 位原始 16039/16038，相同增益且纯 AR B=2/4 复现。LCS gsm8k-10 第 93 位 1058/94596，最终 gap 0.1344833（1.07587 ULP），纯 AR B=8 虽复现，原始增益 88.7182 与 109.9047 不同，不能通过 13 轮门禁。保留原始位型、差异文件，绝不改变判据。
+mq_ab.py 4 1 2、5 4 8、6 16 的 HTTP 吞吐均已产生，短输入 B16 943.63→871.76，1425 token B16 613.81→652.22。A11-4/6 的 profile 被外部作业打断，未形成完整性能结论。A11-0/4/5/6/7 出现竞争时由保护器退出，中断证据保留于 yield-*.rejected，第一次 projection 中断移入 infra/projection，随后仅在原卡判空后补测。4/6 号卡服务 4135532/4135536 启动中途退出，按 SID、PPID=1、账号、cwd、日志 fd、GPU 进程 UUID 逐个核实，调度进程 4137464 自行退出，pidfd SIGTERM 仅收尾本次子进程 4137458、4137461、4137465，复查均消失。未处理其他作业。A13 旧服务仍运行。
+
+### 16/18 六项计划
+
+1. 目的。消除 Dory 短序列把私有 KV 和前缀分开计算 softmax 的额外访存和舍入差异，保证外部任务进场时启动中的服务完整退出。
+2. 步骤。D=256 在前缀末块拼接经掩码筛选的私有槽，逐 query 保持真实滑窗和因果可见性，避免按 split 0 单算私有块。保留旧模型分支，增加跨 tile 边界验证，服务退出后核查自己创建的私有会话。
+3. 范围。lcs_v2.py 的 Dory 共享分支，mq_check.py 与 devices.py 的子服务回收。LCSH、AR、模型参数和 13 轮判据均不改。
+4. 标准。无未授权读取与 spill，全部既有验证通过，15 对 A11 同卡性能与 GPU 模型时间总体改善。服务中断不得转化为测量。
+5. 风险。尾槽跨块、空行 stale KV、调度中断、FP32 归约顺序。使用同用户、独立 SID/PGID、原工作目录、日志 fd、进程身份与 pidfd 联合约束，遇未知进程拒绝操作。
+6. 验证。复用 15 轮离线与 A11 验证命令。先看 Greedy 与 SDPA，再完成 8 配置 AR、kernel、Sampling、回归和 15 对 HTTP + GPU A/B。重新核对旧表身份及 gate 后才能切换 A13。

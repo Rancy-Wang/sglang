@@ -126,6 +126,48 @@ def preflight(folder, index, port):
     return env
 
 
+def release_service_children(leader, log, cwd):
+    """A server can lose the GPU before installing its own signal handlers."""
+    import signal
+
+    import psutil
+
+    if psutil.pid_exists(leader):
+        return
+    # A GPU client list is never a source of signal targets. Only children of
+    # this now-dead private session can inherit our exclusive log descriptor.
+    for proc in psutil.process_iter(["pid", "uids"]):
+        if not proc.info["uids"] or proc.info["uids"].real != os.getuid():
+            continue
+        try:
+            pid = proc.pid
+            if os.getsid(pid) != leader:
+                continue
+            fd = os.pidfd_open(pid)
+            try:
+                if (
+                    os.getsid(pid) != leader
+                    or os.getpgid(pid) != leader
+                    or proc.ppid() != 1
+                    or proc.uids().real != os.getuid()
+                    or Path(proc.cwd()) != cwd
+                    or proc.cmdline()[:1]
+                    not in (["sglang::scheduler"], ["sglang::detokenizer"])
+                    or not os.path.samefile(f"/proc/{pid}/fd/1", log)
+                ):
+                    continue
+                print("Releasing orphaned private service", leader, pid, flush=True)
+                signal.pidfd_send_signal(fd, signal.SIGTERM)
+                try:
+                    proc.wait(5)
+                except psutil.TimeoutExpired:
+                    signal.pidfd_send_signal(fd, signal.SIGKILL)
+            finally:
+                os.close(fd)
+        except (ProcessLookupError, FileNotFoundError, psutil.NoSuchProcess):
+            continue
+
+
 @contextmanager
 def supervised(folder, index, port, argv, *, extra_env=None):
     sys.path.insert(0, str(PREVIOUS))
@@ -163,6 +205,10 @@ def supervised(folder, index, port, argv, *, extra_env=None):
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait()
+                if proc.returncode or guard.reason:
+                    release_service_children(
+                        proc.pid, folder / "service.log", Path.cwd()
+                    )
                 (folder / "exit.json").write_text(
                     json.dumps(
                         {

@@ -124,7 +124,13 @@ def check():
         (9, 96, 8, 2, 32, 4),
     ):
         op, ref, out, state = fixture(
-            [31, 1022, 1024, 1425, 0, 101], rows, dim, heads, kh, planes, loops
+            [31, 1022, 1024, 1425, 0, 32, 63, 64, 101],
+            rows,
+            dim,
+            heads,
+            kh,
+            planes,
+            loops,
         )
         table, owners, mapping, depths, lengths, slots, mask, positions, k, v = state
         owners[-1] = 0
@@ -212,7 +218,7 @@ def check():
                 )
         assert torch.equal(table, saved)
         owners[-1] = len(owners)
-        counts = torch.tensor([0, 1, 2, 3, 1, 0], device="cuda")
+        counts = torch.tensor([0, 1, 2, 3, 1, 2, 1, 3, 0], device="cuda")
         publish_private_tail(table, owners, lengths, slots[:, :w].contiguous(), counts)
         for i, n in enumerate(counts.tolist()):
             start = int(lengths[i])
