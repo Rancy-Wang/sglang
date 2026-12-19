@@ -265,7 +265,11 @@ class DoryForCausalLM(nn.Module):
             head.register_buffer("weight", torch.empty_like(weight), persistent=False)
             self._dflash_head = head
         denom = self.config.initializer_range * self.get_dflash_noise_embedding_scale()
-        gain = self.lm_head.logit_scale.float() / denom
+        # Match the CPU binding's FP32 division; CUDA scalar division can
+        # round a precomputed reciprocal differently before the BF16 cast.
+        gain = self.lm_head.logit_scale.float() / weight.new_full(
+            (1,), denom, dtype=torch.float32
+        )
         for start in range(0, len(gain), 4096):
             rows = slice(start, start + 4096)
             self._dflash_head.weight[rows].copy_(

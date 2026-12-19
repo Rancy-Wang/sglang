@@ -25,3 +25,13 @@
 - A 系列的 /homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16 头部读取 507 个张量，原始两圈。词表 16 为工具标记，18 为保留位，embedding 行范数 1.00001454，未见 <|MASK|>，全量语料冲突待审计。沿用 Ouro 草稿 NeoX theta=1000000，最大上下文与 Dory 对齐 262144。模板注入前缀不监督。
 - python -m pytest -p no:cacheprovider -q tests/test_dory_target_binding.py --tb=short 本地 macOS 独立 CPU venv 9 passed（34.95s）和 A11 CPU tmux dory2-01a28e82-cpu 9 passed（26.54s），退出 0。两进程 Gloo 分片、保存/重新绑定、转换通过。A11 裸 CPU 环境有驱动版本警告，GPU 运行使用项目既有 CUDA 13 兼容库。日志 $R/logs/cpu-test.log。两仓 git diff --check 和 ruff check --select F,E9 退出 0。
 - 后续命令为 source env.sh，python preflight.py <目录>，python gate_target.py <目录> <GPU>。比较实际 post，FP32 atol .001、rtol .0001，BF16 全量头相对 L2 < .004，logits RMSE < .35，Top1 ≥ .8、Top32 ≥ .85。独立 AR 沿用 Dory-19 阈值，graph/eager 逐位相同。未通过前不作性能推断。
+
+### 1/10 · 目标侧验证失败
+
+- SGLang 1918581c46fb7f52b3c9cbefd5a8d881fc9cf5ca，git push origin HEAD:refs/heads/loopspec-test、git pull --ff-only origin loopspec-test、两端核对 SHA 退出 0。首次编排命令误写括号，shell 解析失败，修正后才开始同步。
+- A11 GPU 0，GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de。tmux dory2-01a28e82-target1，日志 $R/logs/target1.log。preflight.py $R/gate1 退出 0，完整 W 相对 L2 为 0.0016579223453723323，初始化、保存恢复和临时转换通过。gate_target.py $R/gate1 0 退出 1。独立 verify_ar.py 退出 0，6/6，max_abs 0.891389、RMSE 0.192487，graph/eager 6/6、最大差 0。capture_worker.py:143 的 GPU 头与 CPU 头相等断言失败，未启动正式训练。
+- 只读完整 BF16 权重的 CPU 复现。FP32 张量除以分母和乘以先用双精度计算的倒数，85390 个增益、81906 个 BF16 元素不同（logs/div.log）。先将分母舍入至 FP32 再倒数，最终 BF16 差为 0（logs/coeff.log）。
+
+## 候选 2/10 · 修改前
+
+假设 CUDA 对 Python 标量除法的倒数优化触发了上述差异。仅将 Dory 草稿头分母显式建为单元素 FP32 设备向量，记录原算法差异数，保持目标头与所有验收条件。重新执行完整 preflight、独立 AR、capture，随后按计划对照服务端五层、边界回滚、采样和原路径，继续建设训练和数据流水线。

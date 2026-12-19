@@ -140,7 +140,15 @@ def diagnose(bench, model, folder, inputs):
         and not head.state_dict()
         and head.org_vocab_size == 131072
     )
-    assert torch.equal(head.weight.cpu(), table.resolve("lm_head").read())
+    ref = table.resolve("lm_head").read()
+    scalar = model.lm_head.logit_scale.float() / (0.0177 * 2560**0.5)
+    old = (model.lm_head.weight.float() * scalar[:, None]).bfloat16().cpu()
+    counts = dict(
+        scalar_div=int((old != ref).sum()), actual=int((head.weight.cpu() != ref).sum())
+    )
+    print("BF16 head differences", counts, flush=True)
+    assert counts["actual"] == 0
+    del old, ref
     for name, ids in inputs.items():
         if name not in ("short", "1025", "2049"):
             continue
@@ -201,7 +209,13 @@ def diagnose(bench, model, folder, inputs):
         raise AssertionError("hot reload allowed")
     save(
         folder / "evidence.json",
-        dict(taps=TAPS, heads_equal=True, hook_exact=True, logits_unchanged=True),
+        dict(
+            taps=TAPS,
+            heads_equal=True,
+            differences=counts,
+            hook_exact=True,
+            logits_unchanged=True,
+        ),
     )
 
 
