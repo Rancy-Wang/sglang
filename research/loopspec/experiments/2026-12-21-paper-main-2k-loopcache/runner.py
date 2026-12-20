@@ -14,7 +14,7 @@ from protocol import HOST, legacy, m, old, read, require
 
 bench = old.bench
 LOG = re.compile(
-    r"LoopCache rid=(\S+) method=(\d+) steps=(\d+) emitted=(\d+) accepted=(\d+) verified=(\d+) graph_steps=(\d+)"
+    r"LoopCache rid=(\S+) method=(\d+) steps=(\d+) emitted=(\d+) accepted=(\d+) verified=(\d+) graph_steps=(\d+) peak_batch=(\d+)"
 )
 
 
@@ -44,12 +44,17 @@ def command(model, method, port, b, context):
 
 def ticks(rows, text):
     by_id = {}
-    for rid, method, steps, n, accepted, verified, graph in LOG.findall(text):
+    for rid, method, steps, n, accepted, verified, graph, peak in LOG.findall(text):
         require(rid not in by_id and method == "1", "repeated or unexpected method")
         require(int(graph) == int(steps), ("missed graph replay", rid))
+        require(
+            0 <= int(peak) <= len(rows) and bool(int(peak)) == bool(int(steps)),
+            "bad batch size",
+        )
         by_id[rid] = {
             **p.tick_fields(int(steps), int(n), int(accepted), int(verified)),
             "graph_steps": int(graph),
+            "peak_batch": int(peak),
         }
     ids = {r["rid"] for r in rows}
     require(len(ids) == len(rows) and by_id.keys() <= ids, "foreign/duplicate RID")
@@ -93,7 +98,9 @@ def loopcache_batch(proc, guard, logs, url, ids, limit, stops):
         method="loopcache",
         input_ids=ids,
         sampling_params=opts,
-        decode_peak_running=peak,
+        # CDB publishes one request at a time. Count actual co-executed rows.
+        scheduler_publish_peak=peak,
+        decode_peak_running=max(x["loopcache"]["peak_batch"] for x in rows),
         num_retractions=sum(x["meta"]["num_retractions"] for x in rows),
         graph_steps=stats[0],
     )
@@ -223,6 +230,7 @@ def gate(root, card, model):
                 guard.record(path / "capacity.json")
                 require(
                     row["decode_peak_running"] == 16
+                    and all(x["loopcache"]["peak_batch"] == 16 for x in row["raw"])
                     and row["output_tokens"] == 32768
                     and row["num_retractions"] == 0
                     and row["live_B_seconds"] > 0,

@@ -71,13 +71,16 @@ class Increment(unittest.TestCase):
         )
 
     def test_ticks(self):
-        line = "LoopCache rid=a method=1 steps=5 emitted=2 accepted=1 verified=2 graph_steps=5"
+        line = "LoopCache rid=a method=1 steps=5 emitted=2 accepted=1 verified=2 graph_steps=5 peak_batch=1"
         rows = [{"rid": "a", "output_ids": [3, 4, 5]}]
         self.assertEqual(runner.ticks(rows, line), (5, 1, 2))
         self.assertEqual(rows[0]["loopcache"]["gamma_per_tick"], 0.4)
         self.assertEqual(rows[0]["loopcache"]["depth_equivalent_gamma"], 1.6)
+        self.assertEqual(rows[0]["loopcache"]["peak_batch"], 1)
         for bad in (
             line + "\n" + line,
+            line.replace("peak_batch=1", "peak_batch=2"),
+            line.replace("peak_batch=1", "peak_batch=0"),
             line.replace("method=1", "method=2"),
             line.replace("graph_steps=5", "graph_steps=4"),
             line.replace("emitted=2", "emitted=3"),
