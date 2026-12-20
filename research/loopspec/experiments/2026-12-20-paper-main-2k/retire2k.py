@@ -81,7 +81,8 @@ def identify(p):
         and time.time() - p.create_time() > 86400,
         pid,
     )
-    if argv == ["sglang::detokenizer"]:
+    # setproctitle clears the unused original argv storage with NUL bytes.
+    if argv[:1] == ["sglang::detokenizer"] and not any(argv[1:]):
         m.require(
             m.HOST == "a12"
             and pid == 183173

@@ -30,3 +30,9 @@
 2/10 候选 543fa59d722576acb0a0f0649b8b87ec79ee0f74，本机、origin、A12/A13 共享独立检出一致。ruff、compileall、diff --check、本机与两机 unittest（7/7）均退出 0。首次纯 CPU 导入提示当前 shell 未设置 CUDA 13 兼容库，已按原实验环境恢复 CUDA_HOME、LD_LIBRARY_PATH、PATH（tp2-20261106/environment），不改系统。retire2k.py 只读预检两机均退出 1。已核准的 finish_watch 没有 --cycles 参数，安全检查拒绝，未发信号。准备日志保留在 max2048/543fa59d722576acb0a0f0649b8b87ec79ee0f74/prepare.log。
 
 3/10 仅修正 retire2k.py 的旧 dispatch 白名单。采用现场三条完整 argv 匹配，再次分开执行只读和 --execute。保留 PID、启动时间、用户、日志、工作目录、子进程和 pidfd 复核，目标为仅退出空闲历史主表守护和确证孤儿。风险为查卡瞬间有短命子进程，等到无子进程才发 TERM。复跑离线验证及 A12/A13 同提交准备与门禁，保持 2048 正式协议不变。
+
+### 3/10 验证与 4/10 修改前计划
+
+3/10 f949b788089a6f4b236688ac2eede97bde4aaf7a 已同步，离线与远端单测全过。A13 预检退出 0，A12 预检退出 1，未发信号。孤儿 PID 183173 的进程标题由 setproctitle 覆写，psutil 返回首项和尾部空字符串。只读核查 /proc/183173/cmdline 去除 NUL 后只有 sglang::detokenizer，PPID=1，SID=PGID=182531，原 leader 已不存在，stdout 精确指向 f4df24412 的 Ouro-2.6B HumanEval B8 Sampling AR server-1797228144077283968.log。A13 另有 17 个属于 530b7fcad 的 Dory 孤儿，未纳入 f4df24412 清理名单。UTC 16:11:54，A13 1–7 均出现 wenkunh 的 compute 进程，保持避让。
+
+4/10 仅修正 retire2k.py 对这个孤儿标题的解析。先查首项，尾部只允许全空，其他身份条件全部保留。要求预检及执行两次相同且无子任务，禁止按标题批杀。复跑本地检查、双机预检与退出核对，A12 先执行 GPU 门禁，A13 等合规判空。
