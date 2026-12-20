@@ -42,3 +42,19 @@
 4/10 aafa7075edf6ce2f953426ac34c7e21ba47de01d，Git 同步、离线检查、双机 7/7 单测、输入准备、两机只读预检通过。A13 --execute 退出 0，19 个核准旧进程退出，证据在该 SHA 的 retirement/a13。A12 退出 1，未发送信号。ps 明确 PID 47241 仅有 3748915–3748922 八个 Z 状态已退出子进程，双机旧派发配对停止后父进程不会进入回收逻辑。无在跑服务。完整模板输入中 Huginn 首轮最长 1009，Dory 834，两款 Ouro 935，Raven 800。Transformers 的 Dory 正则提示需以 checkpoint 原生 tokenizer.json 实际逐条验证。
 
 5/10 在 retire2k.py 仅把内核已标记 Z 的子进程从活跃判断中剔除，双重复核后只对父进程发 TERM；对其他状态保持等待。另在 matrix2k.py 恢复历史 Dory 输入与原始 tokenizer.json 全量比对，防范正则偏移。目标为完成 A12 核准进程退出与新门禁。风险为短时进程消失，检查异常保留重试。重跑离线、Git 同步、输入准备、A12 预检及执行、双机现场与实机验收。
+
+### 5/10 实机与派发
+
+- 运行提交 d10137c0ea0ea5743f51e4e85d2ecda45e2b0571。origin/loopspec-test、A12 与 A13 同一 NFS 独立检出一致。输入与两机账本根为 /homes/ruoxi07/local/lcs/data_for_paper/max2048/d10137c0ea0ea5743f51e4e85d2ecda45e2b0571/。此前各候选 SHA 目录仅保留准备与运维证据。
+- 经 X5 长连接转发，远端 Python 3.12.15，sglang 0.5.22 来自 /homes/ruoxi07/repo/sglang-01a26ffa-max2048/python/sglang/__init__.py，torch 2.14.1+cu130，Triton 3.8.0，transformers 5.19.0。既有 /homes/ruoxi07/experiments/loopspec/tp2-20261106/environment 的 compat 与 cuda13/nvidia/cu13/lib 提供 CUDA 环境。未做系统更改。
+- 本机 uvx --offline ruff check --isolated、python3 -m compileall -q、python3 -m unittest discover、git diff --check 均退出 0。两机 unittest 均 7/7 通过，git pull --ff-only origin loopspec-test 退出 0。控制器运行期间保留代码版本，记录提交单独导出。
+- 已核准的 128-token 旧队列自有进程共 38 个。A13 的 19 个于 4/10 退出，A12 的 19 个于 5/10 退出。A12 首次执行时 PID 2873210 新起了 nvidia-smi 查询，复核拒绝，退出 1。等待查询结束后同一版本续执行退出 0，含 PID 183173。均核对快照、用户、命令、cwd、日志、进程时间和活跃子进程，pidfd 仅向对应进程发 TERM。证据分见 aafa7075edf6ce2f953426ac34c7e21ba47de01d/retirement/a13 和本版 retirement/a12。未清理 530b7fcad 的独立 Dory 孤儿，未动其他作业或 tmux。
+- campaign2k.py prepare 完成，五个模型各 7 集。两机 manifest.json SHA-256 均为 6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d。Dory 原生 tokenizer.json 逐条校验通过。Ouro-1.4B 旧只读模型资产与 /homes/ruoxi07/models/Ouro-1.4B-Thinking 的权重、配置、tokenizer 及其配置逐文件校验相同。两款 onpolicy100k 的目标、DFlash2DraftModel 架构、step、权重 SHA 和清单匹配。Pure 使用原生 DFLASH worker 加载 DFlash2DraftModel，LCSH 使用 LCSH 与 --lcs-draft-variant dflash2。
+- A12 0–7 各运行 measure2k.py gate i i，全部生成 pass.json。完整实测见 launch-gates.csv 与 gates/0–7。第 0、1 项分别在 GPU 0/1 用 MATH-500 输入最长的 16 条进行压力验证，预热 32 后单独忽略 EOS。两次均输出 32768 个 token、峰值 16 个活动请求，零回退。Greedy 整批 1270.09 tok/s，Sampling 1073.11 tok/s。其余 6 项是 48 token 以内的功能检查。Dory 实际载入 507 个张量，KV 分配 65536，context 8192。门禁均不计入主表，无跨卡倍率。
+- UTC 2026-12-20 16:18:29 左右，通过两机各自会话 nohup 启动 campaign2k.py control。PID 为 A12 3779049 与 A13 2387828。首批 A12 按 0/1、2/3、4/5、6/7 依次绑定 Ouro-2.6B、Ouro-1.4B、Huginn、Raven 的 AIME25 B1 Greedy/Sampling。A13 1–7 有外部进程，自动候补。主控约每 6 秒加实际探测时间复查未分配卡，运行中的服务由 sampling_guard 持续查竞争。无其它主机参与。
+
+### 首批确认与结论
+
+- 北京时间 2026-12-21 00:22，A12 8 张卡均有本次原生 AR 服务，已核对 preflight、命令、监听者、warm.json 和正式进度。利用率 92%–99%。8 个进程各返回至少 1 个正式请求。对快照中已由守卫发布的 27 个请求逐条复核模型、UUID、输入、参数、token、停止、retraction 和请求 ID，全部通过（退出 0）。Huginn 首条 Greedy、Sampling 均已生成 2048 个 token，零回退，仍在 pending，未计入 27 条。
+- A13 控制器心跳正常，候选卡均有外部计算任务，未派发。A12 与 A13 共 32 个物理方法点已绑定（包括同卡候选），未结算整组。此次交付为启动验收，完整结果以工作目录 status.json 与各 CSV 为准。未把守卫待确认输出、短验收或长压力探测当作正式组速度。后续若遇容量失败，保留 failure.json 与原服务日志，不降低并发和深度。
+- 已用 5/10，运行时 d10137c0ea0ea5743f51e4e85d2ecda45e2b0571，正式分支未晋升。
