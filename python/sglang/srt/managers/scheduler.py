@@ -3004,6 +3004,16 @@ class Scheduler(
             self._add_request_to_queue(req)
             return
 
+        if self.spec_algorithm.is_loopcache():
+            from sglang.srt.speculative.loopcache.config import validate_request
+
+            try:
+                validate_request(req.sampling_params, recv_req)
+            except ValueError as error:
+                prepare_abort(req, str(error), status_code=HTTPStatus.BAD_REQUEST)
+                self.output_streamer.stream_output([req], req.return_logprob)
+                return
+
         if recv_req.pp_prefetch_ticketed is True:
             self.tree_cache.bind_prefetch_ticket(req.rid)
         self._maybe_namespace_elastic_radix_cache(req)

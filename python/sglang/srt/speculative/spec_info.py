@@ -50,6 +50,7 @@ class SpeculativeAlgorithm(Enum):
     LCSH = auto()
     LCS_V2 = LCS  # Compatibility alias; public name is LCS.
     NONE = auto()
+    LOOPCACHE = auto()
 
     @classmethod
     def from_string(
@@ -151,6 +152,9 @@ class SpeculativeAlgorithm(Enum):
 
     def is_loopspec(self) -> bool:
         return self == SpeculativeAlgorithm.LOOPSPEC
+
+    def is_loopcache(self) -> bool:
+        return self == SpeculativeAlgorithm.LOOPCACHE
 
     def supports_target_verify_for_draft(self) -> bool:
         return self.is_dflash_family()
@@ -296,6 +300,11 @@ class SpeculativeAlgorithm(Enum):
 
             handle_server_args(server_args)
 
+        elif self.is_loopcache():
+            from sglang.srt.speculative.loopcache.config import handle_server_args
+
+            handle_server_args(server_args)
+
     def resolve_max_speculative_num_draft_tokens(
         self, server_args: ServerArgs
     ) -> Optional[int]:
@@ -354,6 +363,11 @@ class SpeculativeAlgorithm(Enum):
             from sglang.srt.speculative.loopspec.worker import LoopSpecWorker
 
             return LoopSpecWorker
+
+        if self.is_loopcache():
+            from sglang.srt.speculative.loopcache.worker import LoopCacheWorker
+
+            return LoopCacheWorker
 
         if self.is_dflash():
             # V2 worker drives both overlap and non-overlap (scheduler runs it
@@ -427,6 +441,7 @@ class SpecInputType(IntEnum):
     # every stage rebuilds its verify input from. Neither a draft nor a verify
     # input -- no forward ever runs on it.
     PP_SPEC_RELAY = auto()
+    LOOPCACHE_STATE = auto()
 
 
 class SpecInput(ABC):
@@ -474,6 +489,7 @@ class SpecInput(ABC):
             SpecInputType.DFLASH_DRAFT,
             SpecInputType.UNO_DRAFT,
             SpecInputType.LOOPSPEC_STATE,
+            SpecInputType.LOOPCACHE_STATE,
         }
 
     def is_verify_input(self) -> bool:

@@ -1576,6 +1576,10 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
             from sglang.srt.speculative.loopspec.config import validate_request
 
             validate_request(sampling_params, obj)
+        elif get_spec().speculative_algorithm == "LOOPCACHE":
+            from sglang.srt.speculative.loopcache.config import validate_request
+
+            validate_request(sampling_params, obj)
 
         if get_spec().speculative_algorithm == "FLOODGATES":
             from sglang.srt.speculative.floodgates.config import validate_request
@@ -3161,8 +3165,8 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
         i: int,
     ) -> None:
         """Calculate speculative decoding metrics, such as acceptance rate and acceptance length metrics."""
-        if get_spec().speculative_algorithm == "LOOPSPEC":
-            # Its draft-token width reserves live branch storage, not a linear
+        if get_spec().speculative_algorithm in ("LOOPSPEC", "LOOPCACHE"):
+            # The draft-token width reserves live branch storage, not a linear
             # proposal block. The formula below would fabricate an acceptance
             # denominator. The worker logs actual cycles/accepts/state reuse.
             return

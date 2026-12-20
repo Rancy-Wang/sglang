@@ -179,6 +179,9 @@ def run_resolution_pipeline(server_args: Any) -> None:
     # must run before _handle_cuda_graph_config and _handle_data_parallelism
     run_hook(handle_dwdp, server_args)
 
+    from sglang.srt.speculative.loopcache.config import configure_recurrent_defaults
+
+    run_hook(configure_recurrent_defaults, server_args)
     run_hook(handle_cuda_graph_config, server_args)
 
     from sglang.srt.arg_groups.platform_hook import (

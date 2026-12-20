@@ -51,6 +51,12 @@ def _stage_state(H, I, OH, OI, COUNT: tl.constexpr, TOTAL: tl.constexpr,
 
 def use_recurrent_execution(model, server_args):
     """Select the validated native CDB storage/execution capabilities."""
+    return getattr(model, "supports_recurrent_execution", False) and (
+        recurrent_execution_compatible(server_args)
+    )
+
+
+def recurrent_execution_compatible(server_args):
     from sglang.srt.arg_groups.overrides import resolved_view
     from sglang.srt.environ import envs
 
@@ -59,9 +65,8 @@ def use_recurrent_execution(model, server_args):
     if server_args.speculative_algorithm is None and os.getenv("SGLANG_RECURRENT_AR_CDB") != "1":
         return False
     return (
-        getattr(model, "supports_recurrent_execution", False)
-        and (not server_args.loopvq_codebook_dir or server_args.page_size == 1)
-        and server_args.speculative_algorithm in (None, "LOOPSPEC", "LCS", "LCS_V2", "LCSH", "FLOODGATES")
+        (not server_args.loopvq_codebook_dir or server_args.page_size == 1)
+        and server_args.speculative_algorithm in (None, "LOOPSPEC", "LOOPCACHE", "LCS", "LCS_V2", "LCSH", "FLOODGATES")
         and server_args.tp_size in (1, 2)
         and (server_args.pp_size, server_args.dp_size,
              server_args.attn_cp_size) == (1, 1, 1)
@@ -181,9 +186,12 @@ class RecurrentRunner:
         mapped, backend = self.timeline.target_batch(
             batch, "core", depths, token_rows
         )
+        return self.advance_mapped(mapped, state, backend)
+
+    def advance_mapped(self, batch, state, backend):
         # Timeline storage folds depth into token slots. Layer zero's core
         # plane therefore works for every row, even when depths differ.
-        groups = [(0, 0, len(state.hidden), mapped, backend)]
+        groups = [(0, 0, len(state.hidden), batch, backend)]
         with forward_context(ForwardContext(backend)):
             hidden = self.model.advance_recurrent(
                 state.hidden, batch.positions, groups, state.injected
