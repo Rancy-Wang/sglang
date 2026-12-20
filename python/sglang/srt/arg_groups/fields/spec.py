@@ -30,7 +30,24 @@ class Spec(msgspec.Struct):
     # -------------------------------------------------------------------------
     speculative_algorithm: A[
         Optional[str],
-        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, FLOODGATES, LCS (legacy alias: LCS_V2), LCSH. Or any name registered via `SpeculativeAlgorithm.register`.",
+        "Speculative algorithm. Builtins: EAGLE, EAGLE3, NEXTN, STANDALONE, NGRAM, DFLASH, DSPARK, UNO, LOOPSPEC, LOOPCACHE, FLOODGATES, LCS (legacy alias: LCS_V2), LCSH. Or any name registered via `SpeculativeAlgorithm.register`.",
+    ] = None
+    loopcache_method: A[
+        str,
+        Arg(help="LoopCache method selection.", choices=["auto", "1", "2", "3"]),
+    ] = "auto"
+    loopcache_profile: A[
+        str,
+        Arg(help="LoopCache tuning profile.", choices=["tuned", "uniform"]),
+    ] = "tuned"
+    loopcache_confidence_margin: A[
+        Optional[float], "Minimum LoopCache logit gain for updating a draft."
+    ] = None
+    loopcache_shallow_layers: A[
+        Optional[int], "Number of shallow layers with separate draft KV in LoopCache Method 3."
+    ] = None
+    loopcache_loop_gap: A[
+        Optional[int], "Symmetric shallow-layer routing gap in LoopCache Method 3."
     ] = None
     speculative_draft_depth: A[
         Optional[list[int]],

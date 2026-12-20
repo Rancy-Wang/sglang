@@ -386,6 +386,7 @@ class MixedTimelineRuntime:
             view.req_to_token_pool = copy.copy(request_pool)
             view.req_to_token_pool.req_to_token = table
             view.kv_index_translator = translator
+            view.req_to_token_pool.size = max_rows
             self.views[role] = table, translator, TritonAttnBackend(view)
         self.default_backend = runner.attn_backend
 

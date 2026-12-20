@@ -1192,6 +1192,7 @@ def spec_prepare_for_decode(batch: ScheduleBatch) -> None:
     """
     if (
         batch.spec_algorithm.is_loopspec()
+        or batch.spec_algorithm.is_loopcache()
         or batch.spec_algorithm.is_lcs()
         or batch.spec_algorithm.is_floodgates()
     ):
