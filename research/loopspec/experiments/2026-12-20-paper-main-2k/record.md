@@ -36,3 +36,9 @@
 3/10 f949b788089a6f4b236688ac2eede97bde4aaf7a 已同步，离线与远端单测全过。A13 预检退出 0，A12 预检退出 1，未发信号。孤儿 PID 183173 的进程标题由 setproctitle 覆写，psutil 返回首项和尾部空字符串。只读核查 /proc/183173/cmdline 去除 NUL 后只有 sglang::detokenizer，PPID=1，SID=PGID=182531，原 leader 已不存在，stdout 精确指向 f4df24412 的 Ouro-2.6B HumanEval B8 Sampling AR server-1797228144077283968.log。A13 另有 17 个属于 530b7fcad 的 Dory 孤儿，未纳入 f4df24412 清理名单。UTC 16:11:54，A13 1–7 均出现 wenkunh 的 compute 进程，保持避让。
 
 4/10 仅修正 retire2k.py 对这个孤儿标题的解析。先查首项，尾部只允许全空，其他身份条件全部保留。要求预检及执行两次相同且无子任务，禁止按标题批杀。复跑本地检查、双机预检与退出核对，A12 先执行 GPU 门禁，A13 等合规判空。
+
+### 4/10 验证与 5/10 修改前计划
+
+4/10 aafa7075edf6ce2f953426ac34c7e21ba47de01d，Git 同步、离线检查、双机 7/7 单测、输入准备、两机只读预检通过。A13 --execute 退出 0，19 个核准旧进程退出，证据在该 SHA 的 retirement/a13。A12 退出 1，未发送信号。ps 明确 PID 47241 仅有 3748915–3748922 八个 Z 状态已退出子进程，双机旧派发配对停止后父进程不会进入回收逻辑。无在跑服务。完整模板输入中 Huginn 首轮最长 1009，Dory 834，两款 Ouro 935，Raven 800。Transformers 的 Dory 正则提示需以 checkpoint 原生 tokenizer.json 实际逐条验证。
+
+5/10 在 retire2k.py 仅把内核已标记 Z 的子进程从活跃判断中剔除，双重复核后只对父进程发 TERM；对其他状态保持等待。另在 matrix2k.py 恢复历史 Dory 输入与原始 tokenizer.json 全量比对，防范正则偏移。目标为完成 A12 核准进程退出与新门禁。风险为短时进程消失，检查异常保留重试。重跑离线、Git 同步、输入准备、A12 预检及执行、双机现场与实机验收。

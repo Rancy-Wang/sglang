@@ -257,7 +257,10 @@ def environment(root):
 
 
 def prepare(root):
+    from tokenizers import Tokenizer
+
     environment(root)
+    original = Tokenizer.from_file(str(M / "tokenizer.json"))
     sources = {ds: prompts.source(ds) for ds in COUNTS}
     models = {}
     for model in MODELS:
@@ -300,6 +303,15 @@ def prepare(root):
         }
         for ds, (turns, files) in sources.items():
             rows = [prompts.render(tok, model, x) for x in turns]
+            if model == M.name:
+                require(
+                    all(
+                        original.encode(row["text"], add_special_tokens=False).ids
+                        == row["input_ids"]
+                        for row in rows
+                    ),
+                    ("Dory tokenizer drift", ds),
+                )
             longest = max(len(x["input_ids"]) for x in rows)
             require(
                 len(rows) == COUNTS[ds]

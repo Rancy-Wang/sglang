@@ -135,6 +135,10 @@ def identify(p):
     }
 
 
+def active_children(p):
+    return any(child.status() != psutil.STATUS_ZOMBIE for child in p.children())
+
+
 def main():
     root = m.checkout()
     execute = sys.argv[1:] == ["--execute"]
@@ -157,12 +161,12 @@ def main():
             m.require(m.read(path) == data, pid)
             # Wait for a quiet poll boundary. No descendant or shell is signalled.
             for _ in range(100):
-                if not p.children():
+                if not active_children(p):
                     break
                 time.sleep(0.2)
-            if p.children() or p.status() == psutil.STATUS_ZOMBIE:
+            if active_children(p) or p.status() == psutil.STATUS_ZOMBIE:
                 raise RuntimeError(("still active", pid))
-            m.require(data == identify(p) and not p.children(), pid)
+            m.require(data == identify(p) and not active_children(p), pid)
             signal.pidfd_send_signal(fd, signal.SIGTERM)
             p.wait(timeout=15)
             m.once(out / f"{pid}.retired.json", {"pid": pid, "time": time.time()})
