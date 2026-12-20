@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-单独立项，1/10，进行中。唯一分支 loopspec-test，基线 34ef6c7e8cfdeabf6627047d85c53c2af3ea39dc（已验证包含 2c15a7d638）。官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56 只读。原项目预算仍为 5/10。无正式分支晋升授权。
+单独立项，从 1/10 起计。当前 4/10，双模型门禁已通过，正式队列运行中。唯一分支 loopspec-test，基线 34ef6c7e8cfdeabf6627047d85c53c2af3ea39dc（已验证包含 2c15a7d638）。官方 LoopSpec 41aa710ed7c9ce908cffa03597be5d1df19d7b56 只读。原项目预算仍为 5/10。无正式分支晋升授权。
 
 ## 修改前六项计划 · 1/10
 
@@ -33,3 +33,24 @@
 ### 3/10 结果与 4/10 修改前计划
 
 3/10 未提交。compileall 与 unittest 6/6 退出 0，ruff 退出 1（PLR1730 峰值表达式），git diff --check 退出 2（记录末空行）。4/10 目的为通过静态检查，步骤为峰值更新采用 max() 并整理记录。范围只涉及 worker.py 与本记录。成功标准与 3/10 一致，主要风险是合批计数误判。复验四项离线命令与新检出两款 Ouro、B16 门禁并跟进首批正式派发。
+
+### 2/10 实机收尾与 4/10 部署
+
+- 2/10 的 ff8e81a2f1 容量试验保留在 max2048/loopcache-ff8e81a2f16f1ffb527672bfd2bc1682d6c2f159/gates/ouro26/1797785864915949352/。A12 GPU 2（GPU-70859fd0-1839-71a2-2ad4-76f495f0d055）强制 32768 个输出，38035/38035 请求步图回放，回退 0，全活跃 89.173 秒。通用发布峰值为 1，runner 退出 1（B16 capacity），未启动正式测量。确定 gate-failed.json 已落盘、无活动子进程后，核对 UID、cwd、argv、心跳与 pidfd，仅退出本次失败探测的两个空闲增量控制器 4059895、2548382。
+- 旧控制器在服务初始化窗口尝试的候选出现 FileExistsError 和 DEFER，原控制器已有重试队列。已核实其命中双方同一 UUID 目录，没有第二个 GPU 服务启动。增量轨在原控制器有尚未结算的活动单元时不入场，仅在原单元已落 settled 或无活动 worker 时争锁。未向原控制器 3779049、2387828 或原 worker 发信号。
+- 4/10，6945db2eba0464403b360baca9ae793445c5dc0a。ruff check --isolated、compileall、unittest 6/6、git diff --check 退出 0。git push origin HEAD:refs/heads/loopspec-test 及独立检出 git pull --ff-only origin loopspec-test 均退出 0，双机 unittest 各 6/6 退出 0。额外本地内存模拟，初次假数据缺 raw_hash 触发 KeyError，按真实结果格式带齐字段后两模型均能按 16 个互斥片归并，缺片和异卡拒绝。无模拟结果入库。
+- 新检出 /homes/ruoxi07/repo/sglang-01a26ffa-max2048-loopcache，NFS s1-ib:/data_raid5/NFS/home。两机导入该检出 python/sglang/__init__.py。解释器 /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python，Torch 2.14.1+cu130、Triton 3.8.0、Transformers 5.19.0、sglang 0.5.22。用户指定仅 A12 与 A13，均经 X5。
+- UTC 2026-12-20 17:02，controller.py prepare 输出两模型 validated。manifest SHA-256 为 d00d8efdd18fb3e99a2e064a84525422ce2f2b11ac0a3798124d2c89185d4a31。核对 16/16 个冻结文件内容相同且独立存储。controller.py control 两机 PID 为 4111806 和 2572028，等待合规卡重验。本轨锁内复查及每服务预检证据见 admission/、preflight.json。
+
+### 4/10 双机验收与首批绑定
+
+- 2026-12-21 01:08（UTC+8），A13 GPU 6 获锁后 11 MiB、0%、无应用、pmon 空。探测启动时外部进程进入，守卫退出本轨 AR 2606695，runner 返回 75。证据见 gates/ouro26/1797786480164549531/ar/exit.json 与 yield-*.rejected/。没有采用此次测量，没有清理外部 PID。
+- 01:16，两款模型在各自物理卡依次完成 AR 和 LoopCache。A12 GPU 4、A13 GPU 2 锁内显存分别为 0/9 MiB，两卡利用率 0%、无应用、pmon 空。两组均有 preflight、command、info、service.log。核验命令时首次字面比较因监听端口不同未通过，端口分别 18004→18012、18002→18010。剔除动态端口后仅增加 --speculative-algorithm LOOPCACHE --loopcache-method 1。两服务均确认 optimized、fused sandwich、FP32 lm_head、splits 8、mem_fraction_static 0.88、Triton、PyTorch。CUDA Graph 由强制回放开关与每 RID graph_steps 双验，未改推理参数或内核。
+- A13 GPU 2 的 gates/ouro14/1797787005884983588/ 与 A12 GPU 4 的 gates/ouro26/1797787003006384684/ 均已写 pass.json 到各自上级。短测 4 个请求、192 个输出 token 完全一致，首差 0、停止差 0、回退 0，231/231 请求步图回放。容量段 16 个唯一 RID 各 2048 个输出，实测峰值均为 16，通用发布值 1，公共窗口 89.062 秒。零回退、37852/37852 图回放，明细见 launch-gates.csv。
+- 01:20:46 自动放行并绑定 ouro26-greedy-AIME25-b1，持有同卡主锁，顺序 AR → LoopCache。A13 GPU 2 通过短门禁后已归还，由原轨使用。未改变 d10137c0ea 工作树或历史结果。循环中的主表与增量控制器按设计常驻，退出码待任务结束。
+
+### 4/10 正式启动验收
+
+2026-12-21 01:22:51（UTC+8）A12 GPU 0 在原组落 settled 后通过锁内复查，绑定 ouro14-greedy-AIME25-b1。01:24:50 附近两卡共返回 6 个请求，其中 4 个已过守卫复查。另用 protocol.workspace、inputs、bind 与 measure2k.check 只读复核这四条，退出 0。两模型首条输出分别为 1782 和 2048，均无回退。两个正式服务已经逐一核对原轨共享锁、本轨服务锁、控制器心跳与预检 PID。A12 原轨当时另有 6 卡在跑，A13 原轨 7 卡在跑，两机增量控制器 gates_passed 均为真。未触碰 A13 GPU 0。
+
+正式数据目录为 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-6945db2eba0464403b360baca9ae793445c5dc0a/`。运行检出保持在 6945db2eba，记录与轻量 CSV 另提交到 loopspec-test，以 git archive 写入该数据目录下的 launch-<记录提交> 子目录。新轨 2/60 单元已绑定，0/76 方法段结算，尚无正式配对倍率。后续两控制器按同一共享锁和原卡绑定自动续跑，分片与方法结果分别进入 method-points.csv 和 main-summary.csv，与原轨并列的 comparison.csv 共 190 行。独立任务本次使用 4/10 轮，原主表计数保持 5/10。

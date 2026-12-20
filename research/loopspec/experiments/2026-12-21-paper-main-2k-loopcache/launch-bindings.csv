@@ -1,0 +1,3 @@
+runtime_sha,key,host,index,uuid,manifest_sha256,controller_pid,lease_pid,service_pid,method,warmup_tokens,warmup_num_retractions,returned,published,total
+6945db2eba0464403b360baca9ae793445c5dc0a,ouro14-greedy-AIME25-b1,a12,0,GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e,d00d8efdd18fb3e99a2e064a84525422ce2f2b11ac0a3798124d2c89185d4a31,4111806,70589,70962,ar,32,0,2,1,30
+6945db2eba0464403b360baca9ae793445c5dc0a,ouro26-greedy-AIME25-b1,a12,4,GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6,d00d8efdd18fb3e99a2e064a84525422ce2f2b11ac0a3798124d2c89185d4a31,4111806,25274,55762,ar,32,0,4,3,30
