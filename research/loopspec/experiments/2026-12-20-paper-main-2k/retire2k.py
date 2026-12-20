@@ -112,10 +112,12 @@ def identify(p):
         )
         if script.name == "dispatch.py":
             m.require(
-                argv[i + 1] == "main"
-                and OLD in argv
-                and "--cycles" in argv
-                and "--worker" not in argv,
+                argv[i + 1 :]
+                in (
+                    ["main", "--cycles", "0", "--sha", OLD],
+                    ["main", "--quick", "--sha", OLD, "--cycles", "0"],
+                    ["main", "--finish-ouro26", "--sha", OLD],
+                ),
                 argv,
             )
         else:

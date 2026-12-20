@@ -24,3 +24,9 @@
 1/10 本地未提交草案。ruff 0.17.8 check --isolated 退出 1（导入顺序、字典风格等），compileall 和 git diff --check 退出 0，unittest 退出 1，6/7 通过。双草稿测试在模拟 Path.home 之前拼接了本地路径，触发 launch 的目标校验。尚未执行远端实验。
 
 2/10 目标为恢复准确的路径模拟并通过离线检查。步骤为修复测试夹具、整理导入和格式、再核查 CLI。范围仅新目录五个脚本。标准为原七项测试和 ruff、compileall、diff 均通过，线上门禁不变。风险是导入顺序需在旧模块前设置数据路径。按前述命令离线验证，再 commit、push、pull 并执行清理及实机检查。
+
+### 2/10 验证与 3/10 修改前计划
+
+2/10 候选 543fa59d722576acb0a0f0649b8b87ec79ee0f74，本机、origin、A12/A13 共享独立检出一致。ruff、compileall、diff --check、本机与两机 unittest（7/7）均退出 0。首次纯 CPU 导入提示当前 shell 未设置 CUDA 13 兼容库，已按原实验环境恢复 CUDA_HOME、LD_LIBRARY_PATH、PATH（tp2-20261106/environment），不改系统。retire2k.py 只读预检两机均退出 1。已核准的 finish_watch 没有 --cycles 参数，安全检查拒绝，未发信号。准备日志保留在 max2048/543fa59d722576acb0a0f0649b8b87ec79ee0f74/prepare.log。
+
+3/10 仅修正 retire2k.py 的旧 dispatch 白名单。采用现场三条完整 argv 匹配，再次分开执行只读和 --execute。保留 PID、启动时间、用户、日志、工作目录、子进程和 pidfd 复核，目标为仅退出空闲历史主表守护和确证孤儿。风险为查卡瞬间有短命子进程，等到无子进程才发 TERM。复跑离线验证及 A12/A13 同提交准备与门禁，保持 2048 正式协议不变。
