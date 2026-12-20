@@ -1,12 +1,12 @@
 """LoopCache policy over native CDB admission, execution and results."""
 
 import copy
+import logging
 import os
 import time
 from dataclasses import dataclass
 
 import torch
-
 from sglang.srt.managers.utils import GenerationBatchResult
 from sglang.srt.model_executor.forward_batch_info import (
     CaptureHiddenMode,
@@ -30,6 +30,7 @@ from .info import LoopCacheInput
 from .pipeline import CyclicState, plan_cyclic, slide_cyclic, update_cyclic
 from .routing import RoutedKV
 
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -43,6 +44,16 @@ class RequestContext:
     stop_tokens: torch.Tensor
     slots: torch.Tensor | None = None
     started: bool = False
+    steps: int = 0
+    graph_steps: int = 0
+    emitted: int = 0
+    accepted: int = 0
+    verified: int = 0
+
+    def tick(self, used_graph: bool):
+        # Per active request, including ticks that produce no committed token.
+        self.steps += 1
+        self.graph_steps += used_graph
 
 
 class CyclicCoreGraph(RecurrentCoreGraph):
@@ -240,7 +251,12 @@ class LoopCacheWorker(BaseSpecWorker):
         self._release_context(rid)
 
     def note_request_finished(self, *, rid, natural_stop):
-        self._release_context(rid)
+        ctx = self._release_context(rid)
+        if ctx is not None:
+            logger.info(
+                "LoopCache rid=%s method=%d steps=%d emitted=%d accepted=%d verified=%d graph_steps=%d",
+                rid, ctx.method, ctx.steps, ctx.emitted, ctx.accepted, ctx.verified, ctx.graph_steps,
+            )
 
     def _release_context(self, rid):
         ctx = self.contexts.pop(rid, None)
@@ -249,6 +265,7 @@ class LoopCacheWorker(BaseSpecWorker):
         self._free_slots(ctx)
         if self.routing is not None and ctx.method == 3:
             self.routing.clear(ctx.row)
+        return ctx
 
     def _batch(self, tokens, positions, request_rows, slots):
         return ForwardBatch(
@@ -293,7 +310,7 @@ class LoopCacheWorker(BaseSpecWorker):
         return torch.minimum(commits, first_stop)
 
     def _finish_result(self, batch, ctx, tokens, counts, can_run_graph, on_publish, *, retain_slots):
-        count, _, correct = counts
+        count, tested, correct = counts
         if not 0 < count <= ctx.remaining or ctx.slots is None:
             raise RuntimeError("LoopCache committed an invalid token span")
         # The input slot for each prediction has all four exact KV planes.
@@ -305,6 +322,10 @@ class LoopCacheWorker(BaseSpecWorker):
         ctx.length = end
         ctx.req.kv.kv_allocated_len = end
         ctx.remaining -= count
+        # Both policies already materialize these three integers for publication.
+        ctx.emitted += count
+        ctx.accepted += correct
+        ctx.verified += tested
         lengths = torch.full_like(batch.seq_lens, end)
         result = GenerationBatchResult(
             next_token_ids=tokens[:count].contiguous(),
@@ -346,6 +367,8 @@ class LoopCacheWorker(BaseSpecWorker):
             state.spec_depth, plan.spec,
         )
         advanced, used_graph = self._run_cyclic(batch, RecurrentState(hidden.flatten(0, 1)), metadata)
+        for ctx in contexts:
+            ctx.tick(used_graph)
         recurrent = advanced.hidden.reshape_as(hidden).clone()
         depths = torch.full_like(batch.req_pool_indices, phase)
         logits = self.executor.finish(batch, advanced, depths).next_token_logits
@@ -412,6 +435,7 @@ class LoopCacheWorker(BaseSpecWorker):
         counts = torch.stack((final, tested, correct), 1).long()
         outputs = []
         for i, ((view, ctx), result_counts) in enumerate(zip(pairs, counts.tolist(), strict=True)):
+            ctx.tick(used_graph)
             ctx.state = updated.at(i)
             if result_counts[0]:
                 outputs.append(self._finish_result(
