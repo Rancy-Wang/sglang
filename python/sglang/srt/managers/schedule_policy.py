@@ -162,6 +162,8 @@ def match_prefix_for_req(
     cow_mamba: bool = False,
     include_req: bool = False,
 ):
+    if getattr(req, "dsv41", None) is not None:
+        return req.dsv41.match(req, tree_cache)
     if token_ids is None:
         token_ids = req.origin_input_ids + req.output_ids
 
@@ -395,7 +397,10 @@ class SchedulePolicy:
             # We prefer to set IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD > 0 because too small
             # threshold means we cannot use in-batch prefix caching for short prefixes.
             # It is kind of common when the engine is long running (e.g., imagine the prefix "the").
-            if len(r.prefix_indices) <= IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD:
+            if (
+                getattr(r, "dsv41", None) is None
+                and len(r.prefix_indices) <= IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD
+            ):
                 match_result = self.waiting_queue_radix_tree.match_prefix(
                     MatchPrefixParams(
                         key=r.make_prefix_key(prefix_ids)
@@ -818,7 +823,11 @@ class PrefillAdder:
             extend_input_len=extend_input_len,
             total_tokens=total_tokens,
             max_new_tokens=self._swa_new_tokens(req),
-            input_tokens=len(req.full_untruncated_fill_ids),
+            input_tokens=(
+                len(req.prefix_indices) + extend_input_len
+                if getattr(req, "dsv41", None) is not None
+                else len(req.full_untruncated_fill_ids)
+            ),
             swa_host_hit_length=swa_host_hit_length,
             chunk_limit=self.rem_chunk_tokens,
         )
@@ -849,6 +858,37 @@ class PrefillAdder:
         """
         if getattr(req, "context_program", None) is None:
             return admission
+        if getattr(req, "dsv41", None) is not None:
+            if admission.extend_len <= 0:
+                return AddReqResult.OTHER
+            prefix = admission.prefix_len
+            end = req.dsv41.next_end(prefix, admission.extend_len)
+            chunked = end < len(req.full_untruncated_fill_ids)
+            new_tokens = 0 if chunked else admission.max_new_tokens
+            # One transition is copied at a time, but the new prefix remains
+            # resident until its old lock is released. Reserve FULL pages
+            # separately from the much smaller sliding window.
+            cow, swa = req.dsv41.cow_reserve(
+                end, private=req.skip_radix_cache_insert
+            )
+            paged = self.ceil_paged_tokens(end - prefix)
+            if not self.memory_budget.can_allocate_prefill(
+                paged_input=paged + self.per_req_token_overhead + cow,
+                extend_input_len=end - prefix,
+                max_new_tokens=new_tokens,
+                chunk_limit=self.rem_chunk_tokens,
+            ):
+                return AddReqResult.NO_TOKEN
+            if swa and swa + self.memory_budget.swa_tokens(
+                paged, new_tokens, chunk_limit=self.rem_chunk_tokens
+            ) > self.memory_budget.remaining_swa:
+                return AddReqResult.NO_TOKEN
+            # The existing extra-page charge applies to both pools. The
+            # remainder contributes to the FULL budget only.
+            return _PrefillAdmission(
+                prefix, end - prefix, new_tokens, chunked,
+                context_extra_pages=swa, context_future_pages=cow - swa,
+            )
         from sglang.srt.context_system.request_storage import (
             exact_drop_progress,
             prefill_progress_reserve,
@@ -1162,6 +1202,9 @@ class PrefillAdder:
     def _req_inc_lock_ref(self, req: Req):
         # Persist the release receipt.
         req.lock_receipt = self.tree_cache.inc_lock_ref(req.last_node).to_dec_params()
+        if getattr(req, "dsv41", None) is not None:
+            req.dsv41.on_pin(req, self.tree_cache)
+            return
         if getattr(req, "context_program", None) is not None:
             self.tree_cache.configure_context_prefill_drop_lock(req, req.lock_receipt)
 
@@ -1255,6 +1298,14 @@ class PrefillAdder:
             _rem_tokens = self._get_dllm_remain_tokens(req)
         else:
             chunk_limit = self.rem_chunk_tokens
+            if getattr(req, "dsv41", None) is not None:
+                start = len(req.prefix_indices)
+                remaining = len(req.full_untruncated_fill_ids) - start
+                if chunk_limit is not None:
+                    remaining = min(remaining, chunk_limit)
+                if remaining <= 0:
+                    return req
+                chunk_limit = req.dsv41.next_end(start, remaining) - start
             if (
                 chunk_limit is None
                 and getattr(req, "context_recovery_plan", None) is not None
@@ -1591,7 +1642,7 @@ class PrefillAdder:
             )
             if isinstance(admission, AddReqResult):
                 return admission
-            if admission.is_chunked and (
+            if admission.is_chunked and getattr(req, "dsv41", None) is None and (
                 has_chunked_req or self.new_chunked_req is not None
             ):
                 # Context repair intervals and memory-limited chunks can leave
@@ -1692,6 +1743,13 @@ class PrefillAdder:
         extend_len = len(req.full_untruncated_fill_ids) - prefix_len
         recovery = getattr(req, "context_recovery_plan", None)
         recovery_chunk = False
+        if getattr(req, "dsv41", None) is not None:
+            # Only this event interval is resident. Never price the raw suffix
+            # (which may be much longer than the logical context limit).
+            end = req.dsv41.next_end(prefix_len, extend_len)
+            recovery_chunk = end < len(req.full_untruncated_fill_ids)
+            total_tokens -= extend_len - (end - prefix_len)
+            extend_len = end - prefix_len
         if recovery is not None:
             start, end = recovery.next_interval(prefix_len)
             if start != prefix_len:
@@ -1704,7 +1762,7 @@ class PrefillAdder:
         # not needlessly split into a second chunk.
         chunk_fit_tokens = extend_len if self.exact_chunk_fill else input_tokens
         chunk_tokens_limit = self.rem_chunk_tokens
-        if getattr(req, "context_program", None) is None:
+        if getattr(req, "context_program", None) is None or getattr(req, "dsv41", None) is not None:
             can_admit, chunk_tokens_limit = self._check_prefill_budget(
                 req,
                 extend_input_len=extend_len,
@@ -1791,7 +1849,7 @@ class PrefillAdder:
         )
         self._req_inc_lock_ref(req)
         self.can_run_list.append(req)
-        if admission.is_chunked:
+        if admission.is_chunked and getattr(req, "dsv41", None) is None:
             self.new_chunked_req = req
         self._update_prefill_budget(
             admission.prefix_len,

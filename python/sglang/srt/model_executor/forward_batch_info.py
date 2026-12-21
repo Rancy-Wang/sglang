@@ -748,6 +748,8 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
     # DeepSeek-V4.1 engram, extend only: the n - 1 tokens before each request's
     # first extend token, oldest first, [bs, n - 1] int32 (see EngramHasher).
     engram_history: Optional[torch.Tensor] = None
+    engram_positions: Optional[torch.Tensor] = None
+    dsv41_context_batch: Optional[bool] = None
 
     # For dumper: int-hashed request / bootstrap-room IDs (derived from rids)
     rids_int: Optional[torch.Tensor] = None
@@ -1027,6 +1029,11 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
             spec_info=batch.spec_info,
         )
 
+        if getattr(getattr(model_runner, "token_to_kv_pool", None), "dsv4_akv_slots", None):
+            ret.dsv41_context_batch = any(
+                getattr(req, "dsv41", None) is not None for req in batch.reqs
+            )
+
         if batch.context_prefill_input is not None:
             if not ret.forward_mode.is_extend() or ret.spec_info is not None:
                 raise ValueError("Context prefill metadata requires ordinary extend")
@@ -1035,7 +1042,10 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
 
         if ret.forward_mode.is_decode():
             registry = getattr(model_runner, "context_decode_registry", None)
-            has_context = any(req.context_program is not None for req in batch.reqs)
+            has_context = any(
+                req.context_program is not None and getattr(req, "dsv41", None) is None
+                for req in batch.reqs
+            )
             if has_context:
                 from sglang.srt.layers.attention.context_backend import ContextDecodeRegistry
 
@@ -1876,6 +1886,8 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
         if self.encoder_lens is not None:
             self.encoder_lens = self._pad_tensor_to_size(self.encoder_lens, bs)
         self.positions = self._pad_tensor_to_size(self.positions, num_tokens)
+        if self.engram_positions is not None:
+            self.engram_positions = self._pad_tensor_to_size(self.engram_positions, num_tokens)
         if self.mamba_track_indices is not None:
             self.mamba_track_indices = self._pad_tensor_to_size(
                 self.mamba_track_indices, bs

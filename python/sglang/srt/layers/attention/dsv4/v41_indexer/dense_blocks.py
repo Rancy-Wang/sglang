@@ -98,10 +98,14 @@ class DenseBlocksBackend:
                 d.lens[:, None],
                 topk_blocks=self.topk_blocks,
                 block_size=self.block_size,
+                exclude_empty=getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False),
             )
         )
         k = min(inputs.indexer.index_topk, d.lmax)
-        idx = d.scores.topk(k, dim=-1, sorted=False).indices
+        top = d.scores.topk(k, dim=-1, sorted=False)
+        idx = top.indices
+        if getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False):
+            idx = idx.masked_fill(top.values == -torch.inf, d.lmax)
         write_decode(out, d, idx)
         return published
 
@@ -186,10 +190,14 @@ class DenseBlocksBackend:
                             chunk.lens[:, None],
                             topk_blocks=self.topk_blocks,
                             block_size=self.block_size,
+                            exclude_empty=getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False),
                         ),
                     )
                 )
-                idx = chunk.scores.topk(request.k, dim=-1, sorted=False).indices
+                top = chunk.scores.topk(request.k, dim=-1, sorted=False)
+                idx = top.indices
+                if getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False):
+                    idx = idx.masked_fill(top.values == -torch.inf, request.lc)
                 write_prefill(out, request, chunk, idx)
         width = max((ids.shape[1] for _, ids in picked), default=0)
         blocks = torch.full(

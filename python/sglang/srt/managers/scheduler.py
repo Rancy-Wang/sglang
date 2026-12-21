@@ -1323,6 +1323,8 @@ class Scheduler(
         elif self.chunked_prefill_size is not None and self.chunked_prefill_size <= 0:
             self.chunked_prefill_size = None
         self.chunked_req = None
+        # V4.1 requests can reach different event boundaries in the same batch.
+        self.dsv41_pending = []
         self._pending_chunked_abort_req = None
         self.is_mixed_chunk = (
             self.chunked_prefill_size is not None and get_schedule().enable_mixed_chunk
@@ -2376,6 +2378,7 @@ class Scheduler(
             get_last_batch=lambda: self.last_batch,
             get_running_batch=lambda: self.running_batch,
             get_chunked_req=lambda: self.chunked_req,
+            get_dsv41_pending=lambda: self.dsv41_pending,
             scheduler_stage_metrics=self.scheduler_stage_metrics,
         )
 
@@ -2516,7 +2519,11 @@ class Scheduler(
         input_len = len(req.origin_input_ids)
         position_limit = self.max_req_len - input_len - 1
         if getattr(req, "context_program", None) is not None:
-            input_len = int(req.context_program.layout.keep_mask.count_nonzero())
+            input_len = (
+                req.context_program.final_logical
+                if req.context_program.paired_positions
+                else int(req.context_program.layout.keep_mask.count_nonzero())
+            )
             position_limit = min(
                 self.model_config.context_len - req.context_program.layout.next_position,
                 self.model_config.context_len - input_len,
@@ -3698,7 +3705,18 @@ class Scheduler(
             self.dllm_manager.filter_finished_reqs()
 
         # Merge the prefill batch into the running batch
-        chunked_req_to_exclude = set()
+        chunked_req_to_exclude = set(self.dsv41_pending)
+        for req in self.dsv41_pending.copy():
+            if req.context_admission_error or req.to_finish is not None:
+                self.dsv41_pending.remove(req)
+                release_kv_cache(req, self.tree_cache, is_insert=False)
+                self._reject_context_prefill_capacity(req, req.context_admission_error or "Aborted")
+            elif req.extend_range.end > len(req.prefix_indices):
+                if req.skip_radix_cache_insert:
+                    row = self.req_to_token_pool.req_to_token[req.kv.req_pool_idx]
+                    req.prefix_indices = row[:req.extend_range.end].long().clone()
+                else:
+                    self.stash_chunked_request(req)
 
         if self.dllm_config is not None and self.dllm_manager.any_staging_reqs():
             chunked_req_to_exclude.update(self.dllm_manager.staging_queue)
@@ -3893,7 +3911,7 @@ class Scheduler(
 
         if (
             running_batch.batch_is_full or len(self.waiting_queue) == 0
-        ) and self.chunked_req is None:
+        ) and self.chunked_req is None and not self.dsv41_pending:
             return None, running_batch
 
         running_bs = len(running_batch.reqs)
@@ -3901,6 +3919,7 @@ class Scheduler(
         if (
             self.min_free_slots_delayer is not None
             and self.chunked_req is None
+            and not self.dsv41_pending
             and self.min_free_slots_delayer.should_delay(
                 running_bs=running_bs,
                 num_allocatable_reqs=self.get_num_allocatable_reqs(
@@ -3918,6 +3937,7 @@ class Scheduler(
         if (
             self.get_num_allocatable_reqs(running_bs, running_batch=running_batch) <= 0
             and self.chunked_req is None
+            and not self.dsv41_pending
             and not self.enable_priority_preemption
         ):
             running_batch.batch_is_full = True
@@ -3989,6 +4009,16 @@ class Scheduler(
                 # admitting other requests here would also incorrectly count
                 # an in-flight chunk for this parked request.
                 return None, running_batch
+
+        for req in self.dsv41_pending:
+            if adder.rem_input_tokens <= 0:
+                break
+            if adder.rem_chunk_tokens is not None and adder.rem_chunk_tokens <= 0:
+                break
+            if adder.prefill_max_requests is not None and len(adder.can_run_list) >= adder.prefill_max_requests:
+                break
+            adder.chunked_req_limit = None
+            adder.add_chunked_req(req)
 
         if self.enable_lora:
             running_loras = {
@@ -4063,6 +4093,14 @@ class Scheduler(
                     # marks the staged span below once it is surfaced.
                     req.host_hit_is_storage = False
 
+            if req.dsv41 is not None and not getattr(
+                self.token_to_kv_pool_allocator.get_kvcache(), "dsv4_akv_supported", False
+            ):
+                self._reject_context_prefill_capacity(
+                    req, "V4.1 Context requires SM90 with paged FlashMLA and the torch indexer"
+                )
+                capacity_rejected.add(req)
+                continue
             req.init_next_round_input(self.tree_cache)
             if (
                 req.context_program is not None
@@ -4106,6 +4144,21 @@ class Scheduler(
             if res != AddReqResult.CONTINUE:
                 if res == AddReqResult.NO_TOKEN:
                     if (
+                        req.dsv41 is not None
+                        and not adder.can_run_list
+                        and running_batch.is_empty()
+                        and not self.dsv41_pending
+                        and self.chunked_req is None
+                    ):
+                        if len(req.prefix_indices) and not req.context_force_miss:
+                            req.context_force_miss = True
+                            break
+                        self._reject_context_prefill_capacity(
+                            req, "Insufficient capacity for V4.1 context prefill and COW"
+                        )
+                        capacity_rejected.add(req)
+                        continue
+                    if (
                         self.enable_hierarchical_cache
                         or self.enable_lmcache
                         or self.enable_unified_cache_external_linker
@@ -4146,6 +4199,12 @@ class Scheduler(
             ]
         can_run_list: List[Req] = adder.can_run_list
         if len(can_run_list) == 0:
+            # With no decoder or other chunk to release memory, waiting on
+            # our own pinned rows cannot make progress. Drain one safely.
+            if self.dsv41_pending and running_batch.is_empty() and self.chunked_req is None:
+                self.dsv41_pending[-1].context_admission_error = (
+                    "Insufficient KV pages to continue V4.1 Context prefill"
+                )
             return None, running_batch
 
         can_run_set = set(can_run_list)
@@ -4158,6 +4217,11 @@ class Scheduler(
             for req in adder.preempt_list:
                 self._add_request_to_queue(req)
 
+        self.dsv41_pending = [r for r in self.dsv41_pending if r not in can_run_set]
+        for req in can_run_list:
+            if req.dsv41 is not None and req.extend_range.end < len(req.full_untruncated_fill_ids):
+                req.inflight_middle_chunks += 1
+                self.dsv41_pending.append(req)
         if adder.new_chunked_req is not None:
             # Update chunked prefill
             assert self.chunked_req is None
@@ -4180,8 +4244,8 @@ class Scheduler(
             chunked_req=self.chunked_req,
         )
 
-        new_batch.contains_last_prefill_chunk = (
-            self.chunked_req is None or len(can_run_list) != 1
+        new_batch.contains_last_prefill_chunk = any(
+            r is not self.chunked_req and r not in self.dsv41_pending for r in can_run_list
         )
 
         if self.enable_hierarchical_cache or self.enable_unified_cache_external_linker:
@@ -4194,7 +4258,8 @@ class Scheduler(
 
         if self.tp_worker.model_runner.prefill_aware_swa:
             for req in can_run_list:
-                req.kv.swa_evict_floor = req.extend_range.end
+                if req.dsv41 is None:
+                    req.kv.swa_evict_floor = req.extend_range.end
 
         # Record prefill stats for logging after forward.
         new_batch.prefill_stats = PrefillStats.from_adder(
@@ -4728,6 +4793,32 @@ class Scheduler(
                     can_run_cuda_graph=can_run_cuda_graph,
                 )
 
+        if batch.forward_mode.is_extend() and any(
+            r.dsv41 is not None and r.dsv41.pending for r in batch.reqs
+        ):
+            # The next launch waits on schedule_stream. Order the old KV reads,
+            # page handoff and visibility writes after this batch, without a
+            # device synchronize or host-side request lock.
+            if self.enable_overlap:
+                self.schedule_stream.wait_stream(self.forward_stream)
+            for i, req in enumerate(batch.reqs):
+                state = req.dsv41
+                if state is None or not state.pending:
+                    continue
+                old_len = req.extend_range.end
+                if not state.finish(req, self.tree_cache):
+                    req.context_admission_error = "Insufficient V4.1 COW pages at Reposition"
+                    if req not in self.dsv41_pending:
+                        req.inflight_middle_chunks += 1
+                        self.dsv41_pending.append(req)
+                    continue
+                length = req.extend_range.end
+                if length != old_len:
+                    if batch.seq_lens_sum is not None:
+                        batch.seq_lens_sum += length - old_len
+                    batch.seq_lens_cpu[i] = length
+                    batch.seq_lens[i] = length
+                    batch.orig_seq_lens[i] = length
         self._maybe_report_active_ranks()
 
         return ret
@@ -5103,6 +5194,7 @@ class Scheduler(
         idle = (
             self.running_batch.is_empty()
             and self.chunked_req is None
+            and not self.dsv41_pending
             and not self.dllm_manager.any_staging_reqs()
             and (self.last_batch is None or self.last_batch.is_empty())
             and (not self.enable_overlap or len(self.result_queue) == 0)
@@ -5528,6 +5620,7 @@ class Scheduler(
 
         live_reqs = {
             *self.collect_inflight_reqs(),
+            *self.dsv41_pending,
             *self.waiting_queue,
             *([self.chunked_req] if self.chunked_req is not None else []),
         }
@@ -5550,6 +5643,9 @@ class Scheduler(
         }
 
     def abort_request(self, recv_req: AbortReq):
+        for req in self.dsv41_pending:
+            if recv_req.abort_all or req.rid.startswith(recv_req.rid):
+                req.to_finish = FINISH_ABORT()
         if (chunked_req := self.chunked_req) is not None:
             if recv_req.abort_all or chunked_req.rid.startswith(recv_req.rid):
                 self._pending_chunked_abort_req = chunked_req
@@ -5729,6 +5825,8 @@ class Scheduler(
             and self.disaggregation_mode != DisaggregationMode.PREFILL
         ):
             retract_reqs.append(self.chunked_req)
+        retract_reqs.extend(r for r in self.dsv41_pending if r not in retract_reqs and not r.finished())
+        self.dsv41_pending.clear()
 
         self.last_batch = None
         self.cur_batch_for_debug = None

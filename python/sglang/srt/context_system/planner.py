@@ -50,6 +50,7 @@ def resolve_reposition_token_boundaries(
     reposition_ids: list[int] | None,
     owner_ranges: dict[int, list[tuple[int, int]]],
     public_to_normalized_owner: dict[int, int],
+    *, query_epochs: list[int] | None = None,
 ) -> TokenRepositionEvents:
     """Translate public message IDs into exact raw-token boundaries."""
 
@@ -74,7 +75,12 @@ def resolve_reposition_token_boundaries(
             raise ValueError(
                 f"Cannot map reposition message ID {raw_id} into the token stream."
             )
-        boundaries.append(max(end for _, end in ranges) - 1)
+        if query_epochs is None:
+            boundaries.append(max(end for _, end in ranges) - 1)
+        else:
+            boundary = bisect_right(query_epochs, owner) - 1
+            if not boundaries or boundary != boundaries[-1]:
+                boundaries.append(boundary)
     if boundaries != sorted(set(boundaries)):
         raise ValueError(
             "Chat template ownership does not preserve Reposition boundary order."
@@ -322,7 +328,7 @@ class TokenEventCompiler:
 
     @staticmethod
     def _query_epochs_from_owners(
-        owners: list[int] | torch.Tensor, message_count: int
+        owners: list[int] | torch.Tensor, message_count: int, *, allow_reorder: bool = False
     ) -> list[int]:
         owner_tensor = torch.as_tensor(owners, dtype=torch.int32, device="cpu")
         if owner_tensor.ndim != 1:
@@ -330,6 +336,9 @@ class TokenEventCompiler:
                 "Token provenance owners must be a one-dimensional vector."
             )
         epochs = torch.clamp(owner_tensor, min=0, max=message_count)
+        if allow_reorder:
+            # A merged tool block may contain public messages out of order.
+            epochs = epochs.flip(0).cummin(0).values.flip(0)
         if len(epochs) > 1 and bool(torch.any(epochs[1:] < epochs[:-1]).item()):
             raise RuntimeError(
                 "Chat template reordered messages; cannot construct monotonic Drop events."
@@ -344,9 +353,19 @@ class ContextProgram:
     # Provenance only. Never used as attention addresses or matching identity.
     execution_to_full: torch.Tensor = field(default_factory=lambda: torch.empty(0, dtype=torch.int32))
 
+    paired_positions: bool = False
+
+    @property
+    def peak_logical(self):
+        return int(self.layout.birth_positions.max()) + 1 if len(self.layout.positions) else 0
+
+    @property
+    def final_logical(self):
+        return self.layout.next_position
+
     @property
     def allow_retry(self):
-        return self.layout.cache_policy != 2
+        return not self.paired_positions and self.layout.cache_policy != 2
 
     @property
     def input_ids(self):
@@ -377,6 +396,7 @@ class ContextProgram:
             ),
             (torch.cat((self.execution_to_full, torch.full((len(token_ids),), -1, dtype=torch.int32)))
              if self.layout.cache_policy else self.execution_to_full),
+            paired_positions=self.paired_positions,
         )
 
     def to_wire(self) -> dict[str, Any]:
@@ -396,6 +416,8 @@ class ContextProgram:
         }
         if self.layout.cache_policy:
             wire["execution_to_full"] = self.execution_to_full
+        if self.paired_positions:
+            wire["paired_positions"] = True
         return wire
 
     def to_json_wire(self) -> dict[str, Any]:
@@ -419,11 +441,19 @@ class ContextProgram:
         }
         if self.layout.cache_policy:
             result["execution_to_full"] = encode(self.execution_to_full)
+        if self.paired_positions:
+            result["paired_positions"] = True
         return result
 
     @classmethod
     def from_wire(cls, wire: dict[str, Any], input_ids) -> ContextProgram:
         """Check the internal payload before binding it to a scheduler request."""
+        paired = False
+        if isinstance(wire, dict) and "paired_positions" in wire:
+            wire = wire.copy()
+            paired = wire.pop("paired_positions")
+            if type(paired) is not bool or wire.get("version") not in (3, 4):
+                raise ValueError("Invalid paired Context program")
         if (
             isinstance(wire, dict)
             and type(wire.get("version")) is int
@@ -612,7 +642,30 @@ class ContextProgram:
                     raise ValueError("Invalid text-drop compute identity")
             elif bool(torch.any((kinds == 2) | (kinds == 5))) or not torch.equal(layout.positions, layout.birth_positions):
                 raise ValueError("Frozen-death policy forbids rotations")
-        return cls(layout, expiry, provenance)
+        if paired:
+            # Reject malformed stage metadata before a worker can use it to
+            # gather/scatter a request row. Only effective jumps have records.
+            jumps = torch.where(records[:, 0] == 2)[0]
+            offsets = layout.transition_offsets
+            src, dst = layout.transition_old_positions, layout.transition_new_positions
+            raw = layout.transition_raw_tokens
+            starts = records[jumps, 1].long() + 1
+            if (
+                len(offsets) != len(jumps) + 1
+                or offsets[0] != 0
+                or offsets[-1] != len(raw)
+                or len(src) != len(raw) or len(dst) != len(raw)
+                or bool((offsets[1:] < offsets[:-1]).any())
+                or bool(((raw < 0) | (raw >= n)).any())
+                or bool(((dst < 0) | (src <= dst) | (src >= n) | ((src - dst) % 2 != 0)).any())
+                or bool((starts[1:] <= starts[:-1]).any())
+                or not torch.equal(starts, torch.searchsorted(real_keys, jumps))
+                or not torch.equal(layout.keep_mask, expiry > n)
+                or not 0 <= layout.next_position <= n
+                or bool((layout.birth_positions > torch.arange(n)).any())
+            ):
+                raise ValueError("Invalid paired Context transition or logical length")
+        return cls(layout, expiry, provenance, paired_positions=paired)
 
 
 def _compile_insert_program(raw_messages, provenance, drop_rule, reposition, insert):
@@ -746,6 +799,7 @@ def compile_chat_program(
     drop_rule: DropRule | None,
     reposition: list[int] | None,
     insert: dict | None = None,
+    *, paired_positions: bool = False, allow_reorder: bool = False,
 ) -> ContextProgram:
     """Compile one canonical native-template result; never render a prefix again.
 
@@ -755,6 +809,8 @@ def compile_chat_program(
     """
     from .cache_policies import POLICIES, compile_cache_policy
     policy = getattr(drop_rule, "type", None)
+    if paired_positions and (insert or policy in POLICIES):
+        raise ValueError("Paired Context supports Drop/Reposition only")
     if policy in POLICIES and insert:
         raise ValueError("New cache policies do not support Insert")
     if any(message.get("index") is not None for message in raw_messages):
@@ -764,7 +820,9 @@ def compile_chat_program(
         return _compile_insert_program(raw_messages, provenance, drop_rule, reposition, insert)
     compiler = TokenEventCompiler
     message_count = len(raw_messages)
-    epochs = compiler._query_epochs_from_owners(provenance.owners, message_count)
+    epochs = compiler._query_epochs_from_owners(
+        provenance.owners, message_count, allow_reorder=allow_reorder
+    )
     owner_ranges = compiler._build_owner_position_ranges(provenance.owners)
     event_ranges = {}
     if drop_rule is not None:
@@ -785,7 +843,8 @@ def compile_chat_program(
         event_ranges = drop_rule.position_events(context)
     events = compiler._build_position_range_drop_plan(event_ranges, epochs)
     repos = resolve_reposition_token_boundaries(
-        reposition, owner_ranges, {i: i for i in range(message_count)}
+        reposition, owner_ranges, {i: i for i in range(message_count)},
+        query_epochs=epochs if allow_reorder else None,
     )
     if policy in POLICIES:
         layout, expiry, projection = compile_cache_policy(
@@ -799,5 +858,6 @@ def compile_chat_program(
         events.raw_ranges,
         repos.raw_boundaries,
         repos.insert_offsets,
+        paired_positions=paired_positions,
     )
-    return ContextProgram(layout, events.full_token_visible_until)
+    return ContextProgram(layout, events.full_token_visible_until, paired_positions=paired_positions)

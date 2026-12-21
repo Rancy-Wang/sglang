@@ -227,6 +227,9 @@ def render_message(
     thinking_mode: str,
     drop_thinking: bool = True,
     reasoning_effort: Union[str, int, None] = None,
+    *,
+    char_owners=None,
+    generation_owner=None,
 ) -> str:
     assert 0 <= index < len(messages)
     assert thinking_mode in [
@@ -234,6 +237,7 @@ def render_message(
         "thinking",
     ], f"Invalid thinking_mode `{thinking_mode}`"
 
+    owner_start = len(char_owners) if char_owners is not None else 0
     msg = messages[index]
     last_user_idx = find_last_user_index(messages)
 
@@ -311,6 +315,10 @@ def render_message(
                     parts.append(tool_output_template.format(content=tool_content))
                 else:
                     parts.append(f"[Unsupported {block_type}]")
+            if char_owners is not None:
+                char_owners.extend([msg["_akv_owner"]] * len(prompt))
+                for i, (part, block) in enumerate(zip(parts, content_blocks)):
+                    char_owners.extend([block["_akv_owner"]] * (len(part) + (2 if i else 0)))
             prompt += "\n\n".join(parts)
         else:
             prompt += content or ""
@@ -374,6 +382,10 @@ def render_message(
     else:
         raise NotImplementedError(f"Unknown role: {role}")
 
+    body_len = len(prompt)
+    if char_owners is not None and len(char_owners) == owner_start:
+        char_owners.extend([msg["_akv_owner"]] * body_len)
+
     # Append transition tokens based on what follows
     if index + 1 < len(messages) and messages[index + 1].get("role") not in [
         "assistant",
@@ -414,6 +426,9 @@ def render_message(
         else:
             prompt += thinking_end_token
 
+    if char_owners is not None:
+        owner = messages[index + 1]["_akv_owner"] if index + 1 < len(messages) else generation_owner
+        char_owners.extend([owner] * (len(prompt) - body_len))
     return prompt
 
 
@@ -439,6 +454,10 @@ def merge_tool_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "tool_use_id": msg.get("tool_call_id", ""),
                 "content": msg.get("content", ""),
             }
+            if "_akv_owner" in msg:
+                tool_block["_akv_owner"] = msg["_akv_owner"]
+                if msg.get("content_blocks") and not isinstance(msg.get("content"), str):
+                    tool_block["content"] = msg["content_blocks"]
             # Merge into previous message if it's already a user (merged tool)
             if (
                 merged
@@ -451,12 +470,21 @@ def merge_tool_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     {
                         "role": "user",
                         "content_blocks": [tool_block],
+                        **({"_akv_owner": msg["_akv_owner"]} if "_akv_owner" in msg else {}),
                     }
                 )
         elif role == "user":
             content_blocks = msg.get("content_blocks")
             if content_blocks is None:
-                content_blocks = [{"type": "text", "text": msg.get("content", "")}]
+                content = msg.get("content", "")
+                content_blocks = (
+                    content
+                    if "_akv_owner" in msg and isinstance(content, list)
+                    else [{"type": "text", "text": content}]
+                )
+            if "_akv_owner" in msg:
+                for block in content_blocks:
+                    block["_akv_owner"] = msg["_akv_owner"]
             if (
                 merged
                 and merged[-1].get("role") == "user"

@@ -1413,7 +1413,7 @@ class OpenAIServingChat(OpenAIServingBase):
                 raise ValueError(
                     "Drop/Reposition requires text messages with template provenance"
                 )
-            if self.chat_encoding_spec is not None:
+            if self.chat_encoding_spec not in (None, "dsv41"):
                 raise ValueError(
                     "Drop/Reposition requires the model's native Jinja template"
                 )
@@ -1743,6 +1743,7 @@ class OpenAIServingChat(OpenAIServingBase):
 
             # An empty system message hosts the request tools; dsv41 renders a
             # system token for it, so it only gets one when tools need the host.
+            synthetic_system = messages[0]["role"] != "system" and bool(request.tools)
             if messages[0]["role"] != "system" and (request.tools or not is_dsv41):
                 messages.insert(0, {"role": "system", "content": ""})
             if request.tools:
@@ -1807,7 +1808,27 @@ class OpenAIServingChat(OpenAIServingBase):
                             self.tokenizer_manager.image_token_id
                         ),
                     )
-                prompt_ids = self.tokenizer_manager.tokenizer.encode(real_input)
+                if has_context:
+                    from sglang.srt.context_system.provenance import (
+                        append_assistant_prefix,
+                        build_dsv41_token_provenance,
+                    )
+
+                    tokenizer = self.tokenizer_manager.tokenizer
+                    trace = build_dsv41_token_provenance(
+                        messages, tokenizer, synthetic_system=synthetic_system,
+                        thinking_mode=thinking_mode, canonical_text=real_input,
+                        reasoning_effort=self._resolve_dsv41_reasoning_effort(request.reasoning_effort),
+                    )
+                    if assistant_prefix:
+                        trace = append_assistant_prefix(
+                            trace, tokenizer, assistant_prefix, owner=len(context_messages) - 1
+                        )
+                        assistant_prefix = None
+                    context_trace.append(trace)
+                    prompt_ids = trace.input_ids
+                else:
+                    prompt_ids = self.tokenizer_manager.tokenizer.encode(real_input)
             else:
                 real_input = encoding_dsv32.encode_messages(
                     messages, thinking_mode=thinking_mode
@@ -1952,7 +1973,9 @@ class OpenAIServingChat(OpenAIServingBase):
                     "Context request has no unique canonical template trace"
                 )
             compiled = compile_chat_program(
-                context_messages, context_trace[0], context_rule, request.reposition, request.insert
+                context_messages, context_trace[0], context_rule, request.reposition, request.insert,
+                paired_positions=self.chat_encoding_spec == "dsv41",
+                allow_reorder=self.chat_encoding_spec == "dsv41",
             )
             prompt_ids = compiled.input_ids
             context_program = compiled.to_wire()

@@ -148,9 +148,10 @@ def select_candidate_block_ids(
     compress_lens: Union[torch.Tensor, int],
     topk_blocks: int,
     block_size: int,
+    *, exclude_empty: bool = False,
 ) -> torch.Tensor:
     """Per row the ids of the ``topk_blocks`` blocks with the largest score, the
-    block of position ``compress_lens - 1`` always kept: int32
+    newest block pinned unless excluded as empty. Returns int32
     ``[rows, min(topk_blocks, blocks)]``, unordered, ``-1`` past the finite blocks.
     ``logits`` must be ``-inf`` past each row's causal length."""
     width = logits.size(-1)
@@ -159,9 +160,10 @@ def select_candidate_block_ids(
     scores = scores.unflatten(-1, (-1, block_size)).amax(dim=-1)
     num_blocks = scores.size(-1)
     last = (compress_lens - 1) // block_size
-    scores = scores.masked_fill(
-        torch.arange(num_blocks, device=logits.device) == last, torch.inf
-    )
+    pin = torch.arange(num_blocks, device=logits.device) == last
+    if exclude_empty:
+        pin = pin & (scores > -torch.inf)
+    scores = scores.masked_fill(pin, torch.inf)
     top = scores.topk(min(topk_blocks, num_blocks), dim=-1)
     return top.indices.to(torch.int32).masked_fill_(~(top.values > -torch.inf), -1)
 

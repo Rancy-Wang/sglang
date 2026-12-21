@@ -1044,10 +1044,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         return DecLockRefResult()
 
     def _validate_context_key(self, key: RadixKey) -> None:
-        if ComponentType.SWA in self.components_by_type:
+        paged = self.page_size == 256
+        if not paged and ComponentType.SWA in self.components_by_type:
             raise ValueError("Context requires --disable-hybrid-swa-memory")
-        if self.page_size != 1:
-            raise ValueError("Context Radix requires page_size=1")
+        if self.page_size not in (1, 256):
+            raise ValueError("Context Radix requires page_size=1 or 256")
         # Storage hash/export and non-attention component state do not yet carry
         # Context records. Reject before a split, lock, allocation, or insertion.
         if (
@@ -1057,12 +1058,12 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             or self.kv_events.enabled
             or self.is_eagle
             or any(
-                ct not in (ComponentType.FULL, ComponentType.MAMBA)
+                ct not in (ComponentType.FULL, ComponentType.SWA if paged else ComponentType.MAMBA)
                 for ct in self.component_types
             )
         ):
             raise ValueError(
-                "Context Radix currently requires device-only shared-page Full/Mamba cache, "
+                "Context Radix requires device-only Full/Mamba or paged V4.1 Full/SWA cache, "
                 "without speculative decoding or KV cache event export"
             )
 
@@ -1070,7 +1071,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         key = params.key
         if key.context is not None:
             self._validate_context_key(key)
-            if params.context_retry or params.need_context_metadata:
+            if self.page_size == 1 and (params.context_retry or params.need_context_metadata):
                 return self._match_context_retry(params)
         key, _ = key.maybe_to_bigram_view(self.is_eagle)
         if len(key) == 0:

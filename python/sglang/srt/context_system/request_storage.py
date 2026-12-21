@@ -380,6 +380,10 @@ def prefill_capacity_error(req, capacity):
     if error := getattr(req, "context_admission_error", None):
         return error
     program = req.context_recompute_program or req.context_program
+    if getattr(program, "paired_positions", False):
+        if program.peak_logical > capacity:
+            return "V4.1 logical prefix exceeds the available KV capacity"
+        return None
     if program is None or len(program.visible_until) <= capacity:
         return None
     intervals = req.context_recovery_plan.intervals
@@ -412,6 +416,8 @@ def request_row(pool, index):
 
 
 def prepare_request_row(pool, req):
+    if getattr(req, "dsv41", None) is not None:
+        return
     if getattr(req, "context_program", None) is None:
         return
     # Native overlap may allocate a discarded decode step past the final token.
@@ -479,6 +485,15 @@ def write_request_slots(pool, indices, values):
 def validate_positions(program, limit):
     """Match mini's occurrence admission, including intermediate RoPE positions."""
     layout = program.layout
+    if getattr(program, "paired_positions", False):
+        if program.peak_logical > limit or program.final_logical >= limit:
+            raise ValueError("V4.1 logical peak or final position exceeds the model/RoPE limit")
+        if program.final_logical < 1:
+            raise ValueError("V4.1 requires a nonempty final logical prefix")
+        for positions in (layout.transition_old_positions, layout.transition_new_positions):
+            if len(positions) and (int(positions.min()) < 0 or int(positions.max()) >= limit):
+                raise ValueError("V4.1 transition exceeds the model/RoPE limit")
+        return program.final_logical
     for positions in (
         layout.birth_positions,
         layout.transition_old_positions,

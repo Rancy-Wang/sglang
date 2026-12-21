@@ -77,8 +77,34 @@ auto is_cpu_tensor(const tvm::ffi::TensorView tensor, int ndim, int bits,
          tensor.dtype().code == code && tensor.dtype().bits == bits;
 }
 
+// Keep offsets within every occupied pair. A full pair with a dropped
+// second member still reserves both positions; an unfinished tail reserves one.
+template <typename Mask, typename Move>
+int32_t compact_pairs(int32_t end, const Mask* kept, int32_t* positions,
+                      int32_t cursor, Move move) {
+  int32_t previous_group = -1;
+  int32_t group_start = 0;
+  int32_t next_cursor = 0;
+  for (int32_t token = 0; token < end; ++token) {
+    if (!kept[token]) continue;
+    const int32_t old = positions[token];
+    const int32_t group = old / 2;
+    if (group != previous_group) {
+      group_start = next_cursor;
+      next_cursor += std::min(2, cursor - 2 * group);
+      previous_group = group;
+    }
+    const int32_t target = group_start + old % 2;
+    if (old != target) {
+      move(token, old, target);
+      positions[token] = target;
+    }
+  }
+  return next_cursor;
+}
+
 auto count_radix_reposition_transitions(
-    int64_t token_count, const tvm::ffi::TensorView drop_insert_offsets,
+    int64_t token_count, bool paired, const tvm::ffi::TensorView drop_insert_offsets,
     const tvm::ffi::TensorView drop_range_offsets,
     const tvm::ffi::TensorView drop_ranges,
     const tvm::ffi::TensorView reposition_raw_boundaries,
@@ -174,12 +200,15 @@ auto count_radix_reposition_transitions(
     }
     if (reposition_idx < reposition_count &&
         reposition_offsets[reposition_idx] == insertion) {
-      if (active_count == 0) {
+      if (paired) {
+        next_position = compact_pairs(insertion, kept.data(), positions.data(), next_position,
+            [&](int32_t, int32_t, int32_t) { ++counts[reposition_idx]; });
+        first_noncompact = -1;
+      } else if (active_count == 0) {
         result_status[0] = 1;
         result_status[1] = raw_boundaries[reposition_idx];
         return;
-      }
-      if (first_noncompact >= 0) {
+      } else if (first_noncompact >= 0) {
         int32_t rank = previous[first_noncompact] < 0
                            ? 0
                            : positions[previous[first_noncompact]] + 1;
@@ -208,6 +237,7 @@ auto count_radix_reposition_transitions(
 }
 
 auto compile_radix_reposition_layout(
+    bool paired,
     const tvm::ffi::TensorView token_ids,
     const tvm::ffi::TensorView drop_insert_offsets,
     const tvm::ffi::TensorView drop_range_offsets,
@@ -404,12 +434,30 @@ auto compile_radix_reposition_layout(
 
     if (reposition_idx < reposition_count &&
         reposition_offsets[reposition_idx] == insertion) {
-      if (active_count == 0) {
+      if (paired) {
+        const int32_t old_cursor = next_position;
+        next_position = compact_pairs(insertion, kept, position, old_cursor,
+            [&](int32_t token, int32_t old, int32_t target) {
+              require(transition_cursor < transition_raw_tokens.size(0),
+                      "Paired transition output capacity is too small");
+              transition_token[transition_cursor] = token;
+              transition_old[transition_cursor] = old;
+              transition_new[transition_cursor++] = target;
+              ready[token] = stage + 1;
+            });
+        if (old_cursor != next_position) {
+          effective[reposition_idx] = true;
+          reposition_stage[reposition_idx] = ++stage;
+          transition_offset[stage] = transition_cursor;
+        } else {
+          ignored[reposition_idx] = true;
+        }
+        first_noncompact = -1;
+      } else if (active_count == 0) {
         result_status[0] = 1;
         result_status[4] = raw_boundaries[reposition_idx];
         return;
-      }
-      if (first_noncompact < 0) {
+      } else if (first_noncompact < 0) {
         ignored[reposition_idx] = true;
       } else {
         ++stage;

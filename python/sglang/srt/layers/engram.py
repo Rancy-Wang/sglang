@@ -285,6 +285,9 @@ class EngramHasher(nn.Module):
                 device=input_ids.device,
             )
         mode = forward_batch.forward_mode
+        positions = getattr(forward_batch, "engram_positions", None)
+        if positions is None:
+            positions = forward_batch.positions
         req_slots = forward_batch.req_pool_indices
         bs = req_slots.shape[0]
         device = input_ids.device
@@ -323,7 +326,7 @@ class EngramHasher(nn.Module):
                 assert forward_batch.out_cache_loc is not None
                 return engram_hash_ids_and_commit(
                     input_ids,
-                    forward_batch.positions,
+                    positions,
                     history=self.history,
                     req_slots=req_slots,
                     out_cache_loc=forward_batch.out_cache_loc,
@@ -337,7 +340,7 @@ class EngramHasher(nn.Module):
                 )
             hash_ids, tokens = engram_hash_ids(
                 input_ids,
-                forward_batch.positions,
+                positions,
                 mode=kmode,
                 history=history,
                 token_map=self.token_map,
@@ -356,7 +359,7 @@ class EngramHasher(nn.Module):
         else:
             hash_ids, tokens = self._torch_hash_ids(
                 input_ids,
-                forward_batch.positions,
+                positions,
                 kmode,
                 history[req_slots] if hist_via_slots else history,
                 num_real,

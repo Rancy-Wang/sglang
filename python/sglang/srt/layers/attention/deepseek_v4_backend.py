@@ -1125,6 +1125,19 @@ class DeepseekV4AttnBackend(
         self.has_c128: bool = 128 in self.present_ratios
         cfg = model_runner.model_config.hf_text_config
         self.is_dsv41: bool = getattr(cfg, "model_type", None) == "deepseek_v41"
+        if self.is_dsv41:
+            pool = self.token_to_kv_pool
+            if not hasattr(pool, "dsv4_akv_visible"):
+                from sglang.srt.context_system.dsv41_kv import init_visibility
+
+                init_visibility(pool, self.req_to_token)
+                pool.dsv4_akv_freqs = {
+                    layer.layer_id: layer.freqs_cis
+                    for layer in model_runner.model.modules()
+                    if hasattr(layer, "layer_id") and hasattr(layer, "freqs_cis")
+                }
+            self.dsv4_akv_visible = pool.dsv4_akv_visible
+            self.dsv4_akv_active = pool.dsv4_akv_active
         self.prefill_candidates, self.decode_candidates = make_candidate_indexer(
             token_to_kv_pool=self.token_to_kv_pool,
             req_to_token=self.req_to_token,
@@ -1501,7 +1514,17 @@ class DeepseekV4AttnBackend(
     def low_ratio_prefill_graph(self) -> bool:
         return bool(self.low_ratios) and has_dense_fp4_indexer() and is_sm100_or_newer()
 
+    def _has_dsv41_context(self, forward_batch: ForwardBatch) -> bool:
+        if not self.is_dsv41:
+            return False
+        requested = getattr(forward_batch, "dsv41_context_batch", None)
+        if requested is None:
+            return bool(self.token_to_kv_pool.dsv4_akv_slots)
+        return requested
+
     def can_run_prefill_cuda_graph(self, forward_batch: ForwardBatch) -> bool:
+        if self._has_dsv41_context(forward_batch):
+            return False
         max_seq_len = _prefill_graph_max_seq_len()
         seq_lens_cpu = forward_batch.seq_lens_cpu
         if max_seq_len is None or seq_lens_cpu is None or seq_lens_cpu.numel() == 0:
@@ -2039,6 +2062,16 @@ class DeepseekV4AttnBackend(
         metadata = self.forward_metadata
         if isinstance(metadata, DSV4Metadata):
             core = metadata.core_metadata
+            pool = self.token_to_kv_pool
+            masked = self.is_dsv41 and pool.dsv4_akv_enabled
+            if masked and not forward_batch.forward_mode.is_idle():
+                rows = (forward_batch.req_pool_indices if forward_batch.forward_mode.is_decode()
+                        else metadata.low_ratio_req_indices)
+                if rows is None:
+                    rows = token_req_indices(forward_batch, num_tokens=forward_batch.positions.numel())
+                forward_batch.engram_positions = (
+                    forward_batch.positions + pool.dsv4_akv_raw_offset[rows]
+                )
             for ratio in core.low_ratios:
                 if skip_low_ratio_indexer(ratio):
                     # Share the full-position indices across layers of this ratio.
@@ -2050,6 +2083,25 @@ class DeepseekV4AttnBackend(
                         page_size=core.page_size,
                         raw_indices=core.sparse_raw_indices(ratio),
                     )
+                    if masked and not forward_batch.forward_mode.is_idle():
+                        from sglang.srt.layers.attention.dsv4.v41_indexer.scoring import visible_mask
+
+                        pages = core.sparse_page_indices(ratio)
+                        width = min(pages.shape[1], self.req_to_token.shape[1] // ratio)
+                        hidden = ~visible_mask(pool, rows, width, ratio)
+                        pages[:, :width].masked_fill_(hidden, -1)
+                        raw = core.sparse_raw_indices(ratio)
+                        if raw is not None:
+                            raw[:, :width].masked_fill_(hidden, -1)
+                            if (
+                                not forward_batch.forward_mode.is_decode()
+                                and pool.dsv4_akv_reads
+                            ):
+                                from sglang.srt.context_system.dsv41_kv import (
+                                    record_index_reads,
+                                )
+
+                                record_index_reads(pool, ratio, raw)
 
         # Recorded inside the cuda graph, so replay re-reads the live out_cache_loc
         # buffer (spec-v2 and DP padding rebind it). flash_mla needs int32 indices.
@@ -2124,6 +2176,13 @@ class DeepseekV4AttnBackend(
         forward_batch: ForwardBatch,
         in_capture: bool = False,
     ) -> None:
+        if self.is_dsv41:
+            # Record device gathers even when capture uses only dummy requests.
+            pool = self.token_to_kv_pool
+            pool.dsv4_akv_enabled = pool.dsv4_akv_supported and (
+                (in_capture and forward_batch.forward_mode.is_decode())
+                or self._has_dsv41_context(forward_batch)
+            )
         bucket = _GraphBucket.of(forward_batch.forward_mode)
         bs = forward_batch.batch_size
         req_pool_indices = forward_batch.req_pool_indices
@@ -2320,6 +2379,8 @@ class DeepseekV4AttnBackend(
             self.online_c128_mtp.clear()
             return
 
+        if self.is_dsv41:
+            self.token_to_kv_pool.dsv4_akv_enabled = self._has_dsv41_context(forward_batch)
         self.encoder_replay = forward_batch.encoder_swa_replay
         self.forward_metadata = self._build_forward_metadata(forward_batch)
         self.init_forward_metadata_in_graph(forward_batch)
@@ -3119,6 +3180,10 @@ class DeepseekV4AttnBackend(
                 self.prefill_candidates.consume_prefill(inputs, published, out)
             else:
                 self.full_topk_indexer.topk_prefill(inputs, out)
+            if self.is_dsv41 and self.token_to_kv_pool.dsv4_akv_reads:
+                from sglang.srt.context_system.dsv41_kv import record_index_reads
+
+                record_index_reads(self.token_to_kv_pool, ratio, out.raw_indices)
 
     def _low_ratio_index_topk_captured(self, layer, projected_q, projected_w) -> None:
         ratio = layer.compress_ratio
@@ -3384,6 +3449,9 @@ class DeepseekV4AttnBackend(
                 and not get_platform().is_sm120
                 and self.forward_metadata.late_layer_tail is None
                 and token_to_kv_pool.request_window is None
+                # Both sparse variants rebuild combined_indices from a contiguous
+                # window. Use the masked paged FlashMLA path for Context batches.
+                and not getattr(token_to_kv_pool, "dsv4_akv_enabled", False)
                 and (
                     q.shape[0] > _LARGE_INDEXER_QUERY_THRESHOLD
                     or envs.SGLANG_OPT_FLASHMLA_SPARSE_PREFILL.get()
@@ -3927,6 +3995,11 @@ class DeepseekV4AttnBackend(
                     swa_topk_lengths, floored.clamp_min(0).to(swa_topk_lengths.dtype)
                 )
 
+        if self.is_dsv41 and self.token_to_kv_pool.dsv4_akv_enabled:
+            from sglang.srt.context_system.dsv41_kv import mask_swa
+
+            mask_swa(self.token_to_kv_pool, swa_page_indices,
+                     req_pool_indices_repeated, raw_positions)
         page_table = prep.page_table
 
         core_attn_metadata = DSV4AttnMetadata(

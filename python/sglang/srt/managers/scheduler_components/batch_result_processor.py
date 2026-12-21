@@ -260,6 +260,7 @@ class SchedulerBatchResultProcessor:
         result: Union[GenerationBatchResult, EmbeddingBatchResult],
     ):
         skip_stream_req = None
+        middle_chunks = set()
         self.token_to_kv_pool_allocator.free_group_begin()
 
         if self.is_generation:
@@ -421,6 +422,7 @@ class SchedulerBatchResultProcessor:
                     # Because this request does not finish prefill,
                     # we don't want to stream the request currently being chunked.
                     skip_stream_req = req
+                    middle_chunks.add(req)
 
                     # Incrementally update input logprobs.
                     if batch.return_logprob:
@@ -481,7 +483,8 @@ class SchedulerBatchResultProcessor:
 
         self.token_to_kv_pool_allocator.free_group_end()
         self.output_streamer.stream_output(
-            batch.reqs, batch.return_logprob, skip_stream_req
+            [r for r in batch.reqs if r not in middle_chunks] if len(middle_chunks) > 1 else batch.reqs,
+            batch.return_logprob, skip_stream_req
         )
 
         can_run_cuda_graph = result.can_run_cuda_graph

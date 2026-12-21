@@ -995,7 +995,7 @@ class UnifiedRadixCache(BasePrefixCache):
         if self.disable or get_memory().disable_drop_aware_eviction:
             return
         program = req.context_recompute_program or req.context_program
-        if program is None or req.context_prefill_started:
+        if program is None or getattr(req, "dsv41", None) is not None or req.context_prefill_started:
             return
         recovery = req.context_recovery_plan
         length = recovery.matched_length if recovery is not None else len(req.prefix_indices)
@@ -1081,6 +1081,9 @@ class UnifiedRadixCache(BasePrefixCache):
 
     @rank_consensus(same_params=["req.rid", "inserted"])
     def on_release(self, req: Req, *, inserted: bool) -> None:
+        if getattr(req, "dsv41", None) is not None:
+            req.dsv41.release(self.token_to_kv_pool_allocator.get_kvcache(), req.kv.req_pool_idx)
+            req.context_prefill_started = False
         if not inserted:
             for comp in self._components_tuple:
                 comp.cleanup_after_caching_req(req, is_finished=True)
@@ -1116,7 +1119,13 @@ class UnifiedRadixCache(BasePrefixCache):
                 comp.cleanup_after_caching_req(req, is_finished=True)
             return
 
-        token_ids = (req.origin_input_ids + req.output_ids)[:up_to]
+        state = getattr(req, "dsv41", None)
+        if state is not None:
+            if not state.can_publish(up_to):
+                return
+            token_ids = (state.ids + req.output_ids[len(state.raw_ids) - len(req.origin_input_ids):])[:up_to]
+        else:
+            token_ids = (req.origin_input_ids + req.output_ids)[:up_to]
         kv_indices = request_row(self.req_to_token_pool, req.kv.req_pool_idx)[:up_to]
 
         insert_params = InsertParams(
@@ -1174,9 +1183,12 @@ class UnifiedRadixCache(BasePrefixCache):
         # KV without the prompt. prev_prefix_len keeps the overlapping indices
         # from being freed as duplicates; skipped after a declined rotation,
         # whose rows are freed below.
+        prompt_len = len(req.origin_input_ids)
+        if state is not None:
+            prompt_len = min(len(token_ids), max(0, prompt_len - state.raw_offset))
         prompt_key = req.make_prefix_key(
-            req.origin_input_ids,
-            limit=context_publish_length(req, len(req.origin_input_ids)),
+            token_ids if state is not None else req.origin_input_ids,
+            limit=context_publish_length(req, prompt_len),
             is_bigram=self.tree_core.is_eagle,
         ).page_aligned(self.page_size)
         if (
@@ -1276,6 +1288,11 @@ class UnifiedRadixCache(BasePrefixCache):
     def cache_unfinished_req(self, req: Req, chunked: bool = False, **kwargs) -> None:
         from sglang.srt.context_system.staged import has_unpublished_stage
 
+        if getattr(req, "dsv41", None) is not None and not req.dsv41.can_publish(req.extend_range.end):
+            req.prefix_indices = request_row(self.req_to_token_pool, req.kv.req_pool_idx)[
+                :req.extend_range.end
+            ].to(dtype=torch.int64, copy=True)
+            return
         if has_unpublished_stage(req):
             # Continue directly from request-owned KV, keeping the original
             # source lease (including sparse recovery gaps). No tree rematch.
@@ -1758,7 +1775,7 @@ class UnifiedRadixCache(BasePrefixCache):
     ) -> tuple[torch.Tensor, list[PoolTransfer]]:
         num_tokens = req.seqlen - 1
         full_indices = request_row(self.req_to_token_pool, req.kv.req_pool_idx)[:num_tokens].to(torch.int64)
-        if req.context_program is not None:
+        if req.context_program is not None and req.dsv41 is None:
             from sglang.srt.disaggregation.context_transfer import request_active_slots
 
             full_indices = request_active_slots(
@@ -1775,7 +1792,7 @@ class UnifiedRadixCache(BasePrefixCache):
             window_indices = self.req_to_token_pool.req_to_token[
                 req.kv.req_pool_idx, window_start:num_tokens
             ].to(torch.int64)
-            if req.context_program is not None:
+            if req.context_program is not None and req.dsv41 is None:
                 window_indices = request_active_slots(
                     req, self.req_to_token_pool, num_tokens,
                     window=self.sliding_window_size,

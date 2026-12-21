@@ -260,6 +260,16 @@ class DecodeScores(msgspec.Struct, frozen=True):
     scores: torch.Tensor  # [bs, lmax]
 
 
+def visible_mask(pool, req, width, ratio):
+    """One column per completed group, independent of causal score masking."""
+    if not getattr(pool, "dsv4_akv_enabled", False):
+        return None
+    rows = pool.dsv4_akv_visible[:, :width * ratio][req]
+    if ratio == 2:
+        rows = rows.view(*rows.shape[:-1], -1, 2).any(dim=-1)
+    return rows | ~pool.dsv4_akv_active[req].unsqueeze(-1)
+
+
 def prefill_requests(
     *,
     inputs: PrefillInputs,
@@ -295,7 +305,8 @@ def prefill_requests(
         yield (
             request,
             _score_chunks(
-                indexer=indexer, q=q, weights=weights, index_k=index_k, request=request
+                indexer=indexer, q=q, weights=weights, index_k=index_k, request=request,
+                visible=visible_mask(pool, r, lc, ratio),
             ),
         )
 
@@ -307,6 +318,7 @@ def _score_chunks(
     weights: torch.Tensor,
     index_k: torch.Tensor,
     request: RequestScores,
+    visible=None,
 ) -> Iterator[ChunkScores]:
     lc, j = request.lc, request.columns
     # Chunk rows so the [rows, heads, lc] bf16 scores stay under the budget.
@@ -316,6 +328,8 @@ def _score_chunks(
         tok_c, lens_c = request.tok[rows], request.lens[rows]
         s = indexer.scores(q[tok_c], index_k, weights[tok_c])
         s = s.masked_fill(j[None, :] >= lens_c[:, None], -torch.inf)
+        if visible is not None:
+            s.masked_fill_(~visible, -torch.inf)
         yield ChunkScores(rows=rows, tok=tok_c, lens=lens_c, scores=s)
 
 
@@ -368,6 +382,9 @@ def decode_scores(
     scores = fp4_index_logits_decode(
         q, weights, slots, lens, table, table.shape[1] // 68
     )
+    visible = visible_mask(pool, req, lmax, ratio)
+    if visible is not None:
+        scores.masked_fill_(~visible, -torch.inf)
     return DecodeScores(bs=bs, lmax=lmax, lens=lens, slots=slots, scores=scores)
 
 

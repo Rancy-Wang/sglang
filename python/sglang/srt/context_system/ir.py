@@ -147,6 +147,7 @@ def compile_context_layout(
     drop_ranges: torch.Tensor,
     reposition_raw_boundaries: torch.Tensor,
     reposition_insert_offsets: torch.Tensor,
+    paired_positions: bool = False,
 ) -> ContextLayout:
     """Compile raw-token events, preserving mini-sglang final-position semantics.
 
@@ -195,6 +196,7 @@ def compile_context_layout(
     count_status = torch.zeros(2, dtype=torch.int64, device="cpu")
     _load_module().count_radix_reposition_transitions(
         token_count,
+        paired_positions,
         drop_insert_offsets,
         drop_range_offsets,
         drop_ranges,
@@ -241,6 +243,7 @@ def compile_context_layout(
     status = torch.zeros(5, dtype=torch.int64, device="cpu")
 
     _load_module().compile_radix_reposition_layout(
+        paired_positions,
         token_ids,
         drop_insert_offsets,
         drop_range_offsets,

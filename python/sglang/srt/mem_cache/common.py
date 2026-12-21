@@ -292,7 +292,15 @@ def discard_kv_cache_backup(
 def release_kv_cache(req: Req, tree_cache: BasePrefixCache, is_insert: bool = True):
     """Give the request's kv row back; with ``is_insert`` the tree first keeps
     what it can key."""
-    assert (not req.kv.holds_kv) == req.kv.is_kv_released
+    # A paired jump can remove the complete prefix between two chunks. Its
+    # empty row still owns a request slot and a root receipt until release.
+    empty_jump = (
+        getattr(req, "dsv41", None) is not None
+        and req.kv.holds_kv
+        and req.kv.kv_allocated_len == 0
+        and req.dsv41.stage > 0
+    )
+    assert empty_jump or (not req.kv.holds_kv) == req.kv.is_kv_released
     # A mamba-capable cache may alloc mamba state before alloc KV cache
     if not req.kv.holds_kv:
         assert tree_cache.supports_mamba(), (

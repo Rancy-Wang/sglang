@@ -329,7 +329,7 @@ class ReqToTokenPool:
         # Indices of reqs that already have a req_pool_idx and will reuse
         # their existing slot (e.g. chunked prefill continuing across chunks).
         reusing = [i for i, r in enumerate(reqs) if r.kv.holds_kv]
-        assert all(reqs[i].kv.kv_allocated_len > 0 for i in reusing), (
+        assert all(reqs[i].kv.kv_allocated_len > 0 or getattr(reqs[i], "dsv41", None) is not None for i in reusing), (
             "a reused row must carry allocated KV"
         )
 

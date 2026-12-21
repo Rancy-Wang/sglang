@@ -198,7 +198,15 @@ class NgramEmbeddingManager:
         for req in batch.reqs:
             start = req.extend_range.start
             lo = max(0, start - n1)
-            ids = req.full_untruncated_fill_ids[lo:start]
+            state = getattr(req, "dsv41", None)
+            if state is not None:
+                start += state.raw_offset
+                history = state.raw_ids
+                if start > len(history):
+                    history = req.origin_input_ids + req.output_ids
+                ids = history[max(0, start - n1):start]
+            else:
+                ids = req.full_untruncated_fill_ids[lo:start]
             rows.append([0] * (n1 - len(ids)) + list(ids))
         batch.engram_history = torch.tensor(
             rows, dtype=torch.int32, device=self.engram_hasher.history.device

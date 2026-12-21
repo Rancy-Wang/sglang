@@ -541,3 +541,60 @@ def append_assistant_prefix(
         char_owners=trace.char_owners + [owner] * len(text),
         cross_owner_tokens=trace.cross_owner_tokens,
     )
+
+
+def build_dsv41_token_provenance(
+    messages, tokenizer, *, synthetic_system=False, thinking_mode="chat",
+    reasoning_effort=None, canonical_text=None,
+) -> TemplateTokenProvenance:
+    """Trace native V4.1 rendering, including tool sorting and generation headers."""
+    from sglang.srt.entrypoints.openai import encoding_dsv41 as encoder
+
+    def require_text(value, *, nested=False):
+        if value is None or isinstance(value, str):
+            if value and "<image>" in value and "</image>" in value:
+                raise ValueError("V4.1 Context requires text-only messages")
+            return
+        if isinstance(value, list):
+            for block in value:
+                if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                    continue
+                if not nested and isinstance(block, dict) and block.get("type") == "tool_result":
+                    require_text(block.get("content"), nested=True)
+                    continue
+                raise ValueError("V4.1 Context requires text-only messages")
+            return
+        raise ValueError("V4.1 Context requires text-only messages")
+
+    from copy import deepcopy
+
+    owned = deepcopy(messages)
+    for msg in owned:
+        encoder._validate_no_image_sp_tokens(msg)
+        require_text(msg.get("content"))
+        require_text(msg.get("content_blocks"))
+    for index, msg in enumerate(owned):
+        msg["_akv_owner"] = max(0, index - int(synthetic_system))
+    generation_owner = len(owned) - int(synthetic_system)
+    owned = encoder.sort_tool_results_by_call_order(encoder.merge_tool_messages(owned))
+    owned, images = encoder.process_image_messages(owned)
+    if images:
+        raise ValueError("V4.1 Context requires text-only messages")
+    drop_thinking = not any(m.get("tools") for m in owned)
+    if thinking_mode == "thinking" and drop_thinking:
+        owned = encoder._drop_thinking_messages(owned)
+    owners = [0] * len(encoder.bos_token)
+    text = encoder.bos_token + "".join(
+        encoder.render_message(
+            i, owned, thinking_mode, drop_thinking, reasoning_effort,
+            char_owners=owners, generation_owner=generation_owner,
+        )
+        for i in range(len(owned))
+    )
+    if canonical_text is None:
+        canonical_text = encoder.encode_messages(
+            messages, thinking_mode=thinking_mode, reasoning_effort=reasoning_effort
+        )
+    if text != canonical_text or len(text) != len(owners):
+        raise ValueError("V4.1 ownership trace differs from native encoding")
+    return _token_provenance(tokenizer, text, owners, add_special_tokens=True)

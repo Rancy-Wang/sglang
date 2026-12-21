@@ -15,13 +15,27 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
             "Context requires SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND=python; "
             "the Rust tree core does not support Context operation keys"
         )
-    if args.page_size != 1:
-        raise ValueError("Context Drop/Reposition requires page_size=1")
     architectures = model_config.hf_config.architectures or ()
     architecture = getattr(model_config, "_resolved_model_arch", None)
     if not isinstance(architecture, str):
         architecture = architectures[0] if architectures else None
-    if getattr(model_config, "is_hybrid_swa", False) or (
+    dsv41 = architecture == "DeepseekV4ForCausalLM" and getattr(
+        model_config.hf_config, "model_type", None
+    ) == "deepseek_v41"
+    if dsv41:
+        if args.page_size != 256 or has_insert or cache_policy:
+            raise ValueError("V4.1 Context requires page_size=256 and Drop/Reposition only")
+        if args.disaggregation_mode != "null" or getattr(args, "enable_encoder_swa_bounded_replay", False):
+            raise ValueError("V4.1 Context requires local paged SWA without PD or bounded replay")
+        if getattr(args, "enable_decoder_swa_bounded_replay", False):
+            raise ValueError("V4.1 Context needs SWA from all layers")
+        if getattr(args, "device", "cuda") == "cuda":
+            import torch
+            if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 10:
+                raise ValueError("V4.1 Context has no masked SM100 DeepGEMM indexer")
+    elif args.page_size != 1:
+        raise ValueError("Context Drop/Reposition requires page_size=1")
+    elif getattr(model_config, "is_hybrid_swa", False) or (
         architecture == "GptOssForCausalLM"
         and not getattr(args, "disable_hybrid_swa_memory", False)
     ):
@@ -46,7 +60,7 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
         "Qwen3MoeForCausalLM",
         "GptOssForCausalLM",
         "MiniMaxM2ForCausalLM",
-    } and not qwen_hybrid:
+    } and not qwen_hybrid and not dsv41:
         raise ValueError(f"Context Drop/Reposition is not supported by {architecture}")
     if qwen_hybrid:
         if has_insert:
@@ -96,9 +110,13 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
     decode = args.decode_attention_backend or args.attention_backend
     # FA4 shares the adapter but needs validation on supported hardware first.
     supported = {"triton", "flashinfer", "fa3"}
-    if prefill not in supported or decode not in supported:
+    if dsv41:
+        supported = {"dsv4", "deepseek_v4"}
+        if prefill not in supported or decode not in supported:
+            raise ValueError("V4.1 Context requires the deepseek_v4 (dsv4) backend")
+    elif prefill not in supported or decode not in supported:
         raise ValueError("Context requires a validated backend: Triton, FlashInfer or FA3")
-    if args.kv_cache_dtype not in ("auto", "float16", "bfloat16"):
+    if not dsv41 and args.kv_cache_dtype not in ("auto", "float16", "bfloat16"):
         raise ValueError("Context requires unquantized FP16/BF16 KV")
     if args.disaggregation_mode != "null":
         from sglang.srt.environ import envs
@@ -148,6 +166,8 @@ def validate_context_request(args, model_config, request):
     from sglang.srt.context_system.planner import ContextProgram
 
     program = ContextProgram.from_wire(request.context_program, request.input_ids)
+    if program.paired_positions != (args.page_size == 256):
+        raise ValueError("Context position mode does not match the model")
     if request.context_program.get("version") in (9, 10):
         validate_context_config(args, model_config, cache_policy=program.layout.cache_policy)
     if request.context_program.get("version") in (7, 8):

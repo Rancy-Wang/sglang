@@ -84,7 +84,10 @@ class FullTopKIndexer:
         )
         for request, chunks in requests:
             for chunk in chunks:
-                idx = chunk.scores.topk(request.k, dim=-1, sorted=False).indices
+                top = chunk.scores.topk(request.k, dim=-1, sorted=False)
+                idx = top.indices
+                if getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False):
+                    idx = idx.masked_fill(top.values == -torch.inf, request.lc)
                 write_prefill(out, request, chunk, idx)
 
     def _deep_gemm_decode(self, inputs: DecodeInputs, out: Selection) -> None:
@@ -139,7 +142,10 @@ class FullTopKIndexer:
         if d is None:
             return
         k = min(inputs.indexer.index_topk, d.lmax)
-        idx = d.scores.topk(k, dim=-1, sorted=False).indices
+        top = d.scores.topk(k, dim=-1, sorted=False)
+        idx = top.indices
+        if getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False):
+            idx = idx.masked_fill(top.values == -torch.inf, d.lmax)
         write_decode(out, d, idx)
 
     def _deep_gemm_prefill_captured(

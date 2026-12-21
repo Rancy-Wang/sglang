@@ -1067,6 +1067,7 @@ class Req(ReqDllmMixin):
         # full_untruncated_fill_ids from lengths alone, so in-place rewrites
         # that preserve length would silently corrupt fill_ids.
         self.output_ids = array("q")
+        self.dsv41 = None
         self.context_program = None
         self.context_recompute_program = None
         self.context_key_data = None
@@ -1098,9 +1099,12 @@ class Req(ReqDllmMixin):
             self.context_program = ContextProgram.from_wire(
                 context_program, origin_input_ids
             )
-            self.context_key_data = ContextKeyData.from_layout(
-                self.context_program.layout
-            )
+            if self.context_program.paired_positions:
+                from sglang.srt.context_system.dsv41 import DSV41Context
+
+                self.dsv41 = DSV41Context(self.context_program, origin_input_ids, cache_salt or None)
+            else:
+                self.context_key_data = ContextKeyData.from_layout(self.context_program.layout)
         # Full untruncated sequence: origin + output (+ DLLM mask block).
         # Kept in sync by _refresh_fill_ids; admission only updates
         # extend_range, never mutates this array's length.
@@ -1456,7 +1460,8 @@ class Req(ReqDllmMixin):
     @property
     def seqlen(self) -> int:
         """Get the current sequence length of the request."""
-        return len(self.origin_input_ids) + len(self.output_ids)
+        offset = self.dsv41.raw_offset if self.dsv41 is not None else 0
+        return len(self.origin_input_ids) + len(self.output_ids) - offset
 
     @property
     def is_beam_leader(self) -> bool:
@@ -1512,7 +1517,8 @@ class Req(ReqDllmMixin):
         # Report only the prompt prefix so thinking + answer fall into the
         # overallocated range and are reclaimed by release_kv_cache. #22373.
         if get_serving().strip_thinking_cache and self.reasoning_tokens > 0:
-            return min(self.kv.kv_committed_len, len(self.origin_input_ids))
+            offset = self.dsv41.raw_offset if self.dsv41 is not None else 0
+            return min(self.kv.kv_committed_len, max(0, len(self.origin_input_ids) - offset))
         return self.kv.kv_committed_len
 
     def update_spec_correct_drafts_histogram(self, num_correct_drafts: int):
@@ -1607,6 +1613,10 @@ class Req(ReqDllmMixin):
           (output_ids reset to empty), or set_finish_with_abort (origin
           replaced by a 1-token stub).
         """
+        if self.dsv41 is not None and self.dsv41.initialized:
+            ids = self.dsv41.ids
+            self.full_untruncated_fill_ids = ids + self.output_ids[len(self.dsv41.raw_ids) - len(self.origin_input_ids):]
+            return
         n_have_output = len(self.full_untruncated_fill_ids) - len(self.origin_input_ids)
         if (
             self.full_untruncated_fill_ids is not self.origin_input_ids
@@ -1633,7 +1643,8 @@ class Req(ReqDllmMixin):
                 layout = self.context_program.layout
                 data.append_tokens(
                     token_ids[existing:required],
-                    next_position=layout.next_position + existing - len(layout.positions),
+                    next_position=(existing if self.dsv41 is not None else
+                                   layout.next_position + existing - len(layout.positions)),
                 )
             # Freeze this key's length even if the backing request ID array grows.
             limit = required
@@ -1642,7 +1653,7 @@ class Req(ReqDllmMixin):
             extra_key=self.extra_key,
             limit=limit,
             is_bigram=is_bigram,
-            cache_salt=self.cache_salt,
+            cache_salt=self.dsv41.salt if self.dsv41 is not None else self.cache_salt,
             context=data,
         )
 
@@ -1804,6 +1815,15 @@ class Req(ReqDllmMixin):
         tree_cache: Optional[BasePrefixCache] = None,
         cow_mamba: Optional[bool] = None,
     ):
+        if self.dsv41 is not None:
+            if tree_cache is not None:
+                if self.output_ids and len(self.dsv41.raw_ids) != len(self.origin_input_ids) + len(self.output_ids):
+                    from sglang.srt.context_system.dsv41 import DSV41Context
+
+                    self.dsv41 = DSV41Context(self.context_program.with_generated(self.output_ids),
+                                               self.origin_input_ids + self.output_ids, self.cache_salt)
+                self.dsv41.match(self, tree_cache)
+            return
         if (
             self.context_program is not None
             and tree_cache is not None
@@ -2213,6 +2233,10 @@ class Req(ReqDllmMixin):
         # Increment retraction count before resetting other state. We should not reset this
         # since we are tracking the total number of retractions for each request.
         self.retraction_count += 1
+        if self.dsv41 is not None:
+            self.dsv41.pending = False
+            self.dsv41.archive.layers.clear()
+            self.dsv41.initialized = False
         if self.context_program is not None:
             self._context_drop_progress = None
             self.context_transfer_plan = None
@@ -2284,7 +2308,7 @@ class Req(ReqDllmMixin):
 
     def offload_kv_cache(self, req_to_token_pool, token_to_kv_pool_allocator):
         token_indices = request_row(req_to_token_pool, self.kv.req_pool_idx)[: self.seqlen - 1]
-        if self.context_program is not None:
+        if self.context_program is not None and self.dsv41 is None:
             from sglang.srt.disaggregation.context_transfer import request_active_slots
 
             token_indices = request_active_slots(self, req_to_token_pool, self.seqlen - 1)
@@ -2308,7 +2332,7 @@ class Req(ReqDllmMixin):
     def load_kv_cache(self, req_to_token_pool, token_to_kv_pool_allocator):
         assert self.kv.retraction_backup is not None
         token_indices = request_row(req_to_token_pool, self.kv.req_pool_idx)[: self.seqlen - 1]
-        if self.context_program is not None:
+        if self.context_program is not None and self.dsv41 is None:
             from sglang.srt.disaggregation.context_transfer import request_active_slots
 
             token_indices = request_active_slots(self, req_to_token_pool, self.seqlen - 1)
@@ -3018,7 +3042,10 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
         input_ids = [r.get_fill_ids()[len(r.prefix_indices) :] for r in reqs]
         extend_num_tokens = sum(len(ids) for ids in input_ids)
         seq_lens = [r.extend_range.end for r in reqs]
-        orig_seq_lens = [max(r.extend_range.end, len(r.origin_input_ids)) for r in reqs]
+        orig_seq_lens = [
+            r.extend_range.end if r.dsv41 is not None else max(r.extend_range.end, len(r.origin_input_ids))
+            for r in reqs
+        ]
         prefix_lens = [len(r.prefix_indices) for r in reqs]
         extend_lens = [r.extend_range.length for r in reqs]
         extend_logprob_start_lens = [
@@ -3128,6 +3155,8 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
             # flag will always True
             if not req.retracted_stain:
                 new_cached = pre_len - req.already_computed
+                if req.dsv41 is not None:
+                    new_cached = 0 if req.context_prefill_started else req.dsv41.matched_raw
                 req.cached_tokens += new_cached
 
                 # Calculate detailed breakdown of cached tokens by source (for HiCache)
@@ -3141,7 +3170,7 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
                         req.cached_tokens_host,
                         req.cached_tokens_storage,
                     ) = split_cached_prefix_by_tier(
-                        prefix_len=len(req.prefix_indices),
+                        prefix_len=(req.dsv41.matched_raw if req.dsv41 is not None else len(req.prefix_indices)),
                         host_hit_len=req.materialized_host_hit_len(),
                         storage_hit_len=req.storage_hit_length,
                         storage_hit_start=req.storage_hit_start,
@@ -3289,7 +3318,16 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
             self.model_config.vocab_size,
         )
 
-        if any(req.context_program is not None for req in reqs):
+        if any(req.dsv41 is not None for req in reqs):
+            pool = self.token_to_kv_pool_allocator.get_kvcache()
+            completions = []
+            offset = 0
+            for req in reqs:
+                if req.dsv41 is not None:
+                    completions.append(req.dsv41.prepare(req, pool, offset))
+                offset += req.extend_range.length
+            self.context_completions = tuple(completions)
+        elif any(req.context_program is not None for req in reqs):
             self._prepare_context_occurrences()
 
     def _prepare_context_occurrences(self):
@@ -3562,7 +3600,7 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
         out_cache_loc = torch.cat([self.out_cache_loc, running_out_cache_loc])
 
         if self.context_prefill_input is not None or any(
-            req.context_program is not None for req in running_batch.reqs
+            req.context_program is not None and req.dsv41 is None for req in running_batch.reqs
         ):
             from sglang.srt.layers.attention.context_backend import ContextPrefillInput
 
@@ -3571,7 +3609,7 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
                 prefill_input = ContextPrefillInput.from_prepared_batch(self, decode=False)
             decode_input = ContextPrefillInput.from_prepared_batch(running_batch, decode=True)
             self.context_prefill_input = ContextPrefillInput.concatenate((prefill_input, decode_input))
-            self.context_completions += running_batch.context_completions
+        self.context_completions += running_batch.context_completions
         self.merge_batch(running_batch)
         self.out_cache_loc = out_cache_loc
         if merged_seq_lens_cpu is not None:
@@ -3623,7 +3661,7 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
         self.extend_logprob_start_lens = [0] * bs
         self.decoding_reqs = self.reqs
         self.is_prefill_only = False
-        if any(req.context_program is not None for req in self.reqs):
+        if any(req.context_program is not None and req.dsv41 is None for req in self.reqs):
             from sglang.srt.layers.attention.context_backend import ContextPrefillInput
 
             self.context_prefill_input = ContextPrefillInput.from_prepared_batch(self, decode=True)
