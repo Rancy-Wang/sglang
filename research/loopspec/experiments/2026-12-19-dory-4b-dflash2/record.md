@@ -112,3 +112,28 @@
 ### 4/10 · 四圈 AR 生成
 
 12-20 13:01:40 UTC A10 八卡均占用、9 个计算进程。A11 八张卡 0–4 MiB，无 compute、无 retriever，主机可用 1787 GiB，swap 占用 7 GiB，/dev/shm 可用 850 GiB，NFS 4.7 TiB。13:01:49 UTC 在 149ea7130dbd98e78e007d054ea91d8b1c734ad3 启动 tmux dory2-01a28e82-roll4，命令 CUDA_VISIBLE_DEVICES= python -u generate_onpolicy.py --gpus 0 1 2 3 4 5 6 7，启动返回 0。八个独立 TP1、每路最多 16 条，Dory 原生 AR、8192 上下文、最多生成 4096，T=1、top_p=.95、top_k=-1，保留终止 ID 2/11。$R/trajectories/contract.json SHA-256 为 f54c8ab693d2b1869d668fae397ad3d6ca09594069bfa8cd0e4f12a871212085，日志 $R/logs/roll4.log。后续需从合格候选中分层抽样，再进行整套跨阶段审计与真实种子验证。
+
+### 4/10 · 轨迹生成完成
+
+- 102af8ad19037f0a503f2b7b526d56f6c6b6c688 仅记录 Stage 1 验证、发布与轨迹生成，push 和 ls-remote 退出 0。运行时继续固定已过门禁的 149ea7130dbd98e78e007d054ea91d8b1c734ad3。12-21 18:07 UTC 本地和 origin 的 loopspec-test 已由其他工作前进至 6f4cbab9a63b05b5edc7ee7036e3e18a4acffda7。确认本任务的四处核心、实验目录及依赖脚本未被修改，保留其他工作，不将新运行时拉入本次训练及评测。SpecForge test 本地、origin 与 A11 仍为 74ba268618455eeee36bdbfee3d99aea989c2bef。
+- 12-20 13:04 UTC 8 个 AR 服务均为 16 并发、Graph replay。14:09 UTC 各取开头 600 条，4800 个唯一 ID，4789 条合格，11 条输出匹配评测集被拒，mask 冲突 0。18:06:28 UTC（12-21）roll4 退出 0，8 张独立 UUID，全部服务退出 0 且无冲突，最长运行 104591.35 秒。8 个分片分别为 12927、12932、12929、12943、12934、12939、12942、12948 条，共 103494 条。完整提示和输出 ID、完成原因、质量标签及各路命令见 $R/trajectories/{0..7}/run-*/。生成前后核验 Stage 1 模型和种子。
+- 12-21 18:06:56 UTC tmux dory2-01a28e82-build4 执行 CUDA_VISIBLE_DEVICES= python -u build_onpolicy_cache.py，启动返回 0，日志 $R/logs/build4.log。逐条对照冻结的提示池和模板，复核输出、停止、质量标签与唯一性，再按 20261219 随机种子分层抽样。
+
+### 4/10 · Stage 2 数据核查与换机
+
+- 12-21 18:08 UTC，因 Transformers 5.19.0 报 Mistral 正则提示，另启 CPU tmux rawids4，从 checkpoint 直接用 tokenizers.Tokenizer.from_file 加载 tokenizer.json，按原模板启用思考且不重复添加特殊符号。7 套源共 9184 条文本（含 MT-Bench 两轮分别检查）与全部 103494 条实际生成提示的 ID 逐个完全相同，退出 0。保留原始分词与警告。日志 $R/logs/rawids4.log。
+- build4 退出 0。103494 条剔除 376 条命中评测规则、29 条长度或尾部退化和 25 条自然终止未闭合样本。有效训练候选 102008、验证 1056，分层后 100000、1024，分别 326794490、3408556 token，最长 6143、6107，mask 冲突均为 0。$R/datasets/onpolicy100k/manifest.json SHA-256 1a0941c316b2fcad8ad883e51beb0d9e8c94b3308435c95b2f74f23272e6e529。训练数学/代码/推理/对话 30000/20000/25000/25000，验证各 256。按预定策略保留 4096 截断，未人为补闭合或终止符。
+- 18:22:18 UTC，A10 八张 A100-SXM4-80GB 均 0 MiB，compute 和 pmon 无占用，端口可用，主机可用 1939 GiB，swap 使用 7 GiB，/dev/shm 可用 989 GiB，NFS 可用 2.9 TiB。与 A11 同为 570.195.03 驱动及 EPYC 7763，按优先级改用 A10。复核共享的 $S、$F、$P、.netrc 权限、Gate 4 和新缓存 SHA。18:22:41 UTC tmux dory2-01a28e82-target4a10 执行 CUDA_VISIBLE_DEVICES= python -u preflight.py $R/gate4a10 和 CUDA_VISIBLE_DEVICES= python -u gate_target.py $R/gate4a10 0，独立保留 A10 UUID 和重载输入。
+- 18:23 UTC，A10 额外单独复核 labels4 退出 0。逐条读取 TokenCache，验证前缀含 12 且不监督、输出全部监督，无内嵌 2/11，无 18，非自然终止均恰为 4096。训练 312890428 个监督 token，50096 条自然结束，49904 条截断，截断中 5453 条已含 13，44451 条在思考闭合前截断。验证 3271233 个监督 token，484 条自然结束，540 条截断，其中 55 条已含 13。日志 $R/logs/labels4.log。
+
+### 4/10 · A10 准入重试及正式 Stage 2 入口
+
+- target4a10 的 CPU 校验和 AR 均通过，AR 退出 0，无争用。AR 退出文件时间 18:25:56.561 UTC，捕获目录创建时间 18:25:56.563 UTC。随后 devices.py:55 准入发现 GPU 0 利用率 9%，显存 0 MiB，compute 与 pmon 均无进程，拒绝启动捕获，target4a10 退出 1。与上一个任务结束后的短时采样一致，保留首次证据。18:26:37 UTC 复核 8 卡均 0 MiB、0%，无其他计算。未放宽准入、未改代码。
+- 18:26:50 UTC tmux dory2-01a28e82-target4a10b 在 $R/gate4a10b 复跑同一 preflight.py 和 gate_target.py。CPU、独立 AR 和捕获均通过，退出 0。物理 GPU-28724466-676c-013c-747a-ae88ed3f11ec，relative_l2=0.0016579223453723323，heads_equal、hook_exact、logits_unchanged 为真，层 7、47、67、87、94。$R/logs/target4a10b.log。
+- 18:30:56 UTC A10 八卡 0 MiB、0%，无 compute，主机内存可用 1937 GiB，swap 占用 7 GiB，可用 /dev/shm 989 GiB、NFS 2.9 TiB。18:31:00 UTC tmux dory2-01a28e82-stage2r4，CUDA_VISIBLE_DEVICES= python -u formal.py 2 $R/gate4-4 onpolicy-r4 --gpus 0 1 2 3 4 5 6 7，入口启动返回 0。$R/logs/stage2r4.log。先查环境、门禁、两阶段全部缓存及防泄漏，再验证真实种子 weights-only 单步，成功后从同一种子独立训练。
+
+### 4/10 · Stage 2 开训
+
+- $R/evidence/onpolicy-r4/audit.json SHA-256 d521271032014bf29e9789e2c1c183680e0ca36c5740dbbc8ca667d361f0004a。两阶段共四份缓存均复验通过，mask 18 冲突 0，验证用户、对话组与训练集的交集均 0，评测排除及冻结清单 447346e255fb6c2d7d269393a039c4e648be64826941232ebe9ab1135140fbb5 关联通过。$R/evidence/onpolicy-r4/warm 从真实 Stage 1 种子第 13588 步只加载权重，单步退出 0，最高 32623 MiB。gates.json SHA-256 f3601bc606c1255afcf0ced1c2050482511f104b29bcb65cf58236f2a163047e。
+- 12-21 18:35 UTC 再次校验种子与发布目录后启动 $R/checkpoints/onpolicy-r4。warm 和正式进程的 init-check.json 均通过，摘要均为 bfdda3ab240114b807ebccadf3621b8ea083d79f18102aa46898147023efcb91。A10 八卡 UUID 为 GPU-28724466-676c-013c-747a-ae88ed3f11ec、GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f、GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd、GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c、GPU-575dd5f1-b403-133c-30e6-0b044cde33d7、GPU-82009e07-07c1-3a6c-5613-df2e45f63980、GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6、GPU-e6c98e24-0316-204b-2aa5-a657d5b7a113。每卡 2 条，累积 4 次，chunk 256，GBS 64。全新优化器与 cosine 调度器，3 轮，每轮 1563 步，基础学习率 0.0003，预热比例 0.05，最低比例 0。正式命令含 --wandb-mode online --wandb-project dory-1.0-4b-dflash2。[W&B 1b646b2e](https://forge.coreweave.com/wandb/529513043-tsinghua-university/dory-1.0-4b-dflash2/runs/1b646b2e)。在第 0 步先验证新旧两套验证集。
+- 额外 W&B 核对。初次 CPU 查询 wbval1 把非验证步的空值行也作为验证记录计数，断言退出 1。wbval1b 检查 API 原始空值后按非空记录对齐，56 个验证点的样本数、loss、CE、acc、accepted_draft_tokens 与本地报告一致，退出 0。$R/logs/wbval1b.log。
