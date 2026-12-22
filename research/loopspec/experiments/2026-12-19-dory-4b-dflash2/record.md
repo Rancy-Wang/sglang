@@ -156,3 +156,14 @@
 - pub2r4 退出 0。W&B API 复核 1–4689 步 loss、lr 与终值 0.0，独立审计 canonical 摘要、配置与样本游标。SGLang DFLASH 在 A10 GPU-28724466-676c-013c-747a-ae88ed3f11ec 上重载，31/1025/2049 各 greedy、sampling，共 6 条，退出 0，无争用。$R/evidence/reload-2-2294747/{reload,exit}.json，$R/evidence/stage2-export.json SHA-256 b8b6528614e81e63b97b24a124d8ee52fcc179d05649880a6e4f79708c5343af。
 - /homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-DFlash2-onpolicy100k 下的 model.safetensors SHA-256 为 6f2e9b8cdce5349bfa0a721174798ab6b229770f95f6c03968b05a1ef170a754，config.json 为 07be7a2c047b17ecd54a8cb34642ef28e89bd6a7974612f8f38ff50c7240416f。保护检查核实 Stage 1 六个文件及种子二十个文件的摘要均未改变，stage1-export.json 仍为 d67b7f4769f2211b158413c6af4f18005357a39753ea3935b114de48de80d6e8，另用 sha256sum 单独核对 Stage 1 模型 66763489ad9b3e246c35f219131869286155fc37e67792c2a4c0364ef7aef79e。
 - 12-22 22:01:42 UTC A10 八卡 0 MiB、0%，无 compute，GPU 0 的 pmon 为空，主机可用 1942 GiB、swap 使用 7 GiB、/dev/shm 可用 989 GiB、NFS 2.5 TiB。22:01:48 UTC 固定 149ea7130dbd98e78e007d054ea91d8b1c734ad3，tmux dory2-01a28e82-eval4，CUDA_VISIBLE_DEVICES= python -u eval_compare.py $R/results/paired-r4 0。总日志 $R/logs/eval4.log。按 AR、Epoch 1、OnPolicy 的顺序依次独立起服务，每次准入并核对物理 UUID。
+
+## 候选 5/10 · 仅补充诊断，修改前
+
+1. 目的。第 4 轮长输出中 Epoch 1 的开头 16 条 greedy 只有 5 条与 AR 严格相同，短门禁不能代表长输出。定位首差是否发生在前两候选分数接近的位置，保留无法解释的差异。第 4 轮原始配对按原计划继续。
+2. 步骤。只读三路原始输入和输出，重跑含首差的 greedy 批次。开启 SGLang 原生 return_logprob 后核实相同输入、首差前缀和该步实际 winner，取两侧目标候选分数与间距。首差位置从 0 开始。重放未复现、候选不齐或仅停止不同均单列。
+3. 范围。仅本目录 audit_parity.py 和文档。保持核心与服务参数、训练、发布物、原始比较和原始数据不变。诊断脚本通过单独的辅助检出拉取，仍从原实验检出加载全部运行时。
+4. 标准。每条原始差异都计入统计。输出原始位置和两侧候选 ID、重放复现标志及能取得的目标分数，不覆盖原始 parity 或重算吞吐。
+5. 风险。诊断请求开启计分会改变时序，特别是并发成批。只对前缀和选词均复现的首差解释候选分数，不能把分数差直接归因为某个内核。保留独立日志和代码版本。
+6. 验证。本地 ruff、解析与人工构造的提取样例、pytest，Git 仅 loopspec-test。原评测结束后按同一 UUID 准入，tmux 内运行 CUDA_VISIBLE_DEVICES= python -u audit_parity.py <原始目录> <新目录> 0，核对记录数、前缀、top logprob 和各服务退出码。
+
+- 前项文档 d7c605456e408947e0b629103caa06d0c229a7ea 已 push 和 ls-remote 确认，退出 0。补充诊断在本地 ruff format --no-cache audit_parity.py、ruff check --no-cache --select F,E9 *.py、5 个构造提取断言及 python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short 均退出 0，6 passed（2.41s）。仅对出现 token 首差的批次用非流式 /generate 请求 top_logprobs_num=8，原输入、生成上限、模型与采样参数不变。诊断不纳入性能统计。
