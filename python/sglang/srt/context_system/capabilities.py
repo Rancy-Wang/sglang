@@ -101,7 +101,7 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
             or any(kind != 1 for kind in attention_types)
         ):
             raise ValueError("Context MiniMax requires full attention and even partial RoPE")
-    if model_config.is_multimodal or str(model_config.dtype) not in (
+    if (model_config.is_multimodal and not dsv41) or str(model_config.dtype) not in (
         "torch.float16",
         "torch.bfloat16",
     ):

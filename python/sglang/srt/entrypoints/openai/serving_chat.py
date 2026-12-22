@@ -1409,7 +1409,7 @@ class OpenAIServingChat(OpenAIServingBase):
                 parse_drop_rule,
             )
 
-            if is_multimodal or request.input_ids is not None:
+            if (is_multimodal and self.chat_encoding_spec != "dsv41") or request.input_ids is not None:
                 raise ValueError(
                     "Drop/Reposition requires text messages with template provenance"
                 )
@@ -1796,6 +1796,8 @@ class OpenAIServingChat(OpenAIServingBase):
                     return_multi_modal_data=True,
                 )
                 if media["images"]:
+                    if has_context:
+                        raise ValueError("V4.1 Context requires text-only messages")
                     if not is_multimodal:
                         raise ValueError("image input is not supported for this model")
                     image_data.extend(

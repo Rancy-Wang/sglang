@@ -172,9 +172,15 @@ def test_admission(ds):
             validate(NS(**{**vars(opts), name: val}), model)
     with pytest.raises(ValueError):
         validate(opts, model, has_insert=True)
+    # V4.1 checkpoints ship a vision_config (is_multimodal=True); text-only
+    # Context requests are still allowed while image payloads are rejected in
+    # build_dsv41_token_provenance / serving_chat.
     model.is_multimodal = True
+    validate(opts, model)
+    model.dtype = torch.float32
     with pytest.raises(ValueError):
         validate(opts, model)
+    model.dtype = torch.bfloat16
     pr = program(ds, 900, {512: [(0, 400)]}, [511])
     assert ds.request_storage.validate_positions(pr, 512) == 500
     for limit in [500, 511]:
