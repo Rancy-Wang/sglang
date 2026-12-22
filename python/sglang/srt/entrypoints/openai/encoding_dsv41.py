@@ -230,6 +230,7 @@ def render_message(
     *,
     char_owners=None,
     generation_owner=None,
+    user_frames=None,
 ) -> str:
     assert 0 <= index < len(messages)
     assert thinking_mode in [
@@ -316,11 +317,22 @@ def render_message(
                 else:
                     parts.append(f"[Unsupported {block_type}]")
             if char_owners is not None:
-                char_owners.extend([msg["_akv_owner"]] * len(prompt))
+                # A first user can follow an implicit system/effort prefix.
+                # Record framing separately, in *rendered* (sorted) order.
+                char_owners.extend([0] * (len(prompt) - len(USER_SP_TOKEN)))
+                frame = []
                 for i, (part, block) in enumerate(zip(parts, content_blocks)):
-                    char_owners.extend([block["_akv_owner"]] * (len(part) + (2 if i else 0)))
+                    owner = block["_akv_owner"]
+                    width = 2 if i else len(USER_SP_TOKEN)
+                    frame.append((owner, len(char_owners), width))
+                    char_owners.extend([owner] * (width + len(part)))
+                if user_frames is not None:
+                    user_frames.append(frame)
             prompt += "\n\n".join(parts)
         else:
+            if char_owners is not None:
+                char_owners.extend([0] * (len(prompt) - len(USER_SP_TOKEN)))
+                char_owners.extend([msg["_akv_owner"]] * (len(USER_SP_TOKEN) + len(content or "")))
             prompt += content or ""
 
     elif role == "latest_reminder":

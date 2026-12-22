@@ -2,6 +2,8 @@
 
 import ast
 import copy
+import json
+import re
 import sys
 from array import array
 from contextlib import contextmanager
@@ -184,13 +186,19 @@ def test_admission(ds):
     pr = program(ds, 900, {512: [(0, 400)]}, [511])
     assert ds.request_storage.validate_positions(pr, 512) == 500
     for limit in [500, 511]:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError) as exc:
             ds.request_storage.validate_positions(pr, limit)
+        assert str(exc.value) == (
+            f"The logical prompt exceeds the model's maximum context length of {limit} "
+            "tokens (peak_logical=512, final_logical=500)."
+        )
     with pytest.raises(ValueError):
         ds.request_storage.validate_positions(program(ds, 512, {}, []), 512)
 
 
 class Chars:
+    bos_token_id = -1
+
     def __call__(self, text, **kwargs):
         return {
             "input_ids": self.encode(text),
@@ -201,54 +209,125 @@ class Chars:
         return list(map(ord, text))
 
 
-@pytest.mark.parametrize("drop,repos", [({}, None), ({"1": [0]}, [1]), (None, [1])])
-def test_chat(ds, drop, repos):
-    messages = [
-        {"role": "user", "content": "first message"},
-        {"role": "assistant", "content": "A"},
-        {"role": "user", "content": "second"},
-    ]
-    rule = ds.rules.parse_drop_rule(None, messages, legacy_drop_message=drop)
-    request = NS(
-        messages=[NS(model_dump=lambda m=m: m) for m in messages],
-        chat_template_kwargs={},
-        tools=None,
-        task=None,
-        reasoning_effort=None,
-        stop=None,
-        reposition=repos,
-        insert=None,
-    )
+def chat_renderer(ds, *, env=False, defaults=None):
     renderer = definitions(
         "entrypoints/openai/serving_chat.py",
         "OpenAIServingChat._apply_jinja_template",
+        "OpenAIServingChat._resolve_effective_thinking",
+        "OpenAIServingChat._get_reasoning_from_request",
+        "OpenAIServingChat._force_reasoning_for_request",
         copy=copy,
         encoding_dsv41=ds.encoding_dsv41,
+        chat_encoding=NS(dsv41_tool_payload=lambda t: t),
         MessageProcessingResult=NS,
-        envs=NS(SGLANG_DEFAULT_THINKING=NS(get=lambda: False)),
+        envs=NS(SGLANG_DEFAULT_THINKING=NS(get=lambda: env)),
         ThinkingMode=NS(CHAT="chat", THINKING="thinking"),
         normalize_assistant_tool_call_arguments=lambda *a, **kw: None,
     )
-    chat = NS(
+    chat = type(
+        "Chat",
+        (),
+        {k: v for k, v in vars(renderer).items() if k.startswith("_") and callable(v)},
+    )()
+    chat.__dict__.update(
         is_gpt_oss=False,
         chat_encoding_spec="dsv41",
-        template_manager=NS(jinja_template_content_format="string"),
+        default_chat_template_kwargs=defaults or {},
+        reasoning_parser="deepseek-v41",
+        template_manager=NS(
+            jinja_template_content_format="string", force_reasoning=True
+        ),
         tokenizer_manager=NS(tokenizer=Chars()),
         _encode_messages=lambda *a, **kw: None,
         _handle_last_assistant_message=lambda m, r: (m, None),
         _resolve_dsv41_reasoning_effort=lambda e: None,
     )
-    result = renderer._apply_jinja_template(
-        chat, request, None, False, context_rule=rule, has_context=True
+    return chat
+
+
+@pytest.mark.parametrize(
+    "env,defaults,kwargs,expected",
+    [
+        (True, {}, None, True),
+        (True, {"thinking": True}, {"thinking": False}, False),
+        (False, {"thinking": True}, {"thinking": None}, True),
+        (True, {"thinking": False}, {}, False),
+        (False, {"thinking": False}, {"thinking": True}, True),
+        (False, {}, {}, False),
+    ],
+)
+def test_thinking_resolution(ds, env, defaults, kwargs, expected):
+    chat = chat_renderer(ds, env=env, defaults=defaults)
+    req = NS(chat_template_kwargs=kwargs)
+    assert chat._resolve_effective_thinking(req) is expected
+    assert chat._get_reasoning_from_request(req) is expected
+    assert chat._force_reasoning_for_request(req) is expected
+
+
+@pytest.mark.parametrize("system", [False, True])
+@pytest.mark.parametrize("tools", [False, True])
+@pytest.mark.parametrize("response_format", [None, {"type": "json_object"}])
+@pytest.mark.parametrize("thinking", [False, True])
+@pytest.mark.parametrize("features", ["empty", "drop+repos", "repos"])
+def test_chat(ds, system, tools, response_format, thinking, features):
+    messages = [
+        {"role": "user", "content": "first message"},
+        {"role": "assistant", "content": "A"},
+        {"role": "user", "content": "second"},
+    ]
+    if system:
+        messages.insert(0, {"role": "system", "content": "explicit"})
+    user = int(system)
+    trigger = user + 1
+    drop = {"empty": {}, "drop+repos": {str(trigger): [user]}, "repos": None}[features]
+    rule = ds.rules.parse_drop_rule(None, messages, legacy_drop_message=drop)
+    request = NS(
+        messages=[NS(model_dump=lambda m=m: m) for m in messages],
+        chat_template_kwargs={},
+        tools=[{"type": "function", "function": {"name": "lookup", "parameters": {}}}]
+        if tools
+        else None,
+        response_format=response_format,
+        task=None,
+        reasoning_effort=None,
+        stop=None,
+        reposition=[trigger] if features != "empty" else None,
+        insert=None,
     )
-    assert result.prompt_ids == Chars().encode(
-        ds.encoding_dsv41.encode_messages(messages, "chat")
+    chat = chat_renderer(ds, env=thinking)
+    plain = chat._apply_jinja_template(request, None, False)
+    result = chat._apply_jinja_template(
+        request, None, False, context_rule=rule, has_context=True
     )
+    enc = ds.encoding_dsv41
+    rendered = copy.deepcopy(messages)
+    if tools:
+        if not system:
+            rendered.insert(0, {"role": "system", "content": ""})
+        rendered[0]["tools"] = request.tools
+    mode = "thinking" if thinking else "chat"
+    native = enc.encode_messages(rendered, mode)
+    assert result.prompt_ids == plain.prompt_ids == Chars().encode(native)
+    trace = ds.provenance.build_dsv41_token_provenance(
+        rendered, Chars(), synthetic_system=tools and not system, thinking_mode=mode
+    )
+    assert trace.owner_offset == int(not system)
+    start = native.index(enc.USER_SP_TOKEN)
+    end = start + len(enc.USER_SP_TOKEN + "first message")
+    assert set(trace.owners[:start]) == {0}
+    assert set(trace.owners[start:end]) == {1}
+    assert trace.owners[-1] == len(messages) + trace.owner_offset
     pr = ds.planner.ContextProgram.from_wire(result.context_program, result.prompt_ids)
     assert pr.paired_positions
     assert bool(pr.layout.drop_insert_offsets.numel()) == bool(drop)
     if drop:
         assert pr.final_logical < len(result.prompt_ids)
+        assert torch.where(~pr.layout.keep_mask)[0].tolist() == list(range(start, end))
+        assert pr.layout.drop_insert_offsets.tolist() == [
+            native.rindex(enc.USER_SP_TOKEN)
+        ]
+    else:
+        assert pr.layout.keep_mask.all()
 
 
 def test_sorted_tool_provenance(ds):
@@ -277,13 +356,24 @@ def test_sorted_tool_provenance(ds):
     assert text == enc.encode_messages(messages, "chat")
     a, b = map(text.index, ("result-A", "result-B"))
     assert a < b
-    assert trace.owners[a] == 3 and trace.owners[b] == 2
-    assert trace.owners[text.rindex(enc.USER_SP_TOKEN)] == 2
-    assert trace.owners[text.rindex("final") - 2 : text.rindex("final")] == [4, 4]
-    assert trace.owners[-1] == 5
-    ds.planner.compile_chat_program(
-        messages[1:], trace, None, [2], None, paired_positions=True, allow_reorder=True
+    assert trace.owners[a] == 4 and trace.owners[b] == 3
+    assert trace.owners[text.rindex(enc.USER_SP_TOKEN)] == 4
+    assert trace.owners[text.rindex("final") - 2 : text.rindex("final")] == [5, 5]
+    assert trace.owners[-1] == 6
+    rule = ds.rules.parse_drop_rule(None, messages[1:], legacy_drop_message={"3": [3]})
+    pr = ds.planner.compile_chat_program(
+        messages[1:],
+        trace,
+        rule,
+        [2, 3],
+        None,
+        paired_positions=True,
+        allow_reorder=True,
     )
+    kept = "".join(c for c, keep in zip(text, pr.layout.keep_mask.tolist()) if keep)
+    assert "result-A" not in kept
+    assert enc.USER_SP_TOKEN + "<tool_result>result-B</tool_result>\n\nfinal" in kept
+    assert pr.layout.drop_insert_offsets.tolist() == [text.index("\n\nfinal")]
     with pytest.raises(ValueError):
         build(messages, Chars(), canonical_text="bad")
     with pytest.raises(ValueError):
@@ -296,6 +386,149 @@ def test_sorted_tool_provenance(ds):
     assert (
         "secret" not in build(thinking, Chars(), thinking_mode="thinking").rendered_text
     )
+
+
+@pytest.mark.parametrize("children", ["A", "AB", "ABC", "ABU"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_user_frame_lifetimes(ds, children, reverse, monkeypatch):
+    enc = ds.encoding_dsv41
+    messages = [
+        {"role": "user", "content": "Q"},
+        {"role": "assistant", "content": "call"},
+    ]
+    parts = []
+    for name in children:
+        user = name == "U"
+        messages.append({"role": "user" if user else "tool", "content": name})
+        parts.append(name if user else enc.tool_output_template.format(content=name))
+    # Drop one child at each subsequent assistant boundary.
+    trigger = len(messages)
+    messages += [{"role": "assistant", "content": str(i)} for i in range(len(parts))]
+    trace = ds.provenance.build_dsv41_token_provenance(messages, Chars())
+    order = list(range(len(parts)))
+    if reverse:
+        order.reverse()
+    drops = {str(trigger + i): [child + 2] for i, child in enumerate(order)}
+    rule = ds.rules.parse_drop_rule(None, messages, legacy_drop_message=drops)
+    original = type(rule).position_events
+
+    def inspect(self, context):
+        for i, part in enumerate(parts):
+            body = "".join(
+                trace.rendered_text[a:b] for a, b in context.owner_ranges[i + 2]
+            )
+            assert body == part
+        return original(self, context)
+
+    monkeypatch.setattr(type(rule), "position_events", inspect)
+    pr = ds.planner.compile_chat_program(
+        messages,
+        trace,
+        rule,
+        list(map(int, drops)),
+        paired_positions=True,
+        allow_reorder=True,
+    )
+    start = trace.rendered_text.rindex(enc.USER_SP_TOKEN)
+    end = start + len(enc.USER_SP_TOKEN + "\n\n".join(parts))
+    assert len(pr.layout.drop_insert_offsets) == len(parts)
+    alive = set(range(len(parts)))
+    for child, boundary in zip(order, pr.layout.drop_insert_offsets.tolist()):
+        alive.remove(child)
+        kept = "".join(
+            trace.rendered_text[i]
+            for i in range(start, end)
+            if pr.visible_until[i] > boundary
+        )
+        expected = "\n\n".join(parts[i] for i in sorted(alive))
+        assert kept == (enc.USER_SP_TOKEN + expected if alive else "")
+
+
+def test_grouped_frame_offsets(ds):
+    """A header and a double newline can each be one token, not one per char."""
+    enc = ds.encoding_dsv41
+
+    def tokenize(text, **kwargs):
+        pattern = re.escape(enc.USER_SP_TOKEN) + r"|\n\n|."
+        offsets = [m.span() for m in re.finditer(pattern, text, re.DOTALL)]
+        return {"input_ids": list(range(len(offsets))), "offset_mapping": offsets}
+
+    messages = [
+        {"role": "user", "content": "Q"},
+        {"role": "assistant", "content": "call"},
+        *[{"role": "tool", "content": name} for name in "ABC"],
+        {"role": "assistant", "content": "one"},
+        {"role": "assistant", "content": "two"},
+    ]
+    trace = ds.provenance.build_dsv41_token_provenance(messages, tokenize)
+    rule = ds.rules.parse_drop_rule(
+        None, messages, legacy_drop_message={"5": [3], "6": [2, 3, 4]}
+    )
+    pr = ds.planner.compile_chat_program(
+        messages, trace, rule, [5, 6], paired_positions=True, allow_reorder=True
+    )
+    early, late = pr.layout.drop_insert_offsets.tolist()
+    (_, (header,)), (_, (before_b,)), (_, (before_c,)) = trace.user_frames[-1]
+    assert pr.visible_until[header] == pr.visible_until[before_c] == late
+    assert pr.visible_until[before_b] == early
+
+
+def test_immediate_drop_separator_and_assistant_prefix(ds):
+    messages = [
+        {"role": "user", "content": "init"},
+        {"role": "assistant", "content": "call"},
+        {"role": "tool", "content": "A"},
+        {"role": "tool", "content": "B"},
+    ]
+    trace = ds.provenance.build_dsv41_token_provenance(messages, Chars())
+    messages.append({"role": "assistant", "content": "prefix"})
+    trace = ds.provenance.append_assistant_prefix(trace, Chars(), "prefix", owner=4)
+    assert trace.owners[-1] == 5 and trace.owner_offset == 1
+    rule = ds.rules.parse_drop_rule(None, messages, legacy_drop_message={"2": [2]})
+    pr = ds.planner.compile_chat_program(
+        messages, trace, rule, [2], paired_positions=True, allow_reorder=True
+    )
+    text = trace.rendered_text
+    boundary = text.index("<tool_result>B")
+    assert pr.layout.drop_insert_offsets.tolist() == [boundary]
+    removed = "".join(
+        c for c, keep in zip(text, pr.layout.keep_mask.tolist()) if not keep
+    )
+    assert removed == "<tool_result>A</tool_result>\n\n"
+    assert pr.visible_until[boundary - 1] == boundary
+    assert pr.visible_until[boundary] > len(text)
+
+
+@pytest.mark.parametrize(
+    "message,expected",
+    [
+        (
+            "The logical prompt exceeds the model's maximum context length of 10 tokens.",
+            "context_length_exceeded",
+        ),
+        (
+            "The input is longer than the model's context length (20 tokens).",
+            "context_length_exceeded",
+        ),
+        ("Invalid tool choice", "BadRequestError"),
+    ],
+)
+def test_length_error_responses(message, expected):
+    base = definitions(
+        "entrypoints/openai/serving_base.py",
+        "_admission_error_type",
+        "OpenAIServingBase.create_error_response",
+        "OpenAIServingBase.create_streaming_error_response",
+        ErrorResponse=lambda **kw: NS(model_dump=lambda: kw),
+        ORJSONResponse=NS,
+        json=json,
+    )
+    response = base.create_error_response(None, message)
+    sse = json.loads(base.create_streaming_error_response(None, message))["error"]
+    assert response.status_code == sse["code"] == 400
+    assert response.content == sse
+    assert sse["type"] == expected and sse["message"] == message
+    assert base._admission_error_type(message, "Internal", 500) == "Internal"
 
 
 def test_paged_radix(ds, key_types):
@@ -369,7 +602,30 @@ def test_salted_reuse_and_missing_swa(ds, key_types):
     assert matcher(ds, key_types, changed, keys)[0].matched_raw == 0
     rewind = program(ds, 900, {768: [(200, 768)]}, [767])
     assert matcher(ds, key_types, rewind, keys)[0].matched_raw == 512
-    assert matcher(ds, key_types, rewind, keys, missing=True)[0].matched_raw == 0
+    miss, req = matcher(ds, key_types, rewind, keys, missing=True)
+    assert miss.matched_raw == 0
+    stats = req.context_usage.snapshot()
+    assert stats.swa_page_evicted == 1 and stats.swa_row_not_materialized == 0
+    assert stats.swa_recovery_miss_tokens == 512
+    assert stats.raw_matched_tokens == stats.logical_matched_tokens == 0
+
+
+def test_swa_salt_diagnostics(ds, key_types):
+    # Stage 1 compacts to 512. A later jump revives rows before 512 - 128.
+    pr = program(ds, 1030, {768: [(0, 256)], 1024: [(512, 1024)]}, [767, 1023])
+    state, req = matcher(ds, key_types, pr, [])
+    keys = [req.make_prefix_key(state.ids, 512)]
+    ds.dsv41._move(pr.layout, state.positions, 1)
+    state._select(req, 1, state.positions)
+    keys.append(req.make_prefix_key(state.ids, 512))
+    hit, req = matcher(ds, key_types, pr, keys)
+    stats = req.context_usage.snapshot()
+    assert hit.stage == 0 and hit.matched_raw == 512
+    assert stats.swa_row_not_materialized == 1 and stats.swa_page_evicted == 0
+    assert stats.swa_recovery_miss_tokens == 256
+    short = program(ds, 613, {600: [(256, 456)]}, [599])
+    _, req = matcher(ds, key_types, short, [])
+    assert req.context_usage.snapshot().salt_prefix_not_publishable == 1
 
 
 @pytest.mark.parametrize("ratio", [1, 2])
@@ -730,6 +986,17 @@ def test_paged_owner_cow(ds, monkeypatch, index_page):
     archive.save(pool, old, old, 0, 9)
     previous = state.kv_score_buffer.kv_score.clone()
     kv.reposition_kv(pool, 1, old, torch.arange(256, 263), old, new, live, archive, 0)
+    pool.get_extra_key_bytes_per_token = lambda layer: 288
+    pool.get_swa_key_bytes_per_token = lambda: 584
+    for idx in index.values():
+        idx.get_bytes_per_token = lambda: 68
+    moved = new[live & (old != new)]
+    # 3 complete pairs, 7 ratio-one rows including the unchanged prefix hole,
+    # and 6 live SWA rows across all five layers.
+    assert ds.dsv41._cow_payload_bytes(pool, archive, new, live, moved, 0, 7) == (
+        (3 + 7) * (288 + 68),
+        6 * 5 * 584,
+    )
     for x, src in zip(sources, before):
         torch.testing.assert_close(x[0], src)
     for l in range(5):
@@ -811,7 +1078,10 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
         ceil_paged_tokens=lambda n: (n + 255) // 256 * 256,
     )
     pool = NS(
-        sources_by_ratio={},
+        sources_by_ratio={2: [2, 8, 14], 1: [20]},
+        _indexer_pool=lambda ratio: NS(get_bytes_per_token=lambda: 68),
+        get_extra_key_bytes_per_token=lambda layer: 288,
+        get_swa_key_bytes_per_token=lambda: 584,
         _stage_start=0,
         _stage_end=0,
         translate_loc_from_full_to_swa=lambda x: x,
@@ -881,6 +1151,8 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
             adder.memory_budget.remaining_swa = 1280
         r.set_extend_range(0, boundary)
         receipt = state.prepare(r, pool)
+        # The mocked GPU copy has two allocated SWA layers.
+        state.archive.layers = {0: None, 1: None}
         ok = state.finish(r, tree)
         receipt.complete(allocator)
         assert r.context_usage.snapshot().actual_prefill_tokens == boundary
@@ -889,11 +1161,15 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
     assert not pool.dsv4_akv_visible[2, 4] and pool.dsv4_akv_visible[1, 4]
     assert requests[1].dsv41.raw_offset == 0
     torch.testing.assert_close(rows[2], original[2])
+    stats = requests[0].context_usage.snapshot()
     if fail:
+        assert stats.cow_full_bytes == stats.cow_swa_bytes == 0
         assert not frees and not relocations and requests[0].dsv41.stage == 0
         torch.testing.assert_close(rows, original)
     else:
         first = 0 if borrowed else 256
+        assert stats.cow_full_bytes == (400 - first) // 2 * 5 * (288 + 68)
+        assert stats.cow_swa_bytes == 128 * 2 * 584
         assert allocs == [(400 - first, 144)] and relocations == [first]
         assert frees == [(512 if borrowed else 256, 600)]
         assert (
@@ -1030,11 +1306,14 @@ def test_native_paged_cache(compiler, native_cache):
     torch.testing.assert_close(follow.prefix_indices, torch.cat((dest, suffix)))
 
 
-def _publish_unaligned_jump(native_cache):
+def _publish_unaligned_jump(native_cache, *, second_jump=False):
     from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
 
     cache, allocator, rows, request = native_cache
-    req = request(713, {600: [(256, 456)]}, [599])
+    drops = {600: [(256, 456)]}
+    if second_jump:
+        drops[650] = [(0, 50)]
+    req = request(763 if second_jump else 713, drops, [raw - 1 for raw in drops])
     req.init_next_round_input(cache)
     req.lock_receipt = cache.inc_lock_ref(req.last_node).to_dec_params()
     [slot] = rows.alloc([req])
@@ -1059,6 +1338,12 @@ def _publish_unaligned_jump(native_cache):
     assert req.dsv41.raw_offset == 200 and req.kv.kv_committed_len == 400
     assert req.kv.get_evicted_seqlen(ComponentType.SWA) == 256
     assert req.kv.cache_protected_len == 0
+    if second_jump:
+        # The intermediate 450-token prefix cannot publish the 400-token
+        # compacted state (only 256 aligned tokens). The next one can.
+        extend(400, 450)
+        assert req.dsv41.stage == 2 and req.dsv41.raw_offset == 250
+        assert req.kv.cache_protected_len == 0
     # Complete the existing partial page, then publish under the new salt.
     extend(400, 512)
     cache.cache_unfinished_req(req, chunked=True)
@@ -1067,7 +1352,8 @@ def _publish_unaligned_jump(native_cache):
     return req
 
 
-def test_unaligned_reposition_reclaims_pages(native_cache):
+@pytest.mark.parametrize("second_jump", [False, True])
+def test_unaligned_reposition_reclaims_pages(native_cache, monkeypatch, second_jump):
     from sglang.srt.mem_cache.base_prefix_cache import EvictParams
     from sglang.srt.mem_cache.common import release_kv_cache
 
@@ -1075,7 +1361,16 @@ def test_unaligned_reposition_reclaims_pages(native_cache):
     full, swa = allocator.full_available_size(), allocator.swa_available_size()
     pools = (allocator.full_attn_allocator, allocator.swa_attn_allocator)
     free = [p.get_all_free_pages().sort().values for p in pools]
-    req = _publish_unaligned_jump(native_cache)
+    calls = []
+    publish = cache.cache_unfinished_req
+
+    def track(req, **kwargs):
+        calls.append((req.dsv41.stage, req.extend_range.end))
+        return publish(req, **kwargs)
+
+    monkeypatch.setattr(cache, "cache_unfinished_req", track)
+    req = _publish_unaligned_jump(native_cache, second_jump=second_jump)
+    assert calls == [(0, 512), (0, 600), (2 if second_jump else 1, 512)]
     release_kv_cache(req, cache)
     cache.evict(EvictParams(num_tokens=full, swa_num_tokens=swa))
     assert allocator.full_available_size() == full
@@ -1228,6 +1523,31 @@ def test_selected_read_union(ds, key_types):
     receipt.complete(allocator)
     receipt.complete(allocator)
     usage = req.context_usage.snapshot()
+    assert (usage.raw_matched_tokens, usage.logical_matched_tokens) == (514, 512)
+    assert usage.matched_unread_tokens == 514 - 4 - 3
+    assert all(type(value) is int for value in vars(usage).values())
+    resumed = type(req.context_usage).from_snapshot(usage)
+    assert resumed.snapshot() == usage
+    resumed.record_decode()
+    assert resumed.snapshot().actual_decode_tokens == 1
+    processor = definitions(
+        "entrypoints/openai/usage_processor.py",
+        "UsageProcessor",
+        final=lambda cls: cls,
+        PromptTokensDetails=NS,
+        UsageInfo=NS,
+    ).UsageProcessor
+    meta = {"prompt_tokens": 515, "completion_tokens": 1, "context_usage": vars(usage)}
+    regular = processor.calculate_response_usage([{"meta_info": meta}])
+    streamed = processor.calculate_streaming_usage(
+        {0: 515}, {0: 0}, {0: 1}, {}, 1, context_usage={0: vars(usage)}
+    )
+    assert regular == streamed
+    assert vars(regular.prompt_tokens_details) == {
+        "cached_tokens": 4,
+        "repos_tokens": 0,
+        "drop_skipped_tokens": 3,
+    }
     assert receipt.read_cached.nonzero().flatten().tolist() == [5, 6, 7, 11]
     assert (
         usage.cached_tokens,

@@ -1,0 +1,273 @@
+"""CPU oracles for the V4.1 torch candidate consumer, without CUDA imports."""
+
+import os
+from types import SimpleNamespace as NS
+
+import pytest
+import torch
+from test_dsv41_context import INDEX, definitions
+
+
+@pytest.fixture(scope="module")
+def api():
+    candidates = definitions(
+        "../kernels/ops/attention/dsv4/candidate_blocks.py",
+        "topk_among_blocks",
+        F=torch.nn.functional,
+    )
+    scoring = definitions(
+        INDEX + "scoring.py",
+        "_torch_score_budget_bytes",
+        "_candidate_score_chunks",
+        "_score_chunks",
+        "prefill_requests",
+        "visible_mask",
+        "write_prefill",
+        RequestScores=NS,
+        ChunkScores=NS,
+        os=os,
+    )
+    backend = definitions(
+        INDEX + "dense_blocks.py",
+        "DenseBlocksBackend",
+        topk_among_blocks=candidates.topk_among_blocks,
+        **vars(scoring),
+    ).DenseBlocksBackend
+    scores = definitions(
+        "layers/attention/dsv4/dsv41_sparse.py", "DeepseekV41Indexer.scores"
+    ).scores
+    return NS(
+        backend=backend,
+        score=lambda q, k, w: scores(None, q, k, w),
+        scoring=scoring,
+        topk=candidates.topk_among_blocks,
+    )
+
+
+def test_score_budget_env(api, monkeypatch):
+    name = "SGLANG_DSV41_TORCH_SCORE_BUDGET_BYTES"
+    read = api.scoring._torch_score_budget_bytes
+    monkeypatch.delenv(name, raising=False)
+    assert read() == 128 << 20
+    monkeypatch.setenv(name, "65536")
+    assert read() == 65536
+    for invalid in ("0", "-1", "", "1.5", "128MiB"):
+        monkeypatch.setenv(name, invalid)
+        with pytest.raises(ValueError, match=name):
+            read()
+
+
+@pytest.mark.parametrize("akv", [False, True])
+@pytest.mark.parametrize("ratio", [1, 2])
+@pytest.mark.parametrize("seed", [11, 47, 89])
+def test_candidate_consumer_oracle(api, monkeypatch, seed, ratio, akv):
+    # The first request needs multiple sparse chunks. The second fits in the
+    # published width, but is padded because it shares the first one's batch.
+    compare_full(api, monkeypatch, seed, ratio, akv, lengths=(203, 13), width=5)
+
+
+@pytest.mark.parametrize("akv", [False, True])
+def test_long_partial_block_and_padding(api, monkeypatch, akv):
+    compare_full(api, monkeypatch, 13, 1, akv, lengths=(262141, 15), width=2048)
+
+
+def test_no_candidates(api, monkeypatch):
+    compare_full(api, monkeypatch, 19, 1, True, lengths=(101, 17), width=0)
+
+
+@pytest.mark.parametrize("akv", [False, True])
+def test_bf16_candidate_consumer(api, monkeypatch, akv):
+    compare_full(api, monkeypatch, 73, 1, akv, lengths=(617, 37), width=11, bf16=True)
+
+
+def test_overlapping_candidates_share_one_dequant(api, monkeypatch):
+    # Each row shifts the 2048-block window by one block.
+    candidates = torch.arange(32)[:, None] + torch.arange(2048)
+    reads, scratch = compare_full(
+        api,
+        monkeypatch,
+        17,
+        1,
+        True,
+        lengths=(262141,),
+        width=2048,
+        heads=32,
+        candidates=candidates,
+    )
+    assert len(reads) == 1
+    assert scratch == [(32, (2048 + 31) * 8)]
+
+
+def test_disjoint_candidates_reuse_keys_across_score_chunks(api, monkeypatch):
+    # 15 disjoint rows yield 245760 columns. At 32 heads and 128 MiB,
+    # eight queries fit at once, then seven reuse the same keys.
+    candidates = torch.arange(15 * 2048).view(15, 2048)
+    reads, scratch = compare_full(
+        api,
+        monkeypatch,
+        29,
+        1,
+        True,
+        lengths=(262141,),
+        width=2048,
+        heads=32,
+        candidates=candidates,
+    )
+    assert len(reads) == 1
+    assert scratch == [(8, 245760), (7, 245760)]
+
+
+def compare_full(
+    api,
+    monkeypatch,
+    seed,
+    ratio,
+    akv,
+    *,
+    lengths,
+    width,
+    bf16=False,
+    heads=3,
+    candidates=None,
+):
+    generator = torch.Generator().manual_seed(seed)
+
+    def rand(low, high, *shape):
+        return torch.randint(low, high, shape, generator=generator)
+
+    block_size = 8
+    capacity = max(lengths)
+    long = capacity > 16384
+    topk = 2048 if long else 19
+    budget = (128 << 20) if long else 4096
+    monkeypatch.setitem(
+        api.scoring.prefill_requests.__globals__, "_TORCH_SCORE_BUDGET_BYTES", budget
+    )
+    # Scramble physical placement and request order. Multiple rows share a
+    # union but have different causal lengths and different candidate lists.
+    compressed = torch.randperm(2 * capacity, generator=generator).view(2, -1)
+    table = (compressed * ratio).repeat_interleave(ratio, dim=1)
+    active = torch.tensor([False, True])
+    visible = rand(0, 4, 2, capacity * ratio) == 0
+    visible[0] = False  # an inactive slot must ignore stale mask contents
+    visible[1, -1] = True
+    rows = candidates.size(0) if candidates is not None else (4 if long else 13)
+    req = torch.tensor([1, 0][: len(lengths)]).repeat_interleave(rows)
+    lengths_per_row = torch.cat([torch.linspace(1, n, rows).long() for n in lengths])
+    positions = lengths_per_row * ratio - 1
+    # Small integer operands create frequent exact ties. Top-k must see the
+    # original flattened block order, including duplicates and padding.
+    q = rand(-2, 3, len(req), heads, 8).float()
+    weights = rand(-1, 3, len(req), heads).float()
+    keys = rand(-2, 3, 2 * capacity, 8).float()
+    if bf16:
+        q = torch.randn(len(req), heads, 128, generator=generator).bfloat16()
+        weights = torch.randn(len(req), heads, generator=generator).bfloat16()
+        keys = torch.randn(2 * capacity, 128, generator=generator).bfloat16()
+    blocks = torch.full((len(req), width), -1, dtype=torch.int32)
+    for i, length in enumerate(lengths):
+        n = (length + block_size - 1) // block_size
+        part = blocks[i * rows : (i + 1) * rows]
+        if i == 0 and candidates is not None:
+            part.copy_(candidates)
+        elif width:
+            part[:] = rand(-1, n, rows, width)
+            part[0] = -1
+            part[1, 0] = n + 9
+            part[-1, :2] = n - 1
+            part[-1, 2] = 0
+            part[-1, 3] = -1
+
+    reads = []
+    scratch = []
+
+    def dequant(layer, slots):
+        assert layer == 20
+        reads.append(slots.clone())
+        return keys[slots]
+
+    def score(query, k, w):
+        scratch.append((len(query), len(k)))
+        return api.score(query, k, w)
+
+    pool = NS(
+        dsv4_akv_enabled=akv,
+        dsv4_akv_visible=visible,
+        dsv4_akv_active=active,
+        get_low_ratio_index_k_dequant=dequant,
+    )
+    inputs = NS(
+        req_rows=req,
+        positions=positions,
+        layer_id=20,
+        compress_ratio=ratio,
+        q_lora=q,
+        freqs_cis=torch.zeros(capacity * ratio),
+        x=weights,
+        indexer=NS(
+            queries=lambda query, _: query,
+            head_weights=lambda x: x,
+            scores=score,
+            index_topk=topk,
+        ),
+    )
+    backend = api.backend(
+        token_to_kv_pool=pool,
+        req_to_token=table,
+        candidate_topk_blocks=width,
+        candidate_block_size=block_size,
+        use_deep_gemm_prefill=False,
+    )
+    out = NS(
+        page_indices=torch.empty(len(req), topk, dtype=torch.int32),
+        raw_indices=torch.empty(len(req), topk, dtype=torch.int32),
+    )
+
+    def reset():
+        out.page_indices.fill_(-1)
+        out.raw_indices.fill_(-1)
+
+    out.reset = reset
+    backend.consume_prefill(inputs, NS(blocks=blocks), out)
+    # Independent dense oracle with the production score and selection ops.
+    for r, lc in zip((1, 0), lengths):
+        tok = torch.where(req == r)[0]
+        lens = lengths_per_row[tok]
+        slots = compressed[r, :lc]
+        # Keep the dense oracle's [queries, heads, lc] temporary small at 262K.
+        dense_keys = keys[slots]
+        dense_rows = max(1, (8 << 20) // (heads * lc))
+        scores = torch.cat(
+            [api.score(q[t], dense_keys, weights[t]) for t in tok.split(dense_rows)]
+        )
+        scores.masked_fill_(torch.arange(lc)[None, :] >= lens[:, None], -torch.inf)
+        if akv and active[r]:
+            mask = visible[r, : lc * ratio].view(-1, ratio).any(dim=1)
+            scores.masked_fill_(~mask, -torch.inf)
+        k = min(topk, lc)
+        chosen = api.topk(scores, lens, blocks[tok], k, block_size)
+        chosen = chosen.masked_fill(chosen < 0, lc).sort(dim=-1).values
+        expected = torch.full_like(out.raw_indices[tok], -1)
+        expected[:, :k] = chosen.masked_fill(chosen == lc, -1).int()
+        physical = torch.where(expected < 0, -1, slots[expected.clamp_min(0).long()])
+        assert torch.equal(out.raw_indices[tok], expected)
+        assert torch.equal(out.page_indices[tok], physical.int())
+
+    if not width:
+        assert not reads and not scratch
+        return
+    assert all(n * q.size(1) * m * 2 <= budget for n, m in scratch)
+    # Dense fallback reads the short request exactly once. Long requests
+    # dequantize only unique valid candidate slots, never the whole table.
+    if len(lengths) == 2:
+        assert torch.equal(reads.pop(), compressed[0, : lengths[1]])
+    assert reads
+    for read in reads:
+        assert read.numel() <= min(32 * width * block_size, capacity)
+        if long:
+            assert read.numel() < capacity
+        assert read.unique().numel() == read.numel()
+    cols = blocks[:rows].long()[:, :, None] * block_size + torch.arange(block_size)
+    cols = cols[(cols >= 0) & (cols < capacity)]
+    assert torch.equal(torch.cat(reads).unique(), compressed[1, cols].unique())
+    return reads, scratch

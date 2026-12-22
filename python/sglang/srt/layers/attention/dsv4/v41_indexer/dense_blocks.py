@@ -199,6 +199,7 @@ class DenseBlocksBackend:
                 if getattr(self.token_to_kv_pool, "dsv4_akv_enabled", False):
                     idx = idx.masked_fill(top.values == -torch.inf, request.lc)
                 write_prefill(out, request, chunk, idx)
+                del chunk, top, idx
         width = max((ids.shape[1] for _, ids in picked), default=0)
         blocks = torch.full(
             (inputs.positions.shape[0], width),
@@ -222,16 +223,25 @@ class DenseBlocksBackend:
             out=out,
             token_to_kv_pool=self.token_to_kv_pool,
             req_to_token=self.req_to_token,
+            candidate_blocks=published.blocks,
+            block_size=self.block_size,
         ):
             for chunk in chunks:
+                # Compact scores were causally masked in original coordinates.
+                # Keep the published width, order and padding for identical topk
+                # tie-breaking, then translate back before the normal slot write.
+                cols = chunk.columns
                 idx = topk_among_blocks(
                     chunk.scores,
-                    chunk.lens,
-                    published.blocks[chunk.tok],
+                    chunk.lens if cols is None else torch.full_like(chunk.lens, cols.numel()),
+                    published.blocks[chunk.tok] if cols is None else chunk.blocks,
                     request.k,
                     block_size=self.block_size,
                 )
+                if cols is not None:
+                    idx = torch.where(idx < 0, -1, cols[idx.clamp_min(0)])
                 write_prefill(out, request, chunk, idx.masked_fill(idx < 0, request.lc))
+                del idx, cols, chunk
 
 
 def _publish_prefill_blocks(

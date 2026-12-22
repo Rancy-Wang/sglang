@@ -4,6 +4,7 @@ a selection back into pool slots."""
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Generator, Iterator, List, Optional, Tuple
 
 import msgspec
@@ -232,8 +233,19 @@ def dense_prefill_topk(
 # ---------- torch ----------
 
 
-# Arbitrary cap on one bf16 [rows, heads, lc] score chunk; transients run ~3x this.
-_TORCH_SCORE_BUDGET_BYTES = 1 << 30
+def _torch_score_budget_bytes() -> int:
+    name = "SGLANG_DSV41_TORCH_SCORE_BUDGET_BYTES"
+    try:
+        budget = int(os.environ.get(name, str(128 << 20)))
+    except ValueError:
+        raise ValueError(f"{name} must be a positive integer") from None
+    if budget <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return budget
+
+
+# Cap one bf16 [rows, heads, columns] score chunk. Transients run ~3x this.
+_TORCH_SCORE_BUDGET_BYTES = _torch_score_budget_bytes()
 
 
 class RequestScores(msgspec.Struct, frozen=True):
@@ -249,7 +261,9 @@ class ChunkScores(msgspec.Struct, frozen=True):
     rows: slice  # into the request's rows
     tok: torch.Tensor
     lens: torch.Tensor
-    scores: torch.Tensor  # [rows, lc] bf16, -inf past each row's length
+    scores: torch.Tensor  # [rows, columns], -inf past each row's length
+    columns: torch.Tensor | None = None  # compact -> original position
+    blocks: torch.Tensor | None = None  # row-local ids into compact scores
 
 
 class DecodeScores(msgspec.Struct, frozen=True):
@@ -276,6 +290,8 @@ def prefill_requests(
     out: Selection,
     token_to_kv_pool: DeepSeekV4TokenToKVPool,
     req_to_token: torch.Tensor,
+    candidate_blocks: torch.Tensor | None = None,
+    block_size: int = 1,
 ) -> Iterator[tuple[RequestScores, Iterator[ChunkScores]]]:
     """Requests with nothing visible yet are skipped."""
     pool = token_to_kv_pool
@@ -297,18 +313,79 @@ def prefill_requests(
             continue
         j = torch.arange(lc, device=pos.device)
         slots = req_to_token[r, j * ratio].to(torch.int64) // ratio
-        # Dequantize only this request's visible K rows; the table is pool-sized.
-        index_k = pool.get_low_ratio_index_k_dequant(inputs.layer_id, slots)
         request = RequestScores(
             lc=lc, k=min(topk, lc), columns=j, tok=tok, lens=lens, slots=slots
         )
+        visible = visible_mask(pool, r, lc, ratio)
+        if candidate_blocks is not None and lc > candidate_blocks.size(1) * block_size:
+            yield request, _candidate_score_chunks(
+                inputs, q, weights, pool, request, visible, candidate_blocks, block_size
+            )
+            continue
+        # Short requests already fit within the published candidate width.
+        index_k = pool.get_low_ratio_index_k_dequant(inputs.layer_id, slots)
         yield (
             request,
             _score_chunks(
                 indexer=indexer, q=q, weights=weights, index_k=index_k, request=request,
-                visible=visible_mask(pool, r, lc, ratio),
+                visible=visible,
             ),
         )
+        del index_k
+
+
+def _candidate_score_chunks(
+    inputs, q, weights, pool, request, visible, blocks, block_size
+) -> Iterator[ChunkScores]:
+    """Share candidate keys across nearby queries, then tile scores by union size."""
+    width = blocks.size(1)
+    if not width:
+        return
+    # Even a disjoint union should fit one BF16 score row. Overlapping
+    # candidates allow many rows to score against the same dequantized keys.
+    max_cols_one_row = max(1, _TORCH_SCORE_BUDGET_BYTES // (q.shape[1] * 2))
+    group_rows = max(
+        1, min(32, request.tok.numel(), max_cols_one_row // max(1, width * block_size))
+    )
+    nblocks = (request.lc + block_size - 1) // block_size
+    offsets = torch.arange(block_size, device=q.device)
+    for start in range(0, request.tok.numel(), group_rows):
+        rows = slice(start, start + group_rows)
+        tok, lens = request.tok[rows], request.lens[rows]
+        ids = blocks[tok].long()
+        invalid = (ids < 0) | (ids >= nblocks)
+        # Invalid ids sort last, so removing them preserves the inverse map.
+        unique, inverse = torch.unique(
+            ids.masked_fill_(invalid, nblocks), sorted=True, return_inverse=True
+        )
+        cols = (unique[:, None] * block_size + offsets).flatten()
+        # Remove both the sentinel and any padding in the final block with
+        # one filter. Never read either from the pool.
+        cols = cols[cols < request.lc]
+        local_blocks = inverse.masked_fill_(invalid, -1)
+        if not cols.numel():
+            del cols, local_blocks, inverse, unique, invalid, ids
+            continue  # out.reset() already filled these rows with -1
+        keys = pool.get_low_ratio_index_k_dequant(inputs.layer_id, request.slots[cols])
+        visible_cols = visible[cols] if visible is not None else None
+        step = max(1, max_cols_one_row // cols.numel())
+        for sub in range(0, tok.numel(), step):
+            sub_slice = slice(sub, sub + step)
+            sub_tok, sub_lens = tok[sub_slice], lens[sub_slice]
+            scores = inputs.indexer.scores(q[sub_tok], keys, weights[sub_tok])
+            scores.masked_fill_(cols[None, :] >= sub_lens[:, None], -torch.inf)
+            if visible_cols is not None:
+                scores.masked_fill_(~visible_cols, -torch.inf)
+            yield ChunkScores(
+                rows=slice(start + sub, start + sub + sub_tok.numel()),
+                tok=sub_tok,
+                lens=sub_lens,
+                scores=scores,
+                columns=cols,
+                blocks=local_blocks[sub_slice],
+            )
+            del scores
+        del keys, visible_cols, cols, local_blocks, inverse, unique, invalid, ids
 
 
 def _score_chunks(
@@ -327,10 +404,11 @@ def _score_chunks(
         rows = slice(start, start + rows_per_chunk)
         tok_c, lens_c = request.tok[rows], request.lens[rows]
         s = indexer.scores(q[tok_c], index_k, weights[tok_c])
-        s = s.masked_fill(j[None, :] >= lens_c[:, None], -torch.inf)
+        s.masked_fill_(j[None, :] >= lens_c[:, None], -torch.inf)
         if visible is not None:
             s.masked_fill_(~visible, -torch.inf)
-        yield ChunkScores(rows=rows, tok=tok_c, lens=lens_c, scores=s)
+        yield ChunkScores(rows=rows, tok=tok_c, lens=lens_c, scores=s, columns=None, blocks=None)
+        del s
 
 
 def write_prefill(

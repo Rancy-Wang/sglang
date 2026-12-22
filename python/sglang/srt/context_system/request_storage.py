@@ -522,13 +522,18 @@ def validate_positions(program, limit):
     """Match mini's occurrence admission, including intermediate RoPE positions."""
     layout = program.layout
     if getattr(program, "paired_positions", False):
-        if program.peak_logical > limit or program.final_logical >= limit:
-            raise ValueError("V4.1 logical peak or final position exceeds the model/RoPE limit")
+        peak, final = program.peak_logical, program.final_logical
+        overflow = (
+            f"The logical prompt exceeds the model's maximum context length of {limit} "
+            f"tokens (peak_logical={peak}, final_logical={final})."
+        )
+        if peak > limit or final >= limit:
+            raise ValueError(overflow)
         if program.final_logical < 1:
             raise ValueError("V4.1 requires a nonempty final logical prefix")
         for positions in (layout.transition_old_positions, layout.transition_new_positions):
             if len(positions) and (int(positions.min()) < 0 or int(positions.max()) >= limit):
-                raise ValueError("V4.1 transition exceeds the model/RoPE limit")
+                raise ValueError(f"{overflow} V4.1 transition position is out of range.")
         return program.final_logical
     for positions in (
         layout.birth_positions,

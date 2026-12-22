@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 import uuid
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any
 
@@ -118,6 +118,10 @@ class TemplateTokenProvenance:
     rendered_text: str
     char_owners: list[int]
     cross_owner_tokens: int
+    # V4.1 only. Each turn contains (internal child ID, framing token IDs)
+    # in rendered order. The first frame is <｜User｜>, the rest are separators.
+    owner_offset: int = 0
+    user_frames: tuple[tuple[tuple[int, tuple[int, ...]], ...], ...] = ()
 
 
 class _TraceTemplateOutputs(NodeTransformer):
@@ -554,14 +558,15 @@ def append_assistant_prefix(
     if any(start < 0 or end < start or end > len(text) for start, end in offsets):
         raise ValueError("Assistant prefix has an invalid tokenizer offset")
     offset = len(trace.rendered_text)
-    return TemplateTokenProvenance(
+    owner += trace.owner_offset
+    return replace(
+        trace,
         input_ids=trace.input_ids + ids,
         owners=trace.owners + [owner] * len(ids),
         offsets=trace.offsets
         + [(start + offset, end + offset) for start, end in offsets],
         rendered_text=trace.rendered_text + text,
         char_owners=trace.char_owners + [owner] * len(text),
-        cross_owner_tokens=trace.cross_owner_tokens,
     )
 
 
@@ -595,9 +600,12 @@ def build_dsv41_token_provenance(
         encoder._validate_no_image_sp_tokens(msg)
         require_text(msg.get("content"))
         require_text(msg.get("content_blocks"))
+    first = int(synthetic_system)
+    # Only a real first user reserves internal ID 0 for implicit framing.
+    owner_offset = int(len(owned) > first and owned[first]["role"] == "user")
     for index, msg in enumerate(owned):
-        msg["_akv_owner"] = max(0, index - int(synthetic_system))
-    generation_owner = len(owned) - int(synthetic_system)
+        msg["_akv_owner"] = 0 if index < first else index - first + owner_offset
+    generation_owner = len(owned) - first + owner_offset
     owned = encoder.sort_tool_results_by_call_order(encoder.merge_tool_messages(owned))
     owned, images = encoder.process_image_messages(owned)
     if images:
@@ -606,10 +614,12 @@ def build_dsv41_token_provenance(
     if thinking_mode == "thinking" and drop_thinking:
         owned = encoder._drop_thinking_messages(owned)
     owners = [0] * len(encoder.bos_token)
+    frames = []
     text = encoder.bos_token + "".join(
         encoder.render_message(
             i, owned, thinking_mode, drop_thinking, reasoning_effort,
             char_owners=owners, generation_owner=generation_owner,
+            user_frames=frames,
         )
         for i in range(len(owned))
     )
@@ -619,4 +629,26 @@ def build_dsv41_token_provenance(
         )
     if text != canonical_text or len(text) != len(owners):
         raise ValueError("V4.1 ownership trace differs from native encoding")
-    return _token_provenance(tokenizer, text, owners, add_special_tokens=True)
+    trace = _token_provenance(tokenizer, text, owners, add_special_tokens=True)
+    # Use the same first-character convention as _token_provenance, including
+    # repeated byte-fallback offsets. Never re-tokenize individual blocks.
+    framing = {}
+    turns = []
+    for frame in frames:
+        children = []
+        for owner, start, width in frame:
+            tokens = []
+            children.append((owner, tokens))
+            for pos in range(start, start + width):
+                framing[pos] = tokens
+        turns.append(children)
+    for token, (start, end) in enumerate(trace.offsets):
+        if start < end and start in framing:
+            framing[start].append(token)
+    return replace(
+        trace,
+        owner_offset=owner_offset,
+        user_frames=tuple(
+            tuple((owner, tuple(tokens)) for owner, tokens in turn) for turn in turns
+        ),
+    )

@@ -258,9 +258,10 @@ class TokenEventCompiler:
         prefer_latest: bool = False,
     ) -> int:
         candidates = []
+        internal = owner + getattr(provenance, "owner_offset", 0)
         for start, end in find_all(provenance.rendered_text, [source])[0]:
             if all(
-                candidate == owner for candidate in provenance.char_owners[start:end]
+                candidate == internal for candidate in provenance.char_owners[start:end]
             ):
                 candidates.append(start)
         if prefer_latest and candidates:
@@ -286,8 +287,9 @@ class TokenEventCompiler:
         if boundary_mode not in {"contained", "overlap"}:
             raise ValueError(f"Unsupported token boundary mode: {boundary_mode}")
         selected: list[int] = []
+        internal = owner + getattr(provenance, "owner_offset", 0)
         for token_id, (start, end) in enumerate(provenance.offsets):
-            if provenance.owners[token_id] != owner or start == end:
+            if provenance.owners[token_id] != internal or start == end:
                 continue
             if boundary_mode == "contained":
                 matched = any(
@@ -793,6 +795,51 @@ def _compile_insert_program(raw_messages, provenance, drop_rule, reposition, ins
     return ContextProgram(layout, torch.from_numpy(expiry))
 
 
+def _compile_user_frames(frames, rule, offset, count, events, query_owners):
+    """Apply whole-message lifetimes to native V4.1 turn framing.
+
+    A separator needs its right child and at least one surviving left child.
+    Empty children still participate, even when they have no body tokens.
+    """
+    from .rules import KeepTextDropRule, MessageDropRule, TextDropRule
+
+    never = count + offset
+    expiry = {}
+    if isinstance(rule, MessageDropRule):
+        for trigger in sorted(rule.drop_messages):
+            if trigger < count:
+                for target in rule.drop_messages[trigger]:
+                    expiry.setdefault(target + offset, trigger + offset)
+    elif isinstance(rule, TextDropRule):
+        for i, selection in enumerate(rule.selections):
+            if selection and selection.whole_message:
+                expiry[i + offset] = rule.trigger_message_id + offset
+    elif isinstance(rule, KeepTextDropRule):
+        for i, span in enumerate(rule.keep_spans):
+            if span is None:
+                expiry[i + offset] = never - 1
+
+    def expire(tokens, trigger):
+        if trigger >= never or not tokens:
+            return
+        events.setdefault(trigger, []).extend(
+            TokenEventCompiler._position_ranges_from_ids(list(tokens))
+        )
+        # The last left child may expire before the right child is born.
+        # Compute the separator at that boundary, never the right body.
+        for token in tokens:
+            query_owners[token] = min(query_owners[token], trigger)
+
+    for frame in frames:
+        first, header = frame[0]
+        last_alive = expiry.get(first, never)
+        for owner, separator in frame[1:]:
+            until = expiry.get(owner, never)
+            expire(separator, min(last_alive, until))
+            last_alive = max(last_alive, until)
+        expire(header, last_alive)
+
+
 def compile_chat_program(
     raw_messages: list[dict[str, Any]],
     provenance: TemplateTokenProvenance,
@@ -803,8 +850,8 @@ def compile_chat_program(
 ) -> ContextProgram:
     """Compile one canonical native-template result; never render a prefix again.
 
-    The caller supplies messages in public ID order and provenance with those
-    same IDs. Keep-text callers supply the full history selected by the rule.
+    Messages and rules use public IDs. A V4.1 trace can reserve internal ID
+    zero for the implicit system. Keep-text callers supply the full history.
     This function is called only after the no-feature fast-path decision.
     """
     from .cache_policies import POLICIES, compile_cache_policy
@@ -820,16 +867,27 @@ def compile_chat_program(
         return _compile_insert_program(raw_messages, provenance, drop_rule, reposition, insert)
     compiler = TokenEventCompiler
     message_count = len(raw_messages)
-    epochs = compiler._query_epochs_from_owners(
-        provenance.owners, message_count, allow_reorder=allow_reorder
-    )
-    owner_ranges = compiler._build_owner_position_ranges(provenance.owners)
+    offset = getattr(provenance, "owner_offset", 0)
+    frames = getattr(provenance, "user_frames", ())
+    public_to_internal = {i: i + offset for i in range(message_count)}
+    body = provenance.owners
+    if frames:
+        body = list(body)
+        for frame in frames:
+            for _, tokens in frame:
+                for token in tokens:
+                    body[token] = -1
+    owner_ranges = compiler._build_owner_position_ranges(body)
+    if frames:
+        owner_ranges.pop(-1, None)
     event_ranges = {}
     if drop_rule is not None:
-
         context = DropCompileContext(
             raw_messages=raw_messages,
-            owner_ranges=owner_ranges,
+            owner_ranges=(
+                {i: owner_ranges.get(owner, ()) for i, owner in public_to_internal.items()}
+                if offset else owner_ranges
+            ),
             provenance=provenance,
             normalized_message_count=message_count,
             normalize_content=lambda content: _matchable_content(
@@ -841,10 +899,29 @@ def compile_chat_program(
             position_ranges_from_ids=compiler._position_ranges_from_ids,
         )
         event_ranges = drop_rule.position_events(context)
+        if offset:
+            event_ranges = {trigger + offset: spans for trigger, spans in event_ranges.items()}
+    query_owners = provenance.owners
+    if frames and drop_rule is not None:
+        query_owners = list(query_owners)
+        _compile_user_frames(
+            frames, drop_rule, offset, message_count, event_ranges, query_owners
+        )
+    epochs = compiler._query_epochs_from_owners(
+        query_owners, message_count + offset, allow_reorder=allow_reorder
+    )
     events = compiler._build_position_range_drop_plan(event_ranges, epochs)
+    if frames and reposition:
+        # Empty bodies can still have a rendered boundary. Never give these
+        # framing tokens to the Drop rule as child-owned content.
+        owner_ranges = owner_ranges.copy()
+        for frame in frames:
+            for owner, tokens in frame:
+                if tokens and owner not in owner_ranges:
+                    owner_ranges[owner] = [(tokens[0], tokens[-1] + 1)]
     repos = resolve_reposition_token_boundaries(
-        reposition, owner_ranges, {i: i for i in range(message_count)},
-        query_epochs=epochs if allow_reorder else None,
+        reposition, owner_ranges, public_to_internal,
+        query_epochs=epochs if allow_reorder or frames else None,
     )
     if policy in POLICIES:
         layout, expiry, projection = compile_cache_policy(

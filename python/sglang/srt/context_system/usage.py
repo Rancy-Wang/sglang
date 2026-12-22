@@ -17,6 +17,21 @@ class ContextUsageSnapshot:
     actual_decode_tokens: int
 
 
+@dataclass(frozen=True)
+class DSV41UsageSnapshot(ContextUsageSnapshot):
+    """Flat integer metadata for output_streamer; never billed as extra reads."""
+
+    raw_matched_tokens: int
+    logical_matched_tokens: int
+    matched_unread_tokens: int
+    swa_recovery_miss_tokens: int
+    swa_page_evicted: int
+    swa_row_not_materialized: int
+    salt_prefix_not_publishable: int
+    cow_full_bytes: int = 0
+    cow_swa_bytes: int = 0
+
+
 class ContextUsage:
     """Union cached reads across chunks; count actual computation with repeats.
 
@@ -51,6 +66,7 @@ class ContextUsage:
         self.decode_queries = 0
         self.recomputing = False
         self._cache_counts = None
+        self.dsv41: dict[str, int] | None = None
 
     def begin_recompute(self) -> None:
         """Freeze initial cache provenance; subsequent work still costs tokens."""
@@ -67,6 +83,11 @@ class ContextUsage:
         )
         result.prefill_queries = snapshot.actual_prefill_tokens
         result.decode_queries = snapshot.actual_decode_tokens
+        if isinstance(snapshot, DSV41UsageSnapshot):
+            result.dsv41 = {
+                k: v for k, v in vars(snapshot).items()
+                if k not in ContextUsageSnapshot.__dataclass_fields__
+            }
         result.recomputing = True
         return result
 
@@ -116,6 +137,15 @@ class ContextUsage:
                 int(np.count_nonzero(used & ~self.transformed)),
                 int(np.count_nonzero(used & self.transformed)),
                 int(np.count_nonzero(self.dropped & ~self.read)),
+            )
+        if self.dsv41 is not None:
+            # The initial raw match partitions into unchanged reads, moved
+            # reads, Drop skips and unread survivors (e.g. sparse top-k).
+            self.dsv41["matched_unread_tokens"] = (
+                self.dsv41["raw_matched_tokens"] - sum(self._cache_counts)
+            )
+            return DSV41UsageSnapshot(
+                *self._cache_counts, self.prefill_queries, self.decode_queries, **self.dsv41
             )
         return ContextUsageSnapshot(
             *self._cache_counts,

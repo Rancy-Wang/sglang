@@ -1671,9 +1671,7 @@ class OpenAIServingChat(OpenAIServingBase):
         template_content_format = self.template_manager.jinja_template_content_format
 
         # Try custom encoding first (override in subclass for custom renderers)
-        thinking_requested = (request.chat_template_kwargs or {}).get(
-            "thinking", envs.SGLANG_DEFAULT_THINKING.get()
-        )
+        thinking_requested = self._resolve_effective_thinking(request)
         thinking_mode = (
             ThinkingMode.THINKING if thinking_requested else ThinkingMode.CHAT
         )
@@ -2670,10 +2668,7 @@ class OpenAIServingChat(OpenAIServingBase):
                 # Handle reasoning content
                 reasoning_text = None
                 if self.reasoning_parser and request.separate_reasoning:
-                    force_reasoning = (
-                        self.template_manager.force_reasoning
-                        or self._get_reasoning_from_request(request)
-                    )
+                    force_reasoning = self._force_reasoning_for_request(request)
                     try:
                         parser = ReasoningParser(
                             model_type=self.reasoning_parser,
@@ -3036,10 +3031,7 @@ class OpenAIServingChat(OpenAIServingBase):
     ) -> tuple[str | None, str]:
         """Process reasoning content in streaming response"""
         if index not in reasoning_parser_dict:
-            is_force_reasoning = (
-                self.template_manager.force_reasoning
-                or self._get_reasoning_from_request(request)
-            )
+            is_force_reasoning = self._force_reasoning_for_request(request)
             reasoning_parser_dict[index] = ReasoningParser(
                 self.reasoning_parser,
                 request.stream_reasoning,
@@ -3232,6 +3224,21 @@ class OpenAIServingChat(OpenAIServingBase):
         chat_template_kwargs[toggle_param] = enabled
         request.chat_template_kwargs = chat_template_kwargs
 
+    def _resolve_effective_thinking(self, request: ChatCompletionRequest) -> bool:
+        kwargs = request.chat_template_kwargs or {}
+        if self.chat_encoding_spec != "dsv41":
+            return kwargs.get("thinking", envs.SGLANG_DEFAULT_THINKING.get())
+        # setdefault merges CLI defaults earlier, except for explicit nulls.
+        value = kwargs.get("thinking")
+        if value is None:
+            value = self.default_chat_template_kwargs.get("thinking")
+        return envs.SGLANG_DEFAULT_THINKING.get() if value is None else bool(value)
+
+    def _force_reasoning_for_request(self, request: ChatCompletionRequest) -> bool:
+        if self.chat_encoding_spec == "dsv41":
+            return self._resolve_effective_thinking(request)
+        return self.template_manager.force_reasoning or self._get_reasoning_from_request(request)
+
     def _get_reasoning_from_request(self, request: ChatCompletionRequest) -> bool:
         """Determine whether reasoning mode should be enabled for this request.
 
@@ -3239,6 +3246,9 @@ class OpenAIServingChat(OpenAIServingBase):
         """
         if not self.reasoning_parser:
             return False
+
+        if self.chat_encoding_spec == "dsv41":
+            return self._resolve_effective_thinking(request)
 
         if self.reasoning_parser == "iquest_q1":
             return IQuestQ1ReasoningDetector.thinking_enabled(

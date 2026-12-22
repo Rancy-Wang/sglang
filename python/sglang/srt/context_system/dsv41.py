@@ -20,6 +20,34 @@ def _floor(length):
     return length // PAGE * PAGE
 
 
+def _cow_payload_bytes(pool, archive, new, live, moved, first, end):
+    """Packed destination payload per rank, excluding page slack and scratch.
+
+    Mirror reposition_kv: byte-copy up to the first moved group (including
+    holes), write each moved complete group once, restore only live SWA rows.
+    All indices here are CPU metadata.
+    """
+    full = swa = 0
+    for ratio in (2, 1):
+        owners = pool.sources_by_ratio.get(ratio, ())
+        if not owners:
+            continue
+        groups = moved
+        if ratio == 2:
+            groups = (moved[moved < end // 2 * 2] // 2).unique_consecutive()
+        seam = int(groups[0]) if len(groups) else end // ratio
+        count = seam - first // ratio + len(groups)
+        index_bytes = pool._indexer_pool(ratio).get_bytes_per_token()
+        full += count * sum(
+            pool.get_extra_key_bytes_per_token(owner) + index_bytes for owner in owners
+        )
+    if archive.layers:
+        ids = archive.raw[archive.raw < len(live)]
+        restored = live[ids] & (new[ids] >= max(first, end - WINDOW))
+        swa = int(restored.sum()) * len(archive.layers) * pool.get_swa_key_bytes_per_token()
+    return full, swa
+
+
 def _move(layout, positions, stage):
     lo, hi = layout.transition_offsets[stage - 1 : stage + 1].tolist()
     positions[layout.transition_raw_tokens[lo:hi].long()] = (
@@ -177,6 +205,7 @@ class DSV41Context:
         from sglang.srt.mem_cache.base_prefix_cache import MatchPrefixParams
 
         layout = self.program.layout
+        evicted = unmaterialized = unpublishable = rejected_raw = 0
         positions = layout.birth_positions.clone()
         for stage in range(1, len(self.starts)):
             _move(layout, positions, stage)
@@ -191,6 +220,8 @@ class DSV41Context:
             limit = _floor(max(0, stop - start + compacted - 1))
             if req.context_force_miss:
                 limit = 0
+            elif stage and (not limit or limit < compacted):
+                unpublishable += 1
             if not stage or (limit and limit >= compacted):
                 self._select(req, stage, positions)
             while limit >= compacted and (limit or not stage):
@@ -198,6 +229,8 @@ class DSV41Context:
                 result = tree.match_prefix(MatchPrefixParams(key=key, req=req))
                 length = len(result.device_indices)
                 if stage and (not length or length < self.compacted):
+                    if length:
+                        unpublishable += 1
                     break
                 raw = self.raw_offset + length
                 # Rows outside the reconstructed window were never written in
@@ -206,9 +239,13 @@ class DSV41Context:
                 future = sources[sources < raw]
                 needed = positions[future]
                 if len(needed) and int(needed.min()) < self.compacted - WINDOW:
+                    unmaterialized += 1
+                    rejected_raw = max(rejected_raw, raw)
                     break
                 missing = missing_swa_page(tree, result, needed)
                 if missing is not None:
+                    evicted += 1
+                    rejected_raw = max(rejected_raw, raw)
                     limit = missing
                     continue
                 self.archive = WindowArchive(sources)
@@ -227,6 +264,18 @@ class DSV41Context:
                         torch.ones_like(expiry, dtype=torch.bool),
                         expiry <= self.plan.length,
                     )
+                    # Count rejected probes by reason, but never charge the
+                    # same lost raw prefix twice across retries/stages.
+                    req.context_usage.dsv41 = {
+                        "raw_matched_tokens": raw,
+                        "logical_matched_tokens": length,
+                        "swa_recovery_miss_tokens": max(0, rejected_raw - raw),
+                        "swa_page_evicted": evicted,
+                        "swa_row_not_materialized": unmaterialized,
+                        "salt_prefix_not_publishable": unpublishable,
+                        "cow_full_bytes": 0,
+                        "cow_swa_bytes": 0,
+                    }
                 self.matched_positions = positions[:raw].clone()
                 return result
             if stage:
@@ -313,10 +362,16 @@ class DSV41Context:
             pool, row, self.positions, req.extend_range.start + self.raw_offset, raw
         )
         if self.stage < len(self.repos) and raw == self.starts[self.stage + 1]:
-            # Publish pre-jump pages before changing either the salt or the row.
-            if not req.skip_radix_cache_insert:
+            # Keep every publishable stage for future turns. Below the salt's
+            # minimum, UnifiedRadixCache only clones the private prefix, which
+            # a successful jump immediately replaces. Defer that clone to failure.
+            publish = not req.skip_radix_cache_insert
+            can_publish = self.can_publish(req.extend_range.end)
+            if publish and can_publish:
                 tree.cache_unfinished_req(req, chunked=True)
             if not self._reposition(req, tree, row, raw):
+                if publish and not can_publish:
+                    tree.cache_unfinished_req(req, chunked=True)
                 return False
         if raw in self.plan.boundaries:
             self._visibility(pool, slot, raw)
@@ -389,6 +444,13 @@ class DSV41Context:
             self.archive,
             first,
         )
+        stats = req.context_usage.dsv41
+        if stats is not None:
+            full_bytes, swa_bytes = _cow_payload_bytes(
+                pool, self.archive, new, live, moved, first, end
+            )
+            stats["cow_full_bytes"] += full_bytes
+            stats["cow_swa_bytes"] += swa_bytes
         private = max(first, kv.cache_protected_len)
         if private < old_end:
             tree.free_kv_row(kv, [(private, old_end)])

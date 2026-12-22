@@ -23,6 +23,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _admission_error_type(message: str, err_type: str, status_code: int) -> str:
+    if status_code == 400 and isinstance(message, str) and (
+        "longer than the model's context length" in message
+        or "exceeds the model's maximum context length" in message
+    ):
+        return "context_length_exceeded"
+    return err_type
+
+
 # Base class for specific endpoint handlers
 class OpenAIServingBase(ABC):
     """Abstract base class for OpenAI endpoint handlers"""
@@ -204,7 +213,7 @@ class OpenAIServingBase(ABC):
         error = ErrorResponse(
             object="error",
             message=message,
-            type=err_type,
+            type=_admission_error_type(message, err_type, status_code),
             param=param,
             code=status_code,
         )
@@ -220,7 +229,7 @@ class OpenAIServingBase(ABC):
         error = ErrorResponse(
             object="error",
             message=message,
-            type=err_type,
+            type=_admission_error_type(message, err_type, status_code),
             param=None,
             code=status_code,
         )
