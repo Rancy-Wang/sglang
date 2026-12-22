@@ -18,6 +18,32 @@ CONTEXT_ATTENTION_MODES = (
 )
 
 
+def validate_context_hicache(args):
+    """Only resolved layouts implemented by both directions of the MHA host pool."""
+    if (
+        args.page_size != 1
+        or args.disaggregation_mode != "null"
+        or getattr(args, "hicache_host_memory_mode", "cache") != "cache"
+        or getattr(args, "hicache_storage_backend", None) is not None
+        or getattr(args, "enable_storage", False)
+        or getattr(args, "disable_radix_cache", False)
+    ):
+        raise ValueError(
+            "Context HiCache requires local DRAM-only FULL cache with page_size=1"
+        )
+    policy = getattr(args, "hicache_write_policy", "write_through")
+    if policy not in ("write_back", "write_through", "write_through_selective"):
+        raise ValueError(f"Unsupported Context HiCache write policy: {policy}")
+    backend = getattr(args, "hicache_io_backend", "kernel")
+    layout = getattr(args, "hicache_mem_layout", "page_first")
+    layouts = {
+        "kernel": ("page_first", "layer_first"),
+        "direct": ("page_first_direct", "layer_first"),
+    }
+    if layout not in layouts.get(backend, ()):
+        raise ValueError(f"Unsupported Context HiCache IO/layout: {backend}/{layout}")
+
+
 def validate_context_config(args, model_config, *, has_insert=False, cache_policy=None):
     from sglang.srt.environ import envs
 
@@ -60,6 +86,27 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
         "Qwen3_5ForConditionalGeneration", "Qwen3_5MoeForConditionalGeneration",
         "Qwen3_5ForCausalLM", "Qwen3_5MoeForCausalLM",
     }
+    if getattr(args, "enable_hierarchical_cache", False):
+        text = getattr(model_config.hf_config, "text_config", model_config.hf_config)
+        layers = getattr(text, "layers_block_type", None) or getattr(
+            text, "layer_types", None
+        )
+        if (
+            dsv41
+            or qwen_hybrid
+            or any(kind not in {"full_attention", "attention"} for kind in layers or ())
+            or any(
+                getattr(model_config, flag, False)
+                for flag in (
+                    "is_mamba",
+                    "is_hybrid_ssm",
+                    "is_hybrid_mamba",
+                    "is_linear_attention",
+                )
+            )
+        ):
+            raise ValueError("Context HiCache requires FULL-only attention")
+        validate_context_hicache(args)
     if cache_policy and (has_insert or qwen_hybrid):
         raise ValueError("New cache policies do not support Insert or hybrid Linear attention")
     mode = getattr(args, "context_execution_mode", "occurrence")
@@ -154,7 +201,10 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
     if args.enable_deterministic_inference:
         raise ValueError("Context batch-invariant attention is not yet supported")
     for name in (
-        "enable_hierarchical_cache",
+        "enable_kv_cache_events",
+        "kv_events_config",
+        "kv_events",
+        "enable_external_cache_linker",
         "enable_unified_cache_external_linker",
         "enable_hisparse",
         "enable_lmcache",

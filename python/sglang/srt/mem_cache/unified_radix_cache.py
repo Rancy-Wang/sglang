@@ -141,6 +141,10 @@ COMPONENT_REGISTRY: dict[ComponentType, type[TreeComponent]] = {
 logger = logging.getLogger(__name__)
 
 
+# Distinct from a permanent miss, which must replan from the device prefix.
+_DEFER_CONTEXT_LOAD = object()
+
+
 class _OngoingWriteThrough(NamedTuple):
     """Tracks an in-flight D→H write-through operation."""
 
@@ -982,7 +986,17 @@ class UnifiedRadixCache(BasePrefixCache):
             return receipt
         if not isinstance(self.tree_core, UnifiedTreeCore):
             raise ValueError("Context Drop leases require the Python tree core")
-        return self.tree_core.configure_context_drop_lock(node_id, receipt, required_raw)
+        if not self.tree_core.enable_hicache:
+            return self.tree_core.configure_context_drop_lock(
+                node_id, receipt, required_raw
+            )
+        actions = []
+        try:
+            return self.tree_core.configure_context_drop_lock(
+                node_id, receipt, required_raw, actions=actions
+            )
+        finally:
+            self._apply_cache_actions(actions)
 
     def configure_context_prefill_drop_lock(self, req, receipt):
         """Do not pin already cached, proven-unread Drop pages at admission.
@@ -1930,6 +1944,35 @@ class UnifiedRadixCache(BasePrefixCache):
 
     # ---- HiCache: Backup / LoadBack ----
 
+    def backup_context_node(self, node_id: NodeId) -> bool:
+        """Back a cold Drop edge before its slots can be returned to the pool."""
+        # The synchronous write-back path also works for an unbacked selective
+        # edge. Hold the source through ACK, including both sides of any split.
+        lease = self.inc_lock_ref(node_id).to_dec_params()
+        cc = self.cache_controller
+        try:
+            # A prior overlapped forward may still be writing the source KV.
+            if cc.load_fence_stream is not None:
+                cc.l2_transfer_engine.device_to_host_stream.wait_stream(
+                    cc.load_fence_stream
+                )
+            return self.backup_node_for_write_back(node_id)
+        except Exception:
+            # This synchronous write drains prior batches before it queues its
+            # own operation. A failed submission has been drained by L2.
+            pending = self.ongoing_write_through.pop(node_id, None)
+            if pending is not None:
+                for queue in (cc.write_queue, cc.ack_write_queue):
+                    queue[:] = [op for op in queue if op.node_ids != [node_id]]
+                released = self.tree_core.abort_context_backup(
+                    pending.publish_node_ids, node_id
+                )
+                if released:
+                    self.components[BASE_COMPONENT_TYPE].free_host_values(released)
+            raise
+        finally:
+            self.dec_lock_ref(node_id, lease)
+
     def backup_node_for_write_back(self, node_id: NodeId) -> bool:
         """Synchronously back up one node (Full KV plus any unbacked component
         state) and drain the ack -- the deferred-demote shape the eviction
@@ -2079,6 +2122,44 @@ class UnifiedRadixCache(BasePrefixCache):
             # suffix; the prefix fragment must be persisted as well.
             for node_id in publish_node_ids:
                 self.write_backup_storage(node_id)
+
+    def _load_context(self, params):
+        """One ACK-fenced transfer for the cold tail and noncontiguous live holes."""
+        req = params.req
+        anchor = params.best_match_node
+        core = self.tree_core
+        if not core.has_node(anchor):
+            # A host-only leaf can disappear between matching and admission.
+            return None
+        lock = self.inc_lock_ref(anchor)
+        try:
+            xfer, extra = core.build_load_back_spec(anchor, req=req)
+            assert not extra
+            count = len(xfer.host_indices)
+            if count == 0 or count != params.host_hit_length:
+                return None
+            # Check actual coverage before deferring. Neither a stale copy nor
+            # an oversized path can be fixed by waiting for other requests.
+            needed = count + lock.delta
+            if needed > self.token_to_kv_pool_allocator.size_full:
+                return None
+            if params.mem_quota is not None and needed > params.mem_quota:
+                if getattr(params, "defer_on_quota", False):
+                    return _DEFER_CONTEXT_LOAD
+                return None
+            with core.pin_context_load(anchor, xfer) as generation:
+                available = self._component_available_size(ComponentType.FULL)
+                if available < count:
+                    self.evict_for_alloc(EvictParams(num_tokens=count - available))
+                indices = self.cache_controller.load_context(xfer.host_indices, anchor)
+                if indices is None:
+                    return None
+                if not core.commit_context_load(anchor, xfer, generation, indices):
+                    self.token_to_kv_pool_allocator.free(indices)
+                    raise RuntimeError("Stale Context HiCache load generation")
+                return core.collect_full_device_indices(anchor, core.root_node.id)
+        finally:
+            self.dec_lock_ref(anchor, lock.to_dec_params())
 
     def load_back(
         self,
@@ -3757,8 +3838,23 @@ class UnifiedRadixCache(BasePrefixCache):
         params: InitLoadBackParams,
     ) -> Optional[tuple[torch.Tensor, NodeId]]:
         """Prepare KV cache loading from host to device.
-        Returns (device_indices, last_node), or None when buffer-mode
-        admission must retry without committing a load."""
+        Returns (device_indices, last_node), or None when buffer-mode or
+        Context admission must retry without committing a load."""
+        if isinstance(getattr(params.req, "context_host_demand", None), torch.Tensor):
+            req = params.req
+            old_len = len(req.prefix_indices)
+            row = self._load_context(params)
+            if row is _DEFER_CONTEXT_LOAD:
+                return None
+            req.finish_context_load_back(row)
+            # Keep init_load_back's native append contract for the cold tail.
+            # Interior repairs replace -1 indices in the refreshed row.
+            tail = (
+                row[old_len:]
+                if row is not None
+                else self.tree_core.empty_match_result.device_indices
+            )
+            return tail, req.last_node
         if self.buffer_pipeline is not None:
             return self.buffer_pipeline.init_load_back(params)
         best_match_node_id = params.best_match_node

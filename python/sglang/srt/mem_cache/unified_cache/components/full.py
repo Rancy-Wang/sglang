@@ -146,6 +146,11 @@ class FullComponent(TreeComponent):
         new_parent.component_data[ct].lock_ref = child.component_data[ct].lock_ref
         new_parent.component_data[ct].session_ref = child.component_data[ct].session_ref
         child_cd = child.component_data[ct]
+        if child.context_load_generation is not None:
+            # Only the transfer pin covers both spans. Native endpoint locks
+            # remain on the original ID and are released by their own receipt.
+            new_parent.context_load_generation = child.context_load_generation
+            new_parent.component_data[ct].host_lock_ref += 1
         assert new_parent.component_data[ct].session_ids is None
         split_len = len(new_parent.key)
         if child_cd.value is not None:
@@ -221,6 +226,8 @@ class FullComponent(TreeComponent):
             kind, node = selected
             if kind == 0 and not node.context_path_ref:
                 return node.id
+            if self.tree_core.enable_hicache and not node.backuped:
+                self.cache.backup_context_node(node.id)
             self.tree_core.evict_context_pages(node, tracker, device_frees, host_frees)
             return None
         lv = self._evict_device_last_node
@@ -253,16 +260,21 @@ class FullComponent(TreeComponent):
         device_frees: dict[ComponentType, list[torch.Tensor]],
         host_frees: dict[ComponentType, list[torch.Tensor]],
     ) -> None:
-        """Evict host leaves to free KV host pool space."""
+        """Evict ordinary host leaves and unpinned internal Drop copies by LRU."""
         self._ensure_eviction_strategy()
+        holes = self.tree_core.evictable_host_holes
         heap = [
             (self.session_ref_eviction_strategy(n), n)
-            for n in self.tree_core.evictable_host_leaves
+            for group in (self.tree_core.evictable_host_leaves, holes)
+            for n in group
         ]
         heapq.heapify(heap)
         ct = self.component_type
         while tracker[ct] < num_tokens and heap:
             _, x = heapq.heappop(heap)
+            if x in holes:
+                self.tree_core._evict_host_hole(x, tracker, device_frees, host_frees)
+                continue
             if x not in self.tree_core.evictable_host_leaves:
                 continue
             self.tree_core._evict_host_leaf(x, tracker, device_frees, host_frees)
@@ -385,6 +397,7 @@ class FullComponent(TreeComponent):
         prefetch_tokens: int = 0,
         staging_tokens: int = 0,
         last_hash: Optional[str] = None,
+        context_demand: torch.Tensor | None = None,
     ) -> Optional[list[PoolTransfer]]:
         ct = self.component_type
 
@@ -395,6 +408,8 @@ class FullComponent(TreeComponent):
             return None
 
         if phase == CacheTransferPhase.LOAD_BACK:
+            if context_demand is not None:
+                return [self._context_load_transfer(node, context_demand)]
             # `node` is best_match_node. FULL device evict only from leaves,
             # so once we hit a device-on node, everything above is also device-on
             backed_up: list[torch.Tensor] = []
@@ -422,6 +437,61 @@ class FullComponent(TreeComponent):
             ]
 
         return None
+
+    def _context_load_transfer(self, anchor, demand):
+        """Select exact raw spans, splitting partially demanded holes only."""
+        import numpy as np
+
+        mask = demand.numpy()
+        cuts = np.flatnonzero(mask[1:] != mask[:-1]) + 1
+        stop = len(cuts)
+        end = len(mask)
+        cur = anchor
+        nodes = []
+        while cur is not self.tree_core.root_node:
+            start = end - len(cur.key)
+            assert start >= 0
+            left = stop
+            while left and cuts[left - 1] > start:
+                left -= 1
+            if cur.context_hole or cur.evicted:
+                # Walk right to left. A split keeps the original node as
+                # the suffix and returns its new parent (the prefix).
+                for pos in reversed(cuts[left:stop]):
+                    if pos == end:
+                        continue
+                    prefix, action = self.tree_core._split_node(
+                        cur.key, cur, int(pos) - start
+                    )
+                    assert action is None
+                    if mask[pos]:
+                        nodes.append(cur)
+                    cur = prefix
+                if mask[start]:
+                    nodes.append(cur)
+            end, stop, cur = start, left, cur.parent
+        assert end == 0
+        if (
+            not nodes
+            or any(
+                not n.backuped or n.context_load_generation is not None for n in nodes
+            )
+            or sum(len(n.key) for n in nodes) != int(mask.sum())
+        ):
+            # The host copy may have been reclaimed since the admission probe.
+            return PoolTransfer(
+                name=PoolName.KV,
+                host_indices=torch.empty(0, dtype=torch.int64),
+                nodes_to_load=[],
+            )
+        nodes.reverse()
+        return PoolTransfer(
+            name=PoolName.KV,
+            host_indices=torch.cat(
+                [n.component_data[self.component_type].host_value for n in nodes]
+            ),
+            nodes_to_load=[n.id for n in nodes],
+        )
 
     def commit_hicache_transfer(
         self,
@@ -451,7 +521,13 @@ class FullComponent(TreeComponent):
                 n = self.tree_core.node_by_id(nid)
                 cd = n.component_data[ct]
                 n_len = len(cd.host_value)
-                cd.value = device_indices[offset : offset + n_len].clone()
+                slots = device_indices[offset : offset + n_len]
+                if n.context_load_generation is not None:
+                    # The dedicated Context transfer owns this index array.
+                    cd.value = slots
+                    n.context_hole = False
+                else:
+                    cd.value = slots.clone()
                 offset += n_len
                 # Full uses leaf sets, not LRU. A value materialized under
                 # lock is protected; the last release moves it to evictable.
@@ -460,6 +536,8 @@ class FullComponent(TreeComponent):
                 else:
                     self.tree_core.component_evictable_size_[ct] += n_len
                 self.tree_core._update_evictable_leaf_sets(n)
+                if n.context_load_generation is not None:
+                    self.tree_core._update_evictable_leaf_sets(n.parent)
 
             self.tree_core._update_evictable_leaf_sets(node)
 

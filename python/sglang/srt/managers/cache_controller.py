@@ -949,6 +949,42 @@ class HiCacheController:
     ) -> list[L2Transfer]:
         return self._l2_transfers(host_indices, device_indices, pool_transfers)
 
+    def load_context(self, host_indices: torch.Tensor, node_id: int):
+        """Complete one sparse FULL transfer before exposing any device slots.
+
+        Use the normal allocation and L2 mapping, but consume only our own
+        operation. Do not advance the per-layer event ring or flush unrelated
+        ordinary requests waiting for ready_to_load_host_cache().
+        """
+        indices = self.load(host_indices=host_indices, node_id=node_id)
+        if indices is None:
+            return None
+        operation = self.load_queue.pop()
+        assert operation.node_ids == [node_id]
+        try:
+            host, device, pools = self._move_op_indices(operation)
+            if self.load_fence_stream is not None:
+                self.l2_transfer_engine.host_to_device_stream.wait_stream(
+                    self.load_fence_stream
+                )
+            completion = self.l2_transfer_engine.submit_host_to_device(
+                self._l2_load_transfers(host, device, pools),
+                transfer_layer_id_max=self.transfer_layer_id_max,
+            )
+            completion.finish_event.synchronize()
+            # TokenToKVPoolAllocator returns a view of its free list. Keep
+            # only one compact index vector across all restored fragments.
+            return indices.clone()
+        except Exception:
+            # The L2 engine drains a failed submission before propagating it.
+            allocator = getattr(
+                self.mem_pool_device_allocator,
+                "full_attn_allocator",
+                self.mem_pool_device_allocator,
+            )
+            allocator.free(indices)
+            raise
+
     def start_loading(self) -> int:
         if len(self.load_queue) == 0:
             return -1

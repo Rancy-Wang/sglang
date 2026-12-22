@@ -609,6 +609,12 @@ class AddReqResult(Enum):
     OTHER = auto()  # Other reasons to stop adding requests
 
 
+@dataclass
+class _ContextLoadBackParams(InitLoadBackParams):
+    # Only a busy scheduler has a future release of reserved HBM to wait for.
+    defer_on_quota: bool = False
+
+
 @dataclass(frozen=True, slots=True)
 class _PrefillAdmission:
     prefix_len: int
@@ -1008,7 +1014,7 @@ class PrefillAdder:
         if self.page_size != 1 or self.dllm_config is not None:
             raise ValueError("Context admission requires page_size=1 autoregression")
         if req.host_hit_length or req.swa_host_hit_length:
-            raise ValueError("Context admission cannot borrow offloaded KV")
+            raise ValueError("Context admission requires completed host transfers")
         if self.is_hybrid_swa:
             raise ValueError("Context occurrence ownership does not use SWA rings")
         length = admission.extend_len
@@ -1723,6 +1729,37 @@ class PrefillAdder:
             and getattr(req, "context_program", None) is None
         ):
             return self.add_one_req_ignore_eos(req)
+
+        if getattr(req, "context_host_demand", None) is not None:
+            if self.rem_chunk_tokens is not None and self.rem_chunk_tokens <= 0:
+                return AddReqResult.NO_TOKEN
+            # The physical prefix, sparse recovery plan and loan receipt must
+            # all refer to the same row. Complete H2D before taking that lease.
+            busy = bool(self.can_run_list) or (
+                self.running_batch is not None and not self.running_batch.is_empty()
+            )
+            loaded = self.tree_cache.init_load_back(
+                _ContextLoadBackParams(
+                    best_match_node=req.best_match_node,
+                    host_hit_length=req.host_hit_length,
+                    mem_quota=self.rem_total_tokens,
+                    req=req,
+                    defer_on_quota=busy,
+                )
+            )
+            if loaded is None:
+                return AddReqResult.NO_TOKEN
+            if not req.host_loaded_length:
+                from sglang.srt.context_system.request_storage import (
+                    prefill_capacity_error,
+                )
+
+                error = prefill_capacity_error(
+                    req, self.token_to_kv_pool_allocator.size_full
+                )
+                if error:
+                    req.context_admission_error = error
+                    return AddReqResult.NO_TOKEN
 
         # Reserve page_size for page-alignment overhead: the paged allocator may
         # consume one extra page per request (see alloc_extend), which

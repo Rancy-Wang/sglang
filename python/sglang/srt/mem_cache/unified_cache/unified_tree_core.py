@@ -21,6 +21,7 @@ import sys
 from array import array
 from bisect import bisect_right
 from collections import defaultdict
+from contextlib import contextmanager
 from enum import Enum, auto
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any, Callable, NamedTuple, Optional, Sequence
@@ -155,6 +156,9 @@ class UnifiedTreeNode:
         # Anchor NodeId of an in-flight H->D load-back reading this node's
         # host slots; such host copies must not be reclaimed until the ack.
         self.load_back_pending_id: Optional[int] = None
+        # A synchronous Context reload can span disjoint edges. Its pin follows
+        # both split fragments, unlike the ordinary endpoint-only host lease.
+        self.context_load_generation: object | None = None
         # Logical-page KV sharding: rotation base of the chain this node's Full
         # KV pages belong to — the owner rank of position-page P along the chain
         # is (rotation_base + P) % shard_size. A host-side mirror of the
@@ -542,6 +546,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
 
         self.evictable_device_leaves: set[UnifiedTreeNode] = set()
         self.evictable_host_leaves: set[UnifiedTreeNode] = set()
+        self.evictable_host_holes: set[UnifiedTreeNode] = set()
         self.host_lru_lists = {
             ct: UnifiedLRUList(
                 ct,
@@ -568,6 +573,9 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             best_match_node=self.root_node.id,
             cache_actions=[],
         )
+
+    def has_node(self, node_id: NodeId) -> bool:
+        return node_id in self._node_arena
 
     def node_by_id(self, node_id: NodeId) -> UnifiedTreeNode:
         """Resolve a NodeId back to its tree node.
@@ -694,10 +702,26 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
     def _unregister_node(self, node: UnifiedTreeNode) -> None:
         """Drop a tree node from the arena."""
         self._node_arena.pop(node.id, None)
+        self.evictable_host_holes.discard(node)
         if self.context_eviction_candidates is not None:
             self.context_eviction_candidates.update(node, None)
 
-    def configure_context_drop_lock(self, node_id, receipt, required_raw):
+    def _validate_context_hicache(self):
+        if (
+            self.page_size != 1
+            or self.component_types != (ComponentType.FULL,)
+            or self.is_host_memory_buffer_only
+            or self.enable_session_radix_cache
+            or self.enable_storage
+            or self.enable_external_cache_linker
+            or self.is_eagle
+            or self.kv_events.enabled
+        ):
+            raise ValueError(
+                "Context HiCache requires local DRAM-only FULL cache with page_size=1"
+            )
+
+    def configure_context_drop_lock(self, node_id, receipt, required_raw, *, actions=None):
         """Replace proven-unread KV refs with path refs on an acquired lease.
 
         Call before dispatch, or only after all previous readers of this lease
@@ -712,16 +736,17 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             proven_skip_ranges,
         )
 
+        if self.enable_hicache:
+            self._validate_context_hicache()
         if (
             self.page_size != 1
-            or self.enable_hicache
             or self.enable_session_radix_cache
             or self.is_eagle
             or self.enable_storage
             or self.enable_external_cache_linker
         ):
             raise ValueError(
-                "Context Drop leases require page_size=1 device-only Python Radix"
+                "Context Drop leases require page_size=1 local Python Radix"
             )
         if set(self.component_types) - {
             ComponentType.FULL, ComponentType.MAMBA
@@ -796,7 +821,10 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 split_len = boundaries[i] - start
                 if split_len < len(node.key):
                     _, action = self._split_node(node.key, node, split_len)
-                    assert action is None
+                    if action is not None:
+                        # The pending write owns one ACK covering both fragments.
+                        assert actions is not None
+                        actions.append(action)
                     start = boundaries[i]
             right = left
 
@@ -843,7 +871,9 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             node is not self.root_node
             and node.context_drop_eligible
             and node.full_page_count
-            and not node.backuped
+            and (self.enable_hicache or not node.backuped)
+            and node.write_through_pending_id is None
+            and node.load_back_pending_id is None
             and not any(
                 node.component_data[ct].lock_ref or node.component_data[ct].host_lock_ref
                 for ct in (ComponentType.FULL, ComponentType.SWA)
@@ -865,7 +895,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 and not context.has_insert
             ):
                 kind = 2
-        elif node in self.evictable_device_leaves:
+        elif node in self.evictable_device_leaves and not node.context_path_ref:
             kind = 0
         full = self.components_by_type[BASE_COMPONENT_TYPE]
         full._ensure_eviction_strategy()
@@ -878,7 +908,9 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
     def evict_context_pages(self, node, tracker, device_frees, host_frees):
         """Evict unread attention KV, preserving independent recurrent states."""
         assert node.context_drop_eligible and node.full_page_count
-        assert not node.backuped and not any(
+        assert node.write_through_pending_id is None
+        assert node.load_back_pending_id is None
+        assert not any(
             node.component_data[ct].lock_ref or node.component_data[ct].host_lock_ref
             for ct in (ComponentType.FULL, ComponentType.SWA)
             if ct in self.component_types
@@ -896,6 +928,8 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             )
         node.context_hole = True
         node.component_data[BASE_COMPONENT_TYPE].value = torch.full_like(value, -1)
+        if node.backuped:
+            self._update_duplicate_tracking(node)
         self._update_evictable_leaf_sets(node)
         # Drop candidates can also be leaves. Do not strand an unleased hole
         # that would prevent its parent from becoming an evictable leaf.
@@ -905,6 +939,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         while (
             node is not self.root_node
             and node.context_hole
+            and not node.backuped
             and not node.children
             and not node.context_path_ref
             and not any(cd.lock_ref or cd.host_lock_ref for cd in node.component_data)
@@ -1081,11 +1116,12 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             raise ValueError("Context requires --disable-hybrid-swa-memory")
         if self.page_size not in (1, 256):
             raise ValueError("Context Radix requires page_size=1 or 256")
+        if self.enable_hicache:
+            self._validate_context_hicache()
         # Storage hash/export and non-attention component state do not yet carry
         # Context records. Reject before a split, lock, allocation, or insertion.
         if (
-            self.enable_hicache
-            or self.enable_storage
+            self.enable_storage
             or self.enable_external_cache_linker
             or self.kv_events.enabled
             or self.is_eagle
@@ -1146,8 +1182,16 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         if swa is not None:
             raise ValueError("Context requires --disable-hybrid-swa-memory")
 
-        def advance(node, length, suffix):
-            if node.evicted:
+        def advance(node, length, suffix, *, exact_match=False):
+            # Retry has no host ownership proof, even for a compatible version.
+            if node.evicted and not (
+                exact_match
+                and self.enable_hicache
+                and node.backuped
+                and not params.context_cache_publication
+            ):
+                return None
+            if not exact_match and node.context_hole and node.backuped:
                 return None
             if mamba is not None and not params.context_cache_publication:
                 # Preserve native hybrid prefix admission: a partial edge has no
@@ -1170,7 +1214,9 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             length = child.key.match_at(key, cursor, self.page_size)
             if not length:
                 break
-            validity = advance(child, length, suffix)
+            # Exact matching may follow backed tails. Publication only rebinds
+            # slots on the device path (including its explicit -1 sentinels).
+            validity = advance(child, length, suffix, exact_match=True)
             if validity is None:
                 break
             valid, suffix = validity
@@ -1219,11 +1265,14 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         values = []
         residency = np.empty(selected.matched_length, dtype=np.bool_)
         positions = np.arange(selected.matched_length, dtype=np.int32)
+        device_anchor = self.root_node
         for node, cursor in path:
-            values.append(node.component_data[BASE_COMPONENT_TYPE].value)
+            if not node.evicted:
+                values.append(node.component_data[BASE_COMPONENT_TYPE].value)
+                device_anchor = node
             source = node.key
             end = cursor + len(source)
-            residency[cursor:end] = not node.context_hole
+            residency[cursor:end] = not (node.context_hole or node.evicted)
             if selected is not exact and exact_source_length == cursor:
                 exact_source_length += source.match_at(key, cursor, self.page_size)
             if source.context is not None:
@@ -1234,7 +1283,13 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                     offset=source.context_start * 4,
                 )
         result = self._match_post_processor(
-            params, values, winner, winner, len(values), selected.matched_length, action
+            params,
+            values,
+            winner,
+            device_anchor,
+            len(values),
+            selected.matched_length,
+            action,
         )
         return result._replace(
             context_source_positions=torch.from_numpy(positions),
@@ -1461,7 +1516,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         self, node: UnifiedTreeNode, chunked: bool = False
     ) -> bool:
         """Increment hit count; check whether a write backup should be fired."""
-        if node.evicted or chunked:
+        if node.evicted or node.context_hole or chunked:
             return False
         if self.is_write_back:
             return False
@@ -1707,7 +1762,12 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         if not incoming_present:
             # No allocation exists for this input span. Keep any resident tree
             # pages, or retain an existing hole; never send -1 to native frees.
-            pass
+            if node.evicted:
+                # A sparse publication may continue below a host-only tail.
+                # Keep a structural device path to its new descendants.
+                self._materialize_context_hole(
+                    node, state.value.new_full((prefix_len,), -1)
+                )
         elif node.evicted or node.context_hole:
             self._unevict_node_on_insert(
                 node,
@@ -2079,6 +2139,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         else:
             self.evictable_device_leaves.discard(node)
 
+        if self.enable_hicache and (node.context_hole or self.evictable_host_holes):
+            if self._is_evictable_host_hole(node):
+                self.evictable_host_holes.add(node)
+            else:
+                self.evictable_host_holes.discard(node)
         if self._is_host_leaf(node):
             self.evictable_host_leaves.add(node)
         else:
@@ -2099,6 +2164,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         cd = node.component_data[BASE_COMPONENT_TYPE]
         return (
             node is not self.root_node
+            and not node.context_hole
             and cd.value is not None
             and cd.host_value is not None
             and node.write_through_pending_id is None
@@ -2272,8 +2338,26 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         assert self._is_device_leaf(node), f"node {node.id} is not a D-leaf"
         self._begin_tracking_unbacked_tokens()
         try:
+            if self.enable_hicache and node.context_hole:
+                # Zero-page structural edge above a completely cold subtree.
+                # Retire it so positive-size ancestors remain reclaimable.
+                if node.backuped:
+                    node.context_hole = False
+                    node.component_data[BASE_COMPONENT_TYPE].value = None
+                    self._update_evictable_leaf_sets(node)
+                    self._update_evictable_leaf_sets(node.parent)
+                else:
+                    dropped = self.drop_subtree_no_host(node.id)
+                    result.device_frees.update(dropped.device_frees)
+                    result.host_frees.update(dropped.host_frees)
+                    result.tracker.update(dropped.tracker)
+                return result
             if not node.backuped:
-                if is_write_back:
+                if is_write_back or (
+                    self.enable_hicache
+                    and self.context_eviction_candidates is not None
+                    and node.children
+                ):
                     result.backup_kv = self._build_backup_kv_action(
                         node, write_back=True
                     )
@@ -2457,7 +2541,12 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         """Full on both tiers, no in-flight DMA, no Full host lock; checked
         live because tracking may be stale."""
         cd = node.component_data[BASE_COMPONENT_TYPE]
-        if node is self.root_node or cd.value is None or cd.host_value is None:
+        if (
+            node is self.root_node
+            or node.context_hole
+            or cd.value is None
+            or cd.host_value is None
+        ):
             return False
         if (
             node.write_through_pending_id is not None
@@ -2489,6 +2578,30 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             self.write_back_duplicate_reclaim_digest * 1000003 + node.id + 1
         ) & _RECLAIM_DIGEST_MASK
 
+    @staticmethod
+    def _is_evictable_host_hole(node):
+        # Path refs protect topology only. A DMA pin protects the actual bytes.
+        return (
+            node.context_hole
+            and node.backuped
+            and not node.component_data[BASE_COMPONENT_TYPE].host_lock_ref
+            and node.write_through_pending_id is None
+            and node.load_back_pending_id is None
+        )
+
+    def _evict_host_hole(self, node, tracker, device_frees, host_frees):
+        assert self._is_evictable_host_hole(node)
+        self._evict_component_and_detach_lru(
+            node,
+            self.components_by_type[BASE_COMPONENT_TYPE],
+            device_frees,
+            host_frees,
+            target=EvictLayer.HOST,
+            tracker=tracker,
+        )
+        self._update_evictable_leaf_sets(node)
+        self._prune_context_holes(node)
+
     def _evict_host_leaf(
         self,
         node: UnifiedTreeNode,
@@ -2515,6 +2628,9 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         self.evictable_host_leaves.discard(node)
         self._remove_leaf_from_parent(node)
         self._iteratively_delete_tombstone_leaf(node, tracker, device_frees, host_frees)
+        if node.parent.context_hole:
+            self._update_evictable_leaf_sets(node.parent)
+            self._prune_context_holes(node.parent)
 
     def demote(self, node_id: NodeId) -> DemoteResult:
         """Release a node's device KV once its host copy exists; the node stays in the
@@ -2787,6 +2903,12 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             # Otherwise the Full ledger advertises ancestors as evictable but
             # the allocator can never reclaim them. Live path/state leases
             # still protect the checkpoint; Drop-first eviction never deletes it.
+            if self.enable_hicache:
+                return (
+                    not node.context_path_ref
+                    and not node.component_data[ct].host_lock_ref
+                    and all(child.evicted for child in node.children.values())
+                )
             return not node.children and not node.context_path_ref
         if any(
             child.component_data[ct].value is not None
@@ -2905,7 +3027,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         """Gather missing Full and component transfers for Host backup."""
         device_value = node.component_data[BASE_COMPONENT_TYPE].value
         assert device_value is not None
-        if node.backuped:
+        if node.backuped or node.context_hole:
             device_value = device_value[:0]
 
         comp_xfers: dict[ComponentType, list] = {}
@@ -2970,6 +3092,97 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             last_hash=last_hash,
         )
 
+    def _materialize_context_hole(self, node, sentinels):
+        """Restore only a structural edge, retaining the exact DRAM copy."""
+        assert self.enable_hicache and node.evicted and node.backuped
+        node.context_drop_eligible = node.context_hole = True
+        node.component_data[BASE_COMPONENT_TYPE].value = sentinels
+        self._update_evictable_leaf_sets(node)
+        self._update_evictable_leaf_sets(node.parent)
+
+    def context_host_mask(self, anchor_id, matched):
+        """CPU availability only. No physical host index escapes the lease."""
+        self._validate_context_hicache()
+        node = self.node_by_id(anchor_id)
+        available = None
+        end = matched
+        while node is not self.root_node:
+            start = end - len(node.key)
+            if (node.evicted or node.context_hole) and node.backuped:
+                if available is None:
+                    available = torch.zeros(matched, dtype=torch.bool)
+                available[start:end] = True
+            node, end = node.parent, start
+        assert end == 0
+        return available
+
+    def _context_load_fragments(self, anchor_id, generation):
+        node = self.node_by_id(anchor_id)
+        while node is not self.root_node:
+            if node.context_load_generation is generation:
+                yield node
+            node = node.parent
+
+    @contextmanager
+    def pin_context_load(self, anchor_id, transfer):
+        """Pin each source before allocator pressure can trigger a host reclaim."""
+        generation = object()
+        anchor = self.node_by_id(anchor_id)
+        pin_anchor = False
+        try:
+            for nid in transfer.nodes_to_load:
+                node = self.node_by_id(nid)
+                assert node.context_load_generation is None and node.backuped
+                node.context_load_generation = generation
+                node.component_data[BASE_COMPONENT_TYPE].host_lock_ref += 1
+                self._update_evictable_leaf_sets(node)
+            # A split can leave a dead suffix at the anchor. Preserve its
+            # backing for the commit walk without including it in the DMA.
+            if anchor.backuped and anchor.context_load_generation is None:
+                anchor.component_data[BASE_COMPONENT_TYPE].host_lock_ref += 1
+                pin_anchor = True
+                self._update_evictable_leaf_sets(anchor)
+            yield generation
+        finally:
+            for node in self._context_load_fragments(anchor_id, generation):
+                node.context_load_generation = None
+                node.component_data[BASE_COMPONENT_TYPE].host_lock_ref -= 1
+                self._update_evictable_leaf_sets(node)
+            if pin_anchor:
+                anchor.component_data[BASE_COMPONENT_TYPE].host_lock_ref -= 1
+                self._update_evictable_leaf_sets(anchor)
+
+    def commit_context_load(self, anchor_id, transfer, generation, indices):
+        # Resolve split fragments by generation, never by a stale list of IDs.
+        nodes = list(self._context_load_fragments(anchor_id, generation))
+        if (
+            not nodes
+            or any(not n.backuped or not (n.evicted or n.context_hole) for n in nodes)
+            or sum(len(n.key) for n in nodes) != len(indices)
+        ):
+            return False
+
+        # Rebuild the structural path even where a proven-dead tail fragment
+        # was deliberately left in DRAM. No -1 enters the DMA or allocator.
+        cur = self.node_by_id(anchor_id)
+        skipped = []
+        while cur is not self.root_node and cur.evicted:
+            if cur.context_load_generation is not generation:
+                if not cur.backuped or cur.context_load_generation is not None:
+                    return False
+                skipped.append(cur)
+            cur = cur.parent
+        if skipped:
+            sentinels = indices.new_full((sum(len(n.key) for n in skipped),), -1)
+            for n in reversed(skipped):
+                self._materialize_context_hole(n, sentinels[: len(n.key)])
+                sentinels = sentinels[len(n.key) :]
+        transfer.nodes_to_load = [n.id for n in reversed(nodes)]
+        actions = self.commit_load_back(anchor_id, indices, transfer, {})
+        assert not actions
+        self.finish_load_back(anchor_id)
+        return True
+
     def build_load_back_spec(
         self, node_id: NodeId, req: Optional[Req] = None
     ) -> tuple[PoolTransfer, dict[ComponentType, list[PoolTransfer]]]:
@@ -2977,9 +3190,15 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         # Component hooks take primitives, not Req: extract its fields here.
         mamba_pool_idx = req.kv.mamba_pool_idx if req is not None else None
         node = self.node_by_id(node_id)
-        kv_xfer = self.components_by_type[BASE_COMPONENT_TYPE].build_hicache_transfers(
-            node, CacheTransferPhase.LOAD_BACK
-        )[0]
+        demand = getattr(req, "context_host_demand", None)
+        full = self.components_by_type[BASE_COMPONENT_TYPE]
+        if isinstance(demand, torch.Tensor):
+            self._validate_context_hicache()
+            kv_xfer = full.build_hicache_transfers(
+                node, CacheTransferPhase.LOAD_BACK, context_demand=demand
+            )[0]
+        else:
+            kv_xfer = full.build_hicache_transfers(node, CacheTransferPhase.LOAD_BACK)[0]
         comp_xfers: dict[ComponentType, list[PoolTransfer]] = {}
         for comp in self.components:
             if comp.component_type == BASE_COMPONENT_TYPE:
@@ -3046,7 +3265,8 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                     or ancestor.write_through_pending_id is None
                 )
             ):
-                chain.append(ancestor)
+                if not ancestor.context_hole:
+                    chain.append(ancestor)
                 ancestor = ancestor.parent
             # write_through: Ancestors first to preserve backup invariant
             chain.reverse()
@@ -3157,6 +3377,8 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                     continue
                 node.load_back_pending_id = None
             self._update_duplicate_tracking(node)
+            if node.context_drop_eligible:
+                self._update_context_candidate(node)
             node = node.parent
 
     def mark_write_through_pending(
@@ -3245,6 +3467,22 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         for node in nodes:
             node.write_through_pending_id = None
             node.external_cache_stored |= success
+
+    def abort_context_backup(self, node_ids, ack_id):
+        """Roll back the unpublished FULL fragments of one failed cold write."""
+        released = []
+        for nid in node_ids:
+            node = self.node_by_id(nid)
+            if node.write_through_pending_id != ack_id:
+                continue
+            cd = node.component_data[BASE_COMPONENT_TYPE]
+            assert cd.lock_ref and cd.value is not None and cd.host_value is not None
+            released.append(cd.host_value)
+            cd.host_value = None
+            node.write_through_pending_id = None
+            self._update_duplicate_tracking(node)
+            self._update_evictable_leaf_sets(node)
+        return released
 
     def finish_write_through(self, node_ids: list[NodeId], ack_id: int) -> None:
         """Clear the write-through-pending mark (when it matches ack_id) and record the
@@ -3439,7 +3677,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             if node.context_path_ref < 0:
                 E(f"node {nid} negative Context path refs")
             if node.context_hole:
-                if not node.context_drop_eligible or not full_dev or full_hst:
+                if (
+                    not node.context_drop_eligible
+                    or not full_dev
+                    or (full_hst and not self.enable_hicache)
+                ):
                     E(f"node {nid} invalid Context hole state")
                 elif not torch.all(node.component_data[FCT].value == -1):
                     E(f"node {nid} Context hole contains a physical page")
@@ -3472,7 +3714,14 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 p_hst = node.parent.component_data[FCT].host_value is not None
                 if full_dev and not p_dev:
                     E(f"node {nid} device present but parent {node.parent.id} evicted")
-                if full_hst and not p_hst and not self.is_write_back:
+                if (
+                    full_hst
+                    and not p_hst
+                    and not self.is_write_back
+                    and not node.parent.context_hole
+                    and not node.context_drop_eligible
+                    and not node.parent.context_drop_eligible
+                ):
                     E(f"node {nid} backed up but parent {node.parent.id} not backed up")
 
             # Lock hierarchy and counters must stay sane.
@@ -3525,6 +3774,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         ghost_ids = dup_ids - {n.id for n in all_nodes}
         if ghost_ids:
             E(f"Duplicate ghosts: {list(ghost_ids)[:5]}")
+
+        if self.evictable_host_holes != {
+            n for n in all_nodes if self._is_evictable_host_hole(n)
+        }:
+            E("Context host hole candidates disagree with the tree")
 
         # D-leaf ∩ H-leaf = ∅
         overlap = self.evictable_device_leaves & self.evictable_host_leaves

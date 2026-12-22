@@ -1073,6 +1073,7 @@ class Req(ReqDllmMixin):
         self.context_key_data = None
         self.context_source_positions = None
         self.context_resident = None
+        self.context_host_demand = None
         self.context_recovery_plan = None
         self.context_recovery_source = None
         self.context_gap_prefix = None
@@ -1496,6 +1497,8 @@ class Req(ReqDllmMixin):
         """Host-hit tokens that actually reached the device: the metrics tier
         split must not credit host/storage for a declined or dropped
         load-back, whose span was re-prefilled and counted as input."""
+        if self.context_program is not None:
+            return self.host_loaded_length
         return min(self.host_hit_length, self.host_loaded_length)
 
     def fulfilled_storage_hit_len(self, prefix_len: int) -> int:
@@ -1657,7 +1660,7 @@ class Req(ReqDllmMixin):
             context=data,
         )
 
-    def prepare_context_recovery(self):
+    def prepare_context_recovery(self, *, host_available=None):
         """Choose repair intervals while the match is still admission-only."""
         from sglang.srt.context_system.recovery import plan_recovery
         from sglang.srt.context_system.usage import ContextUsage
@@ -1672,6 +1675,11 @@ class Req(ReqDllmMixin):
         resident = self.context_resident
         if resident is None:
             resident = torch.ones(matched, dtype=torch.bool)
+        if host_available is not None:
+            # Project all exact DRAM copies at once. A single restored key
+            # can prevent a whole cascade of earlier historical queries.
+            resident = resident | host_available
+            matched = len(resident)
         rewind = resident & (positions != program.layout.birth_positions[:matched])
         recovery = plan_recovery(
             resident,
@@ -1712,6 +1720,35 @@ class Req(ReqDllmMixin):
                 layout=program.layout,
                 source_positions=positions,
             )
+        if host_available is not None:
+            demand = host_available & recovery.required_prefix & recovery.reusable_prefix
+            tail = len(self.prefix_indices)
+            if tail < matched:
+                from sglang.srt.runtime_context import get_memory
+
+                # Stage 1 restores the native contiguous tail. In Stage 2 a
+                # fully demoted branch may include previously internal holes.
+                # As in context_publish_length, expiry == matched is NOT an
+                # on-path proof. Keep any rows used by historical repair too.
+                if get_memory().disable_drop_aware_eviction:
+                    demand[tail:] = True
+                else:
+                    demand[tail:] = (
+                        program.layout.keep_mask[tail:matched]
+                        | (program.visible_until[tail:matched] >= matched)
+                        | recovery.required_prefix[tail:]
+                    )
+            self.host_hit_length = int(demand.sum())
+            if self.host_hit_length:
+                # Capacity checks can see logical query demand, not a fabricated
+                # physical prefix. Admission must finish the transfer first.
+                self.context_host_demand = demand
+                self.context_recovery_plan = recovery
+                self.context_recovery_source = None
+                return
+            # All available holes are dead. Keep real residency for ownership.
+            return self.prepare_context_recovery()
+
         # A deferred match has no physical ownership. Only equivalent logical
         # demand may survive a fresh Radix lookup.
         cached = getattr(self, "_context_drop_progress", None)
@@ -1742,6 +1779,26 @@ class Req(ReqDllmMixin):
             self.context_resident = resident[: recovery.start]
             self.kv.cache_protected_len = min(self.kv.cache_protected_len, recovery.start)
 
+    def finish_context_load_back(self, row):
+        """Publish one complete cache row, or replan from the real device hit."""
+        demand = self.context_host_demand
+        if row is not None:
+            assert len(row) == len(demand)
+            self.prefix_indices = row
+            self.last_node = self.best_match_node
+            self.context_resident = self.context_resident | demand
+            self.host_loaded_length = self.host_hit_length
+        else:
+            n = len(self.prefix_indices)
+            self.context_source_positions = self.context_source_positions[:n]
+            self.context_resident = self.context_resident[:n]
+            self.context_exact_prefix_len = n
+            self.best_match_node = self.last_host_node = self.last_node
+            self.host_loaded_length = 0
+        self.context_host_demand = None
+        self.host_hit_length = 0
+        self.kv.cache_protected_len = len(self.prefix_indices)
+        self.prepare_context_recovery()
 
     def advance_context_recovery_gap(self):
         recovery = self.context_recovery_plan
@@ -1969,7 +2026,19 @@ class Req(ReqDllmMixin):
                 self.kv.cache_protected_len = len(self.prefix_indices)
 
             if self.context_program is not None:
-                self.prepare_context_recovery()
+                self.context_host_demand = None
+                self.host_loaded_length = 0
+                host_available = None
+                if (
+                    not match_result.context_retry
+                    and self.context_resident is not None
+                    and getattr(tree_cache, "cache_controller", None) is not None
+                    and (self.host_hit_length or not bool(self.context_resident.all()))
+                ):
+                    host_available = tree_cache.tree_core.context_host_mask(
+                        self.best_match_node, len(self.context_resident)
+                    )
+                self.prepare_context_recovery(host_available=host_available)
 
             if self.is_dllm():
                 self._update_block_offset_for_dllm()
@@ -2268,6 +2337,7 @@ class Req(ReqDllmMixin):
             self.context_source_positions = None
             self.context_exact_prefix_len = 0
             self.context_resident = None
+            self.context_host_demand = None
             self.context_recovery_plan = None
             self.context_recovery_source = None
             self.context_gap_prefix = None
