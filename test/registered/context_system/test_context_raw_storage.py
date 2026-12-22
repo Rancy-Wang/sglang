@@ -565,3 +565,255 @@ def test_exact_drop_progress_matches_all_candidate_windows(compiler, monkeypatch
                 req.context_source_positions = positions + 1
             assert capacity.exact_drop_progress(req) is None
     assert sparse > 100
+
+
+def test_recovery_runs_match_token_scan():
+    import numpy as np
+
+    recovery = load_file(
+        "context_run_recovery", ROOT / "python/sglang/srt/context_system/recovery.py"
+    )
+    rng = np.random.default_rng(20261222)
+    for trial in range(2000):
+        n = int(rng.integers(1, 257))
+        m = int(rng.integers(n))
+        present, rewind, incompatible = rng.random((3, m)) < 0.5
+        expiry = rng.integers(np.arange(n) + 1, n + 2, dtype=np.int32)
+        # Repeated runs, equality at the suffix boundary, crossing lifetimes,
+        # and rewind-only suffix demand alongside isolated repair seeds.
+        if trial % 2:
+            for start in range(0, m, 13):
+                stop = min(m, start + 13)
+                expiry[start:stop] = rng.choice([stop, m, n, 2**31 - 1])
+        if trial % 5 == 0:
+            present[:] = True
+            incompatible[:] = False
+            if m and trial % 10:
+                present[m // 2] = False
+                expiry[m // 2] = n
+        elif trial % 7 == 0:
+            present[:] = False
+
+        # Original per-token reverse closure, including strict expiry and the
+        # historical-only rewind gate. Compute the read mask independently.
+        needed = np.arange(n) >= m
+        earliest = m
+        required = np.zeros(m, dtype=bool)
+        for raw in range(m - 1, -1, -1):
+            required[raw] = expiry[raw] > earliest
+            if required[raw] and (
+                not present[raw] or incompatible[raw] or (earliest < m and rewind[raw])
+            ):
+                needed[raw] = True
+                earliest = raw
+        intervals = []
+        for i, flag in enumerate(needed):
+            if flag:
+                if not i or not needed[i - 1]:
+                    intervals.append((i, i + 1))
+                else:
+                    intervals[-1] = (intervals[-1][0], i + 1)
+        plan = recovery.plan_recovery(
+            torch.from_numpy(present),
+            torch.from_numpy(expiry),
+            n,
+            torch.from_numpy(rewind),
+            torch.from_numpy(incompatible),
+        )
+        assert plan.matched_length == m and plan.intervals == tuple(intervals), trial
+        assert torch.equal(plan.required_prefix, torch.from_numpy(required)), trial
+        assert torch.equal(
+            plan.reusable_prefix, torch.from_numpy(present & ~needed[:m])
+        ), trial
+
+
+@pytest.mark.parametrize(
+    "policy, insert, mismatch, rewind, calls",
+    [
+        (0, False, False, False, 1),
+        (0, True, False, False, 2),
+        (0, False, True, False, 2),
+        (0, False, False, True, 2),
+        (1, False, False, False, 2),
+        (2, False, False, False, 1),
+        (2, False, True, False, 2),
+    ],
+)
+def test_recovery_skips_only_proven_redundant_pass(
+    monkeypatch, policy, insert, mismatch, rewind, calls
+):
+    from sglang.srt.context_system import recovery
+    from sglang.srt.managers.schedule_batch import Req
+
+    positions = torch.arange(4, dtype=torch.int32)
+    layout = SimpleNamespace(
+        positions=positions + int(mismatch),
+        birth_positions=positions + int(rewind),
+        insert_spans=torch.empty((int(insert), 2)),
+        cache_policy=policy,
+    )
+    req = SimpleNamespace(
+        context_program=SimpleNamespace(
+            layout=layout, visible_until=torch.full((4,), 5)
+        ),
+        context_recompute_program=None,
+        prefix_indices=torch.arange(3),
+        context_source_positions=positions[:3],
+        context_resident=torch.tensor([True, False, True]),
+        context_usage=object(),
+        context_exact_prefix_len=3,
+        kv=SimpleNamespace(cache_protected_len=3),
+    )
+    seen = []
+
+    def plan(*args, **kwargs):
+        seen.append(args)
+        return SimpleNamespace(start=1, intervals=((1, 4),))
+
+    monkeypatch.setattr(recovery, "plan_recovery", plan)
+    Req.prepare_context_recovery(req)
+    assert len(seen) == calls
+    assert req.prefix_indices.tolist() == [0]
+    if calls == 2:
+        assert bool(seen[1][4].any()) == mismatch
+
+
+def test_advance_bitmap_matches_sorted_unique(compiler):
+    import numpy as np
+    from test_ir import args, cases
+    from test_occurrence_ownership import expiry_for
+
+    module = load_file(
+        "context_bitmap", ROOT / "python/sglang/srt/context_system/occurrence.py"
+    )
+    rng = np.random.default_rng(943)
+    for tokens, drops, reposition in cases():
+        n = len(tokens)
+        end = int(rng.integers(1, n + 1))
+        layout = compiler(*args(tokens, drops, reposition))
+        expiry = expiry_for(n, drops)
+        window = module.compile_occurrence_window(
+            layout, expiry, layout.positions, query_start=0, query_end=end
+        )
+        state = module.OccurrenceState.from_match(
+            torch.empty(0, dtype=torch.int64),
+            torch.empty(0, dtype=torch.int32),
+            exact_prefix_len=0,
+        )
+        keep = torch.from_numpy(rng.random(end) < 0.7)
+        plan = state.plan(window, keep)
+        count = end + plan.extra_page_count
+        slots = torch.from_numpy(rng.permutation(count) + 1000)
+        advance = state.advance(window, plan, slots[:end], slots[end:], expiry)
+
+        # Bind virtual slot numbers to recover the original pre-compaction rows.
+        occ, src, dst, pairs = plan.bind(
+            torch.arange(n), torch.full((n,), -1), torch.arange(end, count)
+        )
+        terminal = torch.full((end,), -1)
+        terminal[keep] = occ[plan.terminal_occurrences[keep]]
+        canonical = torch.arange(end)
+        ready = (layout.birth_positions[:end] == layout.positions[:end]) | (
+            window.terminal_ready_after[:end] <= end
+        )
+        canonical[ready & keep] = terminal[ready & keep]
+        canonical[(expiry[:end] <= end) | (end == n)] = -1
+        retained = np.unique(np.r_[canonical[canonical >= 0], terminal[terminal >= 0]])
+        retired = np.setdiff1d(np.arange(count), retained)
+        assert torch.equal(advance.state.slots, slots[retained])
+        assert torch.equal(advance.retired_slots, slots[retired])
+        assert torch.equal(advance.copy_source_slots, slots[src].int())
+        assert torch.equal(advance.copy_destination_slots, slots[dst].int())
+        assert torch.equal(advance.copy_position_pairs, pairs)
+        remap = torch.full((count + 1,), -1)
+        remap[retained] = torch.arange(len(retained))
+        assert torch.equal(advance.state.canonical_rows, remap[canonical])
+        assert torch.equal(advance.state.terminal_rows, remap[terminal])
+        table = advance.state.terminal_slots()
+        assert torch.equal(table[keep], slots[terminal[keep]])
+        assert (table[~keep] == -1).all()
+        published = advance.state.publish(table + 100)
+        assert torch.equal(published.terminal_slots()[keep], table[keep] + 100)
+        assert torch.equal(advance.state.terminal_slots(), table)
+
+
+def test_index_staging_cpu_fallback_wrap_and_event_reuse(monkeypatch):
+    module = load_file(
+        "context_index_staging", ROOT / "python/sglang/srt/context_system/occurrence.py"
+    )
+    pool = module._PackedIndexStaging(capacity_bytes=8 * 8)
+    assert module._PACKED_INDICES.capacity * 8 == 16 << 20
+    packed = torch.arange(8)
+    assert pool.copy(packed, packed.device) is packed and pool.buffer is None
+    events, transfers, allocations = [], [], []
+    device = torch.device("cuda", 0)
+    stream = object()
+
+    class Event:
+        ready = False
+
+        def query(self):
+            return self.ready
+
+        def record(self, current):
+            assert current is stream and len(transfers) > len(events)
+            events.append(self)
+
+    def allocate(count, **kwargs):
+        assert kwargs == {"dtype": torch.int64, "device": "cpu", "pin_memory": True}
+        allocations.append(count)
+        return torch.empty(count, dtype=torch.int64)
+
+    def transfer(tensor, target, *, non_blocking):
+        assert target == device and non_blocking
+        transfers.append(tensor)  # Hold the DMA source until its event completes.
+        return tensor.clone()
+
+    cuda = SimpleNamespace(Event=Event, current_stream=lambda target: stream)
+    fake = SimpleNamespace(empty=allocate, int64=torch.int64, cuda=cuda)
+    monkeypatch.setattr(module, "torch", fake)
+    monkeypatch.setattr(torch.Tensor, "to", transfer)
+    pool.copy(packed[:0], device)
+    pool.copy(torch.arange(9), device)
+    fractional = torch.tensor([0.5, 1.25])
+    copied = pool.copy(fractional, device)
+    assert transfers[-1] is fractional and copied.dtype == fractional.dtype
+    assert torch.equal(copied, fractional)
+    assert not allocations and not events
+    pool.copy(packed[:4], device)
+    first = transfers[-1]
+    pool.copy(packed[4:7], device)
+    second = transfers[-1]
+    pool.copy(packed[:3], device)  # Busy, no space to wrap.
+    assert transfers[-1].data_ptr() == packed.data_ptr()
+    assert len(events) == 2 and torch.equal(first, packed[:4])
+    events[0].ready = True
+    pool.copy(packed[4:], device)
+    assert transfers[-1].data_ptr() == first.data_ptr()
+    assert torch.equal(second, packed[4:7])
+    events[-1].ready = True  # A later completion cannot overtake the oldest.
+    pool.copy(packed, device)
+    assert len(events) == 3 and torch.equal(second, packed[4:7])
+    events[1].ready = True
+    assert torch.equal(pool.copy(packed, device), packed)
+    assert allocations == [8] and len(events) == 4
+
+    many = module._PackedIndexStaging(capacity_bytes=64 * 8)
+    small = packed[:1]
+    for _ in range(33):
+        many.copy(small, device)
+    assert len(many.pending) == 32 and transfers[-1] is small
+    events[4].ready = True
+    many.copy(small, device)
+    assert len(many.pending) == 32 and transfers[-1] is not small
+
+    def denied(*args, **kwargs):
+        allocations.append("denied")
+        raise RuntimeError("no locked memory")
+
+    fake.empty = denied
+    unavailable = module._PackedIndexStaging()
+    for _ in range(2):
+        assert torch.equal(unavailable.copy(packed, device), packed)
+        assert transfers[-1] is packed
+    assert allocations == [8, 64, "denied"]

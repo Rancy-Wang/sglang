@@ -189,12 +189,24 @@ class RadixKey:
         preview = self.token_ids[:10]
         return f"RadixKey(extra_key={self.extra_key!r}, cache_salt={self.cache_salt!r}, token_ids={preview}{'...' if len(self.token_ids) > 10 else ''}, is_bigram={self.is_bigram})"
 
-    def page_aligned(self, page_size: int) -> RadixKey:
+    def page_aligned(self, page_size: int, *, as_view: bool = False) -> RadixKey:
         if page_size == 1:
             return self
         if self.context is not None and page_size != 256:
             raise ValueError("Context Radix requires page_size=1 or 256")
         aligned_len = len(self) // page_size * page_size
+        if as_view:
+            # Transient insert cursor only. Freeze the logical length even
+            # when the request appends more tokens to the backing array.
+            return RadixKey(
+                self.token_ids,
+                self.extra_key,
+                is_bigram=self.is_bigram,
+                limit=aligned_len + int(self.is_bigram and aligned_len > 0),
+                cache_salt=self.cache_salt,
+                context=self.context,
+                context_start=self.context_start,
+            )
         return self[:aligned_len]
 
     def maybe_to_bigram_view(

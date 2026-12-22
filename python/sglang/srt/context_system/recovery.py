@@ -297,8 +297,8 @@ def plan_recovery(
     """Close missing KV dependencies backwards without scanning the Radix tree.
 
     A missing token t is needed iff a planned later query q < expiry[t]
-    reads it. A reverse scan over missing tokens closes this relation: once a
-    token is needed it becomes the earliest query for all preceding tokens.
+    reads it. A reverse scan over missing runs closes this relation: once a
+    run is needed its start becomes the earliest query for preceding runs.
     """
     if (
         resident.device.type != "cpu"
@@ -352,7 +352,9 @@ def plan_recovery(
         else incompatible_sources.numpy()
     )
     suffix_demand = expiry[:matched] > matched
-    if not np.any((~present | incompatible) & suffix_demand):
+    absent = ~present | incompatible
+    seeds = absent & suffix_demand
+    if not np.any(seeds):
         # No suffix query needs an absent/version-incompatible KV. Rewind-only
         # sources are irrelevant until a historical query actually needs repair.
         return RecoveryPlan(
@@ -361,20 +363,29 @@ def plan_recovery(
             matched,
             torch.from_numpy(present.copy()),
         )
-    missing = np.flatnonzero(~present | rewind | incompatible)
+    # The rightmost absent token read by the suffix is the first historical
+    # query. Rewind-only rows to its right cannot seed recovery. To its left
+    # all three forms of absence have exactly the same dependency rule.
+    stop = matched - int(np.argmax(seeds[::-1]))
+    candidate = absent[:stop] | rewind[:stop]
+    # Only coalesce adjacent candidates of identical expiry. The next query
+    # either reads the whole run or none of it. A skipped run says nothing
+    # about earlier, potentially longer-lived runs.
+    joined = candidate[1:] & candidate[:-1] & (expiry[1:stop] == expiry[: stop - 1])
+    starts = np.flatnonzero(candidate & ~np.r_[False, joined])
+    ends = np.flatnonzero(candidate & ~np.r_[joined, False]) + 1
     needed = np.zeros(input_length, dtype=np.bool_)
     needed[matched:] = True
     earliest = matched
-    for raw in missing[::-1]:
-        full_missing = (
-            not present[raw]
-            or incompatible[raw]
-            or (earliest < matched and rewind[raw])
-        )
-        full_needed = full_missing and expiry[raw] > earliest
-        if full_needed:
-            needed[raw] = True
-            earliest = int(raw)
+    for start, end, until in zip(
+        starts[::-1].tolist(),
+        ends[::-1].tolist(),
+        expiry[starts[::-1]].tolist(),
+        strict=True,
+    ):
+        if until > earliest:
+            needed[start:end] = True
+            earliest = start
     # A resident token is held only when some planned query can read it.
     next_query = np.minimum.accumulate(
         np.where(needed, np.arange(input_length), input_length)[::-1]

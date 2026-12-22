@@ -299,3 +299,38 @@ def test_reposition_boundary_tag_does_not_split_equivalent_cached_tokens(
         tokens, drops, [3]
     )[:3]
     assert early[3:].child_key() != late[3:].child_key()
+
+
+@pytest.mark.parametrize("retry", [False, True])
+@pytest.mark.parametrize("differ", [False, True])
+def test_match_releases_both_arrays_before_immediate_append(
+    compiler, key_types, retry, differ
+):
+    _, data_type = key_types
+    tokens = list(range(24))
+    drops = {5: [(1, 4)], 11: [(6, 9)]}
+    left = data_type.from_layout(compiler(*args(tokens, drops, [10])))
+    if differ:
+        tokens[17] += 100
+    right = data_type.from_layout(compiler(*args(tokens, drops, [10])))
+    assert left.match(right, 3, 3, 21, retry=retry) == (14 if differ else 21)
+    for data in (left, right):
+        data.append_tokens(array("q", range(1024)), next_position=24)
+        assert len(data.positions) == 1048
+        assert len(data.records) == len(data.retry_records)
+
+
+@pytest.mark.parametrize("bigram", [False, True])
+def test_paged_insert_view_honors_limit_and_bigram_boundary(key_types, bigram):
+    key_type, _ = key_types
+    tokens = array("q", range(42))
+    key = key_type(tokens, "ns", is_bigram=bigram, limit=33, cache_salt="a")
+    view = key.page_aligned(8, as_view=True)
+    expected = key.page_aligned(8)
+    assert view.token_ids is tokens
+    tokens.extend(range(50))
+    assert len(view) == len(expected) == 32
+    for i in range(0, len(view), 8):
+        assert view.child_key_at(i, 8) == expected[i:].child_key(8)
+        assert expected[i:].match_at(view, i, 8) == len(view) - i
+        assert view[i:].raw_token_ids() == expected[i:].raw_token_ids()

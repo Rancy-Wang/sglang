@@ -365,8 +365,30 @@ def _encode_with_offsets(tokenizer, text, *, add_special_tokens):
         # Preserve the tokenizer's native default for an assistant continuation.
         kwargs = {} if add_special_tokens else {"add_special_tokens": False}
         encoded = tokenizer(text, return_offsets_mapping=True, **kwargs)
-        input_ids = [int(token_id) for token_id in encoded["input_ids"]]
-        offsets = [(int(a), int(b)) for a, b in encoded["offset_mapping"]]
+        input_ids = encoded["input_ids"]
+        offsets = encoded["offset_mapping"]
+        # A single Rust Encoding already supplies native Python ints and
+        # offset tuples. Avoid walking the full prompt again to verify them.
+        encodings = getattr(encoded, "encodings", None)
+        if (
+            type(encodings) is list
+            and len(encodings) == 1
+            and type(encodings[0]).__module__ == "tokenizers"
+            and type(input_ids) is list
+            and type(offsets) is list
+        ):
+            return input_ids, offsets
+        # Normalize non-native and mixed batches without mutating the encoding.
+        if type(input_ids) is not list or not all(type(i) is int for i in input_ids):
+            input_ids = [int(i) for i in input_ids]
+        if type(offsets) is not list or not all(
+            type(pair) is tuple
+            and len(pair) == 2
+            and type(pair[0]) is int
+            and type(pair[1]) is int
+            for pair in offsets
+        ):
+            offsets = [(int(a), int(b)) for a, b in offsets]
     else:
         # Original Qwen uses tiktoken. Decode exact token bytes from the single
         # canonical encoding, never independently tokenize message fragments.

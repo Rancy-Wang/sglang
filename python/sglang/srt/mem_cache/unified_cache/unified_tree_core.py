@@ -19,8 +19,10 @@ from __future__ import annotations
 import logging
 import sys
 from array import array
+from bisect import bisect_right
 from collections import defaultdict
 from enum import Enum, auto
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, Callable, NamedTuple, Optional, Sequence
 
 import msgspec
@@ -407,6 +409,15 @@ class _InsertPhase(Enum):
     TAIL = auto()
 
 
+def _mask_changes(mask, length: int) -> tuple[int, ...]:
+    if mask is None:
+        return ()
+    import numpy as np
+
+    span = mask.numpy()[:length]
+    return tuple((np.flatnonzero(span[1:] != span[:-1]) + 1).tolist())
+
+
 class _InsertWalkState(msgspec.Struct):
     """In-flight resumable-insert state persisted across step barriers."""
 
@@ -417,7 +428,10 @@ class _InsertWalkState(msgspec.Struct):
     params: InsertParams
     priority: int
     result: InsertResult
-    total_prefix_length: int = 0
+    # Key and value stay in the original coordinate system across barriers.
+    key_offset: int = 0
+    resident_changes: tuple[int, ...] = ()
+    owned_changes: tuple[int, ...] = ()
     is_new_leaf: bool = False
     target_node: Optional[UnifiedTreeNode] = None
     # Emitted actions awaiting the next barrier flush (or the final step).
@@ -767,24 +781,42 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 self._update_context_candidate(leaf)
         # Split only at newly needed boundaries. IDs stay stable for receipts;
         # split parents inherit both the KV and path references.
-        boundaries = sorted({p for span in spans for p in span})
-        node = anchor
-        while node is not self.root_node:
+        # mask_ranges already supplies disjoint sorted intervals. Walk the
+        # original path once, consuming each boundary once. Within an edge
+        # split left to right: the original node stays on the suffix.
+        boundaries = [p for span in spans for p in span]
+        right = len(boundaries)
+        for node in path:
             start = cursor - len(node.key)
-            for boundary in boundaries:
-                if start < boundary < cursor:
-                    _, action = self._split_node(node.key, node, boundary - start)
+            cursor = start
+            left = right
+            while left and boundaries[left - 1] > start:
+                left -= 1
+            for i in range(left, right):
+                split_len = boundaries[i] - start
+                if split_len < len(node.key):
+                    _, action = self._split_node(node.key, node, split_len)
                     assert action is None
-                    start = boundary
-            cursor -= len(node.key)
-            node = node.parent
+                    start = boundaries[i]
+            right = left
+
+        # Walk the post-split path. Old cuts remain on the path even when
+        # two previously skipped spans have coalesced into a single span.
+        old = receipt.context_skip_ranges
+        current, previous = len(spans) - 1, len(old) - 1
         cursor = len(required_raw)
         node = anchor
         while node is not self.root_node:
             start = cursor - len(node.key)
-            skipped = any(a <= start and cursor <= b for a, b in spans)
-            was_skipped = any(
-                a <= start and cursor <= b for a, b in receipt.context_skip_ranges
+            while current >= 0 and spans[current][0] >= cursor:
+                current -= 1
+            while previous >= 0 and old[previous][0] >= cursor:
+                previous -= 1
+            skipped = (
+                current >= 0 and spans[current][0] <= start and cursor <= spans[current][1]
+            )
+            was_skipped = (
+                previous >= 0 and old[previous][0] <= start and cursor <= old[previous][1]
             )
             if skipped and not was_skipped:
                 cd = node.component_data[BASE_COMPONENT_TYPE]
@@ -1099,6 +1131,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         )
 
     def _match_context_retry(self, params: MatchPrefixParams) -> MatchResult:
+        import numpy as np
         from sglang.srt.context_system.retry import (
             RetrySelection,
             longest_compatible_prefix,
@@ -1128,6 +1161,8 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         # equally long Retry candidate must not displace this no-COW choice.
         node, cursor, suffix = self.root_node, 0, float("inf")
         exact = RetrySelection(node, 0, 0)
+        exact_path = []
+        exact_depth = 0
         while cursor < len(key):
             child = node.children.get(key.child_key_at(cursor, self.page_size))
             if child is None:
@@ -1139,65 +1174,76 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             if validity is None:
                 break
             valid, suffix = validity
+            exact_path.append((child, cursor))
             cursor += length
             if valid:
                 exact = RetrySelection(child, length, cursor)
+                exact_depth = len(exact_path)
             if length < len(child.key):
                 break
             node = child
 
-        selected = (longest_compatible_prefix(
-            self.root_node, key, self.page_size, advance, initial=exact
-        ) if params.context_retry and key.context.cache_policy != 2 else exact)
+        selected = exact
+        if params.context_retry and key.context.cache_policy != 2:
+            candidate = longest_compatible_prefix(
+                self.root_node, key, self.page_size, advance, initial=exact
+            )
+            # Retry returns a new selection even when only visited_edges changed.
+            if candidate.matched_length > exact.matched_length:
+                selected = candidate
         if not selected.matched_length:
             return self._empty_match_result
         winner = selected.node
         action = None
         if selected.edge_length < len(winner.key):
             winner, action = self._split_node(winner.key, winner, selected.edge_length)
-        path = []
-        node = winner
-        while node is not self.root_node:
-            path.append(node)
-            node = node.parent
-        path.reverse()
-        values, positions, residency = [], [], []
-        cursor = exact_source_length = 0
-        for node in path:
+        if selected is exact:
+            # Mamba can reject trailing edges. A split replaces only the
+            # admitted endpoint with its new parent, at the same raw offset.
+            path = exact_path
+            del path[exact_depth:]
+            path[-1] = (winner, path[-1][1])
+            exact_source_length = selected.matched_length
+        else:
+            path = []
+            node, cursor = winner, selected.matched_length
+            while node is not self.root_node:
+                cursor -= len(node.key)
+                path.append((node, cursor))
+                node = node.parent
+            path.reverse()
+            exact_source_length = 0
+
+        # Bulk CPU arrays also handle ordinary shared edges (raw positions).
+        # Never retain views of appendable request storage or physical slots.
+        values = []
+        residency = np.empty(selected.matched_length, dtype=np.bool_)
+        positions = np.arange(selected.matched_length, dtype=np.int32)
+        for node, cursor in path:
             values.append(node.component_data[BASE_COMPONENT_TYPE].value)
-            residency.append(
-                torch.full((len(node.key),), not node.context_hole, dtype=torch.bool)
-            )
             source = node.key
-            if exact_source_length == cursor:
+            end = cursor + len(source)
+            residency[cursor:end] = not node.context_hole
+            if selected is not exact and exact_source_length == cursor:
                 exact_source_length += source.match_at(key, cursor, self.page_size)
-            if source.context is None:
-                positions.append(
-                    torch.arange(cursor, cursor + len(source), dtype=torch.int32)
+            if source.context is not None:
+                positions[cursor:end] = np.frombuffer(
+                    source.context.positions,
+                    dtype=np.int32,
+                    count=len(source),
+                    offset=source.context_start * 4,
                 )
-            else:
-                start = source.context_start
-                positions.append(
-                    torch.frombuffer(
-                        source.context.positions,
-                        dtype=torch.int32,
-                        count=len(source),
-                        offset=start * 4,
-                    )
-                )
-            cursor += len(source)
         result = self._match_post_processor(
             params, values, winner, winner, len(values), selected.matched_length, action
         )
-        source_positions = torch.cat(positions)
         return result._replace(
-            context_source_positions=source_positions,
+            context_source_positions=torch.from_numpy(positions),
             # This boundary belongs to the selected source, not to a shorter
             # exact candidate in another branch. Even same-position Retry KV
             # after this point needs independent ownership before target insert.
             context_exact_prefix_len=exact_source_length,
             context_retry=exact_source_length < selected.matched_length,
-            context_resident=torch.cat(residency),
+            context_resident=torch.from_numpy(residency),
         )
 
     def _match_prefix_helper(
@@ -1458,7 +1504,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         ):
             raise ValueError("Context insert ownership must cover the CPU raw key")
         key, value = key.maybe_to_bigram_view(self.is_eagle, value)
-        key = key.page_aligned(self.page_size)
+        key = key.page_aligned(self.page_size, as_view=True)
         if value is not None:
             value = value[: len(key)]
         else:
@@ -1497,6 +1543,8 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             phase=_InsertPhase.WALK,
             node=self.root_node,
             key=key,
+            resident_changes=_mask_changes(params.context_resident, len(key)),
+            owned_changes=_mask_changes(params.context_owned, len(key)),
             value=value,
             params=params,
             priority=priority,
@@ -1566,15 +1614,14 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         """
         node = self.root_node
         total_prefix_length = 0
-        while len(key) > 0:
-            child_key = key.child_key(self.page_size)
+        while total_prefix_length < len(key):
+            child_key = key.child_key_at(total_prefix_length, self.page_size)
             if child_key not in node.children:
                 break
             child = node.children[child_key]
-            prefix_len = child.key.match(key, page_size=self.page_size)
+            prefix_len = child.key.match_at(key, total_prefix_length, self.page_size)
             node = child
             total_prefix_length += prefix_len
-            key = key[prefix_len:]
             if prefix_len < len(child.key):
                 # The walk would split here; the fragment inherits this base.
                 break
@@ -1633,34 +1680,24 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
     def _insert_walk_step(self, state: _InsertWalkState) -> None:
         """Process one walked node, appending its barrier actions to the state."""
         key = state.key
-        child_key = key.child_key(self.page_size) if len(key) else None
-        if child_key not in state.node.children:
+        offset = state.key_offset
+        if offset == len(key):
+            state.phase = _InsertPhase.COMMIT
+            return
+        node = state.node.children.get(key.child_key_at(offset, self.page_size))
+        if node is None:
             state.phase = _InsertPhase.COMMIT
             return
         step_actions = state.pending_actions
-        node = state.node.children[child_key]
         self._touch_node(node)
-        prefix_len = node.key.match(key, page_size=self.page_size)
-        incoming_present = True
+        prefix_len = node.key.match_at(key, offset, self.page_size)
         resident = state.params.context_resident
-        if (
-            resident is not None
-            or state.params.context_owned is not None
-        ):
-            for component_resident in (
-                resident, state.params.context_owned
-            ):
-                if component_resident is None:
-                    continue
-                import numpy as np
-
-                offset = state.total_prefix_length
-                span = component_resident.numpy()[offset : offset + prefix_len]
-                if component_resident is resident:
-                    incoming_present = bool(span[0])
-                changes = np.flatnonzero(span[1:] != span[:-1])
-                if len(changes):
-                    prefix_len = int(changes[0]) + 1
+        incoming_present = resident is None or bool(resident[offset])
+        if state.resident_changes or state.owned_changes:
+            for changes in (state.resident_changes, state.owned_changes):
+                i = bisect_right(changes, offset)
+                if i < len(changes):
+                    prefix_len = min(prefix_len, changes[i] - offset)
         if prefix_len < len(node.key):
             node, action = self._split_node(node.key, node, prefix_len)
             if action is not None:
@@ -1674,13 +1711,13 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         elif node.evicted or node.context_hole:
             self._unevict_node_on_insert(
                 node,
-                state.value[:prefix_len],
+                state.value[offset : offset + prefix_len],
                 session_id=state.params.session_id,
             )
             state.result.record_adopted_range(
                 BASE_COMPONENT_TYPE,
-                state.total_prefix_length,
-                state.total_prefix_length + prefix_len,
+                offset,
+                offset + prefix_len,
             )
             # FULL was restored from the request's fresh KV. Aux
             # components (e.g. SWA) may still hold tombstones and need
@@ -1691,26 +1728,26 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 component.recover_after_unevict(
                     node=node,
                     prefix_len=prefix_len,
-                    total_prefix_len=state.total_prefix_length,
+                    total_prefix_len=offset,
                     params=state.params,
                     result=state.result,
                     cache_actions=step_actions,
                 )
         elif state.params.context_owned is not None and not bool(
-            state.params.context_owned[state.total_prefix_length]
+            state.params.context_owned[offset]
         ):
             # This exact target page is leased from the tree already. It must
             # not be treated as a duplicate allocation or an SWA replacement.
             pass
         else:
-            value_slice = state.value[:prefix_len]
+            value_slice = state.value[offset : offset + prefix_len]
             consumed_from = prefix_len
             # Let each component claim ownership of overlapping KV slots
             for component in self.components:
                 comp_consumed_from = component.update_component_on_insert_overlap(
                     node=node,
                     prefix_len=prefix_len,
-                    total_prefix_len=state.total_prefix_length,
+                    total_prefix_len=offset,
                     value_slice=value_slice,
                     params=state.params,
                     result=state.result,
@@ -1720,13 +1757,13 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
 
             dup_start = (
                 0 if state.params.context_owned is not None
-                else max(0, state.params.prev_prefix_len - state.total_prefix_length)
+                else max(0, state.params.prev_prefix_len - offset)
             )
             if dup_start < consumed_from:
                 # The duplicate slice may straddle this request's own eviction
                 # floor; below it only the full side is still ours to release.
                 dup = value_slice[dup_start:consumed_from]
-                abs_start = state.total_prefix_length + dup_start
+                abs_start = offset + dup_start
                 swa_already_freed = min(
                     max(
                         state.params.get_evicted_seqlen(ComponentType.SWA) - abs_start,
@@ -1742,31 +1779,26 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         if self._inc_hit_count_and_check(node, state.params.chunked):
             step_actions.append(self._build_backup_kv_action(node))
         state.node = node
-        state.total_prefix_length += prefix_len
-        state.key = key[prefix_len:]
-        state.value = state.value[prefix_len:]
+        state.key_offset += prefix_len
 
     def _insert_commit_step(self, state: _InsertWalkState) -> None:
         """Create the tail leaf and run the component commit hooks."""
-        if (
-            state.params.context_resident is not None
-        ) and len(state.key):
+        offset = state.key_offset
+        if state.params.context_resident is not None and offset < len(state.key):
             self._insert_context_tail(state)
             return
         # Create new leaf for remaining suffix. A leaf survives on its Full
         # value alone; auxiliary components (SWA, Mamba) may legitimately hold
         # only a tombstone for this span (e.g. the whole leaf is outside the SWA
         # window). Materialize it anyway so the Full KV stays cacheable.
-        if len(state.key):
+        if offset < len(state.key):
             state.result.record_adopted_range(
-                BASE_COMPONENT_TYPE,
-                state.total_prefix_length,
-                state.total_prefix_length + len(state.key),
+                BASE_COMPONENT_TYPE, offset, len(state.key)
             )
             state.target_node = self._add_new_node(
                 state.node,
-                state.key,
-                state.value,
+                state.key[offset:],
+                state.value[offset:],
                 priority=state.priority,
                 session_id=state.params.session_id,
                 rotation_base=state.params.rotation_base,
@@ -1779,7 +1811,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         # e.g. Mamba attaches mamba_value to the leaf node
         # All hooks run before their emitted actions execute; an action failure
         # fail-stops the process, so partial-commit state is never observed.
-        state.result.prefix_len = state.total_prefix_length
+        state.result.prefix_len = offset
         state.result.last_device_node = state.target_node.id
         for component in self.components:
             component.commit_insert_component_data(
@@ -1795,24 +1827,18 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         """Adopt resident runs and retain proven holes without allocating KV."""
         import numpy as np
 
-        base = state.total_prefix_length
-        full = state.params.context_resident
-        resident = (
-            full.numpy()[base : base + len(state.key)]
-            if full is not None
-            else np.ones(len(state.key), dtype=np.bool_)
-        )
-        if self.context_eviction_candidates is None and not np.all(resident):
+        base = state.key_offset
+        resident = state.params.context_resident.numpy()[: len(state.key)]
+        if self.context_eviction_candidates is None and not np.all(resident[base:]):
             from sglang.srt.context_system.recovery import DropEvictionCandidates
 
             self.context_eviction_candidates = DropEvictionCandidates()
             for leaf in self.evictable_device_leaves:
                 self._update_context_candidate(leaf)
-        changes = resident[1:] != resident[:-1]
-        bounds = [0, *(np.flatnonzero(changes) + 1), len(resident)]
+        changes = state.resident_changes
+        bounds = (base, *changes[bisect_right(changes, base) :], len(resident))
         node = state.node
-        for start, end in zip(bounds[:-1], bounds[1:]):
-            start, end = int(start), int(end)
+        for start, end in pairwise(bounds):
             node = self._add_new_node(
                 node,
                 state.key[start:end],
@@ -1827,11 +1853,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 self._update_evictable_leaf_sets(node)
                 continue
             state.result.record_adopted_range(
-                BASE_COMPONENT_TYPE, base + start, base + end
+                BASE_COMPONENT_TYPE, start, end
             )
             # Native SWA hooks address this new edge using result.prefix_len.
             # Restore the insertion's original matched prefix after the loop.
-            state.result.prefix_len = base + start
+            state.result.prefix_len = start
             for component in self.components:
                 if component.component_type == ComponentType.MAMBA:
                     continue
@@ -1917,7 +1943,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         self, key: RadixKey, child: UnifiedTreeNode, split_len: int
     ) -> tuple[UnifiedTreeNode, Optional[CacheAction | ComponentAction]]:
         new_node = self._new_node(priority=child.priority)
-        new_node.children = {key[split_len:].child_key(self.page_size): child}
+        new_node.children = {key.child_key_at(split_len, self.page_size): child}
         new_node.parent = child.parent
         new_node.key = child.key[:split_len]
         new_node.hit_count = child.hit_count

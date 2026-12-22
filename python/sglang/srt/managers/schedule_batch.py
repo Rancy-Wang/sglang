@@ -1682,9 +1682,22 @@ class Req(ReqDllmMixin):
             source_positions=positions,
         )
         incompatible = positions != program.layout.positions[:matched]
-        if recovery.start < matched and (
-            program.layout.cache_policy != 2 or bool(incompatible.any())
-        ):
+        replan = recovery.start < matched
+        if replan:
+            layout = program.layout
+            # Require explicit empty Insert metadata before treating this as
+            # pure Drop. With no version changes the first closure is final.
+            pure_drop = (
+                layout.cache_policy == 0
+                and getattr(layout, "insert_spans", None) is not None
+                and not layout.insert_spans.numel()
+                and not bool(incompatible.any())
+                and not bool(rewind.any())
+            )
+            replan = not pure_drop and (
+                layout.cache_policy != 2 or bool(incompatible.any())
+            )
+        if replan:
             # Like mini, restore source versions only for historical repair.
             # A later Reposition alone can rotate a fully reusable prefix;
             # treating its old final positions as missing would recompute it.

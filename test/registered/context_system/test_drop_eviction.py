@@ -708,3 +708,170 @@ def test_internal_priority_preserves_readers_and_final_reclaim(
     assert allocator.available_size() == n + cold
     assert len(allocator.get_all_free_pages().unique()) == n + cold
     cache.tree_core.sanity_check([], [])
+
+
+@pytest.fixture
+def cpu_drop_cache(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "test/registered/unit/mem_cache"))
+    import test_unified_radix_cache_unittest as native
+    from sglang.srt.runtime_context import reset_context
+
+    monkeypatch.setattr(native, "get_device", lambda: "cpu")
+    try:
+        cache, allocator, _ = native.build_fixture(
+            native.CacheConfig(kv_size=128, num_layers=1, full_attention_layer_ids=(0,))
+        )
+        yield cache, allocator
+    finally:
+        reset_context()
+
+
+def test_lock_sweep_against_raw_oracle(compiler, cpu_drop_cache):
+    import random
+
+    from sglang.srt.mem_cache.base_prefix_cache import (
+        EvictParams,
+        InsertParams,
+        MatchPrefixParams,
+    )
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+    from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
+
+    rng = random.Random(20261222)
+    cache, allocator = cpu_drop_cache
+    tree = cache.tree_core
+    for trial in range(64):
+        n = rng.randrange(25, 81)
+        drops = {n - 1: [(0, n // 3), (n // 2, n - 1)]}
+        key = RadixKey.from_context(compiler(*args(list(range(n)), drops, [])))
+        cache.insert(InsertParams(key=key, value=allocator.alloc(n)))
+        cuts = {0, n, *rng.sample(range(1, n), rng.randrange(10))}
+        for cut in sorted(cuts - {0, n}):
+            cache.match_prefix(MatchPrefixParams(key=key[:cut], context_retry=True))
+        anchor = cache.match_prefix(MatchPrefixParams(key=key)).last_device_node
+        lease = cache.inc_lock_ref(anchor)
+        reader = cache.inc_lock_ref(anchor) if trial % 2 else None
+        required = torch.ones(n, dtype=torch.bool)
+        for step in range(4):
+            if step == 1 and reader:
+                cache.dec_lock_ref(anchor, reader.to_dec_params())
+                reader = None
+            if step != 2:  # Repeat an identical receipt before coalescing runs.
+                required &= torch.tensor(
+                    [rng.random() > 0.4 and step < 3 for _ in range(n)]
+                )
+            skip = [
+                not required[i] and any(a <= i < b for a, b in drops[n - 1])
+                for i in range(n)
+            ]
+            spans = []
+            for raw, skipped in enumerate(skip):
+                if skipped:
+                    if not raw or not skip[raw - 1]:
+                        spans.append((raw, raw + 1))
+                    else:
+                        spans[-1] = (spans[-1][0], raw + 1)
+            cuts.update(p for span in spans for p in span)
+            cache.configure_context_drop_lock(anchor, lease, required)
+            assert lease.context_skip_ranges == tuple(spans)
+            free = sum(skip) if reader is None else 0
+            assert (cache.protected_size(), cache.evictable_size()) == (n - free, free)
+            cursor, node = n, tree.node_by_id(anchor)
+            actual_cuts = {n}
+            while node is not tree.root_node:
+                start = cursor - len(node.key)
+                actual_cuts.add(start)
+                skipped = any(a <= start and cursor <= b for a, b in spans)
+                assert node.context_path_ref == int(skipped)
+                assert node.context_drop_eligible == skipped
+                assert node.component_data[ComponentType.FULL].lock_ref == (
+                    int(not skipped) + int(reader is not None)
+                )
+                if skipped and not reader:
+                    assert tree.context_eviction_candidates.entries[node.id][0] == 1
+                cursor, node = start, node.parent
+            assert actual_cuts == cuts
+        with pytest.raises(ValueError, match="cannot reacquire"):
+            cache.configure_context_drop_lock(anchor, lease, torch.ones_like(required))
+        cache.dec_lock_ref(anchor, lease.to_dec_params())
+        cache.evict(EvictParams(num_tokens=128))
+        assert allocator.available_size() == 128
+        assert len(torch.unique(allocator.get_all_free_pages())) == 128
+
+
+def test_insert_cursor_sparse_tail_and_exact_split(
+    compiler, cpu_drop_cache, monkeypatch
+):
+    from sglang.srt.mem_cache.base_prefix_cache import InsertParams, MatchPrefixParams
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+
+    cache, allocator = cpu_drop_cache
+    layout = compiler(*args(list(range(32)), {26: [(0, 25)]}, []))
+    key = RadixKey.from_context(layout)
+    old = allocator.alloc(12)
+    cache.insert(InsertParams(key=key[:12], value=old))
+    resident = torch.ones(32, dtype=torch.bool)
+    resident[2:5] = resident[16:20] = False
+    owned = resident.clone()
+    owned[6:9] = False
+    slots = torch.full((32,), -1)
+    slots[owned] = allocator.alloc(int(owned.sum()))
+    slots[6:9] = old[6:9]
+    slices, matches = [], []
+    getitem, match = RadixKey.__getitem__, RadixKey.match_at
+
+    def record_slice(self, index):
+        if self is key:
+            slices.append(index.indices(len(self))[:2])
+        return getitem(self, index)
+
+    def record_match(self, other, offset, *args, **kwargs):
+        if not kwargs.get("context_retry"):
+            matches.append(offset)
+        return match(self, other, offset, *args, **kwargs)
+
+    monkeypatch.setattr(RadixKey, "__getitem__", record_slice)
+    monkeypatch.setattr(RadixKey, "match_at", record_match)
+    result = cache.insert(
+        InsertParams(
+            key=key, value=slots, context_resident=resident, context_owned=owned
+        )
+    )
+    assert result.prefix_len == 12
+    assert slices == [(12, 16), (16, 20), (20, 32)]
+    assert matches == [0, 2, 5, 6, 9]
+    assert allocator.available_size() == 128 - 28
+    for end in (29, 29, 32):
+        matches.clear()
+        hit = cache.match_prefix(MatchPrefixParams(key=key[:end], context_retry=True))
+        assert matches == [0, 2, 5, 6, 9, 12, 16, 20] + ([29] if end == 32 else [])
+        assert not hit.context_retry and hit.context_exact_prefix_len == end
+        assert torch.equal(hit.device_indices, torch.cat((old, slots[12:end])))
+        assert torch.equal(hit.context_source_positions, layout.positions[:end])
+        assert hit.context_source_positions.dtype == torch.int32
+        assert torch.equal(hit.context_resident, hit.device_indices >= 0)
+    key.context.append_tokens(array("q", [42]), next_position=32)
+
+
+def test_longer_retry_and_equal_length_exact_preference(compiler, cpu_drop_cache):
+    from sglang.srt.mem_cache.base_prefix_cache import InsertParams, MatchPrefixParams
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+
+    cache, allocator = cpu_drop_cache
+    tokens = list(range(48))
+    drops = {12: [(0, 6)], 36: [(6, 9)]}
+    source = RadixKey.from_context(compiler(*args(tokens, drops, [17, 43])))
+    target = RadixKey.from_context(compiler(*args(tokens[:36], {12: drops[12]}, [17])))
+    slots = allocator.alloc(48)
+    cache.insert(InsertParams(key=source, value=slots))
+    hit = cache.match_prefix(MatchPrefixParams(key=target, context_retry=True))
+    assert hit.context_retry and hit.context_exact_prefix_len == source.match(target)
+    assert torch.equal(hit.device_indices, slots[:36])
+    assert hit.context_source_positions.tolist() == list(source.context.positions[:36])
+    exact = allocator.alloc(36)
+    result = cache.insert(InsertParams(key=target, value=exact))
+    hit = cache.match_prefix(MatchPrefixParams(key=target, context_retry=True))
+    assert not hit.context_retry and hit.context_exact_prefix_len == 36
+    assert torch.equal(
+        hit.device_indices[result.prefix_len :], exact[result.prefix_len :]
+    )

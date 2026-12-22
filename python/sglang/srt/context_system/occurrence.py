@@ -22,8 +22,10 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from itertools import pairwise
+from threading import Lock
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -539,6 +541,69 @@ def plan_occurrence_materialization(
     )
 
 
+class _PackedIndexStaging:
+    """One lazy pinned ring per process for CPU int64 gather indices.
+
+    The scheduler's current stream already carries its WAR dependencies.
+    Record completion there, after enqueueing H2D. Never block on a busy
+    region or overwrite it, even when the next caller uses another stream.
+    """
+
+    def __init__(self, capacity_bytes=16 << 20):
+        self.capacity = capacity_bytes // 8
+        self.buffer = None
+        self.pending = deque()
+        self.lock = Lock()
+
+    def copy(self, packed, device):
+        count = packed.numel()
+        if (
+            device.type != "cuda"
+            or packed.dtype != torch.int64
+            or not 0 < count <= self.capacity
+        ):
+            return packed.to(device, non_blocking=True)
+        with self.lock:
+            while self.pending and self.pending[0][2].query():
+                self.pending.popleft()
+            # Absolute offsets distinguish a full ring from an empty one.
+            # Bound event metadata independently of payload size.
+            if not self.capacity or len(self.pending) >= 32:
+                return packed.to(device, non_blocking=True)
+            start = self.pending[-1][1] if self.pending else 0
+            offset = start % self.capacity
+            if offset + count > self.capacity:
+                start += self.capacity - offset
+                offset = 0
+            if self.pending and start + count > self.pending[0][0] + self.capacity:
+                return packed.to(device, non_blocking=True)
+            if self.buffer is None:
+                try:
+                    self.buffer = torch.empty(
+                        self.capacity, dtype=torch.int64, device="cpu", pin_memory=True
+                    )
+                except RuntimeError:
+                    # A constrained host may not permit page locking. Avoid
+                    # retrying that allocation on every scheduler iteration.
+                    self.capacity = 0
+                    return packed.to(device, non_blocking=True)
+            host = self.buffer[offset : offset + count]
+            host.copy_(packed)
+            done = torch.cuda.Event()
+            try:
+                result = host.to(device, non_blocking=True)
+                done.record(torch.cuda.current_stream(device))
+            except Exception:
+                # A partially submitted transfer has no reliable reuse fence.
+                self.capacity = 0
+                raise
+            self.pending.append((start, start + count, done))
+            return result
+
+
+_PACKED_INDICES = _PackedIndexStaging()
+
+
 @dataclass(frozen=True)
 class OccurrenceState:
     """Request-local page ownership between prefill forwards.
@@ -752,9 +817,10 @@ class OccurrenceState:
         if end == n:
             future_read[:] = False
         canonical = np.where(future_read, canonical, -1)
-        retained = np.unique(np.r_[canonical[canonical >= 0], terminal[terminal >= 0]])
         live = np.zeros(len(all_slots), dtype=bool)
-        live[retained] = True
+        live[canonical[canonical >= 0]] = True
+        live[terminal[terminal >= 0]] = True
+        retained = np.flatnonzero(live)
         retired = np.flatnonzero(all_owned & ~live)
         remap = np.full(len(all_slots), -1, dtype=np.int64)
         remap[retained] = np.arange(len(retained))
@@ -773,7 +839,7 @@ class OccurrenceState:
         )
         offsets = np.r_[0, np.cumsum([len(field) for field in fields])]
         packed = torch.from_numpy(np.concatenate(fields).astype(np.int64, copy=False))
-        packed = packed.to(query_slots.device, non_blocking=True)
+        packed = _PACKED_INDICES.copy(packed, query_slots.device)
         occ, src, dst, keep, release, pairs = (
             packed[a:b] for a, b in pairwise(offsets)
         )
@@ -798,8 +864,8 @@ class OccurrenceState:
         """Raw-order final-position table; holes keep the explicit -1 sentinel."""
         rows = self.terminal_rows.numpy()
         present = np.flatnonzero(rows >= 0)
-        packed = torch.from_numpy(np.r_[present, rows[present]]).to(
-            self.slots.device, non_blocking=True
+        packed = _PACKED_INDICES.copy(
+            torch.from_numpy(np.r_[present, rows[present]]), self.slots.device
         )
         ids, source = packed[: len(present)], packed[len(present) :]
         result = self.slots.new_full((len(rows),), -1)
@@ -829,8 +895,8 @@ class OccurrenceState:
         target = rows[present]
         if len(np.unique(target)) != len(target):
             raise ValueError("Distinct raw tokens cannot publish the same KV owner")
-        packed = torch.from_numpy(np.r_[target, present]).to(
-            self.slots.device, non_blocking=True
+        packed = _PACKED_INDICES.copy(
+            torch.from_numpy(np.r_[target, present]), self.slots.device
         )
         dst, src = packed[: len(target)], packed[len(target) :]
         slots = self.slots.clone()

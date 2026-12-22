@@ -362,3 +362,73 @@ def test_disjoint_drop_ranges_match_first_effective_event_oracle(context_modules
                 assert torch.equal(getattr(actual, name), getattr(expected, name)), name
     with pytest.raises(ValueError, match="cannot hide"):
         compiler._build_position_range_drop_plan({0: [(0, 5)]}, epochs)
+
+
+def test_fast_provenance_reuses_native_lists_and_normalizes_mixed_types(
+    context_modules,
+):
+    import numpy as np
+
+    _, provenance, _ = context_modules
+    raw = {"input_ids": [1, 2], "offset_mapping": [(0, 1), (1, 3)]}
+
+    def tokenizer(text, **kwargs):
+        assert text == "甲😀b" and kwargs["return_offsets_mapping"]
+        return raw
+
+    def trace():
+        return provenance._token_provenance(
+            tokenizer, "甲😀b", [0, 0, 1], add_special_tokens=False
+        )
+
+    native = trace()
+    assert native.input_ids is raw["input_ids"]
+    assert native.offsets is raw["offset_mapping"]
+    assert native.owners == [0, 0] and native.cross_owner_tokens == 1
+    for ids, offsets in (
+        ([1, np.int32(2)], [(0, 1), [np.int64(1), 3]]),
+        (np.array([1, 2]), np.array([[0, 1], [1, 3]])),
+        ([1, 2], [(0, 1), (1, np.int32(3))]),
+    ):
+        raw.update(input_ids=ids, offset_mapping=offsets)
+        result = trace()
+        assert result == native
+        assert type(result.input_ids) is list and type(result.offsets) is list
+        assert all(type(i) is int for i in result.input_ids)
+        assert all(type(pair) is tuple for pair in result.offsets)
+        assert all(type(i) is int for pair in result.offsets for i in pair)
+
+
+def test_single_rust_encoding_skips_validation_and_custom_encoding_falls_back(
+    context_modules, monkeypatch
+):
+    _, provenance, _ = context_modules
+
+    class Batch(dict):
+        pass
+
+    class Encoding:
+        __module__ = "tokenizers"
+
+    batch = Batch(input_ids=[7, 8], offset_mapping=[(0, 1), (1, 2)])
+    batch.encodings = [Encoding()]
+
+    def encode():
+        return provenance._encode_with_offsets(
+            lambda text, **kwargs: batch, "ab", add_special_tokens=False
+        )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            provenance, "all", lambda _: pytest.fail("unexpected scan"), raising=False
+        )
+        ids, offsets = encode()
+        assert ids is batch["input_ids"] and offsets is batch["offset_mapping"]
+
+    batch.update(input_ids=[7, "8"], offset_mapping=[(0, 1), ["1", 2]])
+    for encodings in ([object()], [Encoding(), Encoding()], []):
+        batch.encodings = encodings
+        assert encode() == ([7, 8], [(0, 1), (1, 2)])
+    batch.encodings = [Encoding()]
+    batch["input_ids"] = (7, "8")
+    assert encode() == ([7, 8], [(0, 1), (1, 2)])

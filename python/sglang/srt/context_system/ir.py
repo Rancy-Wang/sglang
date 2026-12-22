@@ -503,22 +503,22 @@ class ContextKeyData:
         n = min(ae - a, be - b)
         left = self.retry_records if retry else self.records
         right = other.retry_records if retry else other.records
-        lo, step = 0, 1
-        while lo < n:
-            hi = min(lo + step, n)
-            if left[3 * (a + lo) : 3 * (a + hi)] != right[3 * (b + lo) : 3 * (b + hi)]:
+        # Exports must end before the next append_tokens, including on a hit.
+        # Compare complete triples without copying either record array.
+        with (
+            memoryview(left)[3 * a : 3 * (a + n)] as lhs,
+            memoryview(right)[3 * b : 3 * (b + n)] as rhs,
+        ):
+            if lhs == rhs:
+                lo = n
+            else:
+                lo, hi = 0, n
                 while hi - lo > 1:
                     mid = (lo + hi) // 2
-                    if (
-                        left[3 * (a + lo) : 3 * (a + mid)]
-                        == right[3 * (b + lo) : 3 * (b + mid)]
-                    ):
+                    if lhs[3 * lo : 3 * mid] == rhs[3 * lo : 3 * mid]:
                         lo = mid
                     else:
                         hi = mid
-                break
-            lo = hi
-            step *= 2
         # Only completely equal TOKEN records contribute KV. A mismatched event
         # cannot accidentally count the following token as a cache hit.
         return min(count, bisect_left(self.token_to_record, a + lo) - start)
