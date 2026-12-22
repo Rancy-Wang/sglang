@@ -3,10 +3,17 @@
 import argparse
 from collections import defaultdict
 import json
+import os
 from pathlib import Path
 import random
 import re
+import sys
+import time
 import numpy as np
+
+# Keep the measured runtime pinned when invoking a newer experiment driver.
+if os.environ.get("D2_TASK"):
+    sys.path.insert(0, os.environ["D2_TASK"])
 
 from common import (
     ROOT,
@@ -17,6 +24,7 @@ from common import (
     prompt,
     provenance,
     read,
+    revision,
     save,
     tokenizer,
 )
@@ -177,13 +185,22 @@ def evaluate(dest, gpu):
     cases, mt = plan(tok)
     save(
         dest / "plan.json",
-        dict(cases=cases, mt=mt, primary="suite48/sampling", source=src),
+        dict(
+            cases=cases,
+            mt=mt,
+            primary="suite48/sampling",
+            source=src,
+            driver=revision(Path(__file__).parent),
+        ),
     )
     data = defaultdict(lambda: defaultdict(list))
     histories = {}
     uuid = host = None
     for key, model in MODELS.items():
         folder = dest / key
+        if uuid is not None:
+            # Let the previous service's utilization sample expire before admission.
+            time.sleep(4)
         with server(
             folder,
             gpu,

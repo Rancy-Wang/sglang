@@ -167,3 +167,17 @@
 6. 验证。本地 ruff、解析与人工构造的提取样例、pytest，Git 仅 loopspec-test。原评测结束后按同一 UUID 准入，tmux 内运行 CUDA_VISIBLE_DEVICES= python -u audit_parity.py <原始目录> <新目录> 0，核对记录数、前缀、top logprob 和各服务退出码。
 
 - 前项文档 d7c605456e408947e0b629103caa06d0c229a7ea 已 push 和 ls-remote 确认，退出 0。补充诊断在本地 ruff format --no-cache audit_parity.py、ruff check --no-cache --select F,E9 *.py、5 个构造提取断言及 python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short 均退出 0，6 passed（2.41s）。仅对出现 token 首差的批次用非流式 /generate 请求 top_logprobs_num=8，原输入、生成上限、模型与采样参数不变。诊断不纳入性能统计。
+
+### 4/10 评测中断与 5/10 诊断准备
+
+- 诊断脚本 ebe428d06355df6ca311074f49ab86260b4a6e1d 的 push、ls-remote、A10 辅助独立检出 /homes/ruoxi07/repo/sglang-01a28e82-dory-data（下称 $SD）git pull --ff-only origin loopspec-test 均退出 0。原服务 $S 仍为 149ea7130，没有在运行中切换。第 5 轮本地 CPU 验证通过，尚未开新服务，诊断须等完整三路评测。
+- $R/results/paired-r4 的 AR 和 Epoch 1 各成功 192 批、608 请求，两个服务均退出 0 且无争用。Epoch 1 严格 greedy 91/304，suite48 为 5/48，停止不同 2 条。12-22 23:22:36.060922 UTC，epoch1/exit.json 落盘。23:22:36.063922 UTC 创建 onpolicy 目录，随后 devices.py:55 读到显存 0、无 compute 和 pmon 客户端、利用率 100%，拒绝开服，eval4 退出 1。第三路未启动，原目录完整保留，不与其他运行拼表。23:29:05 UTC 查 A10 八卡利用率 0 且均空闲。
+
+## 候选 6/10 · 评测服务切换，修改前
+
+1. 目的。避免本任务刚释放 GPU 时上个利用率样本仍在统计窗口内，继续严格要求完全空闲。
+2. 步骤。仅在关闭上一服务和下一次准入之间增加 4 秒等待。辅助检出提供实验入口，服务与全部依赖沿用 149ea7130，入口版本单独记录。
+3. 范围。本实验 eval_compare.py 和记录，复用第 5 轮未改动的 audit_parity.py。不改模型、服务、准入、内核、数据、主指标及计时窗口。
+4. 标准。在新目录从头完成相同 UUID 三路各 192 批，检查满宽 Graph、retractions、首差、区间和模型 SHA。独立复验 greedy 分歧，未复现的照实报告。
+5. 风险。等待期间可能有其他客户使用该卡，逐服务保持原准入、lease 和进程守护。原始首次结果不拼接。
+6. 验证。本地 ruff、pytest，核对 diff 与两份运行时检查点。只通过 loopspec-test 拉到 $SD。A10 重新准入，tmux 独立执行 eval_compare.py $R/results/paired-r6 0，成功后用 audit_parity.py 核验。
