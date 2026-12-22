@@ -80,21 +80,37 @@ class _DropProgress:
         expiry = program.visible_until.numpy()
         deaths = np.bincount(np.minimum(expiry[pending], n), minlength=n + 1)
         self.ends = np.append(np.flatnonzero(deaths[:n]), n)
+        self.pending = pending
         self.live = (pending.cumsum() - deaths[:-1].cumsum())[self.ends - 1]
         self.peaks = {}
 
     def reserve(self, end, output):
         import numpy as np
 
-        if not self.start < end <= self.limit:
-            raise ValueError("Drop admission must stay within the first repair interval")
+        if isinstance(end, (int, np.integer)):
+            if not self.start < end <= self.limit:
+                raise ValueError(
+                    "Drop admission must stay within the first repair interval"
+                )
+            queries = slice(self.start, end)
+        else:
+            window = end
+            end = window.raw_end
+            queries = window.raw_query_indices
+            if (
+                window.matched_length != self.key[0]
+                or window.raw_start != self.start
+                or window.query_count != np.count_nonzero(self.pending[self.start:end])
+                or not np.all(self.pending[queries])
+            ):
+                raise ValueError("Packed admission must cover consecutive pending holes")
         if end == self.ends[-1]:
             return end - self.start + output
         if end not in self.peaks:
-            # Every birth in [start, end) persists through this forward. At
+            # Every selected birth persists through this forward. At
             # stop-1 the live curve already includes those still visible.
             # Add back only births whose expiry is strictly before stop.
-            expiry = self.program.visible_until.numpy()[self.start:end]
+            expiry = self.program.visible_until.numpy()[queries]
             bins = self.ends.searchsorted(expiry)
             expired = np.bincount(bins, minlength=len(self.ends) + 1)
             charged = self.live.copy()
@@ -107,24 +123,24 @@ class _DropProgress:
         return max(peak, last + output)
 
 
-def exact_drop_progress(req):
-    """Prove zero extra pages for a fresh legacy Drop admission, or fall back."""
+def has_exact_drop_source(req, *, continuation=False):
+    """Prove Drop-only ownership against the original, untruncated match."""
     import numpy as np
 
     program = req.context_program
     recovery = req.context_recovery_plan
     if (
         recovery is None
-        or req.context_prefill_started
-        or req.context_state is not None
+        or req.context_prefill_started != continuation
+        or (req.context_state is not None) != continuation
         or req.context_staged
         or req.context_recompute_program is not None
-        or req.context_source_lease is not None
+        or (not continuation and req.context_source_lease is not None)
         or req.context_transfer_progress is not None
         or req.output_ids
         or req.retracted_stain
     ):
-        return None
+        return False
     layout = program.layout
     n = len(layout.positions)
     matched = recovery.matched_length
@@ -145,10 +161,10 @@ def exact_drop_progress(req):
         or not torch.equal(layout.positions, layout.birth_positions)
         or len(req.full_untruncated_fill_ids) != n
         or n * (1 + layout.drop_insert_offsets.numel()) > np.iinfo(np.int32).max
-        or start != len(req.prefix_indices)
+        or (not continuation and start != len(req.prefix_indices))
         or req.context_exact_prefix_len != matched
     ):
-        return None
+        return False
 
     # The prefix on Req may already be truncated to the first hole. Validate
     # the selected source including future gaps, even on a demand cache hit.
@@ -156,7 +172,7 @@ def exact_drop_progress(req):
     if source is not None:
         _, positions, resident, exact = source
         if exact != matched or positions is None or resident is None:
-            return None
+            return False
         # plan_context_prefill reads the truncated view, whereas the future
         # demand uses the full source. Both must describe the same match.
         if (
@@ -165,20 +181,28 @@ def exact_drop_progress(req):
             or not torch.equal(req.context_source_positions, positions[:start])
             or not torch.equal(req.context_resident, resident[:start])
         ):
-            return None
+            return False
     else:
         if start != matched:
-            return None
+            return False
         positions, resident = req.context_source_positions, req.context_resident
     if positions is not None and not torch.equal(positions, layout.positions[:matched]):
-        return None
-    if resident is not None and (
-        len(resident) != matched
-        or np.any(
+        return False
+    return resident is None or (
+        len(resident) == matched
+        and not np.any(
             ~resident.numpy()[:start] & (program.visible_until.numpy()[:start] > start)
         )
-    ):
+    )
+
+
+def exact_drop_progress(req):
+    """Prove zero extra pages for a fresh Drop admission, or fall back."""
+    if not has_exact_drop_source(req):
         return None
+    program = req.context_program
+    recovery = req.context_recovery_plan
+    matched = recovery.matched_length
     # Equal source positions and an exact match are mandatory above. The
     # remaining demand depends only on the program and pending raw intervals.
     key = (matched, recovery.intervals)
@@ -454,6 +478,18 @@ def release_request_row(pool, index):
 
 def row_pointers(pool):
     return pool._context_row_pointers if getattr(pool, "_context_rows", None) else None
+
+
+def write_recovery_slots(pool, index, window, source_slots, births):
+    """Adopt the gap section once, then scatter only newly allocated pages."""
+    if len(births) != window.query_count or len(source_slots) != window.matched_length:
+        raise ValueError("Recovery slots must cover the admitted queries and match")
+    section = slice(window.raw_start, window.raw_end)
+    write_request_slots(pool, (index, section), source_slots[section])
+    columns = torch.from_numpy(window.raw_query_indices.copy()).to(
+        births.device, non_blocking=True
+    )
+    write_request_slots(pool, (index, columns), births.to(request_row(pool, index).dtype))
 
 
 def write_request_slots(pool, indices, values):

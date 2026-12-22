@@ -40,11 +40,18 @@ class ContextSequence:
         ends = window.segment_query_ends.numpy()
         if len(starts) == 0 or np.any(ends <= starts):
             raise ValueError("Context attention needs nonempty query segments")
-        if not np.array_equal(ends[:-1], starts[1:]):
-            raise ValueError("Context attention query segments must be contiguous")
+        if np.any(ends[:-1] > starts[1:]):
+            raise ValueError(
+                "Context attention query segments must be ordered and disjoint"
+            )
         raw = window.occurrence_raw_tokens.numpy()
         positions = window.occurrence_positions.numpy()
         birth = window.birth_occurrences.numpy()
+        queries = (
+            birth[starts[0] : ends[-1]]
+            if np.array_equal(ends[:-1], starts[1:])
+            else np.concatenate([birth[s:e] for s, e in zip(starts, ends)])
+        )
         keys = window.segment_key_occurrences.numpy()
         key_offsets = window.segment_key_offsets.numpy()
         prefixes, offsets = [], [0]
@@ -66,9 +73,9 @@ class ContextSequence:
             tuple(int(n) for n in ends - starts),
             np.asarray(offsets, dtype=np.int64),
             prefix,
-            positions[birth[starts[0] : ends[-1]]].astype(np.int64),
+            positions[queries].astype(np.int64),
             positions[prefix].astype(np.int64),
-            birth[starts[0] : ends[-1]].astype(np.int64, copy=False),
+            queries.astype(np.int64, copy=False),
         )
 
     @classmethod

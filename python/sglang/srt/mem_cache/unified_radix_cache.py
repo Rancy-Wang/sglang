@@ -1308,8 +1308,15 @@ class UnifiedRadixCache(BasePrefixCache):
             return
         state = getattr(req, "context_state", None)
         if state is not None:
+            length = req.extend_range.end
+            if chunked and req.context_recovery_source is not None:
+                # A parked repair can be presented again before the next
+                # dispatch. Only a new raw cursor may move its Radix lease.
+                if len(req.prefix_indices) == length:
+                    return
+                if len(state.terminal_rows) != length:
+                    raise RuntimeError("Recovery publication must cover the raw cursor")
             prepared_len = self._prepare_context_cache_row(req, retain_source=True)
-            length = len(req.get_fill_ids())
             if (
                 not self.disable
                 and context_publish_length(req, length) < prepared_len

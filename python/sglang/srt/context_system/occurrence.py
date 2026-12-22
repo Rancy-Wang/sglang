@@ -33,6 +33,7 @@ import torch
 
 if TYPE_CHECKING:
     from .ir import ContextLayout
+    from .recovery import RecoveryWindow
 
 
 def logical_prefix(layout, expiry, boundary, *, query=None):
@@ -147,6 +148,7 @@ class OccurrenceWindow:
     segment_key_offsets: torch.Tensor
     segment_key_occurrences: torch.Tensor
     terminal_ready_after: torch.Tensor
+    recovery_window: RecoveryWindow | None = None
 
     @property
     def occurrence_count(self) -> int:
@@ -165,6 +167,7 @@ def compile_occurrence_window(
     query_start: int,
     query_end: int,
     staged: bool = False,
+    recovery_window: RecoveryWindow | None = None,
 ) -> OccurrenceWindow:
     """Compile the same ordered plan using request-local native CPU arrays.
 
@@ -223,6 +226,17 @@ def compile_occurrence_window(
     raw = np.arange(n, dtype=np.int32)
     if np.any(expiry <= raw):
         raise ValueError("A token cannot become invisible before it has been computed.")
+    if recovery_window is not None and (
+        staged
+        or stage_count
+        or layout.cache_policy
+        or layout.insert_spans.numel()
+        or layout.logical_order.numel()
+        or recovery_window.raw_start != query_start
+        or recovery_window.raw_end != query_end
+        or recovery_window.matched_length >= n
+    ):
+        raise ValueError("Packed recovery requires a historical Drop-only window")
     bounds = np.searchsorted(stages, np.arange(stage_count + 2))
     current_ids = raw.copy()
     current_pos = birth.copy()
@@ -292,10 +306,28 @@ def compile_occurrence_window(
             *position_cuts[(position_cuts > local_start) & (position_cuts < local_end)],
             local_end,
         ])
-        for start, end in pairwise(cuts):
-            active = logical_prefix(layout, expiry, start, query=start)
-            materialize(active)
-            selected = np.concatenate((current_ids[active], raw[start:end]))
+        if recovery_window is None:
+            segments = pairwise(cuts)
+        else:
+            # Keep Drop boundaries inside each hole, including those caused by
+            # earlier births. A gap contributes keys but never any queries.
+            segments = (
+                (start, end)
+                for a, b in recovery_window.spans
+                for start, end in pairwise(
+                    (a, *cuts[cuts.searchsorted(a, "right") : cuts.searchsorted(b)], b)
+                )
+            )
+        for start, end in segments:
+            if recovery_window is None:
+                active = logical_prefix(layout, expiry, start, query=start)
+                materialize(active)
+                prefix = current_ids[active]
+            else:
+                # Drop has one occurrence per raw token. Reuse the raw vector
+                # and avoid a COW materialization scan over each shared prefix.
+                prefix = raw[:start][expiry[:start] > start]
+            selected = np.concatenate((prefix, raw[start:end]))
             if not len(selected) or selected[-1] != end - 1:
                 raise RuntimeError(
                     "Occurrence segment does not end at its final query token."
@@ -327,6 +359,7 @@ def compile_occurrence_window(
         segment_key_offsets=torch.from_numpy(np.asarray(key_offsets, dtype=np.int32)),
         segment_key_occurrences=torch.from_numpy(np.concatenate(keys)),
         terminal_ready_after=torch.from_numpy(terminal_ready_after),
+        recovery_window=recovery_window,
     )
 
 
@@ -415,6 +448,7 @@ def plan_occurrence_materialization(
     query_end: int,
     exact_prefix_len: int,
     stored_terminal_positions: torch.Tensor | None = None,
+    recovery_resident: torch.Tensor | None = None,
 ) -> OccurrenceMaterialization:
     """Select minimum occurrence allocations under explicit native ownership.
 
@@ -456,6 +490,20 @@ def plan_occurrence_materialization(
     owned = np.zeros(n, dtype=np.bool_)
     owned[:query_start] = canonical_owned.numpy()
     owned[query_start:query_end] = True
+    packed = window.recovery_window
+    if packed is not None:
+        if recovery_resident is None:
+            raise ValueError("Packed recovery requires exact gap residency")
+        section = slice(query_start, query_end)
+        present[section] = recovery_resident.numpy()[section]
+        present[packed.raw_query_indices] = True
+        owned[section] = False
+        owned[packed.raw_query_indices] = True
+        terminal_keep = terminal_keep.clone()
+        terminal_keep[section] &= torch.from_numpy(present[section])
+        # The matched branch owns all reused gap pages, even after the first
+        # hole. No bit-copy or RoPE transition is needed on that branch.
+        exact_prefix_len = query_end
     canonical_pos = position[birth].copy()
     canonical_pos[:query_start] = canonical_positions.numpy()
     terminal_live = np.zeros(n, dtype=np.bool_)
@@ -474,7 +522,10 @@ def plan_occurrence_materialization(
     read = np.zeros(count, dtype=np.bool_)
     read[window.segment_key_occurrences.numpy()] = True
     required = read.copy()
-    required[birth[query_start:query_end]] = True
+    if packed is None:
+        required[birth[query_start:query_end]] = True
+    else:
+        required[birth[packed.raw_query_indices]] = True
     publish_raw = np.flatnonzero(terminal_keep.numpy())
     publish_ids = terminal[publish_raw]
     required[publish_ids] = True
@@ -521,7 +572,11 @@ def plan_occurrence_materialization(
     retained[publish_raw] = publish_ids
     read_cached = np.zeros(n, dtype=np.bool_)
     read_raw = raw[np.flatnonzero(read)]
-    read_cached[read_raw[read_raw < query_start]] = True
+    if packed is None:
+        read_cached[read_raw[read_raw < query_start]] = True
+    else:
+        read_cached[read_raw] = True
+        read_cached[packed.raw_query_indices] = False
     rotated_cached = np.zeros(n, dtype=np.bool_)
     changed_reads = (
         read[ids]
@@ -700,7 +755,9 @@ class OccurrenceState:
             min(end, exact_prefix_len),
         )
 
-    def prefill_terminal_keep(self, layout, query_end, visible_until=None):
+    def prefill_terminal_keep(
+        self, layout, query_end, visible_until=None, *, recovery_window=None
+    ):
         """Cache every computed token, independently of attention visibility.
 
         An already evicted source stays absent: publishing a later chunk must
@@ -720,11 +777,32 @@ class OccurrenceState:
             for rows in (self.canonical_rows, self.terminal_rows):
                 present = rows >= 0
                 private[present] |= self.owned[rows[present]]
-            keep[:start] &= (visible_until[:start] > start) | private
+            boundary = start if recovery_window is None else recovery_window.spans[-1][0]
+            keep[:start] &= (visible_until[:start] > boundary) | private
+            if recovery_window is not None:
+                # Match sequential adoption at the last hole. Earlier repaired
+                # births are still private, even if a Drop has since fired.
+                keep[start:boundary] = visible_until[start:boundary] > boundary
+                keep.numpy()[recovery_window.raw_query_indices] = True
         return keep
 
-    def plan(self, window, terminal_keep, *, staged=False):
+    def plan(self, window, terminal_keep, *, staged=False, recovery_source=None):
         start = len(self.canonical_rows)
+        resident = None
+        if window.recovery_window is not None:
+            if recovery_source is None:
+                raise ValueError("Missing packed recovery source")
+            slots, positions, resident, exact = recovery_source
+            if (
+                staged
+                or exact != window.recovery_window.matched_length
+                or len(slots) != exact
+                or resident.device.type != "cpu"
+                or resident.dtype != torch.bool
+                or resident.shape != (exact,)
+                or not torch.equal(positions, window.occurrence_positions[:exact])
+            ):
+                raise ValueError("Packed recovery requires an exact source match")
         canonical = self.canonical_rows.numpy()
         present = canonical >= 0
         owned = np.zeros(start, dtype=np.bool_)
@@ -740,9 +818,12 @@ class OccurrenceState:
             query_end=int(window.segment_query_ends[-1]),
             exact_prefix_len=self.exact_prefix_len,
             stored_terminal_positions=self.canonical_positions if staged else None,
+            recovery_resident=resident,
         )
 
-    def advance(self, window, plan, query_slots, extra_slots, visible_until):
+    def advance(
+        self, window, plan, query_slots, extra_slots, visible_until, *, recovery_slots=None
+    ):
         """Bind one admitted forward and return its successor plus retirement.
 
         ``query_slots`` were allocated by native extend admission; extra slots
@@ -752,10 +833,12 @@ class OccurrenceState:
         """
         n = len(window.birth_occurrences)
         start, end = len(self.canonical_rows), len(plan.terminal_occurrences)
+        recovery = getattr(window, "recovery_window", None)
+        query_count = end - start if recovery is None else recovery.query_count
         if (
             query_slots.ndim != 1
             or extra_slots.ndim != 1
-            or len(query_slots) != end - start
+            or len(query_slots) != query_count
             or len(extra_slots) != plan.extra_page_count
             or query_slots.dtype != self.slots.dtype
             or extra_slots.dtype != self.slots.dtype
@@ -768,13 +851,34 @@ class OccurrenceState:
             raise ValueError("Context admission does not cover the selected window")
         old_count = len(self.slots)
         old_slots = self.slots if old_count else query_slots[:0]
-        all_slots = torch.cat((old_slots, query_slots, extra_slots))
+        exact = self.exact_prefix_len
+        section = query_slots
+        if recovery is not None:
+            # The raw row already contains all borrowed gaps and scattered
+            # births. Snapshot its indices before the next overlap write.
+            if (
+                recovery_slots is None
+                or recovery_slots.shape != (end - start,)
+                or recovery_slots.device != query_slots.device
+                or recovery_slots.dtype not in (torch.int32, torch.int64)
+                or plan.extra_page_count
+            ):
+                raise ValueError("Invalid packed recovery slot section")
+            section = recovery_slots.to(dtype=self.slots.dtype)
+            exact = recovery.spans[-1][0]
+        all_slots = torch.cat((old_slots, section, extra_slots))
         all_owned = np.r_[
-            self.owned.numpy(), np.ones(len(query_slots) + len(extra_slots), dtype=bool)
+            self.owned.numpy(), np.ones(len(section) + len(extra_slots), dtype=bool)
         ]
+        if recovery is not None:
+            all_owned[old_count:] = False
+            all_owned[old_count + recovery.raw_query_indices - start] = True
         canonical = np.full(n, -1, dtype=np.int64)
         canonical[:start] = self.canonical_rows.numpy()
-        canonical[start:end] = np.arange(old_count, old_count + len(query_slots))
+        canonical[start:end] = np.arange(old_count, old_count + len(section))
+        if recovery is not None:
+            absent = plan.source_rows.numpy()[start:end] < 0
+            canonical[start:end][absent] = -1
         terminal = np.full(n, -1, dtype=np.int64)
         terminal[:start] = self.terminal_rows.numpy()
         source_rows = np.r_[canonical, terminal]
@@ -784,7 +888,7 @@ class OccurrenceState:
         occurrences[reuse] = source_rows[rows[reuse]]
         if np.any(occurrences[reuse] < 0):
             raise ValueError("Context ownership plan references a missing source")
-        fresh = np.arange(old_count + len(query_slots), len(all_slots))
+        fresh = np.arange(old_count + len(section), len(all_slots))
         occurrences[plan.allocated_occurrences.numpy()] = fresh
         copy_rows = source_rows[plan.copy_source_rows.numpy()]
         if np.any(copy_rows < 0):
@@ -849,7 +953,7 @@ class OccurrenceState:
             torch.from_numpy(next_canonical),
             torch.from_numpy(next_terminal),
             positions,
-            self.exact_prefix_len,
+            exact,
         )
         return OccurrenceAdvance(
             successor,

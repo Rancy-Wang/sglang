@@ -9,6 +9,7 @@ from sglang.srt.runtime_context import (
     get_disagg,
     get_exec,
     get_schedule,
+    get_spec,
 )
 from sglang.srt.utils import get_bool_env_var, is_gfx95_supported, is_hip
 
@@ -70,6 +71,7 @@ from sglang.srt.mem_cache.base_prefix_cache import (
 from sglang.srt.mem_cache.radix_cache import RadixCache, TreeNode
 
 if TYPE_CHECKING:
+    from sglang.srt.context_system.recovery import RecoveryWindow
     from sglang.srt.mem_cache.allocator import BaseTokenToKVPoolAllocator
 
 # Clip the estimation of max_new_tokens for the request whose max_new_tokens is very large.
@@ -615,6 +617,13 @@ class _PrefillAdmission:
     is_chunked: bool
     context_extra_pages: int = 0
     context_future_pages: int = 0
+    recovery_window: RecoveryWindow | None = None
+
+    @property
+    def raw_end(self):
+        if self.recovery_window is not None:
+            return self.recovery_window.raw_end
+        return self.prefix_len + self.extend_len
 
 
 class PrefillAdder:
@@ -847,6 +856,97 @@ class PrefillAdder:
             return self._mamba_slot_cost
         return 0
 
+    def _historical_window(self, req, prefix_len):
+        """Only exact, FULL-only Drop matches can share one native chunk slot."""
+        recovery = req.context_recovery_plan
+        if (
+            prefix_len >= recovery.matched_length
+            or len(recovery.intervals) < 2
+            or recovery.intervals[1][0] >= recovery.matched_length
+            # Prompt logprob targets are sliced in contiguous raw order.
+            or (
+                req.return_logprob
+                and 0 <= req.logprob_start_len < recovery.matched_length
+            )
+            or getattr(req, "dsv41", None) is not None
+            or self.page_size != 1
+            or self.is_hybrid_swa
+            or self.is_hybrid_ssm_cache
+            or self._mamba_slot_cost
+            or self.dllm_config is not None
+            or self.kv_shard_granule
+            or self.prefill_delayer_single_pass is not None
+        ):
+            return None
+        from sglang.srt.context_system.capabilities import CONTEXT_ATTENTION_MODES
+        from sglang.srt.context_system.recovery import RecoveryWindow
+        from sglang.srt.context_system.request_storage import has_exact_drop_source
+
+        mode = get_schedule().context_attention_mode
+        if (
+            mode == "legacy"
+            or mode not in CONTEXT_ATTENTION_MODES
+            or self.tree_cache.supports_swa()
+            or req.needs_host_load_back()
+            or req.skip_radix_cache_insert
+            or req.disagg_kv_sender is not None
+            or get_disagg().disaggregation_mode != "null"
+            or get_spec().speculative_algorithm
+            or not has_exact_drop_source(req, continuation=req.context_prefill_started)
+        ):
+            return None
+        spans = recovery.historical_spans(prefix_len, recovery.matched_length)
+        if len(spans) < 2:
+            # A single remaining run can extend directly into the uncached suffix.
+            return None
+        return RecoveryWindow(spans, recovery.matched_length)
+
+    def _fit_packed_recovery(self, req, admission, length, drop, chunk_slot_busy):
+        """Try the largest prefix of historical queries that fits both budgets."""
+        from sglang.srt.context_system.recovery import RecoveryWindow
+        from sglang.srt.context_system.request_storage import prefill_progress_reserve
+
+        proposal = admission.recovery_window
+        lower = proposal.packed_offsets[1] + 1
+        upper = min(length, proposal.query_count)
+        best = None
+        # The peak cannot decrease when a future birth becomes persistent.
+        # Probe the full chunk first, then bisect only under memory pressure.
+        count = upper
+        while lower <= upper:
+            window = proposal
+            if count < proposal.query_count:
+                spans = req.context_recovery_plan.historical_spans(
+                    admission.prefix_len, count
+                )
+                window = RecoveryWindow(spans, proposal.matched_length)
+            progress = prefill_progress_reserve(req, window, drop=drop)
+            full = max(count, progress) + self.page_size
+            if (
+                full < self.rem_total_tokens
+                and count + self.page_size <= self.cur_rem_tokens
+            ):
+                if chunk_slot_busy:
+                    req.context_window_plan = None
+                    return AddReqResult.OTHER
+                best = _PrefillAdmission(
+                    prefix_len=admission.prefix_len,
+                    extend_len=count,
+                    max_new_tokens=0,
+                    is_chunked=True,
+                    context_future_pages=full - count - self.page_size,
+                    recovery_window=window,
+                )
+                lower = count + 1
+            else:
+                upper = count - 1
+            count = (lower + upper) // 2
+        if best is not None and req.plan_context_prefill(
+            best.raw_end, recovery_window=best.recovery_window
+        ):
+            raise RuntimeError("Exact packed recovery unexpectedly requested COW")
+        return best
+
     def _fit_context_admission(
         self, req: Req, admission: _PrefillAdmission, *, chunk_slot_busy: Optional[bool] = None
     ):
@@ -917,7 +1017,8 @@ class PrefillAdder:
             start, end = recovery.next_interval(admission.prefix_len)
             if start != admission.prefix_len:
                 raise RuntimeError("Context recovery gap was not adopted before admission")
-            length = min(length, end - start)
+            if admission.recovery_window is None:
+                length = min(length, end - start)
         if getattr(req, "context_staged", False):
             from sglang.srt.context_system.staged import StagePlan
 
@@ -945,6 +1046,14 @@ class PrefillAdder:
             and get_disagg().disaggregation_mode == "null"
         ):
             drop = exact_drop_progress(req)
+        if admission.recovery_window is not None:
+            if drop is not None or req.context_prefill_started:
+                packed = self._fit_packed_recovery(
+                    req, admission, length, drop, chunk_slot_busy
+                )
+                if packed is not None:
+                    return packed
+            length = min(length, admission.recovery_window.packed_offsets[1])
         if drop is not None and self.rem_chunk_tokens is not None and length > 1:
             # Moving one birth into the persistent chunk removes at most one
             # live future page. The minimum legal chunk is therefore a lower
@@ -996,7 +1105,9 @@ class PrefillAdder:
                     admission.prefix_len, length, max_new, truncated, extra,
                     full - length - extra - max_new - self.page_size,
                 )
-            if self.rem_chunk_tokens is None or length == 1:
+            if length == 1 or (
+                self.rem_chunk_tokens is None and admission.recovery_window is None
+            ):
                 break
             length //= 2
         if (
@@ -1294,6 +1405,7 @@ class PrefillAdder:
         )
 
     def add_chunked_req(self, req: Req):
+        history = None
         if self.dllm_config is not None:
             _rem_tokens = self._get_dllm_remain_tokens(req)
         else:
@@ -1306,16 +1418,18 @@ class PrefillAdder:
                 if remaining <= 0:
                     return req
                 chunk_limit = req.dsv41.next_end(start, remaining) - start
-            if (
-                chunk_limit is None
-                and getattr(req, "context_recovery_plan", None) is not None
-            ):
-                # Sparse repair has several query intervals even when the user
-                # has disabled ordinary chunk splitting.
+            if getattr(req, "context_recovery_plan", None) is not None:
                 prefix_len = len(req.prefix_indices)
-                chunk_limit = (
-                    req.context_recovery_plan.next_interval(prefix_len)[1] - prefix_len
-                )
+                history = self._historical_window(req, prefix_len)
+                if history is not None:
+                    chunk_limit = (
+                        history.query_count if chunk_limit is None
+                        else min(chunk_limit, history.query_count)
+                    )
+                elif chunk_limit is None:
+                    chunk_limit = (
+                        req.context_recovery_plan.next_interval(prefix_len)[1] - prefix_len
+                    )
             _rem_tokens = self.memory_budget.available_chunk_tokens(
                 chunk_limit
             )
@@ -1366,6 +1480,7 @@ class PrefillAdder:
                     min(req.sampling_params.max_new_tokens, CLIP_MAX_NEW_TOKENS)
                     if not truncated else 0,
                     truncated,
+                    recovery_window=history,
                 ),
             )
             if isinstance(admission, AddReqResult):
@@ -1377,7 +1492,8 @@ class PrefillAdder:
         )
         if not reserved:
             raise RuntimeError("chunked request exceeds the sharded assembly scratch")
-        req.set_extend_range(len(req.prefix_indices), len(req.prefix_indices) + new_len)
+        end = admission.raw_end if admission else len(req.prefix_indices) + new_len
+        req.set_extend_range(end - new_len, end)
         self.can_run_list.append(req)
         self._update_prefill_budget(
             0,
@@ -1743,6 +1859,7 @@ class PrefillAdder:
         extend_len = len(req.full_untruncated_fill_ids) - prefix_len
         recovery = getattr(req, "context_recovery_plan", None)
         recovery_chunk = False
+        history = None
         if getattr(req, "dsv41", None) is not None:
             # Only this event interval is resident. Never price the raw suffix
             # (which may be much longer than the logical context limit).
@@ -1754,8 +1871,9 @@ class PrefillAdder:
             start, end = recovery.next_interval(prefix_len)
             if start != prefix_len:
                 raise RuntimeError("Context recovery admission skipped a required query")
-            extend_len = end - start
-            recovery_chunk = end < len(req.full_untruncated_fill_ids)
+            history = self._historical_window(req, prefix_len)
+            extend_len = history.query_count if history is not None else end - start
+            recovery_chunk = history is not None or end < len(req.full_untruncated_fill_ids)
         input_tokens = self.ceil_paged_tokens(extend_len)
         # Whether the request fits whole. Against the raw length under
         # exact-chunk-fill, so a request whose ceiled length would spill is
@@ -1833,7 +1951,10 @@ class PrefillAdder:
         if recovery is not None:
             return self._fit_context_admission(
                 req,
-                _PrefillAdmission(prefix_len, extend_len, max_new_tokens, is_chunked),
+                _PrefillAdmission(
+                    prefix_len, extend_len, max_new_tokens, is_chunked,
+                    recovery_window=history,
+                ),
                 chunk_slot_busy=has_chunked_req or self.new_chunked_req is not None,
             )
         return self._fit_context_admission(
@@ -1844,9 +1965,10 @@ class PrefillAdder:
         self, req: Req, admission: _PrefillAdmission, mamba_gap_reserve: int
     ) -> None:
         assert len(req.prefix_indices) == admission.prefix_len
-        req.set_extend_range(
-            admission.prefix_len, admission.prefix_len + admission.extend_len
-        )
+        # Native lengths include adopted gaps in the prefix. The raw match
+        # cursor stays in prefix_indices until the completed chunk publishes.
+        end = admission.raw_end
+        req.set_extend_range(end - admission.extend_len, end)
         self._req_inc_lock_ref(req)
         self.can_run_list.append(req)
         if admission.is_chunked and getattr(req, "dsv41", None) is None:

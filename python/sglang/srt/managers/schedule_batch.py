@@ -1774,7 +1774,7 @@ class Req(ReqDllmMixin):
             )
             self.context_gap_prefix = None
 
-    def plan_context_prefill(self, query_end: int) -> int:
+    def plan_context_prefill(self, query_end: int, *, recovery_window=None) -> int:
         """Plan CPU ownership before admission charges occurrence allocations."""
         from sglang.srt.context_system.occurrence import (
             OccurrenceState,
@@ -1810,15 +1810,24 @@ class Req(ReqDllmMixin):
             query_start=start,
             query_end=query_end,
             staged=self.context_staged,
+            recovery_window=recovery_window,
         )
         keep = self.context_state.prefill_terminal_keep(
-            program.layout, query_end, program.visible_until
+            program.layout,
+            query_end,
+            program.visible_until,
+            recovery_window=recovery_window,
         )
         if self.context_staged and query_end < len(program.layout.positions):
             # Intermediate versions are request-owned. Retire dead history now;
             # a later final-key publication may contain proven Drop holes.
             keep &= program.visible_until[:query_end] > query_end
-        plan = self.context_state.plan(window, keep, staged=self.context_staged)
+        plan = self.context_state.plan(
+            window,
+            keep,
+            staged=self.context_staged,
+            recovery_source=self.context_recovery_source,
+        )
         self.context_window_plan = (window, plan)
         self._context_drop_progress = None
         return plan.extra_page_count
@@ -2252,6 +2261,7 @@ class Req(ReqDllmMixin):
             self.dsv41.initialized = False
         if self.context_program is not None:
             self._context_drop_progress = None
+            self.context_window_plan = None
             self.context_transfer_plan = None
             self.context_transfer_progress = None
             self.context_decode_reuse = None
@@ -2670,6 +2680,7 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
 
     # Immutable occurrence snapshot, retained with the forward/result batch.
     context_prefill_input: object = None
+    context_recovery_windows: dict | None = None
     context_completions: tuple = ()
 
     # === Batch-variant scheduler state (per-batch; not read by ForwardBatch) ===
@@ -3052,14 +3063,79 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
 
         # Init tensors
         reqs = self.reqs
-        input_ids = [r.get_fill_ids()[len(r.prefix_indices) :] for r in reqs]
+        # Keep the raw prefix for Radix. Only a packed request counts
+        # adopted gap tokens in the native extend prefix.
+        self.context_recovery_windows = None
+        input_ids, prefix_lens = [], []
+        for i, req in enumerate(reqs):
+            plan = req.context_window_plan
+            if plan is not None and plan[0].recovery_window is not None:
+                if self.context_recovery_windows is None:
+                    self.context_recovery_windows = {}
+                self.context_recovery_windows[i] = plan[0].recovery_window
+                prefix_lens.append(req.extend_range.start)
+                input_ids.append(array("q"))
+            else:
+                prefix = len(req.prefix_indices)
+                prefix_lens.append(prefix)
+                input_ids.append(
+                    req.full_untruncated_fill_ids[prefix : req.extend_range.end]
+                )
+        if not self.context_recovery_windows:
+            return self._prepare_extend_inputs(input_ids, prefix_lens)
+
+        # Until dispatch no forward owns these births. A failed allocation,
+        # binding or metadata build must unwind only this batch's new pages,
+        # then release each original lease using its pre-forward ownership.
+        previous = [
+            (
+                r.context_state,
+                r.kv.kv_allocated_len,
+                r.kv.kv_committed_len,
+                r.kv.cache_protected_len,
+            )
+            for r in reqs
+        ]
+        allocated = []
+        try:
+            for i, window in self.context_recovery_windows.items():
+                req = reqs[i]
+                if (
+                    window.raw_start != len(req.prefix_indices)
+                    or window.raw_end != req.extend_range.end
+                    or window.query_count != req.extend_range.length
+                ):
+                    raise RuntimeError("Packed recovery changed after admission")
+                for a, b in window.spans:
+                    input_ids[i].extend(req.full_untruncated_fill_ids[a:b])
+            self._prepare_extend_inputs(input_ids, prefix_lens, allocated)
+        except Exception:
+            from sglang.srt.mem_cache.common import release_kv_cache
+
+            for slots in allocated:
+                self.token_to_kv_pool_allocator.free(slots)
+            for r, (state, length, committed, protected) in zip(reqs, previous):
+                r.context_state = state
+                r.kv.kv_allocated_len = length
+                r.kv.kv_committed_len = committed
+                r.kv.cache_protected_len = protected
+                if length:
+                    release_kv_cache(r, self.tree_cache, is_insert=False)
+                else:
+                    self.tree_cache.unpin(r)
+                    self.tree_cache.on_release(r, inserted=False)
+                    if r.kv.holds_kv:
+                        self.req_to_token_pool.free(r)
+            raise
+
+    def _prepare_extend_inputs(self, input_ids, prefix_lens, allocated=None):
+        reqs = self.reqs
         extend_num_tokens = sum(len(ids) for ids in input_ids)
         seq_lens = [r.extend_range.end for r in reqs]
         orig_seq_lens = [
             r.extend_range.end if r.dsv41 is not None else max(r.extend_range.end, len(r.origin_input_ids))
             for r in reqs
         ]
-        prefix_lens = [len(r.prefix_indices) for r in reqs]
         extend_lens = [r.extend_range.length for r in reqs]
         extend_logprob_start_lens = [
             compute_extend_logprob_start_len(
@@ -3114,6 +3190,8 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
         out_cache_loc, req_pool_indices_tensor, req_pool_indices_cpu = alloc_for_extend(
             self
         )
+        if allocated is not None:
+            allocated.append(out_cache_loc)
 
         # Set fields
         input_embeds = []
@@ -3341,9 +3419,9 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
                 offset += req.extend_range.length
             self.context_completions = tuple(completions)
         elif any(req.context_program is not None for req in reqs):
-            self._prepare_context_occurrences()
+            self._prepare_context_occurrences(allocated)
 
-    def _prepare_context_occurrences(self):
+    def _prepare_context_occurrences(self, rollback=None):
         from sglang.srt.context_system.occurrence import ContextPrefillCompletion
         from sglang.srt.layers.attention.context_backend import (
             ContextAttentionPlan,
@@ -3362,12 +3440,14 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
                 raise RuntimeError("Context occurrence pages were not planned at admission")
             window, plan = req.context_window_plan
             if (
-                int(window.segment_query_starts[0]) != req.extend_range.start
+                int(window.segment_query_starts[0]) != len(req.prefix_indices)
                 or int(window.segment_query_ends[-1]) != req.extend_range.end
             ):
                 raise RuntimeError("Context admitted window changed before allocation")
             total += plan.extra_page_count
         extra = alloc_token_slots(self.tree_cache, total) if total else self.out_cache_loc[:0]
+        if rollback is not None and total:
+            rollback.append(extra)
         sequences, slots, sources, destinations, positions, completions = [], [], [], [], [], []
         q_offset = extra_offset = 0
         for req, length in zip(self.reqs, self.extend_lens):
@@ -3381,14 +3461,22 @@ class ScheduleBatch(ScheduleBatchDisaggregationDecodeMixin):
             window, plan = req.context_window_plan
             allocated = extra[extra_offset : extra_offset + plan.extra_page_count]
             extra_offset += plan.extra_page_count
+            recovery_slots = None
+            if window.recovery_window is not None:
+                from sglang.srt.context_system.request_storage import request_row
+
+                history = window.recovery_window
+                row = request_row(self.req_to_token_pool, req.kv.req_pool_idx)
+                recovery_slots = row[history.raw_start : history.raw_end]
             step = req.context_state.advance(
                 window, plan, birth, allocated,
                 (req.context_recompute_program or req.context_program).visible_until,
+                recovery_slots=recovery_slots,
             )
             req.context_state = step.state
             logger.debug(
                 "Context KV versions rid=%s raw=%d:%d new=%d copies=%d retained=%d retired=%d",
-                req.rid, req.extend_range.start, req.extend_range.end, length,
+                req.rid, len(req.prefix_indices), req.extend_range.end, length,
                 len(step.copy_destination_slots), len(step.state.slots), len(step.retired_slots),
             )
             program = req.context_recompute_program or req.context_program

@@ -23,7 +23,9 @@
 from __future__ import annotations
 
 import heapq
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from itertools import accumulate
+from operator import index
 
 import numpy as np
 import torch
@@ -109,6 +111,47 @@ def proven_skip_ranges(
     return mask_ranges(skip)
 
 
+@dataclass(frozen=True, slots=True)
+class RecoveryWindow:
+    """A packed query stream inside a single exact historical match."""
+
+    spans: tuple[tuple[int, int], ...]
+    matched_length: int
+    packed_offsets: tuple[int, ...] = field(init=False)
+    raw_query_indices: np.ndarray = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        spans = tuple((index(a), index(b)) for a, b in self.spans)
+        object.__setattr__(self, "matched_length", index(self.matched_length))
+        if not spans:
+            raise ValueError("Empty historical recovery window")
+        previous = 0
+        for a, b in spans:
+            if not previous <= a < b <= self.matched_length:
+                raise ValueError("Unordered or out-of-match recovery spans")
+            previous = b
+        offsets = tuple(accumulate((b - a for a, b in spans), initial=0))
+        indices = np.concatenate([np.arange(a, b, dtype=np.int64) for a, b in spans])
+        # A bytes-backed vector stays immutable even if a caller sets writeable.
+        object.__setattr__(self, "spans", spans)
+        object.__setattr__(self, "packed_offsets", offsets)
+        object.__setattr__(
+            self, "raw_query_indices", np.frombuffer(indices.tobytes(), dtype=np.int64)
+        )
+
+    @property
+    def raw_start(self) -> int:
+        return self.spans[0][0]
+
+    @property
+    def raw_end(self) -> int:
+        return self.spans[-1][1]
+
+    @property
+    def query_count(self) -> int:
+        return self.packed_offsets[-1]
+
+
 @dataclass(frozen=True)
 class RecoveryPlan:
     # Continuous intervals use the existing prefill attention path. Resident
@@ -127,6 +170,20 @@ class RecoveryPlan:
         return sum(
             end - max(start, cursor) for start, end in self.intervals if cursor < end
         )
+
+    def historical_spans(self, cursor: int, budget: int) -> tuple[tuple[int, int], ...]:
+        """Greedy prefix of pending holes. The last run can straddle the match."""
+        spans = []
+        for a, b in self.intervals:
+            if max(a, cursor) >= self.matched_length or budget <= 0:
+                break
+            if b <= cursor:
+                continue
+            a = max(a, cursor)
+            b = min(b, self.matched_length, a + budget)
+            spans.append((a, b))
+            budget -= b - a
+        return tuple(spans)
 
     def next_interval(self, cursor: int) -> tuple[int, int]:
         for start, end in self.intervals:

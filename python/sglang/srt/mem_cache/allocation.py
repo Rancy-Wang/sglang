@@ -344,6 +344,57 @@ def _alloc_page_size(batch: ScheduleBatch) -> int:
     return batch.tree_cache.page_size
 
 
+def _alloc_recovery_extend(batch):
+    """Allocate births only. Native contiguous writers cannot address raw holes."""
+    from sglang.srt.context_system.request_storage import (
+        write_recovery_slots,
+        write_request_slots,
+    )
+
+    if _alloc_page_size(batch) != 1 or batch.is_dllm():
+        raise ValueError("Packed recovery requires autoregressive page_size=1")
+    pool = batch.req_to_token_pool
+    fresh = [r for r in batch.reqs if not r.kv.holds_kv]
+    loc = None
+    try:
+        indices = alloc_req_slots(pool, batch.reqs, batch.tree_cache)
+        cpu = torch.tensor(
+            indices, dtype=torch.int64, pin_memory=is_pin_memory_available(batch.device)
+        )
+        device = cpu.to(batch.device, non_blocking=True)
+        loc = alloc_token_slots(batch.tree_cache, batch.extend_num_tokens)
+        offset = 0
+        for i, (req, index, length) in enumerate(
+            zip(batch.reqs, indices, batch.extend_lens, strict=True)
+        ):
+            births = loc[offset : offset + length]
+            offset += length
+            start = len(req.prefix_indices)
+            write_request_slots(pool, (index, slice(0, start)), req.prefix_indices)
+            window = batch.context_recovery_windows.get(i)
+            if window is None:
+                write_request_slots(pool, (index, slice(start, start + length)), births)
+            else:
+                write_recovery_slots(
+                    pool, index, window, req.context_recovery_source[0], births
+                )
+        pool.alloc_aux_to_lengths(
+            req_pool_indices_cpu=cpu, target_seq_lens_cpu=batch.seq_lens_cpu
+        )
+    except Exception:
+        # Continuations keep their previous prefix and lease. Never free the
+        # borrowed gap section or run a dense row free over a sparse match.
+        if loc is not None:
+            batch.tree_cache.token_to_kv_pool_allocator.free(loc)
+        for req in fresh:
+            if req.kv.holds_kv:
+                pool.free(req)
+        raise
+    for req, end in zip(batch.reqs, batch.seq_lens_cpu.tolist()):
+        req.kv.kv_allocated_len = req.kv.kv_committed_len = end
+    return loc, device, cpu
+
+
 def alloc_for_extend(
     batch: ScheduleBatch,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -356,6 +407,8 @@ def alloc_for_extend(
     """
     # free out-of-window swa tokens
     batch.maybe_evict_swa()
+    if getattr(batch, "context_recovery_windows", None):
+        return _alloc_recovery_extend(batch)
 
     prefix_tensors = [r.prefix_indices for r in batch.reqs]
 

@@ -17,6 +17,7 @@ def test_context_prebuilt_preserves_restored_ownership(native_cache, compiler, h
     from unittest.mock import Mock, patch
 
     from sglang.srt.disaggregation.decode import SchedulerDisaggregationDecodeMixin
+    from sglang.srt.mem_cache.base_prefix_cache import DecLockRefParams
 
     req = make_req(compiler)
     req.output_ids = array("q", [7, 8])
@@ -33,20 +34,21 @@ def test_context_prebuilt_preserves_restored_ownership(native_cache, compiler, h
     )
     cache = Mock(spec_set=native, wraps=native)
     cache.match_prefix.side_effect = AssertionError("restored KV must not rematch")
-    scheduler = SimpleNamespace(
+    scheduler = SchedulerDisaggregationDecodeMixin()
+    vars(scheduler).update(
         grammar_manager=SimpleNamespace(has_waiting_grammars=lambda: False),
         waiting_queue=[req], enable_priority_scheduling=False,
         req_to_token_pool=SimpleNamespace(size=4), max_running_requests=4,
         tree_cache=cache, token_to_kv_pool_allocator=Mock(), model_config=Mock(),
         enable_overlap=False, spec_algorithm=Mock(), future_map=Mock(),
+        kv_checksum_computer=None, ngram_embedding_manager=Mock(), chunked_req=None,
     )
     with (
         patch("sglang.srt.disaggregation.decode.ScheduleBatch.init_new") as build,
         patch("sglang.srt.disaggregation.decode.set_time_batch"),
     ):
-        batch = SchedulerDisaggregationDecodeMixin.get_new_prebuilt_batch(
-            scheduler, SimpleNamespace(batch_size=lambda: 0)
-        )
+        build.return_value.is_empty.return_value = False
+        batch = scheduler.get_new_prebuilt_batch(SimpleNamespace(batch_size=lambda: 0))
     assert req.context_state is state and req.context_decode_layout is layout
     assert req.context_recovery_plan is None and not req.context_cache_published
     assert req.extend_range.end == req.kv.kv_committed_len
@@ -56,9 +58,12 @@ def test_context_prebuilt_preserves_restored_ownership(native_cache, compiler, h
         assert req.last_node == root and req.lock_receipt is receipt
         cache.inc_lock_ref.assert_not_called()
     else:
-        assert req.last_node == root and req.lock_receipt.node_id == root
-        cache.root_node_handle.assert_called_once_with(extra_key=req.extra_key)
-        cache.inc_lock_ref.assert_called_once_with(root)
+        # _bind_root_prefix uses the empty root receipt. No cache page is
+        # borrowed by a restored request that owns its complete KV row.
+        assert req.last_node == req.last_host_node == req.best_match_node == root
+        assert req.lock_receipt == DecLockRefParams()
+        cache.root_node_handle.assert_called_once_with(req.extra_key)
+        cache.inc_lock_ref.assert_not_called()
     native.dec_lock_ref(req.last_node, req.lock_receipt)
     assert allocator.available_size() == 128
     assert batch is build.return_value
@@ -541,7 +546,8 @@ def test_idle_rejected_context_can_retry_or_fail(factory, compiler, path):
     scheduler = SimpleNamespace(
         grammar_manager=Mock(has_waiting_grammars=Mock(return_value=False)),
         enable_priority_preemption=False, is_hybrid_swa=False,
-        waiting_queue=[req], chunked_req=None, min_free_slots_delayer=None,
+        waiting_queue=[req], chunked_req=None, dsv41_pending=[],
+        min_free_slots_delayer=None,
         get_num_allocatable_reqs=Mock(return_value=4), policy=Mock(),
         processed_tokens_counter=0, chunked_prefill_size=32, dynamic_chunk_sizer=None,
         tp_worker=Mock(), page_size=1, tree_cache=factory.mock_tree_cache,
@@ -550,7 +556,7 @@ def test_idle_rejected_context_can_retry_or_fail(factory, compiler, path):
         is_mixed_chunk=False, priority_scheduling_preemption_threshold=0,
         max_prefill_bs=4, max_running_requests=4, dllm_config=None,
         req_to_token_pool=SimpleNamespace(mamba_allocator=None),
-        enable_lora=False, enable_hicache_storage=False,
+        enable_lora=False, enable_hicache_storage=False, enable_lmcache=False,
         enable_hierarchical_cache=False, enable_unified_cache_external_linker=False,
         disaggregation_mode=DisaggregationMode.NULL, truncation_align_size=None,
         _reject_context_prefill_capacity=Mock(),
@@ -594,8 +600,11 @@ def test_minimax_context_geometry_admission(geometry, accepted):
         with pytest.raises(ValueError, match="MiniMax requires"):
             validate_context_request(server, model, request)
         return
-    with patch("sglang.srt.context_system.planner.ContextProgram.from_wire", return_value="compiled") as decode:
-        assert validate_context_request(server, model, request) == "compiled"
+    compiled = SimpleNamespace(paired_positions=False)
+    with patch(
+        "sglang.srt.context_system.planner.ContextProgram.from_wire", return_value=compiled
+    ) as decode:
+        assert validate_context_request(server, model, request) is compiled
         decode.assert_called_once_with({}, [1, 2])
     for field, value, message in [("page_size", 16, "page_size"), ("attention_backend", "torch_native", "Triton"),
                                   ("kv_cache_dtype", "fp8_e4m3", "unquantized"), ("speculative_algorithm", "EAGLE", "non-speculative")]:
