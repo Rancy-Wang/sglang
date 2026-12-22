@@ -33,6 +33,16 @@ def test_mixed_segments(compiler, occurrence, attention_plan):
         # raw IDs, active offsets, and physical pool slots.
         slots = torch.randperm(plan.occurrence_count) * 4 + 16
         bound = plan.bind(slots)
+        assert bound.request_segment_indptr == (
+            0,
+            1,
+            1 + len(seq.query_lengths),
+            2 + len(seq.query_lengths),
+        )
+        assert (
+            bound.birth_occurrences[3:-3].tolist()
+            == (window.birth_occurrences[start:] + plain.occurrence_count).tolist()
+        )
         for tensor in (
             bound.qo_indptr,
             bound.kv_indptr,
@@ -173,3 +183,29 @@ def test_native_model_pool_and_rope_bind_once(attention_plan, shared_swa_pool):
     assert inputs.occurrence_slots.tolist() == [1, 2, 3, 4, 5]
     with pytest.raises(ValueError, match="page_size=1"):
         attention_plan.ContextModelBinding(model, pool, Translator(), page_size=16)
+
+
+def test_concatenate_keeps_nested_request_boundaries(attention_plan):
+    sequence = attention_plan.ContextSequence.ordinary
+    items = []
+    for prefix, q in ((8, 3), (2, 5)):
+        plan = attention_plan.ContextAttentionPlan.merge(
+            [sequence(prefix, q), sequence(0, 1)]
+        )
+        empty = torch.empty(0, dtype=torch.int32)
+        items.append(
+            attention_plan.ContextPrefillInput(
+                plan,
+                torch.randperm(plan.occurrence_count),
+                empty,
+                empty,
+                empty.reshape(0, 2),
+                None,
+            )
+        )
+    merged = attention_plan.ContextPrefillInput.concatenate(items)
+    bound = merged.attention_plan.bind(merged.occurrence_slots, "packed-mask")
+    assert bound.request_segment_indptr == (0, 1, 2, 3, 4)
+    assert bound.request_occurrence_indptr == (0, 11, 12, 19, 20)
+    assert bound.birth_occurrences.tolist() == [8, 9, 10, 11, 14, 15, 16, 17, 18, 19]
+    assert bound.mode_plan().main.k_lengths == (11, 1, 7, 1)

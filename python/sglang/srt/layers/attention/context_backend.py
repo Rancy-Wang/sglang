@@ -3,13 +3,14 @@
 Subsequences partition the query tensor; they never split a model forward.
 Their prefixes may read KV written by earlier queries in this same forward,
 after the layer's birth KV store and required copy-on-write RoPE operations.
-There is no dense attention mask or per-layer CPU planning in this module.
+Plans, including optional packed masks, belong to one bound forward only.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from sglang.srt.context_system.request_storage import request_row
@@ -29,6 +30,8 @@ class ContextSequence:
     prefix_occurrences: np.ndarray
     query_positions: np.ndarray
     prefix_positions: np.ndarray
+    # Raw token numbers do not distinguish versions after a COW reposition.
+    birth_occurrences: np.ndarray | None = None
 
     @classmethod
     def from_window(cls, window: OccurrenceWindow) -> ContextSequence:
@@ -65,6 +68,7 @@ class ContextSequence:
             prefix,
             positions[birth[starts[0] : ends[-1]]].astype(np.int64),
             positions[prefix].astype(np.int64),
+            birth[starts[0] : ends[-1]].astype(np.int64, copy=False),
         )
 
     @classmethod
@@ -95,12 +99,16 @@ class ContextAttentionPlan:
     field_ranges: tuple[tuple[int, int], ...]
     query_lengths: tuple[int, ...]
     occurrence_count: int
+    request_segment_indptr: tuple[int, ...]
+    request_occurrence_indptr: tuple[int, ...]
+    birth_occurrences: np.ndarray
 
     @classmethod
     def merge(cls, sequences: Sequence[ContextSequence]) -> ContextAttentionPlan:
         if not sequences:
             raise ValueError("Context attention batch cannot be empty")
         q_lengths, kv_lengths, occurrences, q_pos, kv_pos = [], [], [], [], []
+        requests, bases, births = [0], [0], []
         base = 0
         for seq in sequences:
             q_lengths.extend(seq.query_lengths)
@@ -108,7 +116,21 @@ class ContextAttentionPlan:
             occurrences.append(seq.prefix_occurrences + base)
             q_pos.append(seq.query_positions)
             kv_pos.append(seq.prefix_positions)
+            count = len(seq.query_positions)
+            birth = seq.birth_occurrences
+            if birth is None:
+                # Ordinary rows have their birth slots at the end of the row.
+                if len(seq.query_lengths) != 1:
+                    raise ValueError(
+                        "Segmented Context needs explicit birth occurrences"
+                    )
+                birth = np.arange(seq.occurrence_count - count, seq.occurrence_count)
+            if len(birth) != count or count != sum(seq.query_lengths):
+                raise ValueError("Context births must cover all queries")
+            births.append(birth + base)
             base += seq.occurrence_count
+            requests.append(len(q_lengths))
+            bases.append(base)
         fields = (
             np.r_[0, np.cumsum(q_lengths, dtype=np.int64)],
             np.r_[0, np.cumsum(np.concatenate(kv_lengths), dtype=np.int64)],
@@ -135,9 +157,14 @@ class ContextAttentionPlan:
             ranges,
             tuple(q_lengths),
             base,
+            tuple(requests),
+            tuple(bases),
+            np.concatenate(births),
         )
 
-    def bind(self, occurrence_slots: torch.Tensor) -> ContextAttentionMetadata:
+    def bind(
+        self, occurrence_slots: torch.Tensor, attention_mode: str = "legacy"
+    ) -> ContextAttentionMetadata:
         """Bind *physical* slots after native full/SWA index translation.
 
         Unused occurrences may have no allocation. Every referenced occurrence
@@ -152,34 +179,99 @@ class ContextAttentionPlan:
             or occurrence_slots.dtype not in (torch.int32, torch.int64)
         ):
             raise ValueError("Physical slot binding must cover all batch occurrences")
-        packed = self.packed.to(device=occurrence_slots.device, non_blocking=True)
-        fields = [packed[a:b] for a, b in self.field_ranges]
-        qo, kv, occurrences, q_positions, kv_positions = fields
+        device = occurrence_slots.device
+        if attention_mode == "legacy":
+            packed = self.packed.to(device=device, non_blocking=True)
+            qo, kv, occurrences, q_positions, kv_positions = (
+                packed[a:b] for a, b in self.field_ranges
+            )
+            indices = occurrence_slots.index_select(0, occurrences)
+        else:
+            # Only positions are consumed before attention. Never upload the
+            # expanded prefix list for interval, mask or shared-prefix plans.
+            resolve_attention_mode(attention_mode, -1)
+            a, b = self.field_ranges[3]
+            q_positions = self.packed[a:b].to(device=device, non_blocking=True)
+            qo = kv = kv_positions = indices = None
         return ContextAttentionMetadata(
             qo,
             kv,
-            occurrence_slots.index_select(0, occurrences),
+            indices,
             q_positions,
             kv_positions,
             self.query_lengths,
             sum(self.query_lengths),
             max(self.query_lengths),
             tuple(self.packed[a:b].numpy() for a, b in self.field_ranges),
+            request_segment_indptr=self.request_segment_indptr,
+            request_occurrence_indptr=self.request_occurrence_indptr,
+            birth_occurrences=self.birth_occurrences,
+            occurrence_slots=occurrence_slots,
+            attention_mode=attention_mode,
         )
 
 
 @dataclass(frozen=True)
 class ContextAttentionMetadata:
-    qo_indptr: torch.Tensor
-    kv_indptr: torch.Tensor
-    kv_indices: torch.Tensor
+    qo_indptr: torch.Tensor | None
+    kv_indptr: torch.Tensor | None
+    kv_indices: torch.Tensor | None
     query_positions: torch.Tensor
-    kv_positions: torch.Tensor
+    kv_positions: torch.Tensor | None
     query_lengths: tuple[int, ...]
     query_count: int
     max_query_length: int
-    cpu_fields: tuple = ()
+    cpu_fields: tuple
+    request_segment_indptr: tuple[int, ...]
+    request_occurrence_indptr: tuple[int, ...]
+    birth_occurrences: np.ndarray
+    occurrence_slots: torch.Tensor
+    attention_mode: str = "legacy"
     native_plans: dict = field(default_factory=dict, compare=False, repr=False)
+
+    def extend_fields(self):
+        """Materialize original segment metadata only for native Triton extend."""
+        if self.kv_indices is not None:
+            return self.qo_indptr, self.kv_indptr, self.kv_indices, self.kv_positions
+        key = ("triton-extend", -1)
+        if key not in self.native_plans:
+            qo, kv, occurrences, _, pos = self.cpu_fields
+            arrays = (qo, kv, occurrences, pos)
+            data = torch.from_numpy(np.concatenate(arrays)).to(
+                self.occurrence_slots.device, non_blocking=True
+            )
+            qo, kv, ids, pos = data.split(list(map(len, arrays)))
+            self.native_plans[key] = (
+                qo,
+                kv,
+                self.occurrence_slots.index_select(0, ids),
+                pos,
+            )
+        return self.native_plans[key]
+
+    def use_native_extend(self, window):
+        return self.attention_mode == "legacy" or (
+            (window is None or window < 0)
+            and resolve_attention_mode(self.attention_mode, window) == "paged-segment"
+        )
+
+    def mode_plan(self, window=-1, birth_slots=None):
+        """One lazy plan per mode/window, shared by every layer of this forward."""
+        window = -1 if window is None else window
+        mode = resolve_attention_mode(self.attention_mode, window)
+        key = (mode, window)
+        plan = self.native_plans.get(key)
+        if plan is None:
+            if window >= 0:
+                # The logical window is position based, including the last-W
+                # tie break for overlapping positions. Never use a rank mask
+                # on a union of positions from different segments.
+                qo, kv, _, _, slots, _, _ = self.native_plan(birth_slots, window)
+                plan = ContextStages(PagedStage(qo, kv, slots.int(), causal=True))
+            else:
+                plan = build_context_stages(self, mode)
+            self.native_plans[key] = plan
+        return plan
 
     def native_plan(self, birth_slots, window=-1):
         """Reuse occurrence segments with native ragged attention interfaces.
@@ -198,11 +290,26 @@ class ContextAttentionMetadata:
         for a, b, x, y in zip(qo[:-1], qo[1:], kv[:-1], kv[1:]):
             positions = np.r_[kpos[x:y], qpos[a:b]]
             indices = np.r_[np.arange(x, y), prefix_count + np.arange(a, b)]
-            if window >= 0 and np.any(np.diff(positions) != 1):
+            if window == 0:
+                # Triton's native zero window means "disabled". Give every
+                # row only its own birth, also when positions overlap.
+                gathers.append(prefix_count + np.arange(a, b))
+                q_lengths.extend([1] * (b - a))
+                k_lengths.extend([1] * (b - a))
+            elif window > 0 and np.any(np.diff(positions) != 1):
                 from sglang.srt.context_system.window import LogicalSWAWindowIndex
 
                 if np.any(np.diff(qpos[a:b]) != 1):
-                    raise ValueError("Context segments require consecutive query positions")
+                    # A nonconsecutive birth run cannot use a library's
+                    # rank-based sliding window, even within the same run.
+                    for i, pos in enumerate(qpos[a:b]):
+                        seen = int(y - x) + i + 1
+                        keep = np.flatnonzero(positions[:seen] >= pos - window)
+                        selected = indices[keep[-(window + 1) :]]
+                        gathers.append(selected)
+                        q_lengths.append(1)
+                        k_lengths.append(len(selected))
+                    continue
                 index = LogicalSWAWindowIndex(kpos[x:y])
                 for offset, kept in index.prefix_reads(int(qpos[a]), b-a, window+1):
                     query = a + offset
@@ -228,8 +335,17 @@ class ContextAttentionMetadata:
         device = birth_slots.device
         cpu_gather = np.concatenate(gathers)
         self.native_plans[("gather", window)] = cpu_gather
+        prefix_slots = self.kv_indices
+        if prefix_slots is None:
+            # SWA compaction selected only a subset of occurrence reads.
+            # Map that subset directly, with births in the layer's own pool.
+            prefix_slots = self.occurrence_slots
+            source = np.r_[
+                self.cpu_fields[2], len(prefix_slots) + np.arange(self.query_count)
+            ]
+            cpu_gather = source[cpu_gather]
         gather = torch.from_numpy(cpu_gather).to(device, non_blocking=True)
-        slots = torch.cat((self.kv_indices, birth_slots)).index_select(0, gather)
+        slots = torch.cat((prefix_slots, birth_slots)).index_select(0, gather)
         result = (cpu_qo, cpu_kv, cpu_qo.to(device, non_blocking=True),
                   cpu_kv.to(device, non_blocking=True), slots,
                   int(max(q_lengths)), int(max(k_lengths)))
@@ -274,6 +390,7 @@ class ContextAttentionMetadata:
                        context_q_positions=self.query_positions,
                        context_kv_positions=pos, extend_seq_lens_cpu=lengths, **kwargs)
                 return output
+        qo, kv, indices, positions = self.extend_fields()
         kernel(
             q,
             k,
@@ -281,9 +398,9 @@ class ContextAttentionMetadata:
             output,
             k_pool,
             v_pool,
-            self.qo_indptr,
-            self.kv_indptr,
-            self.kv_indices,
+            qo,
+            kv,
+            indices,
             None,
             True,
             None,
@@ -291,11 +408,384 @@ class ContextAttentionMetadata:
             1.0,
             1.0,
             context_q_positions=self.query_positions,
-            context_kv_positions=self.kv_positions,
+            context_kv_positions=positions,
             extend_seq_lens_cpu=self.query_lengths,
             **kwargs,
         )
         return output
+
+
+# No winner has been selected on the target hardware yet.
+AUTO_ATTENTION_MODE = "paged-segment"
+MIN_SHARED_KEYS = 64
+# Avoid a second attention launch and merge for marginal bandwidth savings.
+MIN_SAVED_FRACTION = 0.125
+LN2 = 0.6931471805599453
+# FA3/Triton fallback calls reuse scratch across forwards on the same device.
+# The wrappers and their request-specific plans stay local to each forward.
+_FLASHINFER_WORKSPACES: dict[torch.device, torch.Tensor] = {}
+
+
+def resolve_attention_mode(mode, window):
+    from sglang.srt.context_system.capabilities import CONTEXT_ATTENTION_MODES
+
+    if mode not in CONTEXT_ATTENTION_MODES:
+        raise ValueError(f"Unknown Context attention mode: {mode!r}")
+    if mode == "legacy":
+        return mode
+    if window is not None and window >= 0:
+        return "paged-segment"
+    return AUTO_ATTENTION_MODE if mode == "auto" else mode
+
+
+@dataclass
+class PagedStage:
+    """CPU CSR lengths and native page-one physical indices on the pool device."""
+
+    qo: torch.Tensor
+    kv: torch.Tensor
+    slots: torch.Tensor
+    causal: bool
+    mask: torch.Tensor | None = None
+    mask_indptr: torch.Tensor | None = None  # CPU, bytes (not bits)
+    query_rows: torch.Tensor | None = None  # only for mixed cascade batches
+    cache: dict = field(default_factory=dict, repr=False)
+
+    def __post_init__(self):
+        self.q_lengths = tuple(np.diff(self.qo.numpy()).tolist())
+        self.k_lengths = tuple(np.diff(self.kv.numpy()).tolist())
+        self.max_q = max(self.q_lengths)
+        self.max_k = max(self.k_lengths)
+
+
+@dataclass(frozen=True)
+class ContextStages:
+    main: PagedStage | None = None
+    shared: PagedStage | None = None
+    interval: object | None = None
+
+
+def _indptr(lengths):
+    ptr = np.empty(len(lengths) + 1, dtype=np.int64)
+    ptr[0] = 0
+    np.cumsum(lengths, out=ptr[1:])
+    if ptr[-1] > np.iinfo(np.int32).max:
+        raise ValueError("Context CSR exceeds int32 capacity")
+    return torch.from_numpy(ptr.astype(np.int32))
+
+
+def _common_prefix(prefixes, count, nq, *, masked):
+    # IDs are local to one request. Each occurrence appears at most once in
+    # a segment. Count by occurrence, never by raw position or physical page.
+    # A2 trades a second launch for fewer page reads. B1+ explicitly
+    # removes all invariant columns from its per-query mask.
+    minimum = 1 if masked else MIN_SHARED_KEYS
+    if len(prefixes) < 2 or min(map(len, prefixes)) < minimum:
+        return None
+    hits = np.zeros(count, dtype=np.int32)
+    for prefix in prefixes:
+        hits[prefix] += 1
+    common = hits == len(prefixes)
+    n = int(common.sum())
+    saved = n * (len(prefixes) - 1)
+    if n < minimum or (
+        not masked and saved < MIN_SAVED_FRACTION * (sum(map(len, prefixes)) + nq)
+    ):
+        return None
+    return common
+
+
+def _visibility_intervals(count, segments):
+    """Collapse adjacent lifetimes and keep every disjoint reappearance.
+
+    Only the most recent interval of each occurrence can still grow. The
+    previous one is emitted when a gap is found. No Q x K allocation.
+    """
+    start = np.zeros(count, dtype=np.int32)
+    end = np.full(count, -1, dtype=np.int32)
+    records = []
+    for a, b, prefix, birth in segments:
+        previous = end[prefix]
+        split = prefix[(previous >= 0) & (previous != a)]
+        if len(split):
+            records.append((split, start[split], end[split]))
+        start[prefix[previous != a]] = a
+        end[prefix] = b
+        start[birth] = np.arange(a, b, dtype=np.int32)
+        end[birth] = b
+    live = np.flatnonzero(end >= 0)
+    records.append((live, start[live], end[live]))
+    if len(records) == 1:
+        return records[0]
+    return tuple(np.concatenate(parts) for parts in zip(*records))
+
+
+def _mask_layout(count, segments):
+    """Assign first-seen columns, then encode visibility once per segment.
+
+    A row is its segment bitmap AND a column cutoff at its own birth. All
+    older keys (including reappearing keys) precede the current births.
+    """
+    columns = np.full(count, -1, dtype=np.int32)
+    union = []
+    width = 0
+    for _, _, prefix, birth in segments:
+        new = np.concatenate((prefix[columns[prefix] < 0], birth))
+        columns[new] = np.arange(width, width + len(new), dtype=np.int32)
+        width += len(new)
+        union.append(new)
+    stride = (width + 7) // 8
+    rows = np.empty((segments[-1][1], 2), dtype=np.int32)
+    patterns = np.empty((len(segments), stride), dtype=np.uint8)
+    visible = np.zeros(width, dtype=np.bool_)
+    for i, (a, b, prefix, birth) in enumerate(segments):
+        visible.fill(False)
+        visible[columns[prefix]] = True
+        visible[columns[birth]] = True
+        patterns[i] = np.packbits(visible, bitorder="little")
+        rows[a:b, 0] = i * stride
+        rows[a:b, 1] = columns[birth]
+    return np.concatenate(union), rows, patterns.reshape(-1)
+
+
+def _stage(metadata, lengths, keys, *, causal, rows=None, masks=None):
+    device = metadata.occurrence_slots.device
+    qo = _indptr(lengths)
+    kv = _indptr(list(map(len, keys)))
+    ids = torch.from_numpy(np.concatenate(keys)).to(device, non_blocking=True)
+    slots = metadata.occurrence_slots.index_select(0, ids).int()
+    stage = PagedStage(qo, kv, slots, causal)
+    if rows and sum(lengths) != metadata.query_count:
+        stage.query_rows = torch.from_numpy(np.concatenate(rows)).to(
+            device, non_blocking=True
+        )
+    if masks:
+        from sglang.kernels.ops.attention.context_interval_attention import (
+            pack_context_masks,
+        )
+
+        stage.mask_indptr = _indptr(
+            [(n * k + 7) // 8 for n, k in zip(lengths, stage.k_lengths)]
+        )
+        stage.mask = pack_context_masks(
+            masks, qo, stage.k_lengths, stage.mask_indptr, device
+        )
+    return stage
+
+
+def build_context_stages(metadata, mode):
+    """Plan the shared and residual paged calls once, independently per request."""
+    qo, kv, occurrences, _, _ = metadata.cpu_fields
+    births = metadata.birth_occurrences
+    requests = metadata.request_segment_indptr
+    masked = mode in ("packed-mask", "cascade-mask")
+    cascade = mode in ("cascade-segment", "cascade-mask")
+    lengths, keys, masks, intervals = [], [], [], []
+    shared_lengths, shared_keys, shared_rows = [], [], []
+    for i, (first, last) in enumerate(pairwise(requests)):
+        base, limit = metadata.request_occurrence_indptr[i : i + 2]
+        count = limit - base
+        left, right = int(qo[first]), int(qo[last])
+        nq = right - left
+        if mode == "interval":
+            # Stream segment views. Auxiliary storage scales with the number
+            # of occurrences and extra disjoint runs, not sum(prefix lengths).
+            segments = (
+                (
+                    int(qo[j]) - left,
+                    int(qo[j + 1]) - left,
+                    occurrences[kv[j] : kv[j + 1]] - base,
+                    births[qo[j] : qo[j + 1]] - base,
+                )
+                for j in range(first, last)
+            )
+            ids, start, end = _visibility_intervals(count, segments)
+            intervals.append((nq, base + ids, start, end))
+            continue
+        if not masked and not cascade:
+            for j in range(first, last):
+                a, b = qo[j : j + 2]
+                lengths.append(int(b - a))
+                keys.append(
+                    np.concatenate((occurrences[kv[j] : kv[j + 1]], births[a:b]))
+                )
+            continue
+        prefixes = [occurrences[kv[j] : kv[j + 1]] - base for j in range(first, last)]
+        common = _common_prefix(prefixes, count, nq, masked=masked) if cascade else None
+        if common is not None:
+            shared_lengths.append(nq)
+            shared_keys.append(base + prefixes[0][common[prefixes[0]]])
+            shared_rows.append(np.arange(left, right, dtype=np.int64))
+        segments = []
+        for j, prefix in enumerate(prefixes, first):
+            a, b = int(qo[j]), int(qo[j + 1])
+            if common is not None:
+                prefix = prefix[~common[prefix]]
+            if masked:
+                segments.append((a - left, b - left, prefix, births[a:b] - base))
+            else:
+                lengths.append(b - a)
+                keys.append(np.concatenate((prefix + base, births[a:b])))
+        if masked:
+            ids, rows, patterns = _mask_layout(count, segments)
+            lengths.append(nq)
+            keys.append(base + ids)
+            masks.append((rows, patterns))
+    if intervals:
+        from sglang.kernels.ops.attention.context_interval_attention import IntervalPlan
+
+        return ContextStages(
+            interval=IntervalPlan.build(intervals, metadata.occurrence_slots)
+        )
+    shared = None
+    if shared_lengths:
+        shared = _stage(
+            metadata, shared_lengths, shared_keys, causal=False, rows=shared_rows
+        )
+    return ContextStages(
+        _stage(metadata, lengths, keys, causal=not masked, masks=masks), shared
+    )
+
+
+def merge_context_states(first, first_lse, second, second_lse):
+    """Merge normalized states in FP32 using natural-log normalizers [Q,H]."""
+    a, b = first_lse.float(), second_lse.float()
+    total = torch.logaddexp(a, b)
+    origin = torch.where(total == -torch.inf, 0.0, total)
+    # An empty kernel row may contain undefined output. Zero it before the
+    # multiply so a zero weight cannot propagate a NaN from the dead branch.
+    x = torch.where((a == -torch.inf).unsqueeze(-1), 0.0, first.float())
+    y = torch.where((b == -torch.inf).unsqueeze(-1), 0.0, second.float())
+    output = x * (a - origin).exp().unsqueeze(-1) + y * (b - origin).exp().unsqueeze(-1)
+    return output, total
+
+
+def _flashinfer_stage(stage, q, k, v, *, workspace, scale, cap, window, need_lse):
+    from flashinfer import BatchPrefillWithPagedKVCacheWrapper
+
+    key = ("flashinfer", q.shape[1:], k.shape[1:], q.dtype, k.dtype, scale, cap, window)
+    wrapper = stage.cache.get(key)
+    if wrapper is None:
+        wrapper = BatchPrefillWithPagedKVCacheWrapper(workspace, "NHD", backend="fa2")
+        wrapper.plan(
+            stage.qo,
+            stage.kv,
+            stage.slots,
+            torch.ones_like(stage.kv[1:]),
+            q.shape[1],
+            k.shape[1],
+            q.shape[2],
+            1,
+            causal=stage.causal,
+            window_left=window,
+            packed_custom_mask=stage.mask,
+            logits_soft_cap=cap,
+            sm_scale=scale,
+            q_data_type=q.dtype,
+            kv_data_type=k.dtype,
+        )
+        if stage.mask is not None:
+            # flashinfer-python 0.6.18 prefill.py computes BIT indptr, then
+            # converts it only for unpacked custom_mask via segment_packbits.
+            # variants.cuh indexes a uint8_t* by BYTE offset. Install the
+            # equivalent per-request byte indptr for prepacked input too.
+            ptr = getattr(wrapper, "_mask_indptr_buf", None)
+            if (
+                not isinstance(ptr, torch.Tensor)
+                or ptr.shape != stage.mask_indptr.shape
+                or ptr.dtype != torch.int32
+            ):
+                raise RuntimeError("Unsupported FlashInfer packed mask indptr contract")
+            ptr.copy_(stage.mask_indptr, non_blocking=True)
+        stage.cache[key] = wrapper
+    result = wrapper.run(q, (k.unsqueeze(1), v.unsqueeze(1)), return_lse=need_lse)
+    if need_lse:
+        out, lse = result
+        return out, lse.float() * LN2
+    return result, None
+
+
+def execute_context_stages(
+    stages,
+    q,
+    k_pool,
+    v_pool,
+    *,
+    sm_scale,
+    logit_cap=0.0,
+    sinks=None,
+    window=-1,
+    paged=None,
+    workspace=None,
+    return_lse=False,
+):
+    """Execute a bound plan after the caller's birth KV writes and COW.
+
+    A paged adapter returns (output, natural-log LSE) or None for the FA2
+    CSR fallback. Packed masks always use FA2. Only the shared call may
+    operate on a compact subset of query rows.
+    """
+    cap = logit_cap or 0.0
+    if stages.interval is not None:
+        from sglang.kernels.ops.attention.context_interval_attention import (
+            context_interval_attention_fwd,
+        )
+
+        return context_interval_attention_fwd(
+            q,
+            k_pool,
+            v_pool,
+            stages.interval,
+            sm_scale=sm_scale,
+            logit_cap=cap,
+            sinks=sinks,
+            return_lse=return_lse,
+        )
+    need_lse = stages.shared is not None or sinks is not None or return_lse
+    window = -1 if window is None else window
+
+    options = {"scale": sm_scale, "cap": cap, "window": window, "need_lse": need_lse}
+
+    def run(stage, query):
+        if paged is not None and stage.mask is None:
+            result = paged(stage, query, k_pool, v_pool, **options)
+            if result is not None:
+                return result
+        nonlocal workspace
+        if workspace is None:
+            device = q.device
+            workspace = _FLASHINFER_WORKSPACES.get(device)
+            if workspace is None:
+                workspace = torch.empty(128 << 20, device=device, dtype=torch.uint8)
+                _FLASHINFER_WORKSPACES[device] = workspace
+        return _flashinfer_stage(
+            stage, query, k_pool, v_pool, workspace=workspace, **options
+        )
+
+    if stages.shared is not None:
+        rows = stages.shared.query_rows
+        first, lse1 = run(stages.shared, q if rows is None else q.index_select(0, rows))
+    out, lse = run(stages.main, q)
+    if stages.shared is not None:
+        if rows is None:
+            out, lse = merge_context_states(first, lse1, out, lse)
+        else:
+            merged, combined = merge_context_states(
+                first, lse1, out.index_select(0, rows), lse.index_select(0, rows)
+            )
+            out = out.float().index_copy_(0, rows, merged)
+            lse.index_copy_(0, rows, combined)
+    if sinks is not None:
+        # A sink is one extra zero-value key for the entire query. Applying
+        # it inside either branch would change the normalization after merge.
+        sink = sinks.float().reshape(1, -1)
+        safe = torch.where(lse == -torch.inf, 0.0, lse)
+        weight = torch.where(lse == -torch.inf, 0.0, torch.sigmoid(safe - sink))
+        out = out.float() * weight.unsqueeze(-1)
+        if return_lse:
+            lse = torch.logaddexp(lse, sink)
+    out = out.to(q.dtype)
+    return (out, lse) if return_lse else out
 
 
 def flash_attention_with_sink(kernel, *args, sinks=None, **kwargs):
@@ -341,7 +831,10 @@ def prepare_native_context(q, k, v, layer, batch, pool, translator, save_kv_cach
     if layer.sliding_window_size is not None and layer.sliding_window_size >= 0:
         if swa_slots is not None:
             slots = swa_slots
-    plan = metadata.native_plan(slots, layer.sliding_window_size)
+    if metadata.attention_mode == "legacy":
+        plan = metadata.native_plan(slots, layer.sliding_window_size)
+    else:
+        plan = metadata.mode_plan(layer.sliding_window_size, slots)
     k_pool, v_pool = pool.get_kv_buffer(layer.layer_id)
     return metadata, plan, q[:count].view(-1, layer.tp_q_head_num, layer.head_dim), k_pool, v_pool
 
@@ -507,7 +1000,9 @@ class ContextModelBinding:
                 rotary_dim=layer.rotary_dim,
             )
 
-    def bind(self, inputs: ContextPrefillInput) -> ContextForwardMetadata:
+    def bind(
+        self, inputs: ContextPrefillInput, attention_mode: str = "legacy"
+    ) -> ContextForwardMetadata:
         # Translate shared virtual IDs once for every layer.
         # Unused -1 entries are padding only;
         # admission must have proved every referenced source is resident.
@@ -518,7 +1013,7 @@ class ContextModelBinding:
         copy_destination = self.translator.translate_full_attn_ids(
             inputs.copy_destinations
         )
-        full = inputs.attention_plan.bind(full_slots)
+        full = inputs.attention_plan.bind(full_slots, attention_mode)
         # Shared pages use one physical token ID for every layer. The SWA
         # layer still applies its logical position window to this binding.
         swa = full if self.has_swa else None
@@ -626,17 +1121,26 @@ class ContextPrefillInput:
                 plan.packed[a:b].numpy()
                 for a, b in plan.field_ranges
             ]
-            _, offsets, occurrences, query_positions, prefix_positions = fields
-            sequences.append(
-                ContextSequence(
-                    plan.occurrence_count,
-                    plan.query_lengths,
-                    offsets,
-                    occurrences,
-                    query_positions,
-                    prefix_positions,
+            qo, offsets, occurrences, query_positions, prefix_positions = fields
+            # An input can itself be a mixed batch. Keep its request boundary
+            # and undo the previous batch offset before merging again.
+            for i, (a, b) in enumerate(
+                zip(plan.request_segment_indptr, plan.request_segment_indptr[1:])
+            ):
+                base, limit = plan.request_occurrence_indptr[i : i + 2]
+                x, y = offsets[a], offsets[b]
+                queries = slice(qo[a], qo[b])
+                sequences.append(
+                    ContextSequence(
+                        limit - base,
+                        plan.query_lengths[a:b],
+                        offsets[a : b + 1] - x,
+                        occurrences[x:y] - base,
+                        query_positions[queries],
+                        prefix_positions[x:y],
+                        plan.birth_occurrences[queries] - base,
+                    )
                 )
-            )
         return cls(
             ContextAttentionPlan.merge(sequences),
             torch.cat([item.occurrence_slots for item in inputs]),
@@ -674,7 +1178,13 @@ class ContextPrefillInput:
                     page_size=1,
                 )
                 model_runner.context_model_binding = binding
-        return binding.bind(self)
+        if model_runner is None:
+            return binding.bind(self)
+        # Only ContextPrefillInput.bind gets here. Decode and native batches
+        # never allocate a plan or read the attention mode.
+        from sglang.srt.runtime_context import get_schedule
+
+        return binding.bind(self, get_schedule().context_attention_mode)
 
 
 class ContextDecodeRegistry:

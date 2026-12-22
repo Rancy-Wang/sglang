@@ -13,6 +13,7 @@ from sglang.srt.arg_groups.arg_utils import (
     A,
     Arg,
 )
+from sglang.srt.context_system.capabilities import CONTEXT_ATTENTION_MODES
 from sglang.srt.utils.common import human_readable_int
 
 
@@ -28,6 +29,14 @@ class Schedule(msgspec.Struct):
             choices=["occurrence", "staged"],
         ),
     ] = "occurrence"
+    context_attention_mode: A[
+        str,
+        Arg(
+            help="Select the Context occurrence prefill attention implementation. "
+            "Ordinary attention and decode are unchanged.",
+            choices=list(CONTEXT_ATTENTION_MODES),
+        ),
+    ] = "legacy"
 
     # -------------------------------------------------------------------------
     # Memory and scheduling

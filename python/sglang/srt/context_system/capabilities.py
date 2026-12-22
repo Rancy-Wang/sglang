@@ -7,6 +7,17 @@ or acquire restrictions from these staged integration limits.
 from __future__ import annotations
 
 
+CONTEXT_ATTENTION_MODES = (
+    "legacy",
+    "paged-segment",
+    "cascade-segment",
+    "packed-mask",
+    "cascade-mask",
+    "interval",
+    "auto",
+)
+
+
 def validate_context_config(args, model_config, *, has_insert=False, cache_policy=None):
     from sglang.srt.environ import envs
 
@@ -22,7 +33,12 @@ def validate_context_config(args, model_config, *, has_insert=False, cache_polic
     dsv41 = architecture == "DeepseekV4ForCausalLM" and getattr(
         model_config.hf_config, "model_type", None
     ) == "deepseek_v41"
+    attention_mode = getattr(args, "context_attention_mode", "legacy")
+    if attention_mode not in CONTEXT_ATTENTION_MODES:
+        raise ValueError(f"Unknown Context attention mode: {attention_mode!r}")
     if dsv41:
+        if attention_mode not in ("legacy", "auto"):
+            raise ValueError("V4.1 Context attention requires legacy or auto")
         if args.page_size != 256 or has_insert or cache_policy:
             raise ValueError("V4.1 Context requires page_size=256 and Drop/Reposition only")
         if args.disaggregation_mode != "null" or getattr(args, "enable_encoder_swa_bounded_replay", False):

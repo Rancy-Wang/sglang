@@ -144,6 +144,64 @@ class ForwardMetadata:
     lean_locks: Optional[torch.Tensor] = None
 
 
+def _context_triton_stage(
+    stage, q, k_pool, v_pool, *, kernel, birth_k, birth_v, scale, cap, window, need_lse
+):
+    """Native extend reads residual prefixes from pages, then local causal KV."""
+    if "triton" not in stage.cache:
+        import numpy as np
+
+        slots = stage.slots
+        kv = stage.kv
+        if stage.causal:
+            # The extend kernel consumes the self triangle separately.
+            n = np.subtract(stage.k_lengths, stage.q_lengths)
+            prefix = np.concatenate(
+                [np.arange(i, i + size) for i, size in zip(kv.tolist(), n)]
+            )
+            slots = slots.index_select(
+                0, torch.from_numpy(prefix).to(q.device, non_blocking=True)
+            )
+            kv = torch.from_numpy(np.r_[0, np.cumsum(n)])
+        stage.cache["triton"] = (
+            stage.qo.to(q.device, non_blocking=True),
+            kv.to(q.device, non_blocking=True),
+            slots.long(),
+        )
+    qo, kv, slots = stage.cache["triton"]
+    out = torch.empty_like(q)
+    lse = (
+        torch.empty(q.shape[:2], dtype=torch.float32, device=q.device)
+        if need_lse
+        else None
+    )
+    kernel(
+        q,
+        birth_k,
+        birth_v,
+        out,
+        k_pool,
+        v_pool,
+        qo,
+        kv,
+        slots,
+        None,
+        stage.causal,
+        None,
+        stage.max_q,
+        1.0,
+        1.0,
+        sm_scale=scale,
+        logit_cap=cap,
+        sliding_window_size=window,
+        lse_extend=lse,
+        skip_extend=not stage.causal,
+        extend_seq_lens_cpu=stage.q_lengths,
+        page_size=1,
+    )
+    return out, lse
+
+
 class TritonAttnBackend(AttentionBackend):
     # CUDA-graph replay rebuilds metadata from preallocated kv_indptr/kv_indices
     # buffers; it never reads seq_lens_cpu / seq_lens_sum.
@@ -1776,6 +1834,46 @@ class TritonAttnBackend(AttentionBackend):
             # queries belong to the Context program; padded rows are not reads
             # or computed tokens and the native output trimming discards them.
             count = context_metadata.query_count
+            window = layer.sliding_window_size
+            # A1 already has a native, zero-copy implementation below.
+            # For SWA, use exactly the same logical windows as FA3/FlashInfer.
+            if not context_metadata.use_native_extend(window) and (
+                getattr(layer, "xai_temperature_len", -1) <= 0
+            ):
+                from functools import partial
+
+                from sglang.srt.layers.attention.context_backend import (
+                    execute_context_stages,
+                )
+
+                loc = self.forward_metadata.out_cache_loc_full_physical
+                if (
+                    window is not None
+                    and window >= 0
+                    and self.forward_metadata.swa_out_cache_loc is not None
+                ):
+                    loc = self.forward_metadata.swa_out_cache_loc
+                if loc is None:
+                    loc = forward_batch.out_cache_loc
+                plan = context_metadata.mode_plan(window, loc[:count])
+                result = execute_context_stages(
+                    plan,
+                    q[:count].view(-1, layer.tp_q_head_num, layer.qk_head_dim),
+                    context_k_buffer,
+                    context_v_buffer,
+                    sm_scale=layer.scaling,
+                    logit_cap=logits_soft_cap,
+                    sinks=sinks,
+                    window=window,
+                    paged=partial(
+                        _context_triton_stage,
+                        kernel=self.extend_attention_fwd,
+                        birth_k=k[:count].contiguous(),
+                        birth_v=v[:count].contiguous(),
+                    ),
+                )
+                o[:count].copy_(result.reshape_as(o[:count]))
+                return o
             context_metadata.forward(
                 self.extend_attention_fwd,
                 q[:count].view(-1, layer.tp_q_head_num, layer.qk_head_dim),

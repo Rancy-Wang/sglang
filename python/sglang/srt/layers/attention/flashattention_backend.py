@@ -137,6 +137,110 @@ class FlashAttentionMetadata:
     swa_spec_metadata: Optional[FlashAttentionMetadata] = None
 
 
+# Cap the temporary rank-2 page table at 32 MiB. CSR has no padding.
+_MAX_CONTEXT_PAGE_TABLE_ENTRIES = 8 * 1024 * 1024
+
+
+def _context_fa3_tables(stage, kernel, device):
+    import inspect
+
+    if len(stage.q_lengths) * stage.max_k > _MAX_CONTEXT_PAGE_TABLE_ENTRIES:
+        return None
+    # Our FA3 sink shim is a partial with a variadic signature. Inspect the
+    # installed sgl_kernel callable underneath, not the shim.
+    target = kernel
+    if isinstance(kernel, partial) and kernel.func is flash_attention_with_sink:
+        target = kernel.args[0]
+    try:
+        params = inspect.signature(target).parameters
+    except (TypeError, ValueError):
+        return None
+    if (
+        not {
+            "page_table",
+            "cache_seqlens",
+            "cu_seqlens_q",
+            "max_seqlen_q",
+            "return_softmax_lse",
+            "softcap",
+            "window_size",
+        }
+        <= params.keys()
+    ):
+        return None
+    qo = stage.qo.to(device, non_blocking=True)
+    lengths = stage.kv.diff().to(device, non_blocking=True)
+    n = len(lengths)
+    if n * stage.max_k == stage.slots.numel():
+        table = stage.slots.view(n, stage.max_k)
+    else:
+        # Expand only the per-row offsets. The pool stays in native NHD order.
+        delta = torch.arange(n, dtype=torch.int32) * stage.max_k - stage.kv[:-1]
+        offset = torch.repeat_interleave(
+            delta.to(device, non_blocking=True),
+            lengths,
+            output_size=stage.slots.numel(),
+        )
+        offset += torch.arange(len(offset), device=device, dtype=torch.int32)
+        table = stage.slots.new_zeros((n, stage.max_k))
+        table.view(-1)[offset] = stage.slots
+    return qo, lengths, table
+
+
+def context_fa3_paged(stage, q, k, v, *, kernel, scale, cap, window, need_lse):
+    """Use the installed varlen paged FA3 implementation, or request FA2 CSR."""
+    if "fa3" not in stage.cache:
+        stage.cache["fa3"] = _context_fa3_tables(stage, kernel, q.device)
+    args = stage.cache["fa3"]
+    if args is None:
+        return None
+    qo, lengths, table = args
+    try:
+        result = kernel(
+            q=q,
+            k_cache=k.unsqueeze(1),
+            v_cache=v.unsqueeze(1),
+            page_table=table,
+            cache_seqlens=lengths,
+            cu_seqlens_q=qo,
+            max_seqlen_q=stage.max_q,
+            causal=stage.causal,
+            softmax_scale=scale,
+            window_size=(window, 0) if window >= 0 else (-1, -1),
+            softcap=cap,
+            return_softmax_lse=need_lse,
+        )
+    except (TypeError, NotImplementedError, RuntimeError, ValueError) as exc:
+        # Reject incompatible binaries once per plan. Never hide a failed
+        # launch, memory fault or allocator error behind a second kernel.
+        message = str(exc).lower()
+        if not isinstance(exc, (TypeError, NotImplementedError)) and not any(
+            token in message
+            for token in (
+                "page size",
+                "page_size",
+                "page block",
+                "page_block",
+                "paged kv",
+                "page_table",
+                "not supported",
+                "only supports",
+                "unsupported",
+                "sm80",
+                "sm90",
+                "no kernel image",
+                "cu_seqlens_q",
+            )
+        ):
+            raise
+        stage.cache["fa3"] = None
+        return None
+    if need_lse:
+        output, lse, *_ = result
+        return output, lse.transpose(0, 1)
+    return result, None
+
+
 class FlashAttentionBackend(AttentionBackend):
     """FlashAttention backend implementation.
 
@@ -1395,10 +1499,37 @@ class FlashAttentionBackend(AttentionBackend):
 
             if score_mod is not None or aux_tensors is not None or rel_bias is not None:
                 raise ValueError("Context does not support custom attention score modifiers")
-            _, plan, query, k_pool, v_pool = prepare_native_context(
+            metadata, plan, query, k_pool, v_pool = prepare_native_context(
                 q, k, v, layer, self.forward_metadata, self.token_to_kv_pool,
                 self.kv_index_translator, save_kv_cache,
             )
+            if metadata.attention_mode != "legacy":
+                from sglang.srt.layers.attention.context_backend import (
+                    execute_context_stages,
+                )
+
+                result = execute_context_stages(
+                    plan,
+                    query,
+                    k_pool,
+                    v_pool,
+                    sm_scale=layer.scaling,
+                    logit_cap=layer.logit_cap,
+                    sinks=sinks,
+                    window=layer.sliding_window_size,
+                    paged=partial(
+                        context_fa3_paged, kernel=self.flash_attn_with_kvcache
+                    ),
+                    return_lse=return_lse,
+                )
+                if return_lse:
+                    result, lse = result
+                output = result.flatten(1)
+                if len(output) != len(q):
+                    padded = q.new_empty((len(q), output.shape[-1]))
+                    padded[: len(output)].copy_(output)
+                    output = padded
+                return (output, lse) if return_lse else output
             _, _, qo, kv, slots, max_q, max_k = plan
             window = layer.sliding_window_size
             result = self.flash_attn_varlen_func(

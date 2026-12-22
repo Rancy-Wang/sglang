@@ -1335,6 +1335,27 @@ class FlashInferAttnBackend(AttentionBackend):
                 q, k, v, layer, self.forward_metadata, self.token_to_kv_pool,
                 self.kv_index_translator, save_kv_cache,
             )
+            if metadata.attention_mode != "legacy":
+                from sglang.srt.layers.attention.context_backend import (
+                    execute_context_stages,
+                )
+
+                output = execute_context_stages(
+                    plan,
+                    query,
+                    k_pool,
+                    v_pool,
+                    sm_scale=layer.scaling,
+                    logit_cap=layer.logit_cap,
+                    sinks=sinks,
+                    window=layer.sliding_window_size,
+                    workspace=self.workspace_buffer,
+                ).flatten(1)
+                if len(output) == len(q):
+                    return output
+                padded = q.new_empty((len(q), output.shape[-1]))
+                padded[: len(output)].copy_(output)
+                return padded
             cpu_qo, cpu_kv, _, _, slots, _, _ = plan
             window = layer.sliding_window_size if layer.sliding_window_size is not None else -1
             key = ("flashinfer", window)

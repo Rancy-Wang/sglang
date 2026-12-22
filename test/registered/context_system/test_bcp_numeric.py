@@ -31,6 +31,14 @@ def test_bcp_default_reference(server):  # noqa: F811
     directory = Path(os.environ["CONTEXT_TRACE_DIR"])
     directory.mkdir(parents=True, exist_ok=True)
     comparisons = {}
+    attention_mode = os.environ.get("CONTEXT_ATTENTION_MODE")
+    if attention_mode:
+        info = requests.get(server + "/server_info", timeout=30)
+        info.raise_for_status()
+        effective = info.json()
+        assert effective["context_attention_mode"] == attention_mode
+        assert not effective["enable_deterministic_inference"]
+        assert effective["page_size"] == 1
 
     def call(feature, name, fixed, *, warm_source=False):
         (record,) = reference["runs"][feature]["records"]
@@ -92,6 +100,7 @@ def test_bcp_default_reference(server):  # noqa: F811
             reference_choice = reference["runs"][feature]["responses"][0]["choices"][0]
             item = {
                 "comparison_kind": "native_generation_observation",
+                "attention_mode": attention_mode,
                 "same_input_tokens": ids == expected_ids,
                 "reference_input_tokens": len(expected_ids),
                 "matching_tokens": sum(same),
@@ -138,6 +147,11 @@ def test_bcp_default_reference(server):  # noqa: F811
         delta = (logits - expected).abs()
         item = {
             "reference_key": reference_key,
+            "attention_mode": attention_mode,
+            "bitwise_equal": torch.equal(
+                logits.float().contiguous().view(torch.int32),
+                expected.float().contiguous().view(torch.int32),
+            ),
             "max_abs": delta.max().item(),
             "mean_abs": delta.mean().item(),
             "p99_abs": torch.quantile(delta.flatten(), 0.99).item(),
