@@ -550,6 +550,37 @@ def test_engram_raw(ds):
     assert hasher.forward(h, torch.tensor([17]), batch).tolist() == [[17, 16, 15, 14]]
 
 
+@pytest.mark.parametrize("stage_start", [0, 20])
+def test_window_archive_uses_allocated_swa_layers(ds, monkeypatch, stage_start):
+    # The Flash checkpoint includes three NextN entries after its 40 target layers.
+    methods = definitions(
+        "mem_cache/deepseek_v4_memory_pool.py",
+        "DeepSeekV4TokenToKVPool._swa_local_layer_id",
+        "DeepSeekV4TokenToKVPool.get_swa_key_buffer_radix",
+    )
+    buffers = [torch.tensor([[i]]) for i in range(stage_start, 40)]
+    pool = NS(
+        compression_ratios=[0, 0] + [2] * 18 + [1] * 20 + [0] * 3,
+        _stage_start=stage_start,
+        _stage_end=40,
+        request_window=None,
+        swa_kv_pool=NS(get_key_buffer=buffers.__getitem__),
+        swa_page_size=256,
+        get_swa_key_layout=lambda: None,
+        translate_loc_from_full_to_swa=lambda x: x,
+        wait_layer_transfer=lambda layer: None,
+    )
+    pool._swa_local_layer_id = methods._swa_local_layer_id.__get__(pool)
+    pool.get_swa_key_buffer_radix = methods.get_swa_key_buffer_radix.__get__(pool)
+    monkeypatch.setattr(ds.dsv41_kv, "_read", lambda buf, slots, *args: buf[slots])
+    row = torch.tensor([0])
+    archive = ds.dsv41_kv.WindowArchive(row)
+    archive.save(pool, row, row, 0, 1)
+    assert {i: x.item() for i, x in archive.layers.items()} == {
+        i: i for i in range(stage_start, 40)
+    }
+
+
 @pytest.mark.parametrize("index_page", [64, 128])
 def test_paged_owner_cow(ds, monkeypatch, index_page):
     import dataclasses
@@ -618,6 +649,8 @@ def test_paged_owner_cow(ds, monkeypatch, index_page):
     ratios = [0, 0, 2, 2, 1]
     pool = NS(
         compression_ratios=ratios,
+        _stage_start=0,
+        _stage_end=len(ratios),
         sources_by_ratio={2: [2], 1: [4]},
         swa_page_size=256,
         get_attention_compress_states=lambda l: state,
@@ -779,7 +812,8 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
     )
     pool = NS(
         sources_by_ratio={},
-        compression_ratios=[],
+        _stage_start=0,
+        _stage_end=0,
         translate_loc_from_full_to_swa=lambda x: x,
     )
     rows = torch.arange(3072, dtype=torch.int32).reshape(3, 1024)
@@ -910,7 +944,8 @@ def native_cache(compiler, monkeypatch):
         # Native tree, slot allocation and resource accounting. Only replace
         # the CUDA writes, covered separately by the packed layout test.
         pool = allocator.get_kvcache()
-        monkeypatch.setattr(pool, "compression_ratios", [], raising=False)
+        monkeypatch.setattr(pool, "_stage_start", 0, raising=False)
+        monkeypatch.setattr(pool, "_stage_end", 0, raising=False)
         monkeypatch.setattr(pool, "sources_by_ratio", {}, raising=False)
         dsv41_kv.init_visibility(pool, rows.req_to_token)
         monkeypatch.setattr(dsv41, "reposition_kv", lambda *args: None)

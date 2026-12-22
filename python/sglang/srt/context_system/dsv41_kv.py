@@ -106,7 +106,9 @@ class WindowArchive:
         src = positions[ids[which]].long().to(row.device)
         slots = pool.translate_loc_from_full_to_swa(row[src])
         at = which.to(row.device)
-        for layer in range(len(pool.compression_ratios)):
+        # Checkpoint ratios can include NextN layers without target SWA buffers.
+        # Use the same absolute layer range as the pool's stage allocation.
+        for layer in range(pool._stage_start, pool._stage_end):
             values = _read(
                 pool.get_swa_key_buffer_radix(layer),
                 slots,
