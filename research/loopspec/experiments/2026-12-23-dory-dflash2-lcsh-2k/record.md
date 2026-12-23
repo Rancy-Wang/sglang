@@ -121,3 +121,20 @@
 4. 成功标准为滑窗与全注意力逐元素一致、同卡 16×128 的完整输出和停止原因相同、整批与全员活跃同时提速，四项 16×2048 继续强制 32768 输出、峰值 16、无回退。
 5. 防止共享锁跨轨竞争、异步请求带来的批形变化、未获验收的配置混入正式数据。上轮仅结束本轨放行，保留所有旧数据。不得占用被排除的卡。
 6. compileall、ruff、test_increment、CPU 非回归、全新独立检出和 manifest。通过原有准入和让卡保护执行 CUDA Graph 微测与 HTTP SSE 复验，保留原始证据，按新提交单独归档。
+
+### 3/10 复验与运行
+
+- 运行版本 `6dbf9f2b457d942716edd130acd6fb00b0c493fc`。本地 compileall、ruff check --isolated --select F,E9 --ignore F841、git diff --cached --check、test_increment.py 6/6 均为 0。A12 在 `/homes/ruoxi07/repo/sglang-dory-dflash2-lcsh-2k-r3` 执行 git pull --ff-only 指定 SHA，确认新检出、分支和 sglang.__file__。prepare、队列单测退出 0。A13 复核共享检出，CUDA_VISIBLE_DEVICES 为空，原 Dory 与 Hybrid pytest 9/9、test_2k.py 7/7、test_increment.py 6/6，退出 0。
+- 两机 manifest SHA256 均为 `cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03`。根目录 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-6dbf9f2b457d942716edd130acd6fb00b0c493fc/`。UTC 04:17 通过 setsid 启动 controller.py control，A12 2917673、A13 2727098。两个新主控均独立持有本轨主机锁。原第 2 轮 pause 后等待在测项自然结束，通过该轮 probe.lock 保留未启动项，未运行正式点。核验第 2 轮主控 PID、uid、argv、cwd、输出、无活跃子进程和新心跳后，按 pidfd 退休两个空闲旧主控，所有门禁原件保留。Track A 2741603 与 211549 未受影响。
+- A12:1、2 的新门禁 worker 为 2925371、2927883。A12:7 原 Huginn Sampling GSM8K 完成后，3.58 s 内完成新轨入场复查，worker 2932172。A12:7 以本轮提交的 gate1_tap_parity 内嵌代码在 devices.supervised 下直接运行，退出 0，64 token 的五个 tap 及 logits 均为精确 0 差异，证据在 taps/parity.json。
+- A12:1 通过 12 组固定 BF16 输入、同一 CUDA Graph 回放方式评估 6 种配置，见 [72 条核对照](round3-tiles.csv)。布局写成 query 行数 × warps，KV 列数固定为 64。默认 64×8 和候选 32×8 在 12 项上完全相等，16×4 在 B16 下有 13 个 BF16 元素差异。B16 采用 1024 滑窗、前缀从 1020 跨到 1035 时，默认中位 4.9747 ms，32×8 为 0.3698 ms。证据支持默认滑窗分块存在开销，未采集硬件寄存器 spill 计数。
+- 短对照沿用 MATH-500 最长的相同 16 条输入。仅诊断时以单个预分词 SSE 批次固定送入顺序，重用 bench.http_metrics 和 bench.counts，正式任务维持原并发请求。默认与 32×8 生成 2048 个 token 全相同，544 个活跃行周期，接受长度 3.7353，整批 207.396→726.011，活跃 259.279→1003.651 tok/s。新旧 Pure 分别相对 AR 有相同的 8/16 首差，最早零基位置 15。LCSH 对 A12:2 自有 AR 为 10/16，最早位置 2。固定长度均无停止差，不能代替自然 EOS 一致性验证。参见 [逐行审计](gate-first-diffs.csv)。
+- A12:2 的旧 Track A 在轮间切换时因 UUID 已持锁出现 FileExistsError，3 个旧单元均在等待约 15 分钟的重试。04:24:33 在新门禁释放后核实零原始点、原绑定、当前进程与实时准入，使用旧提交已有的 campaign2k.spawn 在同卡续跑 dory-sampling-MATH-500-b16，PID 2974967。主控仍在，未改旧检出和原始绑定。新主控的 heartbeat.primary 识别了此独立 worker。其余两个原绑定 dory-greedy-GSM8K-b1 与 raven-greedy-MATH-500-b8 暂等此卡，保留前六集优先级。
+
+### 正式启动与保护检查
+
+- UTC 04:27:17，当前提交通过 4/4 容量门禁。四项 `gates/{0,1,2,3}/pass.json` 各 32768 输出、峰值 16、0 回退。A12:1 Pure Greedy / Sampling 使用 32×8，531.64 / 429.44 tok/s。A12:2 LCSH Greedy 674.08，A12:7 LCSH Sampling 520.86。A12:7 上额外以相同输入和采样参数复核 AR，413.70 tok/s，倍率 1.259×。原始计数见 [满载门禁](round3-saturation.csv)，各轮素材见 [诊断索引](verification.csv)。同卡比较以 UUID 和输入哈希为准，其他行不拼接分母。
+- A12:7 使用同一版 verify_dory_lcsh.gate3_ouro_smoke 复跑 Ouro-2.6B v2。Greedy 215.71 tok/s、5.3125，Sampling 185.15 tok/s、4.7222，均 256 输出、0 回退，与交接版同口径接受长度相同。该短冒烟不替代其他模型完整回归。
+- A12:1 主表 dory-greedy-AIME25-b1 由 PID 2925371 接续，A12:7 dory-sampling-AIME25-b1 由 PID 3004463 接续。两机回读 runner.gated、环境、manifest、主表绑定和服务 preflight。UTC 04:28:47 逐卡核对两轨 11 个 worker 的 PID、共享锁 owner、实际主机、UUID、服务 revision 全部一致，两轨活动集合无重叠。A12 0/2/3/4/5/6 与 A13 1/5/7 为原主表，A12 1/7 为新增轨。A13 2/3/4/6 有外部使用，未接触 A13:0、A10、A11。控制器存活，退出码待最终结算。
+- 复核 7 个数据集独立副本与原文件逐项哈希匹配，样本数 30/80/164/500/500/1319/6511（AIME25、MT-Bench 两轮、HumanEval、MATH-500、MBPP、GSM8K、BBH）。核对 generation_config 的 [2, 11] 和模型参数，重新构建三种启动命令只在 Pure 指定 32×8。Git 内仅同步 [204 行启动快照](matrix-status.csv) 和轻量证据，持续进度以同 SHA NFS 根目录下 status.json、matrix-status.csv、method-points.csv、main-summary.csv 与各服务原始文件为准。
+- UTC 04:31:31 复核 AIME25 两种模式的 `jobs/<key>/full/ar/raw/00000-0.json`。均已从 pending 经守卫确认写入 raw。runner.check、输入 token 列表、输入摘要、设备、请求计数、HTTP SSE、停止配置和文件 SHA256 都已复查，2 条各 2048 个输出、0 回退。Greedy 32.708、Sampling 32.451 tok/s，仅为 [首请求](first-ar.csv)，不是组均值。Track A 为 129/300 与 636/722，新轨 0/60，两组进行中。原轨与新轨后台控制器持续轮询，两机 PID 和绑定一致，剩余任务尚未完结。结果及门禁局限见 [RESULTS.md](RESULTS.md)。
