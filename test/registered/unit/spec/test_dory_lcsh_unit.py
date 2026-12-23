@@ -182,7 +182,9 @@ class TestDoryLCSHUnit(unittest.TestCase):
         self.assertIn(5, backbone.dflash_features)
         self.assertNotIn(3, backbone.dflash_features)
         self.assertEqual(backbone.dflash_features[5].shape, (18, 4))
-        self.assertTrue(torch.allclose(backbone.dflash_features[5], torch.full((18, 4), 0.11)))
+        # Physical layer 6 owns slots (3, 5, 7, 9); capture happens after MLP layer 7:
+        # (4+1)+(5+1)+(6+1)+(7+1) = 0.26
+        self.assertTrue(torch.allclose(backbone.dflash_features[5], torch.full((18, 4), 0.26)))
 
         # Depth + row-slice mode (verify rows [:8] out of width=9)
         backbone.dflash_features = {}
@@ -191,7 +193,7 @@ class TestDoryLCSHUnit(unittest.TestCase):
         backbone.section(4, 8, x, None, [(0, 0, len(x), None, None)])
         self.assertIn(7, backbone.dflash_features)
         self.assertEqual(backbone.dflash_features[7].shape, (2, 8, 4))
-        self.assertTrue(torch.allclose(backbone.dflash_features[7], torch.full((2, 8, 4), 0.11)))
+        self.assertTrue(torch.allclose(backbone.dflash_features[7], torch.full((2, 8, 4), 0.26)))
 
         # All-depths mode (mixed-phase decode graph)
         backbone.dflash_features = {}
