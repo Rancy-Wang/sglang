@@ -146,21 +146,7 @@ def launch_server(folder, gpu, args, env_extra, expected_algo, markers):
 
 def gate1_tap_parity(out_dir, gpu):
     """Exact BF16 5-tap parity between Pure DFLASH _forward_target and RecurrentRunner prefill."""
-    import torch
-    from sglang.srt.configs.dory import DoryConfig
-    from sglang.srt.layers.attention.triton_backend import TritonAttnBackend
-    from sglang.srt.mem_cache.allocator import TokenToKVPoolAllocator
-    from sglang.srt.mem_cache.memory_pool import ReqToTokenPool
-    from sglang.srt.mem_cache.timeline_pool import TimelineKVPool
-    from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode
-    from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
-    from sglang.srt.model_executor.recurrent_runner import RecurrentRunner
-    from sglang.srt.models.dory import DoryForCausalLM
-    from sglang.srt.runtime_context import set_exec, set_parallel, set_spec
-    from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
-
-    # Run inside a child process bound to the target GPU via supervised().
-    # Here we just write a standalone script invocation.
+    # Run inside a child process bound to the target GPU.
     card = devices.inventory(gpu)
     folder = out_dir / "gate1_tap_parity"
     folder.mkdir(parents=True, exist_ok=True)
@@ -168,10 +154,7 @@ def gate1_tap_parity(out_dir, gpu):
     helper.write_text(
         '''
 import json, pathlib, sys, torch
-from types import SimpleNamespace
 from sglang.srt.configs.dory import DoryConfig
-from sglang.srt.models.dory import DoryForCausalLM
-from sglang.srt.runtime_context import initialize_runtime_context
 
 out = pathlib.Path(sys.argv[1])
 model_path = pathlib.Path("/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16")
