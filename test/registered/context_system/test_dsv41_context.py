@@ -3,6 +3,7 @@
 import ast
 import copy
 import json
+import random
 import re
 import sys
 from array import array
@@ -17,6 +18,7 @@ from test_ir import ROOT, args
 pytest_plugins = ("test_ir", "test_context_radix_key")
 SRT = ROOT / "python/sglang/srt"
 INDEX = "layers/attention/dsv4/v41_indexer/"
+NEVER = torch.iinfo(torch.int32).max
 
 
 def definitions(path, *names, **env):
@@ -131,6 +133,178 @@ def test_paired_compiler(ds):
     mixed = program(ds, 4, {2: [(0, 1)]}, [1])
     assert mixed.layout.birth_positions.tolist() == [0, 1, 2, 3]
     assert not mixed.layout.effective_repositions.any()
+
+
+def _paired_chat(ds, n, drops, repos=()):
+    """One token per public message. Schedules use raw insertion offsets."""
+    ids = list(range(n))
+    rule = ds.rules.MessageDropRule(
+        {
+            t - 1: tuple(i for lo, hi in spans for i in range(lo, hi))
+            for t, spans in drops.items()
+        }
+    )
+    return ds.planner.compile_chat_program(
+        [{"role": "user", "content": "x"}] * n,
+        NS(input_ids=ids, owners=ids),
+        rule,
+        [t - 1 for t in repos],
+        paired_positions=True,
+        allow_reorder=True,
+    )
+
+
+def test_paired_drop_expiry(ds):
+    compiler = ds.planner.TokenEventCompiler
+    events = compiler._build_position_range_drop_plan(
+        {
+            9: [(1, 3), (4, 6)],
+            11: [(0, 1), (6, 8), (10, 11)],
+            17: [(3, 5), (8, 10), (11, 14), (16, 18)],
+            18: [(18, 19)],
+        },
+        list(range(19)),
+    )
+    before = {k: v.clone() for k, v in vars(events).items()}
+    result = compiler._align_paired_drop_events(events)
+    for name, tensor in vars(result).items():
+        assert torch.equal(getattr(events, name), before[name])
+        assert tensor.dtype == torch.int32 and tensor.device.type == "cpu"
+        assert tensor.ndim == 1 and tensor.is_contiguous()
+    assert result.event_insert_offsets.tolist() == [10, 12, 18]
+    assert result.range_offsets.tolist() == [0, 1, 3, 6]
+    # The two runs at 18 around the surviving [14, 16) must stay separate.
+    assert result.raw_ranges.tolist() == [4, 6, 0, 2, 6, 8, 2, 4, 8, 14, 16, 18]
+    assert result.full_token_visible_until.tolist() == (
+        [12, 12, 18, 18, 10, 10, 12, 12] + [18] * 6 + [NEVER] * 2 + [18, 18, NEVER]
+    )
+
+
+def test_paired_deferred_completion(ds):
+    drops = {10: [(3, 9)]}
+    first = _paired_chat(ds, 12, drops, [10])
+    assert first.layout.drop_ranges.tolist() == [4, 8]
+    assert first.visible_until[[3, 8]].tolist() == [NEVER, NEVER]
+    drops[14] = [(2, 3), (9, 12)]
+    later = _paired_chat(ds, 16, drops, [10, 14])
+    assert later.layout.drop_insert_offsets.tolist() == [10, 14]
+    assert later.layout.drop_range_offsets.tolist() == [0, 1, 3]
+    assert later.layout.drop_ranges.tolist() == [4, 8, 2, 4, 8, 12]
+    assert later.visible_until[2:12].tolist() == [14, 14] + [10] * 4 + [14] * 4
+    assert later.layout.positions[later.layout.keep_mask].tolist() == list(range(6))
+
+
+def test_paired_odd_tail(ds):
+    single = _paired_chat(ds, 1, {1: [(0, 1)]}, [1])
+    assert single.visible_until.tolist() == [NEVER]
+    drops = {5: [(0, 2), (4, 5)]}
+    pr = _paired_chat(ds, 5, drops, [5])
+    assert pr.final_logical == 3 and pr.visible_until[4] == NEVER
+    assert pr.with_generated([99]).visible_until[4:].tolist() == [NEVER, NEVER]
+    state = ds.dsv41.DSV41Context(pr, pr.input_ids, None)
+    pos = pr.layout.birth_positions.clone()
+    ds.dsv41._move(pr.layout, pos, 1)
+    state._select(NS(), 1, pos)
+    pool = NS()  # No compressor state: clearing this live half would fail.
+    ds.dsv41_kv.init_visibility(pool, torch.zeros((1, 8)))
+    state._visibility(pool, 0, 5)
+    assert pool.dsv4_akv_visible[0, :3].all()
+    assert _paired_chat(ds, 6, drops, [5]).visible_until[4:].tolist() == [NEVER, NEVER]
+    drops[6] = [(5, 6)]
+    later = _paired_chat(ds, 7, drops, [5, 6])
+    assert later.visible_until[4:].tolist() == [6, 6, NEVER]
+    assert later.layout.birth_positions.tolist() == [0, 1, 2, 3, 4, 3, 2]
+
+
+def test_paired_empty_and_terminal_events(ds):
+    plan = ds.dsv41.StagePlan.from_program
+    empty = _paired_chat(ds, 8, {4: [(1, 3)]}, [4])
+    assert empty.layout.drop_insert_offsets.tolist() == []
+    assert empty.layout.drop_range_offsets.tolist() == [0]
+    assert empty.layout.drop_ranges.tolist() == []
+    assert empty.visible_until.tolist() == [NEVER] * 8
+    assert empty.layout.ignored_repositions.tolist() == [True]
+    assert plan(empty).boundaries == (8,)
+
+    # A trigger with no surviving spans can still compact an earlier Drop.
+    pending = _paired_chat(ds, 8, {4: [(0, 2)], 6: [(3, 4)]}, [6])
+    assert pending.layout.drop_insert_offsets.tolist() == [4]
+    assert pending.layout.effective_repositions.tolist() == [True]
+    assert plan(pending).boundaries == (4, 6, 8)
+    drops = {4: [(2, 3)], 8: [(3, 4)]}
+    no_jump = _paired_chat(ds, 8, drops, [4])
+    assert no_jump.final_logical == 8 and not no_jump.layout.keep_mask[2:4].any()
+    jump = _paired_chat(ds, 8, drops, [4, 8])
+    assert jump.layout.drop_insert_offsets.tolist() == [8]
+    assert jump.layout.effective_repositions.tolist() == [False, True]
+    assert jump.layout.ignored_repositions.tolist() == [True, False]
+    assert jump.final_logical == 6 and plan(jump).boundaries == (8,)
+    tail = _paired_chat(ds, 8, {8: [(6, 8)]}, [8])
+    assert tail.layout.transition_offsets.tolist() == [0, 0]
+    assert tail.final_logical == 6 and tail.layout.effective_repositions.all()
+
+
+def test_paired_drop_properties(ds):
+    # Independent online oracle: mark raw requests cumulatively, retire only
+    # complete pairs, and compact the live sequence only at requested jumps.
+    rng = random.Random(20261223)
+    for case in range(72):
+        n = rng.randint(12, 80)
+        times = sorted(rng.sample(range(2, n), 6) + [n])
+        drops = {}
+        for t in times:
+            start = rng.randrange(t)
+            end = rng.randint(start + 1, t)
+            drops[t] = [(start, end), (end - 1, rng.randint(end, t))]
+        if case % 3 == 0:
+            repos = []
+        elif case % 3 == 1:
+            repos = times
+        else:
+            repos = sorted(rng.sample(range(1, n + 1), 5))
+        pr = _paired_chat(ds, n, drops, repos)
+        layout = pr.layout
+        positions = layout.birth_positions.clone()
+        requested = set()
+        expiry = [NEVER] * n
+        cursor = stage = 0
+        effective = []
+        for t in range(1, n + 1):
+            assert layout.birth_positions[t - 1] == cursor
+            assert cursor % 2 == (t - 1) % 2
+            cursor += 1
+            for a, b in drops.get(t, ()):
+                requested.update(range(a, b))
+            for i in range(0, t - 1, 2):
+                if expiry[i] == NEVER and i in requested and i + 1 in requested:
+                    expiry[i] = expiry[i + 1] = t
+            live = [i for i in range(t) if expiry[i] == NEVER]
+            assert torch.where(pr.visible_until[:t] > t)[0].tolist() == live
+            if t in repos:
+                effective.append(cursor != len(live))
+                if effective[-1]:
+                    stage += 1
+                    ds.dsv41._move(layout, positions, stage)
+                    cursor = len(live)
+                assert positions[live].tolist() == list(range(cursor))
+        assert pr.final_logical == cursor
+        assert pr.visible_until.tolist() == expiry
+        assert layout.effective_repositions.tolist() == effective
+        assert layout.ignored_repositions.tolist() == [not x for x in effective]
+        assert layout.positions[layout.keep_mask].tolist() == positions[live].tolist()
+        triggers = layout.drop_insert_offsets.tolist()
+        assert triggers == sorted(set(expiry) - {NEVER})
+        offsets = layout.drop_range_offsets.tolist()
+        ranges = layout.drop_ranges.view(-1, 2).tolist()
+        assert offsets[0] == 0 and offsets[-1] == len(ranges)
+        for j, t in enumerate(triggers):
+            actual = []
+            for a, b in ranges[offsets[j] : offsets[j + 1]]:
+                assert 0 <= a < b <= t and a % 2 == b % 2 == 0
+                actual.extend(range(a, b))
+            assert actual == [i for i, when in enumerate(expiry) if when == t]
+        decoded = ds.planner.ContextProgram.from_wire(pr.to_json_wire(), pr.input_ids)
+        assert torch.equal(decoded.visible_until, pr.visible_until)
 
 
 def test_admission(ds):
@@ -264,6 +438,25 @@ def test_thinking_resolution(ds, env, defaults, kwargs, expected):
     assert chat._force_reasoning_for_request(req) is expected
 
 
+def _check_frame_expiry(ds, messages, trace, rule, repos, *, paired=None):
+    """Check R1 ownership before alignment and the exact paired chat result."""
+    compile_chat = ds.planner.compile_chat_program
+    raw = compile_chat(messages, trace, rule, repos, allow_reorder=True)
+    if paired is None:
+        paired = compile_chat(
+            messages, trace, rule, repos, paired_positions=True, allow_reorder=True
+        )
+    expiry = raw.visible_until.tolist()
+    expected = [NEVER] * len(expiry)
+    for i in range(0, len(expiry) - 1, 2):
+        expected[i] = expected[i + 1] = max(expiry[i], expiry[i + 1])
+    assert paired.paired_positions and paired.input_ids == raw.input_ids
+    assert paired.visible_until.tolist() == expected
+    assert paired.layout.keep_mask.tolist() == [t == NEVER for t in expected]
+    assert paired.layout.drop_insert_offsets.tolist() == sorted(set(expected) - {NEVER})
+    return raw
+
+
 @pytest.mark.parametrize("system", [False, True])
 @pytest.mark.parametrize("tools", [False, True])
 @pytest.mark.parametrize("response_format", [None, {"type": "json_object"}])
@@ -318,11 +511,12 @@ def test_chat(ds, system, tools, response_format, thinking, features):
     assert set(trace.owners[start:end]) == {1}
     assert trace.owners[-1] == len(messages) + trace.owner_offset
     pr = ds.planner.ContextProgram.from_wire(result.context_program, result.prompt_ids)
-    assert pr.paired_positions
+    raw = _check_frame_expiry(ds, messages, trace, rule, request.reposition, paired=pr)
     assert bool(pr.layout.drop_insert_offsets.numel()) == bool(drop)
     if drop:
         assert pr.final_logical < len(result.prompt_ids)
-        assert torch.where(~pr.layout.keep_mask)[0].tolist() == list(range(start, end))
+        assert torch.where(~raw.layout.keep_mask)[0].tolist() == list(range(start, end))
+        assert pr.layout.drop_ranges.tolist() == [start + start % 2, end - end % 2]
         assert pr.layout.drop_insert_offsets.tolist() == [
             native.rindex(enc.USER_SP_TOKEN)
         ]
@@ -361,15 +555,7 @@ def test_sorted_tool_provenance(ds):
     assert trace.owners[text.rindex("final") - 2 : text.rindex("final")] == [5, 5]
     assert trace.owners[-1] == 6
     rule = ds.rules.parse_drop_rule(None, messages[1:], legacy_drop_message={"3": [3]})
-    pr = ds.planner.compile_chat_program(
-        messages[1:],
-        trace,
-        rule,
-        [2, 3],
-        None,
-        paired_positions=True,
-        allow_reorder=True,
-    )
+    pr = _check_frame_expiry(ds, messages[1:], trace, rule, [2, 3])
     kept = "".join(c for c, keep in zip(text, pr.layout.keep_mask.tolist()) if keep)
     assert "result-A" not in kept
     assert enc.USER_SP_TOKEN + "<tool_result>result-B</tool_result>\n\nfinal" in kept
@@ -421,14 +607,7 @@ def test_user_frame_lifetimes(ds, children, reverse, monkeypatch):
         return original(self, context)
 
     monkeypatch.setattr(type(rule), "position_events", inspect)
-    pr = ds.planner.compile_chat_program(
-        messages,
-        trace,
-        rule,
-        list(map(int, drops)),
-        paired_positions=True,
-        allow_reorder=True,
-    )
+    pr = _check_frame_expiry(ds, messages, trace, rule, list(map(int, drops)))
     start = trace.rendered_text.rindex(enc.USER_SP_TOKEN)
     end = start + len(enc.USER_SP_TOKEN + "\n\n".join(parts))
     assert len(pr.layout.drop_insert_offsets) == len(parts)
@@ -464,13 +643,68 @@ def test_grouped_frame_offsets(ds):
     rule = ds.rules.parse_drop_rule(
         None, messages, legacy_drop_message={"5": [3], "6": [2, 3, 4]}
     )
-    pr = ds.planner.compile_chat_program(
-        messages, trace, rule, [5, 6], paired_positions=True, allow_reorder=True
-    )
+    pr = _check_frame_expiry(ds, messages, trace, rule, [5, 6])
     early, late = pr.layout.drop_insert_offsets.tolist()
     (_, (header,)), (_, (before_b,)), (_, (before_c,)) = trace.user_frames[-1]
     assert pr.visible_until[header] == pr.visible_until[before_c] == late
     assert pr.visible_until[before_b] == early
+
+
+@pytest.mark.parametrize("header", [369, 370])
+def test_paired_user_frames_4697(ds, header):
+    enc = ds.encoding_dsv41
+    messages = [
+        {"role": "user", "content": ""},
+        {"role": "assistant", "content": "call"},
+        {"role": "tool", "content": "A"},
+        {"role": "tool", "content": "B"},
+        {"role": "assistant", "content": "one"},
+        {"role": "assistant", "content": "two"},
+    ]
+    # Replay the V4.1 offsets of the parallel tool block, using one character
+    # per token outside it to exercise both parities without a model download.
+    start = enc.encode_messages(messages, "chat").rindex(enc.USER_SP_TOKEN)
+    messages[0]["content"] = "Q" * (header - start)
+
+    def tokenize(text, **kwargs):
+        a = ["<", "tool", "_result", ">A", "</", "tool", "_result"]
+        b = ["<", "tool", "_result", ">", "B", "</", "tool", "_result", ">"]
+        pieces = [enc.USER_SP_TOKEN, *a, ">\n\n", *b]
+        assert text.startswith("".join(pieces), header)
+        ids = list(map(ord, text[:header]))
+        offsets = [(i, i + 1) for i in range(header)]
+        pos = header
+        for piece in pieces:
+            ids.append(4697 if piece == ">\n\n" else len(ids))
+            offsets.append((pos, pos + len(piece)))
+            pos += len(piece)
+        ids.extend(map(ord, text[pos:]))
+        offsets.extend((i, i + 1) for i in range(pos, len(text)))
+        return {"input_ids": ids, "offset_mapping": offsets}
+
+    trace = ds.provenance.build_dsv41_token_provenance(messages, tokenize)
+    assert trace.user_frames[-1] == ((3, (header,)), (4, ()))
+    fused = header + 8
+    assert trace.cross_owner_tokens == 1
+    assert trace.input_ids[fused] == 4697 and trace.owners[fused] == 3
+    rule = ds.rules.parse_drop_rule(
+        None, messages, legacy_drop_message={"4": [2], "5": [3]}
+    )
+    pr = ds.planner.compile_chat_program(
+        messages, trace, rule, [4, 5], paired_positions=True, allow_reorder=True
+    )
+    raw = _check_frame_expiry(ds, messages, trace, rule, [4, 5], paired=pr)
+    early, late = raw.layout.drop_insert_offsets.tolist()
+    assert raw.visible_until[fused] == early and raw.visible_until[header] == late
+    if header % 2:
+        # The header and the last '>' border permanently surviving turns.
+        assert pr.visible_until[header] == pr.visible_until[header + 17] == NEVER
+        assert pr.visible_until[fused] == early
+        assert pr.layout.drop_ranges.tolist() == [370, 378, 378, 386]
+    else:
+        # The separator is fused to A's '>' and paired with B's opening '<'.
+        assert pr.visible_until[fused] == pr.visible_until[fused + 1] == late
+        assert pr.layout.drop_ranges.tolist() == [372, 378, 370, 372, 378, 388]
 
 
 def test_immediate_drop_separator_and_assistant_prefix(ds):
@@ -485,9 +719,7 @@ def test_immediate_drop_separator_and_assistant_prefix(ds):
     trace = ds.provenance.append_assistant_prefix(trace, Chars(), "prefix", owner=4)
     assert trace.owners[-1] == 5 and trace.owner_offset == 1
     rule = ds.rules.parse_drop_rule(None, messages, legacy_drop_message={"2": [2]})
-    pr = ds.planner.compile_chat_program(
-        messages, trace, rule, [2], paired_positions=True, allow_reorder=True
-    )
+    pr = _check_frame_expiry(ds, messages, trace, rule, [2])
     text = trace.rendered_text
     boundary = text.index("<tool_result>B")
     assert pr.layout.drop_insert_offsets.tolist() == [boundary]
@@ -579,6 +811,82 @@ def matcher(ds, key_types, pr, available, missing=False):
     tree.match_prefix = match
     state.match(req, tree)
     return state, req
+
+
+def test_paired_deferred_radix_prefix(ds, key_types):
+    drops = {768: [(0, 256), (300, 301)]}
+    first = _paired_chat(ds, 1300, drops, [768])
+    drops[1536] = [(301, 302)]
+    later = _paired_chat(ds, 1540, drops, [768, 1536])
+    assert first.visible_until[300] == NEVER
+    assert later.visible_until[300:302].tolist() == [1536, 1536]
+    assert first.layout.positions[400] != later.layout.positions[400]
+
+    def prefix(pr):
+        state, req = matcher(ds, key_types, pr, [])
+        ds.dsv41._move(pr.layout, state.positions, 1)
+        state._select(req, 1, state.positions)
+        return req.make_prefix_key(state.ids, 1024), req.context_key_data.records
+
+    old, old_records = prefix(first)
+    new, new_records = prefix(later)
+    assert old.cache_salt == new.cache_salt
+    assert old_records == new_records[: len(old_records)]
+    assert old.match(new, 256) == 1024
+    hit, _ = matcher(ds, key_types, later, [old])
+    assert (hit.stage, hit.matched_raw) == (1, 1280)
+    # Changing an already effective pair must invalidate the earlier salt.
+    changed = _paired_chat(
+        ds, 1540, {**drops, 768: [(2, 258), (300, 301)]}, [768, 1536]
+    )
+    assert matcher(ds, key_types, changed, [old])[0].matched_raw == 0
+
+
+def test_paired_visibility_and_usage(ds, key_types):
+    drops = {520: [(496, 498), (500, 501)], 526: [(501, 502)]}
+    pr = _paired_chat(ds, 527, drops, [526])
+    state, req = matcher(ds, key_types, pr, [])
+    state, req = matcher(ds, key_types, pr, [req.make_prefix_key(state.ids, 512)])
+    assert state.matched_raw == 512
+    pool = NS()
+    ds.dsv41_kv.init_visibility(pool, torch.zeros((2, 1024)))
+    pool.dsv4_akv_enabled = True
+    req.kv.req_pool_idx = 1
+    req.context_prefill_started = False
+    visible = definitions(INDEX + "scoring.py", "visible_mask").visible_mask
+
+    def prefill(start, end, ratio, selected):
+        req.extend_range = NS(start=start, end=end, length=end - start)
+        receipt = state.prepare(req, pool)
+        ds.dsv41_kv.record_index_reads(pool, ratio, torch.tensor([[selected]]))
+        receipt.complete(NS(free=lambda slots: None))
+
+    def check_masks(raw, holes):
+        state._visibility(pool, 1, raw)
+        length = raw - state.raw_offset
+        mask = visible(pool, 1, length, 1)
+        assert torch.where(~mask)[0].tolist() == holes
+        assert torch.equal(mask[::2], mask[1::2])
+        assert torch.equal(visible(pool, 1, length // 2, 2), mask[::2])
+        pages = torch.arange(length, length - 128, -1)[None]
+        expected = pages.clone()
+        for pos in holes:
+            expected[expected == pos] = -1
+        ds.dsv41_kv.mask_swa(pool, pages, torch.tensor([1]), torch.tensor([length]))
+        assert torch.equal(pages, expected)
+
+    prefill(512, 520, 2, 0)
+    check_masks(520, [496, 497])
+    prefill(520, 526, 2, 250)  # Read both deferred contributors before expiry.
+    ds.dsv41._move(pr.layout, state.positions, 1)
+    state._select(req, 1, state.positions)
+    check_masks(526, [])
+    prefill(522, 523, 1, 506)  # Moved raw 510.
+    usage = req.context_usage.snapshot()
+    assert (usage.cached_tokens, usage.repos_tokens) == (4, 1)
+    assert usage.drop_skipped_tokens == 2
+    assert usage.raw_matched_tokens == 512 and usage.matched_unread_tokens == 505
+    assert usage.actual_prefill_tokens == 15
 
 
 def test_salted_reuse_and_missing_swa(ds, key_types):
@@ -1745,6 +2053,97 @@ def test_plain_and_relocated_radix_birth_hits(native_cache, packed_pool, monkeyp
         swa,
     )
     assert not pool.dsv4_akv_slots
+
+
+def test_private_swa_same_page_rewind(native_cache, packed_pool, monkeypatch):
+    from sglang.srt.context_system import dsv41, dsv41_kv
+    from sglang.srt.mem_cache.base_prefix_cache import EvictParams
+    from sglang.srt.mem_cache.common import release_kv_cache
+    from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
+
+    cache, allocator, rows, request = native_cache
+    pools = (allocator.full_attn_allocator, allocator.swa_attn_allocator)
+    free = [p.get_all_free_pages().sort().values for p in pools]
+    full, swa = allocator.full_available_size(), allocator.swa_available_size()
+    pool = packed_pool(pages=17)
+    pool.translate_loc_from_full_to_swa = lambda x: allocator.full_to_swa_index_mapping[
+        x.long()
+    ]
+    dsv41_kv.init_visibility(pool, rows.req_to_token)
+    monkeypatch.setattr(allocator, "get_kvcache", lambda: pool)
+    monkeypatch.setattr(dsv41, "reposition_kv", dsv41_kv.reposition_kv)
+
+    # Effective events: raw 730 is deferred at 768, then deleted with its partner.
+    req = request(781, {768: [(100, 318)], 780: [(730, 772)]}, [767, 779])
+    req.init_next_round_input(cache)
+    req.lock_receipt = cache.inc_lock_ref(req.last_node).to_dec_params()
+    [slot] = rows.alloc([req])
+    row = rows.req_to_token[slot]
+
+    def allocate(start, end):
+        prefix, length = torch.tensor([start]), torch.tensor([end])
+        last = row[start - 1 : start].long() if start else torch.tensor([-1])
+        row[start:end] = allocator.alloc_extend(
+            prefix, prefix, length, length, last, end - start
+        )
+        req.set_extend_range(start, end)
+        req.kv.kv_allocated_len = req.kv.kv_committed_len = end
+
+    def finish():
+        receipt = req.dsv41.prepare(req, pool)
+        assert req.dsv41.finish(req, cache)
+        receipt.complete(allocator)
+
+    allocate(0, 768)
+    # Snapshot each source at birth, before a jump can release its pages.
+    original = _snapshot(pool, row[610:730])
+    finish()
+    assert req.dsv41.compacted == 550 and req.kv.cache_protected_len == 0
+    assert req.kv.get_evicted_seqlen(ComponentType.SWA) == 256
+    assert not req.dsv41.can_publish(562)
+    # Poison only the unmaterialized rows before the second jump. The first
+    # SWA window starts at 422, but the next starts at 392 on the same page.
+    slots = pool.translate_loc_from_full_to_swa(row[392:422]).long()
+    assert (slots > 0).all()
+    for layer in range(pool._stage_end):
+        data, scales = dsv41_kv._planes(
+            pool.get_swa_key_buffer_radix(layer), 256, pool.get_swa_key_layout()
+        )
+        birth = pool.birth_swa_rope_tail[layer]
+        assert birth[slots].eq(-9).all()
+        data[slots // 256, slots % 256] = 0xA5
+        scales[slots // 256, slots % 256] = 0xA5
+        birth.view(torch.uint8)[slots] = 0xA5
+    allocate(550, 562)
+    appended = _snapshot(pool, row[554:562])
+    finish()
+    assert req.dsv41.compacted == 520 and req.dsv41.stage == 2
+    assert req.kv.get_evicted_seqlen(ComponentType.SWA) == 256
+    assert pool.dsv4_akv_visible[slot, :520].all()
+    final = _snapshot(pool, row[392:520])
+    allocate(520, 521)
+    finish()
+    release_kv_cache(req, cache)
+    cache.evict(EvictParams(num_tokens=full, swa_num_tokens=swa))
+    assert allocator.full_available_size() == full
+    assert allocator.swa_available_size() == swa
+    for part, expected in zip(pools, free):
+        assert torch.equal(part.get_all_free_pages().sort().values, expected)
+    assert not pool.dsv4_akv_slots
+
+    dst = torch.arange(392, 520)
+    src = torch.cat((torch.arange(610, 730), torch.arange(554, 562)))
+    for layer in range(pool._stage_end):
+        payload, scales = final["swa", layer]
+        (birth,) = final["swa_birth", layer]
+        stale = torch.cat((payload, scales, birth), 1).eq(0xA5).all(1)
+        assert not stale.any(), f"unwritten SWA rows: {dst[stale].tolist()}"
+    initial_swa = {
+        k: tuple(torch.cat(parts) for parts in zip(v, appended[k], strict=True))
+        for k, v in original.items()
+        if k[0] == "swa"
+    }
+    _assert_precision(pool, initial_swa, final, src, dst)
 
 
 def test_native_paged_cache(compiler, native_cache):

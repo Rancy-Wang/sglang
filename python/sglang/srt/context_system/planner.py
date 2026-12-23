@@ -227,6 +227,39 @@ class TokenEventCompiler:
         )
 
     @staticmethod
+    def _align_paired_drop_events(events: TokenDropEvents) -> TokenDropEvents:
+        """Expire a pair only when both members have been requested for Drop.
+
+        Use the cumulative first expiry of each token so a later event can
+        complete an earlier partial Drop, even across message/frame boundaries.
+        Removing only whole pairs keeps raw and logical parity identical.
+        """
+        expiry = events.full_token_visible_until
+        never = torch.iinfo(torch.int32).max
+        complete = expiry.numel() // 2 * 2
+        pairs = expiry[:complete].view(-1, 2).amax(dim=1)
+        aligned = torch.full_like(expiry, never)  # Keep any unfinished tail.
+        aligned[:complete].view(-1, 2).copy_(pairs[:, None])
+
+        # Form runs before filtering NEVER, otherwise two equal expiries on
+        # opposite sides of a surviving pair would incorrectly merge.
+        until, lengths = torch.unique_consecutive(pairs, return_counts=True)
+        ends = lengths.cumsum(0) * 2
+        finite = torch.where(until != never)[0]
+        runs = finite[until[finite].argsort(stable=True)]  # Preserve raw order.
+        starts = ends[runs] - 2 * lengths[runs]
+        ranges = torch.stack((starts, ends[runs]), dim=1)
+        triggers, counts = torch.unique_consecutive(until[runs], return_counts=True)
+        offsets = triggers.new_zeros(len(triggers) + 1)
+        offsets[1:] = counts.cumsum(0)
+        return TokenDropEvents(
+            event_insert_offsets=triggers,
+            range_offsets=offsets,
+            raw_ranges=ranges.flatten().int(),
+            full_token_visible_until=aligned,
+        )
+
+    @staticmethod
     def _subtract_position_ranges(
         ranges: list[tuple[int, int]],
         covered: list[tuple[int, int]],
@@ -911,6 +944,8 @@ def compile_chat_program(
         query_owners, message_count + offset, allow_reorder=allow_reorder
     )
     events = compiler._build_position_range_drop_plan(event_ranges, epochs)
+    if paired_positions and events.event_insert_offsets.numel():
+        events = compiler._align_paired_drop_events(events)
     if frames and reposition:
         # Empty bodies can still have a rendered boundary. Never give these
         # framing tokens to the Drop rule as child-owned content.

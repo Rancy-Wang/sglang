@@ -408,8 +408,11 @@ class DSV41Context:
         previous_dead = kv.get_evicted_seqlen(ComponentType.SWA)
         if kv.cache_protected_len:
             first = 0
-        elif previous_dead > dead:
-            # The new window reaches into an already evicted private page.
+        elif previous_dead > dead or (
+            self.stage > 0 and max(0, end - WINDOW) < max(0, self.compacted - WINDOW)
+        ):
+            # A rewind can reach an evicted page or unwritten rows in the
+            # first retained page. The previous jump restored only its window.
             first = min(first, dead)
         swa_start = max(first, dead)
         if first:
