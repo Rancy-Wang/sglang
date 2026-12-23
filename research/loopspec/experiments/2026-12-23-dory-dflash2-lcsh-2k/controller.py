@@ -166,7 +166,7 @@ def control(root):
                 },
             )
             done = len(settled) == len(p.matrix()) and not children
-            if HOST == "a10" or done:
+            if HOST == "a12" or done:
                 stamp = (
                     len(legacy.names(root / "bindings")),
                     len(settled),

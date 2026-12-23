@@ -50,12 +50,12 @@
 - 轮次：1/10
 - 修改前证据与假设：Pure DFlash2 已在 `dory.py` 实现 `get_dflash_lm_head()`、`get_dflash_noise_embedding_scale()` 与 `DoryBackbone.section()` tap 捕获；`lcs_utils.py`/`lcs_info.py`/`lcs_worker.py` 原先将 `private_kv` 等同于 legacy `huginn_raven` R32，导致 Dory LCSH 无法复用标准 `DFlash2DraftModel` 与 `R32CycleGraph` 捕获。假设解耦 `private_kv` / `r32` / `use_shallow_head_context` 并补齐通用 `capture_recurrent_taps` 即可完整适配且保持零算法重写。
 - 具体修改：待提交（Step 1 进行中）
-- 所选实验机、账户、跳转方式、跳过高优先级机器的原因：A10（最高优先级，8/8 空闲 A100-SXM4-80GB），账户 `ruoxi07`，经 X5 ControlMaster 跳转。
+- 所选实验机、账户、跳转方式、跳过高优先级机器的原因：A12（用户于 `2026-12-23 11:36+08` 明确指令：“别占用A10的卡，先只占用A12-A13所有空闲卡”，故跳过 A10/A11；在 A12/A13 全部空闲 A100-SXM4-80GB 上执行，严禁触碰 `A13:0` 及他人进程），账户 `ruoxi07`，经 X5 ControlMaster 跳转。
 - 远端仓库、模型、环境与日志绝对路径：
   - 仓库：`/homes/ruoxi07/repo/sglang-dory-dflash2-lcsh-2k`
   - 目标模型：`/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16`
   - Draft 模型：`/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-DFlash2-onpolicy100k`
-  - 验证日志：`/homes/ruoxi07/experiments/loopspec/2026-12-23-dory-dflash2-lcsh-2k/round1/`
+  - 验证日志：`/homes/ruoxi07/experiments/loopspec/2026-12-23-dory-dflash2-lcsh-2k/round1-a12/`
   - 主表输出：`/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-<sha>/`
 - 本地提交 SHA / origin SHA / 所选实验机 SHA：待记录
 - 模型、配置/hash、recurrence、dtype、seed、sampling、backend：`Dory1.0-4B-BF16`, `n_recurrent_loops=4, per_loop, post_kv_repeats=1`, `bfloat16`, `seed=0`, sampling `T=1.0, top_p=0.7`, `triton`, `STOPS=[2, 11]`

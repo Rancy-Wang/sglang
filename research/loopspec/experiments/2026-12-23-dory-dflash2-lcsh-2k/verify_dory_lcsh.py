@@ -154,7 +154,11 @@ def gate1_tap_parity(out_dir, gpu):
     helper.write_text(
         '''
 import json, pathlib, sys, torch
+from sglang.benchmark import one_batch as ob
 from sglang.srt.configs.dory import DoryConfig
+from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode, CaptureHiddenMode
+from sglang.srt.server_args import prepare_server_args
+from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
 out = pathlib.Path(sys.argv[1])
 model_path = pathlib.Path("/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16")
@@ -168,32 +172,12 @@ cfg = DoryConfig(**raw_cfg)
 cfg.configure_speculation("LCSH", {})
 assert cfg.post_kv_repeats == 1
 
-# Lightweight structural + exact section() tap capture check on GPU with tiny weights
-# plus real-config tap_depths verification.
-small_cfg = DoryConfig(
-    n_input_layers=cfg.n_input_layers,
-    n_recurrent_layers=cfg.n_recurrent_layers,
-    n_output_layers=cfg.n_output_layers,
-    n_recurrent_loops=4,
-    recurrent_kv_cache_mode="per_loop",
-    post_kv_repeats=1,
-    hidden_size=128,
-    intermediate_size=256,
-    head_dim=16,
-    num_attention_heads=8,
-    num_key_value_heads=2,
-    vocab_size=256,
-    num_hidden_layers=72,
-    layer_types=cfg.layer_types,
-    rope_parameters=cfg.rope_parameters,
-)
-# Check dynamic tap mapping against exact real Dory topology
-mapping = [[] for _ in small_cfg.layer_types]
-for slot, i in enumerate(small_cfg.attention_order):
+mapping = [[] for _ in cfg.layer_types]
+for slot, i in enumerate(cfg.attention_order):
     mapping[i].append(slot)
 expected_roles = {}
 for phys, slots in enumerate(mapping):
-    if small_cfg.layer_types[phys] == "mlp":
+    if cfg.layer_types[phys] == "mlp":
         continue
     role = "pre" if phys < 16 else "core" if phys < 56 else "post"
     for d, s in enumerate(slots):
@@ -201,59 +185,49 @@ for phys, slots in enumerate(mapping):
             expected_roles[s] = (role, d)
 assert expected_roles == {7: ("pre", 0), 47: ("core", 1), 67: ("core", 2), 87: ("core", 3), 94: ("post", 0)}, expected_roles
 
-# Real Dory 4B GPU tap parity check using actual weights via launch_server subprocess is heavy;
-# load actual Dory model directly on GPU in BF16 (~8GB) and compare _forward_target vs prepare/advance/finish
-from safetensors import safe_open
-from sglang.srt.model_executor.model_runner import ModelRunner
-from sglang.srt.server_args import ServerArgs
-from sglang.srt.configs.model_config import ModelConfig
-from sglang.srt.configs.load_config import LoadConfig
-from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode, CaptureHiddenMode
-from sglang.srt.model_executor.forward_context import ForwardContext, forward_context
-from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
-
-sa = ServerArgs(
-    model_path=str(model_path),
-    dtype="bfloat16",
-    context_length=4096,
-    max_running_requests=4,
-    max_total_tokens=16384,
-    mem_fraction_static=0.80,
-    disable_radix_cache=True,
-    page_size=1,
-    attention_backend="triton",
-    triton_attention_num_kv_splits=8,
-    sampling_backend="pytorch",
-    disable_overlap_schedule=True,
-    cuda_graph_backend_decode="disabled",
-    cuda_graph_backend_prefill="disabled",
-    json_model_override_args=json.dumps(dict(n_recurrent_loops=4, recurrent_kv_cache_mode="per_loop", post_kv_repeats=1)),
-    speculative_algorithm="LCSH",
-    lcs_draft_variant="dflash2",
-    lcsh_verify_width=8,
-    speculative_draft_model_path="/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-DFlash2-onpolicy100k",
+args = prepare_server_args([
+    "--model-path", str(model_path),
+    "--port", "29777",
+    "--dtype", "bfloat16",
+    "--json-model-override-args", json.dumps(dict(n_recurrent_loops=4, recurrent_kv_cache_mode="per_loop", post_kv_repeats=1)),
+    "--context-length", "4096",
+    "--max-running-requests", "4",
+    "--max-total-tokens", "16384",
+    "--mem-fraction-static", "0.75",
+    "--attention-backend", "triton",
+    "--triton-attention-num-kv-splits", "8",
+    "--sampling-backend", "pytorch",
+    "--sampling-defaults", "model",
+    "--random-seed", "0",
+    "--disable-radix-cache",
+    "--page-size", "1",
+    "--disable-overlap-schedule",
+    "--chunked-prefill-size", "-1",
+    "--cuda-graph-backend-decode", "disabled",
+    "--cuda-graph-backend-prefill", "disabled",
+    "--speculative-algorithm", "LCSH",
+    "--lcs-draft-variant", "dflash2",
+    "--lcsh-verify-width", "8",
+    "--speculative-draft-model-path", "/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-DFlash2-onpolicy100k",
+])
+args.resolve_once()
+ob._set_envs_and_config(args)
+ports = ob.PortArgs.init_new(args)
+ob.publish(
+    args,
+    role="scheduler",
+    ranks=ob.SpawnRanks(
+        world_rank=ob.spawn_world_rank(args, tp_rank=0, pp_rank=0), gpu_id=0
+    ),
 )
-mc = ModelConfig.from_server_args(sa)
-lc = LoadConfig()
-mr = ModelRunner(
-    model_config=mc,
-    mem_fraction_static=0.80,
-    gpu_id=0,
-    tp_rank=0,
-    tp_size=1,
-    pp_rank=0,
-    pp_size=1,
-    moe_ep_rank=0,
-    moe_ep_size=1,
-    nccl_port=29777,
-    load_config=lc,
-    server_args=sa,
-)
+ob._init_process_global_configs()
+ob.configure_logger(args, prefix=" DoryParity")
+loaded = ob.load_model(args, ports, 0, 0)
+mr = loaded.torch_runner
 model = mr.model
 model.set_dflash_layers_to_capture(taps)
 assert model.model.dflash_tap_depths == expected_roles, model.model.dflash_tap_depths
 
-# Build identical real prompt extend batch
 prompt = json.loads(
     pathlib.Path("/homes/ruoxi07/local/lcs/data_for_paper/max2048/d10137c0ea0ea5743f51e4e85d2ecda45e2b0571/inputs/dory/MATH-500.json").read_text()
 )[0]["input_ids"][:64]
@@ -294,6 +268,7 @@ timeline.ensure(locs, "post", 3)
 
 # Reference: Pure DFLASH forward() path
 model.timeline_runtime = rr.timeline
+model.model.capture_recurrent_taps = False
 with torch.no_grad():
     ref_out = model(input_ids, positions, fb)
     ref_taps = [t.clone() for t in ref_out.hidden_states]
@@ -310,10 +285,14 @@ with torch.no_grad():
 
 diffs = {}
 for lid, r, c in zip(taps, ref_taps, cand_taps, strict=True):
-    d = float((r - c).abs().max().item())
-    diffs[str(lid)] = d
+    diffs[str(lid)] = float((r - c).abs().max().item())
 logit_diff = float((ref_out.next_token_logits - cand_out.next_token_logits).abs().max().item())
-report = {"tap_depths": {str(k): list(v) for k, v in model.model.dflash_tap_depths.items()}, "tap_max_abs_diff": diffs, "logit_max_abs_diff": logit_diff, "prompt_len": L}
+report = {
+    "tap_depths": {str(k): list(v) for k, v in model.model.dflash_tap_depths.items()},
+    "tap_max_abs_diff": diffs,
+    "logit_max_abs_diff": logit_diff,
+    "prompt_len": L,
+}
 (out / "parity.json").write_text(json.dumps(report, indent=2))
 print("PARITY:", json.dumps(report), flush=True)
 assert all(v == 0.0 for v in diffs.values()), diffs
