@@ -40,7 +40,7 @@
 
 - 33d40f7f2f36bccf143556e123c05f82e1a55f83，push、ls-remote、独立检出 git pull --ff-only origin loopspec-test 和版本核对退出 0。14:05 UTC A10 八卡占用，A11 无计算进程，GPU 0 UUID 同前。tmux dory2-01a28e82-target2，$R/logs/target2.log。
 - python preflight.py $R/gate2 与 python gate_target.py $R/gate2 0 退出 0。独立 AR、capture 各退出 0，证据见 gate2/{ar,capture}/evidence.json。原标量实现对应 81906 个 BF16 差异，向量除法后 0。原址刷新、热更新拒绝、非法 tap、独立钩子和开启/关闭 capture 的 logits 逐位核对通过。short、1025、2049 的 FP32 最大误差分别 0.0001831/0.0000496/0.0000544，BF16 RMSE 0.016348/0.012454/0.012870，Top1 1/0.96875/1，Top32 0.99093/0.99121/0.99609。服务端核对命令 python gate_service.py $R/gate2 $R/service2 0，进行中。
-- 继续同轮计划内训练与数据脚本。D2_ROOT=/tmp M=/tmp python train_epoch.py --cpu-contract 退出 0，覆盖尾批与每轮 1563 步。Gate 4 默认 micro_bs=2、chunk=256、GBS=64。正式 Stage 1 沿用 5e-4 constant，5% warmup。数据按全量 1420909 行和六个原始分片联接；先保留多轮用户关联组，排除 demo、原 content-hash 验证和七个数据集，旧 user-hash 验证单列为 Dory legacy。先冻结 Stage 2 各领域 768 条验证候选及训练候选，再制备 Epoch 1。Stage 2 最终训练配额 math/code/reasoning/chat 各 30000/20000/25000/25000，验证各 256。工作在独立 CPU 检出，避免改动运行中服务的工作树。
+- 继续同轮计划内训练与数据脚本。D2_ROOT=/tmp M=/tmp python train_epoch.py --cpu-contract 退出 0，覆盖尾批与每轮 1563 步。Gate 4 默认 micro_bs=2、chunk=256、GBS=64。正式 Stage 1 沿用 5e-4 constant，5% warmup。数据按全量 1420909 行和六个原始分片联接。先保留多轮用户关联组，排除 demo、原 content-hash 验证和七个数据集，旧 user-hash 验证单列为 Dory legacy。先冻结 Stage 2 各领域 768 条验证候选及训练候选，再制备 Epoch 1。Stage 2 最终训练配额 math/code/reasoning/chat 各 30000/20000/25000/25000，验证各 256。工作在独立 CPU 检出，避免改动运行中服务的工作树。
 
 ### 2/10 · 服务中断
 
@@ -49,18 +49,18 @@
 
 ## 候选 3/10 · 修改前
 
-保持 SGLang 和 SpecForge 核心代码与数值阈值不变。服务按次申请空闲端口，继续由原生 preflight 重新绑定验证、核对监听进程；torchrun 多次启动同样隔离端口。重跑服务端全套对照。保持运行中 CPU 数据检出不变。补齐 CLI 子进程版本记录与正式发布校验。
+保持 SGLang 和 SpecForge 核心代码与数值阈值不变。服务按次申请空闲端口，继续由原生 preflight 重新绑定验证、核对监听进程。torchrun 多次启动同样隔离端口。重跑服务端全套对照。保持运行中 CPU 数据检出不变。补齐 CLI 子进程版本记录与正式发布校验。
 
-- 同轮改动前独立运行旧版 gate_sampling.py（dory2-01a28e82-sample2，$R/sample2/evidence.json）退出 0。16384 次合成接受率 0.3001709，理论 0.3000000，残差最大概率差 0.0036865；首个真实前缀的 p 为单点，q 无重合。因此复测时加入短前缀，从实测分布挑选峰值最小者，要求 p 有至少两个正值。加测 K=32 的 selector walk 和 Graph replay 时间。
+- 同轮改动前独立运行旧版 gate_sampling.py（dory2-01a28e82-sample2，$R/sample2/evidence.json）退出 0。16384 次合成接受率 0.3001709，理论 0.3000000，残差最大概率差 0.0036865。首个真实前缀的 p 为单点，q 无重合。因此复测时加入短前缀，从实测分布挑选峰值最小者，要求 p 有至少两个正值。加测 K=32 的 selector walk 和 Graph replay 时间。
 
 ### 3/10 · 数据与训练准备
 
 - SGLang 2a58363f7f114605b2a26f2d511b2c7cc2508c9a，push、ls-remote 和独立运行检出 pull --ff-only origin loopspec-test 退出 0。14:16 UTC A10 八卡忙，A11 仍空闲，tmux dory2-01a28e82-target3 运行 python -u gate_service.py $R/gate2 $R/service3 0，日志 $R/logs/target3.log。AR 和 Graph 完成，eager 进入实测。
-- 固定 49aa7be50 的 data2 退出 0。先完整扫描 1420909 行，六分片联接。预留 200000 个训练候选、3072 个验证候选，均为未生成的提示词，$R/prompts/pools/reserved.json SHA-256 447346e255fb6c2d7d269393a039c4e648be64826941232ebe9ab1135140fbb5。模板 offsets 与 assistant_masks 测试通过。Epoch 1 缓存 $R/datasets/epoch1/manifest.json SHA-256 68a6d2f2b1b069d05026126f2df472771d306f449124ff309872e5b9230e1834。训练 869630 行、506733521 tokens、最长 8192；验证 1218 行、1013577 tokens、最长 4073。二者 mask 冲突均 0。GBS 64 为 13588 步，尾批 62。另执行正式前的独立用户关联组与文件摘要审计。
+- 固定 49aa7be50 的 data2 退出 0。先完整扫描 1420909 行，六分片联接。预留 200000 个训练候选、3072 个验证候选，均为未生成的提示词，$R/prompts/pools/reserved.json SHA-256 447346e255fb6c2d7d269393a039c4e648be64826941232ebe9ab1135140fbb5。模板 offsets 与 assistant_masks 测试通过。Epoch 1 缓存 $R/datasets/epoch1/manifest.json SHA-256 68a6d2f2b1b069d05026126f2df472771d306f449124ff309872e5b9230e1834。训练 869630 行、506733521 tokens、最长 8192。验证 1218 行、1013577 tokens、最长 4073。二者 mask 冲突均 0。GBS 64 为 13588 步，尾批 62。另执行正式前的独立用户关联组与文件摘要审计。
 - 本地 python -m pytest -q -p no:cacheprovider test_pipeline.py --tb=short 退出 0（6 passed，2.21s），涵盖两种数据规模的分片尾批、缓存拒绝损坏、采样质量、成对重采样与首差、导出拒绝损坏、W&B 同步合并事件。ruff check --no-cache --select F,E9 *.py、bash -n env.sh 退出 0。
 - 后续顺序为 gate_train.py、formal.py 1、export_dory.py、generate_onpolicy.py、build_onpolicy_cache.py、formal.py 2、export_dory.py、eval_compare.py。正式评测锁定 smoke7 加 AR 历史第二轮（256 tokens）、suite48（512 tokens）和 B=1/2/4/8/16 各 8 批（256 tokens）。主指标为 suite48 sampling 的整批 decode 吞吐比，输入配对，10000 次 bootstrap、种子 20261219。accept length 为去首 token 后输出数 / 活跃行验证轮数，accept rate 为接受的草稿数 / 提议数。
 
-- 0873eb54c453ca2f58dc7bb4457ce7d2465648fb 已推送并在独立 CPU 检出 pull --ff-only origin loopspec-test，退出 0。dory2-01a28e82-audit3 运行 python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short，A11 CPU 6 passed（4.33s），随后 formal.audit(1) 退出 0。文件完整、验证用户及关联组与训练交集均为 0。七个评测源按 1319/500/30/164/500/6511/160 个文本检查（MT-Bench 两轮）。dory2-01a28e82-plan3 运行 eval_compare.plan(tokenizer()) 退出 0，190 个批次加两次共用 AR 历史的 MT 第二轮；第一轮最长 prompt 366，单批最大含生成预算 6033。日志 $R/logs/{audit3,plan3}.log。service3 的 Graph/eager 均退出 0，各 312 个验证周期，无外部进程冲突。
+- 0873eb54c453ca2f58dc7bb4457ce7d2465648fb 已推送并在独立 CPU 检出 pull --ff-only origin loopspec-test，退出 0。dory2-01a28e82-audit3 运行 python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short，A11 CPU 6 passed（4.33s），随后 formal.audit(1) 退出 0。文件完整、验证用户及关联组与训练交集均为 0。七个评测源按 1319/500/30/164/500/6511/160 个文本检查（MT-Bench 两轮）。dory2-01a28e82-plan3 运行 eval_compare.plan(tokenizer()) 退出 0，190 个批次加两次共用 AR 历史的 MT 第二轮。第一轮最长 prompt 366，单批最大含生成预算 6033。日志 $R/logs/{audit3,plan3}.log。service3 的 Graph/eager 均退出 0，各 312 个验证周期，无外部进程冲突。
 
 ### 3/10 · 门禁 1 至 3 通过
 
@@ -72,7 +72,7 @@
 
 - 正式训练未启动。$R/gate4-3/{first,resume,continuous} 的 torchrun 均退出 0。每卡驻留 TP1 原生 target，8 份 capture-provenance 验证通过。8192 长度、micro_bs 2、chunk 256，整卡采样最高 32731 MiB，训练进程 reserved 峰值 18341691392 bytes。step 2 消费 128 条，权重 9e9d1f55c22f522d010e360ea5b41862cb2007791c46ecae10602365d1852f78 在恢复时核验成功。两路均到绝对 8 步、512 条。
 - gate_train.py:78 在比较完整训练权重时退出 1。恢复的 step 8 权重 ed2b8dd33b96e4f3ad19c6837aa80944f34b0d85a32176ebdcd9c381a66e6a32，连续路径 698b276db4a211ddb0c48e14f603c92c33456cda4605a1abd69d6f99a9caaed0。两路前两步指标完全相同，恢复后首次 loss 为 26.9744510651，对照为 26.9753360748。只读 CPU torch.load 检查 rank0..7 后确认所有调度器与 CPU、CUDA RNG 相同，主权重不等，详见 logs/diff43.log。
-- 对照 $R/inductor/a11 中的 FlexAttention 编译记录，首次任务先处理 8192，随后 640 走动态 KV（IS_DIVISIBLE=False）；恢复从 640 开始，4736 的 KV 专门化为静态（IS_DIVISIBLE=True）。这是路径差异，因果关系待复验。
+- 对照 $R/inductor/a11 中的 FlexAttention 编译记录，首次任务先处理 8192，随后 640 走动态 KV（IS_DIVISIBLE=False）。恢复从 640 开始，4736 的 KV 专门化为静态（IS_DIVISIBLE=True）。这是路径差异，因果关系待复验。
 
 ## 候选 4/10 · 修改前
 
@@ -142,7 +142,7 @@
 
 - 数据与开训记录 35dcc32ddb8fb28cb14559a3fa23cd6681b42311 已 push，ls-remote 一致，退出 0。12-21 18:45 UTC $R/logs/wb2b.log 的 W&B API 回读退出 0。第 0 步 1024 条新验证 loss 4.939734、acc 0.306740、accepted_draft_tokens 1.757349。原验证 1218 条 loss 3.476485、acc 0.436065、accepted_draft_tokens 2.578209，复现 Stage 1 末值。实际第 234 步原生调度器峰值 0.00030000003729628957。第 250 步快速验证 loss 4.059309，acc 0.369478。
 - 23:02 UTC，独立运行 gate_train.check_files(step-0000500)，32000 条，摘要 6b839f77efdf45dca9dd2d4c9ce423ff657a31395728d71f73cfa7834f0253ec。W&B API 回读至 748，$R/logs/{opck500,opwb750}.log 均退出 0。第 750 步快速验证 loss 3.831100、acc 0.389321。
-- 12-22 04:02 UTC，第一轮尾批为 99968 → 100000，第 1563 步全量 1024 条验证 loss 3.634751、acc 0.409178、accepted_draft_tokens 2.441202。10:02 UTC 2662 步，170336 条。13:03 UTC 第二轮尾批 199968 → 200000，第 3126 步全量验证 loss 3.523812、acc 0.419947、accepted_draft_tokens 2.520161。独立复核该步断点权重摘要 71ad896fbbb30431e2ccdbbdd75ecc7786c4909438713d73688fb4664014bc4b、8 份 rank 状态与 8 份编译记录，W&B API 回读至 3165；$R/logs/{opck3126,opwb3167}.log 均退出 0。
+- 12-22 04:02 UTC，第一轮尾批为 99968 → 100000，第 1563 步全量 1024 条验证 loss 3.634751、acc 0.409178、accepted_draft_tokens 2.441202。10:02 UTC 2662 步，170336 条。13:03 UTC 第二轮尾批 199968 → 200000，第 3126 步全量验证 loss 3.523812、acc 0.419947、accepted_draft_tokens 2.520161。独立复核该步断点权重摘要 71ad896fbbb30431e2ccdbbdd75ecc7786c4909438713d73688fb4664014bc4b、8 份 rank 状态与 8 份编译记录，W&B API 回读至 3165。$R/logs/{opck3126,opwb3167}.log 均退出 0。
 
 ### 4/10 · Stage 2 完成
 
@@ -181,3 +181,107 @@
 4. 标准。在新目录从头完成相同 UUID 三路各 192 批，检查满宽 Graph、retractions、首差、区间和模型 SHA。独立复验 greedy 分歧，未复现的照实报告。
 5. 风险。等待期间可能有其他客户使用该卡，逐服务保持原准入、lease 和进程守护。原始首次结果不拼接。
 6. 验证。本地 ruff、pytest，核对 diff 与两份运行时检查点。只通过 loopspec-test 拉到 $SD。A10 重新准入，tmux 独立执行 eval_compare.py $R/results/paired-r6 0，成功后用 audit_parity.py 核验。
+
+### 6/10 · 完整重测启动
+
+- ruff format --no-cache eval_compare.py、ruff check --no-cache --select F,E9 *.py、python -m pytest -p no:cacheprovider -q test_pipeline.py --tb=short（6 passed，2.27s）、git diff --check 均退出 0。ca9969071e2e58039c727efefba8ccb46c596036 的 push、ls-remote 和 $SD 上的 git pull --ff-only origin loopspec-test 退出 0。两份发布报告的 SHA-256 与发布时相同，$S 仍为 149ea7130dbd98e78e007d054ea91d8b1c734ad3。
+- 12-22 23:30:17 UTC，A10 八卡 0 MiB、0%，无 compute，pmon 检查 GPU 0 无客户，UUID GPU-28724466-676c-013c-747a-ae88ed3f11ec。主机可用 1942 GiB，swap 使用 7 GiB，/dev/shm 和 NFS 分别可用 989 GiB、2.4 TiB。$XD 表示 $SD 下的同名实验目录。23:30:23 UTC，tmux dory2-01a28e82-eval6 在原 $S 实验目录 source ./env.sh 后执行 CUDA_VISIBLE_DEVICES= python -u $XD/eval_compare.py $R/results/paired-r6 0。$R/logs/eval6.log。
+
+### 6/10 · 配对结果
+
+- 第 4 轮和第 6 轮计划去掉新增加的 driver 字段后逐项相同。A10-0 按 AR、Epoch 1、OnPolicy-100k 的顺序重测。12-23 01:18 UTC 完成，三服务退出 0 且 contested=null，eval6 退出 0。共 576 批 1824 请求，每种方法每种模式 96 批 304 请求。另用独立读取逐批断言同机 UUID、输入、采样参数、终止 ID、宽度和时钟。每批满宽 Graph 有记录，满宽时间均为正，retractions 总数 0。运行前后发布文件和种子检查均通过。
+- 主指标 suite48 采样。解码 tok/s 为 33.61、35.69、53.73，e2e tok/s 为 33.30、35.34、52.87。OnPolicy / Epoch 1 为 1.505×，配对 95% 区间 [1.430, 1.589]。OnPolicy / AR 为 1.599× [1.497, 1.712]。B=8 相对 AR 的区间跨过 1，B=16 仅有 0.684×。采样套件各有 46/46/47 条达到 512 token 上限，不能外推至完整回答质量。
+- 表中为整批解码 tok/s 和按批配对 10000 次的比值区间，随机种子 20261219。每批解码从全批最晚首 token 到最后响应。接受率为总接受数 / 总提议数，平均长度为去掉首 token 后的输出数 / 活跃行验证次数。[分项耗时、token 及完整定义](RESULTS.md#分项耗时和-token)。
+
+#### Sampling
+
+| 组别 | AR | Epoch 1 | OnPolicy | Epoch 1 / AR | OnPolicy / AR | OnPolicy / Epoch 1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| suite48 | 33.61 | 35.69 | 53.73 | 1.062 [1.005, 1.120] | 1.599 [1.497, 1.712] | 1.505 [1.430, 1.589] |
+| B1 | 33.84 | 33.84 | 55.57 | 1.000 [0.851, 1.199] | 1.642 [1.315, 2.090] | 1.642 [1.334, 2.088] |
+| B2 | 63.26 | 76.30 | 115.01 | 1.206 [1.079, 1.355] | 1.818 [1.653, 2.040] | 1.507 [1.327, 1.704] |
+| B4 | 123.27 | 109.44 | 188.32 | 0.888 [0.824, 0.967] | 1.528 [1.440, 1.626] | 1.721 [1.581, 1.878] |
+| B8 | 241.88 | 165.69 | 248.92 | 0.685 [0.649, 0.727] | 1.029 [0.971, 1.099] | 1.502 [1.401, 1.600] |
+| B16 | 465.31 | 211.44 | 318.49 | 0.454 [0.428, 0.481] | 0.684 [0.664, 0.704] | 1.506 [1.404, 1.609] |
+| smoke7 | 33.97 | 37.69 | 56.75 | 1.109 [0.992, 1.266] | 1.670 [1.488, 1.902] | 1.506 [1.442, 1.585] |
+
+| 组别 | Epoch 1 接受数 / 提议 | 接受率 | 平均长度 | OnPolicy 接受数 / 提议 | 接受率 | 平均长度 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| suite48 | 14393 / 70413 | 20.44% | 2.424 | 17897 / 46613 | 38.39% | 3.674 |
+| B1 | 1060 / 6916 | 15.33% | 2.065 | 1471 / 4088 | 35.98% | 3.493 |
+| B2 | 2521 / 11102 | 22.71% | 2.573 | 3108 / 7133 | 43.57% | 4.004 |
+| B4 | 4748 / 24255 | 19.58% | 2.355 | 6101 / 14924 | 40.88% | 3.827 |
+| B8 | 9727 / 46599 | 20.87% | 2.452 | 12087 / 30464 | 39.68% | 3.750 |
+| B16 | 20125 / 88704 | 22.69% | 2.576 | 24409 / 59507 | 41.02% | 3.840 |
+| smoke7 | 1116 / 6566 | 17.00% | 2.175 | 1432 / 4361 | 32.84% | 3.274 |
+
+#### Greedy
+
+| 组别 | AR | Epoch 1 | OnPolicy | Epoch 1 / AR | OnPolicy / AR | OnPolicy / Epoch 1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| suite48 | 33.90 | 38.93 | 58.43 | 1.148 [1.086, 1.214] | 1.724 [1.621, 1.833] | 1.501 [1.438, 1.571] |
+| B1 | 34.27 | 53.22 | 85.22 | 1.553 [1.410, 1.713] | 2.486 [2.251, 2.751] | 1.601 [1.479, 1.741] |
+| B2 | 64.49 | 75.94 | 117.47 | 1.177 [1.051, 1.358] | 1.821 [1.666, 2.075] | 1.547 [1.429, 1.653] |
+| B4 | 125.60 | 129.38 | 190.69 | 1.030 [0.936, 1.159] | 1.518 [1.431, 1.618] | 1.474 [1.369, 1.558] |
+| B8 | 246.80 | 178.47 | 275.80 | 0.723 [0.687, 0.770] | 1.118 [1.055, 1.187] | 1.545 [1.501, 1.591] |
+| B16 | 478.07 | 225.12 | 343.14 | 0.471 [0.454, 0.490] | 0.718 [0.696, 0.746] | 1.524 [1.481, 1.563] |
+| smoke7 | 34.26 | 40.61 | 59.63 | 1.185 [1.046, 1.354] | 1.741 [1.441, 2.127] | 1.468 [1.367, 1.615] |
+
+| 组别 | Epoch 1 接受数 / 提议 | 接受率 | 平均长度 | OnPolicy 接受数 / 提议 | 接受率 | 平均长度 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| suite48 | 15214 / 65765 | 23.13% | 2.611 | 18378 / 43386 | 42.36% | 3.949 |
+| B1 | 1377 / 4746 | 29.01% | 3.009 | 1631 / 2947 | 55.34% | 4.846 |
+| B2 | 2565 / 10766 | 23.83% | 2.653 | 3105 / 7028 | 44.18% | 4.064 |
+| B4 | 5063 / 22176 | 22.83% | 2.576 | 6090 / 15134 | 40.24% | 3.774 |
+| B8 | 10462 / 41839 | 25.01% | 2.730 | 12590 / 27258 | 46.19% | 4.191 |
+| B16 | 20499 / 86345 | 23.74% | 2.646 | 24890 / 56329 | 44.19% | 4.056 |
+| smoke7 | 1182 / 6139 | 19.25% | 2.326 | 1471 / 4137 | 35.56% | 3.452 |
+
+#### 严格 parity
+
+| 组别 | Epoch 1 一致 | 首差中位位置 | 停止差 | OnPolicy 一致 | 首差中位位置 | 停止差 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| suite48 | 5/48 | 173 | 2 / 2 | 3/48 | 141 | 1 / 2 |
+| B1 | 6/8 | 151.5 | 0 / 0 | 4/8 | 122.5 | 0 / 0 |
+| B2 | 9/16 | 194 | 0 / 0 | 7/16 | 86 | 0 / 0 |
+| B4 | 7/32 | 73 | 0 / 0 | 6/32 | 81.5 | 0 / 0 |
+| B8 | 19/64 | 81 | 0 / 0 | 18/64 | 93 | 0 / 0 |
+| B16 | 38/128 | 86 | 0 / 0 | 34/128 | 81 | 0 / 0 |
+| smoke7 | 5/8 | 228 | 0 / 0 | 2/8 | 87 | 0 / 0 |
+
+严格比对 token 序列和停止条件。首差位置从 0 开始，停止差两数为原因不同、长度不同。第 6 轮分别 89/304、74/304 一致，首差共 215 和 230 条。第 4 轮与第 6 轮的 AR 自身为 244/304，Epoch 1 自身为 234/304，两路都在 suite48、smoke7、B1、B2 完整复现。未用第 4 轮成绩替换任何一项。
+
+#### A10 原始证据
+
+$R/results/paired-r6 下原始输入 ID、输出 ID、采样参数、每批时间事件、停止信息和全部差异均保留。各文件 SHA-256 如下。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| plan.json | 7a4dd843a19a4a68248c40bb49893bca8c9988d0fcafda3e5fc5a8bc60859c37 |
+| ar-histories.json | 047de36eba962846d681cbff0ce31dc418bb1f14bde05114a7749aa2f2678f95 |
+| ar/batches.jsonl | b28f56e094036cb51855c6adecda106c9176d6f45e5c90e4624b01e5edce4311 |
+| epoch1/batches.jsonl | 24f6312dab5f8a244674f365648c40a09ef473abae17f5b6636a195807ebe7e0 |
+| onpolicy/batches.jsonl | 16f168de15501986dd8d4ee8e636f5a402c54d8d3413bc097a9f177b3d695b6d |
+| comparison.json | dd0275fd054bcd72053b192f4c09b93bec6bf2f80dafdf3a03cf901c5a100d22 |
+
+### 6/10 · 首差重放
+
+12-23 01:21:30 UTC A10 八卡 0 MiB、0%，无 compute，GPU 0 的 pmon 为空。主机可用 1942 GiB，swap 使用 7 GiB，/dev/shm 可用 989 GiB，NFS 可用 2.4 TiB。01:21:36 UTC 启动 tmux dory2-01a28e82-parity6，CUDA_VISIBLE_DEVICES= python -u $XD/audit_parity.py $R/results/paired-r6 $R/results/parity-r6 0。沿用同卡、同运行时，额外启用原生 logprob 返回。独立日志 $R/logs/parity6.log。
+
+### 6/10 · 最终断点复查
+
+- 12-23 02:02 UTC，原 PTY 13429、37476、5990 已不可用，三个 ControlMaster socket 均不存在。确认失效后等待超过 30 秒，重建 X5（PTY 95786、shell 4178724、master 42780），经同一 X5 的 -W 通道重建 A10（PTY 48474、shell 3127740、master 42785）。未重新登录 A11。A10 的独立 tmux 继续重放，未中断或重启任务。
+- 02:03 UTC 只读核验，Stage 2 的 step=4689，epoch_cursor=3，step_in_epoch=0，consumed_samples=300000，ETA=0。最后训练 loss 3.30539370，lr 0.0，grad_norm 0.39191163。W&B API 读取末步及 finished 成功，退出 0。训练期间 A10 GPU 0–7 各自显存最高为 37399、35627、35611、37201、33763、35785、37045、33629 MiB。查询时仅 GPU 0 上的首差重放占 50592 MiB，/homes 剩余 2.4 TiB。
+- 在 $R/checkpoints/onpolicy-r4 下用 CPU Python hashlib.file_digest 重算 12 个已存断点（500、1000、1500、1563、2000、2500、3000、3126、3500、4000、4500、4689）。初次附加核验将各步 recipe 与最后一份逐字段比较，因各断点的 wandb_last_uploaded_step 不同退出 1。核对 train_anneal.py checkpoint()、wandb_tracking.py 的 PendingStep 和所有断点，异步上传快照逐次记录当前步减一，最后由 finish 刷新。02:06 UTC 逐步核对该字段、其他全部配置、步数、尾批及累计条数，模型文件、canonical、8 份 rank 状态和 8 份编译记录均与各自 complete.json 的 SHA-256 一致，12/12 退出 0。最后 complete.json 的 SHA-256 为 a4e9ba32e90d62d29021bcd2f0a969f32270d701a86a3d9f053d4f986133116c。
+
+### 6/10 · 首差重放结果与归档
+
+- 12-23 02:12:41 UTC parity6 退出 0。三服务的 exit.json 均为 rc=0、contested=null。$R/results/parity-r6/source.json SHA-256 为 6c170096cfd92173ca4965a54bd2d8248436f0d96eaec3a758e6984aad6b85a6，probes.json 为 5c390f2ff7d5b94bf0fcd6297325d06d2d55177e280f789309a58c5ed00d1b53。诊断入口 ca9969071e2e58039c727efefba8ccb46c596036，运行时和原始配对一致。02:15 UTC 复查 A10 八卡全部 0 MiB、0%，本任务 tmux 均已完成，/homes 可用 2.4 TiB。
+- 对照 comparison.json 逐条核准组别、请求、输出偏移与成对 token ID。Epoch 1 的 215 处首差有 159 处同时复现原始前缀与选词，155 处目标候选排序互换，4 处至少一侧并列。OnPolicy 的 230 处有 166 处完整复现，148 处排序互换，18 处并列。suite48 的 88 处全部复现，其中 82 处排序互换、6 处并列。B4、B8、B16 共 120 处未完全复现。分数不能单独确定舍入、注意力或缓存的因果贡献。严格 greedy 未通过，采样吞吐结论限于已测设置。
+- 仅归档去掉原始输入和完整输出的两张汇总表。[配对分项指标](paired-metrics.csv) 包含 42 行，SHA-256 378ede0c39aad3c207c5e5befa18cafa74480451a5e33010723c646bc235874e。[首差与重放](greedy-first-diffs.csv) 包含 445 行，SHA-256 93cd13272c0dacdf3f262a60859c1730c3ed55dfb09711274c6914286fca0b4b。字段和示例见 [RESULTS.md](RESULTS.md#首差重放)。记录至 6/10，不对分歧采取改变内核、削弱判据或选择性删样本的处理。
+
+### 6/10 · 结论
+
+本地离线复算 42 组的吞吐、配对比值、接受率、平均长度、请求和停止数，并将 445 行首差与原始一致数逐组对账。两个 CSV 的 SHA 和两份 Markdown 表格列数检查、git diff --check 均退出 0。SpecForge test 的本地、origin 和 A10 独立检出 SHA 相同。SGLang 基线到实际运行时只涉及约定的四处核心。最终文档和小型统计表随 loopspec-test 同步至独立辅助检出，保留 $S 的实测运行时供复现。
+
+四项前置门禁、两阶段训练与独立发布、同机配对和首差检查已完成。第 6 轮主指标支持 OnPolicy 相对 Epoch 1 的采样吞吐提升。B=8 相对 AR 没有明确优势，B=16 变慢。原验证集回退且长输出 greedy 未通过严格一致性，不能视作逐 token 等价替代。保留实验分支，未晋升正式分支。
