@@ -1,8 +1,9 @@
 """Candidate blocks of the two-level indexer: a source keeps whole blocks of
-``block_size`` compressed positions, its newest block always, and a consumer
+``block_size`` compressed positions, pinning the newest by default. A consumer
 selects among them. Block counts, block keys, the block top-k (JIT / torch), and
 the torch top-k among chosen blocks."""
 
+import os
 from typing import Optional, Union
 
 import torch
@@ -143,6 +144,26 @@ def amax_topk_blocks(
     return blocks
 
 
+def _candidate_pin_mode() -> str:
+    name = "SGLANG_DSV41_CANDIDATE_PIN_MODE"
+    mode = os.environ.get(name, "current")
+    if mode not in ("current", "redirect", "none"):
+        raise ValueError(f"{name} must be current, redirect, or none, got {mode!r}")
+    return mode
+
+
+# Resolve once per worker, before graph capture. The SM100 JIT path is unchanged.
+_CANDIDATE_PIN_MODE = _candidate_pin_mode()
+
+
+def _newest_nonempty_block(scores, last):
+    """Per-row redirect target or -1. Also usable for offline pin-loss audits."""
+    ids = torch.arange(scores.size(-1), device=scores.device)
+    return torch.where((ids <= last) & (scores > -torch.inf), ids, -1).amax(
+        dim=-1, keepdim=True
+    )
+
+
 def select_candidate_block_ids(
     logits: torch.Tensor,
     compress_lens: Union[torch.Tensor, int],
@@ -151,7 +172,7 @@ def select_candidate_block_ids(
     *, exclude_empty: bool = False,
 ) -> torch.Tensor:
     """Per row the ids of the ``topk_blocks`` blocks with the largest score, the
-    newest block pinned unless excluded as empty. Returns int32
+    newest block pinned unless excluded as empty by default. Returns int32
     ``[rows, min(topk_blocks, blocks)]``, unordered, ``-1`` past the finite blocks.
     ``logits`` must be ``-inf`` past each row's causal length."""
     width = logits.size(-1)
@@ -159,11 +180,14 @@ def select_candidate_block_ids(
     scores = F.pad(logits, (0, padding), value=-torch.inf) if padding else logits
     scores = scores.unflatten(-1, (-1, block_size)).amax(dim=-1)
     num_blocks = scores.size(-1)
-    last = (compress_lens - 1) // block_size
-    pin = torch.arange(num_blocks, device=logits.device) == last
-    if exclude_empty:
-        pin = pin & (scores > -torch.inf)
-    scores = scores.masked_fill(pin, torch.inf)
+    if _CANDIDATE_PIN_MODE != "none" and num_blocks:
+        last = (compress_lens - 1) // block_size
+        if _CANDIDATE_PIN_MODE == "redirect" and exclude_empty:
+            last = _newest_nonempty_block(scores, last)
+        pin = torch.arange(num_blocks, device=logits.device) == last
+        if exclude_empty:
+            pin = pin & (scores > -torch.inf)
+        scores = scores.masked_fill(pin, torch.inf)
     top = scores.topk(min(topk_blocks, num_blocks), dim=-1)
     return top.indices.to(torch.int32).masked_fill_(~(top.values > -torch.inf), -1)
 

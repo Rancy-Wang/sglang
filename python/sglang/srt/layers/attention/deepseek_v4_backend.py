@@ -1130,7 +1130,7 @@ class DeepseekV4AttnBackend(
             if not hasattr(pool, "dsv4_akv_visible"):
                 from sglang.srt.context_system.dsv41_kv import init_visibility
 
-                init_visibility(pool, self.req_to_token)
+                init_visibility(pool, self.req_to_token, cfg.model_type)
                 pool.dsv4_akv_freqs = {
                     layer.layer_id: layer.freqs_cis
                     for layer in model_runner.model.modules()
@@ -3092,6 +3092,10 @@ class DeepseekV4AttnBackend(
         # Index keys come from the pre-RoPE latent, so publish them first. Stored
         # as fp4 (per-32 ue8m0, no hadamard), matching the reference indexer.
         if layer.indexer is not None and layer.indexer.owns_k:
+            indexer = layer.indexer
+            k = indexer.k_norm(indexer.forward_wk(latent))
+            if pool.birth_kv_rope_tail:
+                pool.store_birth_tails(layer.layer_id, slots, latent, k)
             if (
                 fuse_index_store
                 and latent.is_cuda
@@ -3103,8 +3107,6 @@ class DeepseekV4AttnBackend(
                     index_k_rope_pack,
                 )
 
-                indexer = layer.indexer
-                k = indexer.k_norm(indexer.forward_wk(latent))
                 index_k_rope_pack(
                     k,
                     freqs,
@@ -3116,7 +3118,7 @@ class DeepseekV4AttnBackend(
                 pool.set_index_k_fp4(
                     layer_id=layer.layer_id,
                     loc=slots,
-                    cache_k=layer.indexer.index_keys(latent, freqs),
+                    cache_k=_rope_fq4(k, freqs, indexer.rope_head_dim),
                 )
         if pool.get_extra_key_layout(layer.layer_id) is KVLayout.V41_FP4:
             # The fp4 cache stores e2m1 codes: the kernel rotates the tail and

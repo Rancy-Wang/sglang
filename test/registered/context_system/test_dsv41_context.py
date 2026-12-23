@@ -635,6 +635,7 @@ def test_mixed_indexers_and_swa(ds, ratio, decode):
         "../kernels/ops/attention/dsv4/candidate_blocks.py",
         "select_candidate_block_ids",
         "topk_among_blocks",
+        _CANDIDATE_PIN_MODE="current",
         F=torch.nn.functional,
     )
     pick = candidates.select_candidate_block_ids
@@ -807,249 +808,665 @@ def test_engram_raw(ds):
 
 
 @pytest.mark.parametrize("stage_start", [0, 20])
-def test_window_archive_uses_allocated_swa_layers(ds, monkeypatch, stage_start):
+def test_window_archive_uses_allocated_swa_layers(ds, stage_start):
     # The Flash checkpoint includes three NextN entries after its 40 target layers.
     methods = definitions(
         "mem_cache/deepseek_v4_memory_pool.py",
         "DeepSeekV4TokenToKVPool._swa_local_layer_id",
         "DeepSeekV4TokenToKVPool.get_swa_key_buffer_radix",
     )
-    buffers = [torch.tensor([[i]]) for i in range(stage_start, 40)]
+    buffers = [
+        torch.full((1, 584), i, dtype=torch.uint8) for i in range(stage_start, 40)
+    ]
     pool = NS(
         compression_ratios=[0, 0] + [2] * 18 + [1] * 20 + [0] * 3,
         _stage_start=stage_start,
         _stage_end=40,
         request_window=None,
         swa_kv_pool=NS(get_key_buffer=buffers.__getitem__),
-        swa_page_size=256,
-        get_swa_key_layout=lambda: None,
+        swa_page_size=1,
+        get_swa_key_layout=lambda: NS(name="V4", data_bytes=576, scale_bytes=8),
         translate_loc_from_full_to_swa=lambda x: x,
         wait_layer_transfer=lambda layer: None,
     )
     pool._swa_local_layer_id = methods._swa_local_layer_id.__get__(pool)
     pool.get_swa_key_buffer_radix = methods.get_swa_key_buffer_radix.__get__(pool)
-    monkeypatch.setattr(ds.dsv41_kv, "_read", lambda buf, slots, *args: buf[slots])
     row = torch.tensor([0])
-    archive = ds.dsv41_kv.WindowArchive(row)
+    archive = ds.dsv41_kv.WindowArchive(row, row)
     archive.save(pool, row, row, 0, 1)
-    assert {i: x.item() for i, x in archive.layers.items()} == {
+    assert {i: x[0, 0].item() for i, x in archive.layers.items()} == {
         i: i for i in range(stage_start, 40)
     }
 
 
-@pytest.mark.parametrize("index_page", [64, 128])
-def test_paged_owner_cow(ds, monkeypatch, index_page):
+POOL = "mem_cache/deepseek_v4_memory_pool.py"
+POOL_CLASS = "DeepSeekV4TokenToKVPool."
+
+
+@pytest.mark.parametrize("ratio", [None, 0.04])
+def test_birth_pool_budget(monkeypatch, ratio):
+    from contextlib import nullcontext
+
+    from sglang.srt.mem_cache import deepseek_v4_memory_pool as pools
+    from sglang.srt.model_executor import pool_configurator as config
+    from sglang.srt.runtime_context import get_context
+
+    monkeypatch.setattr(pools, "get_platform", lambda: NS(is_sm90=True))
+    monkeypatch.setattr(config, "_operator_swa_full_tokens_ratio", lambda: ratio)
+    override = get_context().override_server_args(
+        page_size=256,
+        max_running_requests=2,
+        chunked_prefill_size=256,
+        dsv4_attn_backend="flashmla",
+    )
+    override.install()
+    try:
+        hf = NS(kv_source_layer_ids=[2, 8, 14, 20], model_type="deepseek_v4")
+        model = NS(
+            hf_config=hf,
+            hf_text_config=hf,
+            qk_nope_head_dim=448,
+            qk_rope_head_dim=64,
+            index_head_dim=128,
+            context_len=262144,
+            window_size=128,
+            compress_ratios=[0, 0] + [2] * 18 + [1] * 20,
+        )
+        kvc = NS(
+            kv_cache_dtype_str="fp8_e4m3",
+            model_config=model,
+            layer_info=NS(start_layer=0, end_layer=40),
+            pp_size=1,
+            attn_dp_size=1,
+            sliding_window_size=128,
+            page_size=256,
+        )
+        old = config.DSV4PoolConfigurator(kvc)
+        assert not old._birth_tail_bytes
+        hf.model_type = "deepseek_v41"
+        new = config.DSV4PoolConfigurator(kvc)
+        assert new.bytes_per_swa_token - old.bytes_per_swa_token == 5120
+        assert new.bytes_per_full_token - old.bytes_per_full_token == pytest.approx(
+            640 + (ratio or 0) * 5120
+        )
+        assert (new.swa_cap_tokens is None) == (ratio is not None)
+        assert new._get_swa_fixed_bytes() - old._get_swa_fixed_bytes() == (
+            256 * (640 + 5120) + (new.swa_cap_tokens or 0) * 5120
+        )
+        budget = 512 << 20
+        sizes = new.calculate_pool_sizes(budget, 256)
+        assert (
+            sizes.full_max_total_num_tokens
+            < old.calculate_pool_sizes(budget, 256).full_max_total_num_tokens
+        )
+        assert (
+            sizes.full_max_total_num_tokens * new.bytes_per_full_token
+            + new._get_swa_fixed_bytes()
+            <= budget
+        )
+
+        pool = NS(
+            _unified_kv=False,
+            _stage_start=0,
+            _stage_end=40,
+            full_size=512,
+            swa_size=256,
+            page_size=256,
+            swa_page_size=256,
+            memory_saver_adapter=NS(region=lambda _: nullcontext()),
+            device="cpu",
+            sources_by_ratio=new.stage_owner_layers,
+            birth_kv_rope_tail={},
+            birth_index_rope_tail={},
+            birth_swa_rope_tail={},
+        )
+        init = pools.DeepSeekV4TokenToKVPool.init_birth_tails
+        assert not init(pool, "deepseek_v4") and not pool.birth_swa_rope_tail
+        assert init(pool, "deepseek_v41")
+        tables = [
+            pool.birth_kv_rope_tail,
+            pool.birth_index_rope_tail,
+            pool.birth_swa_rope_tail,
+        ]
+        assert (
+            sum(t.nbytes for table in tables for t in table.values())
+            == 768 * 640 + 512 * 5120
+        )
+        assert all(
+            t.dtype == torch.bfloat16 for table in tables for t in table.values()
+        )
+        for table in tables[:2]:
+            assert {l: t.shape[0] for l, t in table.items()} == {
+                2: 384,
+                8: 384,
+                14: 384,
+                20: 768,
+            }
+        assert len(tables[2]) == 40 and tables[2][39].shape == (512, 64)
+    finally:
+        override.restore()
+
+
+def test_birth_support_exclusions():
+    features = NS(
+        enable_encoder_swa_bounded_replay=False, enable_decoder_swa_bounded_replay=False
+    )
+    kernel = NS(dsv4_attn_backend="auto")
+    platform = NS(is_sm90=True)
+    spec = NS(speculative_algorithm=None)
+    supported = definitions(
+        POOL,
+        "dsv41_birth_tails_supported",
+        get_platform=lambda: platform,
+        get_exec=lambda: NS(features=features, kernel=kernel),
+        get_spec=lambda: spec,
+    ).dsv41_birth_tails_supported
+    assert supported("deepseek_v41", unified=False)
+    assert not supported("deepseek_v41", unified=True)
+    for obj, field, value in [
+        (platform, "is_sm90", False),
+        (kernel, "dsv4_attn_backend", "trtllm"),
+        (features, "enable_encoder_swa_bounded_replay", True),
+        (features, "enable_decoder_swa_bounded_replay", True),
+        (spec, "speculative_algorithm", "EAGLE"),
+    ]:
+        previous = getattr(obj, field)
+        setattr(obj, field, value)
+        assert not supported("deepseek_v41", unified=False)
+        setattr(obj, field, previous)
+
+
+@pytest.fixture
+def packed_pool(monkeypatch):
+    """Real page strides, separate physical SWA mapping and CPU packer oracle."""
     import dataclasses
+    from contextlib import nullcontext
 
     from test_ir import load_file
 
-    kv = ds.dsv41_kv
-    quant = load_file(
-        "dsv41_test_quant", SRT / "../kernels/ops/attention/dsv4/torch_quant.py"
-    )
-    monkeypatch.setitem(
-        sys.modules, "sglang.kernels.ops.attention.dsv4.torch_quant", quant
-    )
+    kernels = SRT / "../kernels/ops/attention/dsv4"
+    quant = load_file("dsv41_test_quant", kernels / "torch_quant.py")
+    layouts = load_file("dsv41_test_layout", kernels / "kv_layout.py").KVLayout
     sparse = definitions(
         "layers/attention/dsv4/dsv41_sparse.py",
         "rope_tail",
         "_rope_fq4",
         fake_quant_compressed_kv=quant.fake_quant_compressed_kv,
+        fake_quant_fp4=quant.fake_quant_fp4,
     )
     monkeypatch.setitem(
         sys.modules, "sglang.srt.layers.attention.dsv4.dsv41_sparse", sparse
     )
-    dequant = definitions(
-        "../kernels/ops/attention/dsv4/dequant_k_cache.py",
-        "dequantize_k_cache_paged_ref",
-        NOPE_ROPE_BYTES=576,
-        PADDED_SCALE_PER_TOKEN=8,
-        DIM_NOPE=448,
-        DIM_ROPE=64,
-        TILE_SIZE=64,
-        NUM_SCALE_TILES=7,
-        fp8_dtype=torch.float8_e4m3fn,
-        dequantize_k_cache_paged=None,
-    )
-    monkeypatch.setitem(
-        sys.modules, "sglang.kernels.ops.attention.dsv4.dequant_k_cache", dequant
-    )
-    values = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
-    monkeypatch.setitem(
-        sys.modules,
-        "sglang.srt.layers.quantization.fp8",
-        NS(DSV4_DEQUANT_FP4_TABLE=torch.cat((values, -values))),
-    )
-    layout = NS(name="V4", data_bytes=576, scale_bytes=8)
     monkeypatch.setitem(
         sys.modules,
         "sglang.srt.mem_cache.dsv41_request_window",
         definitions(
-            "mem_cache/dsv41_request_window.py",
-            "copy_packed_tokens",
-            KVLayout=NS(V4=layout),
+            "mem_cache/dsv41_request_window.py", "copy_packed_tokens", KVLayout=layouts
         ),
     )
-    pool_methods = definitions(
-        "mem_cache/deepseek_v4_memory_pool.py",
-        "DeepSeekV4IndexerPool.get_index_k_dequant",
-        "DeepSeekV4TokenToKVPool.get_low_ratio_index_k_dequant",
-        "DeepSeekV4TokenToKVPool.set_index_k_fp4",
+
+    def pack_index(x, *, rne):
+        assert rne and x.shape[1] == 128
+        blocks = x.float().view(-1, 4, 32)
+        scale = quant.ceil_pow2_scale(blocks.abs().amax(-1) / 6.0)
+        normalized = blocks / scale[..., None]
+        values = quant.round_fp4(normalized.clamp(-6, 6)).flatten(1)
+        grid = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
+        codes = torch.searchsorted(grid, values.abs()).byte() | (
+            (values < 0).byte() << 3
+        )
+        data = codes[:, ::2] | (codes[:, 1::2] << 4)
+        sf = (scale.view(torch.int32) >> 23).byte()
+        return data.view(torch.int8), sf.view(torch.int32).flatten()
+
+    monkeypatch.setitem(
+        sys.modules,
+        "sglang.kernels.ops.attention.dsv4.fp4_indexer",
+        NS(quantize_fp4_indexer_tensor=pack_index),
     )
     state_type = definitions(
         "mem_cache/deepseek_v4_compress_state.py", "KVAndScore", dataclasses=dataclasses
     ).KVAndScore
-    state = NS(
-        ring_size=4, kv_score_buffer=state_type(torch.arange(96.0).reshape(12, 8))
+    methods = definitions(
+        POOL,
+        POOL_CLASS + "init_birth_tails",
+        POOL_CLASS + "copy_birth_tails",
+        GPU_MEMORY_TYPE_KV_CACHE="kv",
+        dsv41_birth_tails_supported=lambda *a, **kw: True,
     )
-    ratios = [0, 0, 2, 2, 1]
-    pool = NS(
-        compression_ratios=ratios,
-        _stage_start=0,
-        _stage_end=len(ratios),
-        sources_by_ratio={2: [2], 1: [4]},
-        swa_page_size=256,
-        get_attention_compress_states=lambda l: state,
-        translate_loc_from_full_to_swa=lambda x: x,
-        get_swa_key_layout=lambda: layout,
-        get_extra_key_layout=lambda l: layout,
-        get_extra_key_page_size=lambda l: 256 // ratios[l],
-        wait_layer_transfer=lambda l: None,
+
+    def make(pages=4, index_page=64):
+        g = torch.Generator().manual_seed(415)
+        layout = layouts.V4
+        ratios = [0, 0, 2, 2, 1]
+        state = NS(
+            ring_size=4, kv_score_buffer=state_type(torch.arange(96.0).reshape(12, 8))
+        )
+        pool = NS(
+            _stage_start=0,
+            _stage_end=len(ratios),
+            _unified_kv=False,
+            device="cpu",
+            memory_saver_adapter=NS(region=lambda _: nullcontext()),
+            full_size=256 * (pages - 1),
+            swa_size=256 * (pages - 1),
+            sources_by_ratio={2: [2], 1: [4]},
+            compression_ratios=ratios,
+            page_size=256,
+            swa_page_size=256,
+            birth_kv_rope_tail={},
+            birth_index_rope_tail={},
+            birth_swa_rope_tail={},
+            get_attention_compress_states=lambda l: state,
+            translate_loc_from_full_to_swa=lambda x: x,
+            get_swa_key_layout=lambda: layout,
+            get_extra_key_layout=lambda l: layout,
+            get_extra_key_page_size=lambda l: 256 // ratios[l],
+            get_index_k_page_size=lambda r: index_page,
+            _indexer_pool=lambda r: NS(get_bytes_per_token=lambda: 68),
+            get_swa_key_bytes_per_token=lambda: 584,
+            get_extra_key_bytes_per_token=lambda l: 584,
+            sparse=sparse,
+            pack_index=pack_index,
+            layouts=layouts,
+        )
+        assert methods.init_birth_tails(pool, "deepseek_v41")
+        pool.copy_birth_tails = methods.copy_birth_tails.__get__(pool)
+        pool.dsv4_akv_freqs = {
+            i: torch.polar(
+                torch.ones(2048, 32),
+                torch.arange(2048.0)[:, None] * torch.linspace(0.01, 1.0, 32) / (i + 1),
+            )
+            for i in range(len(ratios))
+        }
+
+        def buffer(p):
+            # Arbitrary bytes include noncanonical FP8, padding and scale bits.
+            table = torch.randint(
+                256, (pages, layout.page_bytes(p)), dtype=torch.uint8, generator=g
+            )
+            tail = table[:, : 576 * p].view(pages, p, 576)[:, :, 448:]
+            tail.view(torch.bfloat16).normal_(generator=g)
+            return table
+
+        swa = [buffer(256) for _ in ratios]
+        extra = {l: buffer(256 // ratios[l]) for l in (2, 4)}
+        index = {
+            l: torch.randint(
+                256,
+                (pages * 256 // ratios[l] // index_page, 68 * index_page),
+                dtype=torch.uint8,
+                generator=g,
+            )
+            for l in extra
+        }
+        for tables in (pool.birth_kv_rope_tail, pool.birth_index_rope_tail):
+            for table in tables.values():
+                table.normal_(generator=g)
+        for table in pool.birth_swa_rope_tail.values():
+            table.fill_(-9)  # Unmoved rows must ignore stale slot contents.
+        pool.get_swa_key_buffer_radix = swa.__getitem__
+        pool.get_extra_key_buffer = extra.__getitem__
+        pool.get_index_k_with_scale_buffer = index.__getitem__
+        return pool
+
+    return make
+
+
+def _cpu_birth_kernel():
+    # Execute the actual Triton body with CPU pointers, including non-contiguous
+    # tail strides, masked writes and duplicate padding slots.
+    class Ptr:
+        def __init__(self, data, offset=0):
+            self.data, self.offset = data, offset
+
+        def __add__(self, n):
+            return Ptr(self.data, self.offset + n)
+
+    def store(ptr, value, mask):
+        if mask:
+            ptr.data[ptr.offset] = value
+
+    tl = NS(
+        int64=torch.int64,
+        arange=torch.arange,
+        load=lambda ptr: ptr.data[ptr.offset],
+        store=store,
     )
-    pool.dsv4_akv_freqs = {
-        i: torch.polar(
-            torch.ones(16, 32), torch.arange(16.0)[:, None].expand(16, 32) / (i + 1)
-        )
-        for i in range(5)
-    }
+    kernel = definitions(
+        POOL, "_store_birth_tails", triton=NS(jit=lambda f: f), tl=tl
+    )._store_birth_tails
 
-    def buf(p):
-        x = torch.zeros((2, p * 584), dtype=torch.uint8)
-        x[0, : 576 * p].view(p, 576)[:, :448] = 0x38
-        x[0, : 576 * p].view(p, 576)[:, 448:].view(torch.bfloat16).fill_(1.0)
-        x[0, p * 576 :] = 127
-        return x
+    class Launch:
+        def __getitem__(self, grid):
+            def run(*args, num_warps):
+                ptrs = []
+                for t in args[:5]:
+                    n = (
+                        t.untyped_storage().nbytes() // t.element_size()
+                        - t.storage_offset()
+                    )
+                    ptrs.append(Ptr(t.as_strided((n,), (1,))))
+                for row in range(grid[0]):
+                    tl.program_id = lambda _, row=row: row
+                    kernel(*ptrs, *args[5:])
 
-    swa = [buf(256) for i in range(5)]
-    extra = {2: buf(128), 4: buf(256)}
-    index = {}
-    writes = {}
+            return run
 
-    def store(kind, l, loc, x):
-        assert (kind, l) not in writes
-        writes[kind, l] = (loc.tolist(), x)
+    return Launch()
 
-    def indexer(l, p):
-        table = torch.zeros((512 // ratios[l] // p, 68 * p), dtype=torch.uint8)
-        table[0, : 64 * p] = 0x22
-        table[0, 64 * p :] = 127
-        obj = NS(
-            page_size=p,
-            index_k_with_scale_buffer=[table],
-            start_layer=0,
-            use_fp4_indexer=True,
-        )
-        obj.get_index_k_dequant = lambda i, s: pool_methods.get_index_k_dequant(
-            obj, i, s
-        )
-        obj.set_index_fp4 = lambda i, s, x: store(
-            "index", l, s, quant.fake_quant_fp4(x)
-        )
-        return obj
 
-    for l in extra:
-        index[ratios[l]] = indexer(l, index_page)
-    pool.get_index_k_page_size = lambda ratio: index[ratio].page_size
-    pool.layer_mapping = {l: (ratios[l], 0, None) for l in extra}
-    pool._indexer_pool = index.__getitem__
-    pool.get_index_k_with_scale_buffer = lambda l: index[
-        ratios[l]
-    ].index_k_with_scale_buffer[0]
-    pool.get_low_ratio_index_k_dequant = lambda l, s: (
-        pool_methods.get_low_ratio_index_k_dequant(pool, l, s)
+@pytest.mark.parametrize("batch", [1, 16, 32])
+def test_capture_ordinary_akv_and_padding(ds, packed_pool, batch):
+    pool = packed_pool()
+    methods = definitions(
+        POOL, POOL_CLASS + "store_birth_tails", _store_birth_tails=_cpu_birth_kernel()
     )
-    pool.set_index_k_fp4 = lambda l, s, x: pool_methods.set_index_k_fp4(pool, l, s, x)
-    pool.get_swa_key_buffer_radix = swa.__getitem__
-    pool.get_extra_key_buffer = extra.__getitem__
-    pool.set_extra_key_buffer_fused = lambda *a: store("extra", *a)
-    pool.set_swa_key_buffer_radix_fused = lambda *a: store("swa", *a)
-    sources = [
-        *swa,
-        *extra.values(),
-        *(pool.get_index_k_with_scale_buffer(l) for l in extra),
-    ]
-    before = [x[0].clone() for x in sources]
+    pool.store_birth_tails = methods.store_birth_tails.__get__(pool)
+    write = definitions(
+        "layers/attention/deepseek_v4_backend.py",
+        "DeepseekV4AttnBackend._low_ratio_write_group",
+        KVLayout=pool.layouts,
+        _rope_fq4=pool.sparse._rope_fq4,
+    )._low_ratio_write_group
+    calls = []
+    indexer = NS(
+        owns_k=True,
+        rope_head_dim=64,
+        forward_wk=lambda x: calls.append("wk") or x[:, :128],
+        k_norm=lambda k: calls.append("norm") or k * 2,
+    )
+    layer = NS(
+        layer_id=2,
+        compressor=NS(finish=lambda x: x + 1),
+        indexer=indexer,
+        freqs_cis=pool.dsv4_akv_freqs[2],
+        rope_head_dim=64,
+    )
+    backend = NS(token_to_kv_pool=pool)
+    packed = {}
+    pool.set_index_k_fp4 = lambda **kw: packed.update(index=kw["cache_k"])
+    pool.set_extra_key_buffer_fused = lambda **kw: packed.update(kv=kw["cache_k"])
+    outputs = [pool.birth_kv_rope_tail[2], pool.birth_index_rope_tail[2]]
+    expected = [x.clone() for x in outputs]
+    pos = torch.arange(batch) * 2
+    for active in (False, True):
+        pool.dsv4_akv_enabled = active
+        x = torch.randn((batch, 512), dtype=torch.bfloat16)
+        slots = torch.arange(128, 128 + batch, dtype=torch.int32)
+        slots[1::3], slots[2::3] = 0, -1
+        valid = slots > 0
+        latent = x + 1
+        k = latent[:, :128] * 2
+        calls.clear()
+        write(backend, layer, x, slots, pos)
+        assert calls == ["wk", "norm"]
+        assert torch.equal(
+            packed["index"], pool.sparse._rope_fq4(k, layer.freqs_cis[pos], 64)
+        )
+        for want, out, src in zip(expected, outputs, [latent, k], strict=True):
+            want[slots[valid].long()] = src[valid, -64:]
+            assert torch.equal(out, want)
+    slots.zero_()
+    write(backend, layer, x, slots, pos)
+    # The graph's slot vector can have extra capacity beyond the projection.
+    pool.store_birth_tails(2, torch.tensor([0, 129]), latent[:1], k[:1])
+    for out, want in zip(outputs, expected, strict=True):
+        assert torch.equal(out, want)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA Graph replay")
+@pytest.mark.parametrize("batch", [1, 16, 32])
+def test_birth_cuda_graph(batch):
+    from sglang.srt.mem_cache.deepseek_v4_memory_pool import DeepSeekV4TokenToKVPool
+
+    stream = torch.cuda.Stream()
+    with torch.cuda.stream(stream):
+        out = torch.full((2, 64, 64), -1, device="cuda", dtype=torch.bfloat16)
+        pool = NS(birth_kv_rope_tail={2: out[0]}, birth_index_rope_tail={2: out[1]})
+        slots = torch.zeros(batch, dtype=torch.int32, device="cuda")
+        kv = torch.randn(batch, 512, device="cuda", dtype=torch.bfloat16)
+        index = torch.randn(batch, 128, device="cuda", dtype=torch.bfloat16)
+        write = DeepSeekV4TokenToKVPool.store_birth_tails
+        write(pool, 2, slots, kv, index)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=stream):
+            write(pool, 2, slots, kv, index)
+        slots[::2] = torch.arange(1, batch + 1, 2, device="cuda", dtype=torch.int32)
+        graph.replay()
+        slots.zero_()
+        graph.replay()
+        reference = torch.full_like(out, -1)
+        reference[0, 1 : batch + 1 : 2] = kv[::2, -64:]
+        reference[1, 1 : batch + 1 : 2] = index[::2, -64:]
+        assert torch.equal(out, reference)
+
+
+def _packed_rows(storage, slots, page, width, scale):
+    # Independent of the production plane views, including page padding.
+    p, i = slots // page, slots % page
+    return (
+        storage[p[:, None], i[:, None] * width + torch.arange(width)],
+        storage[p[:, None], page * width + i[:, None] * scale + torch.arange(scale)],
+    )
+
+
+def _snapshot(pool, rows):
+    result = {}
+    for ratio, layers in pool.sources_by_ratio.items():
+        for layer in layers:
+            slots = rows.long() // ratio
+            result["kv", layer] = _packed_rows(
+                pool.get_extra_key_buffer(layer), slots, 256 // ratio, 576, 8
+            )
+            result["idx", layer] = _packed_rows(
+                pool.get_index_k_with_scale_buffer(layer),
+                slots,
+                pool.get_index_k_page_size(ratio),
+                64,
+                4,
+            )
+            result["birth", layer] = (
+                pool.birth_kv_rope_tail[layer][slots].view(torch.uint8),
+                pool.birth_index_rope_tail[layer][slots].view(torch.uint8),
+            )
+    slots = pool.translate_loc_from_full_to_swa(rows).long()
+    for layer in range(pool._stage_end):
+        result["swa", layer] = _packed_rows(
+            pool.get_swa_key_buffer_radix(layer), slots, 256, 576, 8
+        )
+        result["swa_birth", layer] = (
+            pool.birth_swa_rope_tail[layer][slots].view(torch.uint8),
+        )
+    return result
+
+
+def _assert_identical(actual, expected):
+    assert actual.keys() == expected.keys()
+    for key in expected:
+        for a, b in zip(actual[key], expected[key], strict=True):
+            assert a.dtype == b.dtype == torch.uint8 and torch.equal(a, b), key
+
+
+def _assert_precision(pool, initial, result, src, dst):
+    # Compare against full-width, once-only rotation at the final position.
+    for (kind, layer), (data, *scale) in initial.items():
+        out, *sf = result[kind, layer]
+        freq = pool.dsv4_akv_freqs[layer]
+        if kind == "swa":
+            assert torch.equal(out[:, :448], data[:, :448])
+            assert torch.equal(sf[0], scale[0])
+            birth = data[:, 448:].view(torch.bfloat16)
+            assert torch.equal(result["swa_birth", layer][0], data[:, 448:])
+            expected = pool.sparse.rope_tail(
+                birth.float(), freq[dst] * freq[src].conj(), 64
+            ).bfloat16()
+            expected[src == dst] = birth[src == dst]
+            assert torch.equal(out[:, 448:], expected.view(torch.uint8))
+        elif kind in ("kv", "idx"):
+            is_kv = kind == "kv"
+            birth = initial["birth", layer][int(not is_kv)]
+            assert torch.equal(result["birth", layer][int(not is_kv)], birth)
+            ratio = pool.compression_ratios[layer]
+            full = torch.nn.functional.pad(
+                birth.view(torch.bfloat16), (448 if is_kv else 64, 0), value=17.0
+            )
+            rotated = pool.sparse._rope_fq4(
+                full, freq[dst // ratio * ratio], 64, compressed_kv=is_kv
+            )
+            if is_kv:
+                assert torch.equal(out[:, :448], data[:, :448])
+                assert torch.equal(sf[0], scale[0])
+                assert torch.equal(out[:, 448:], rotated[:, 448:].view(torch.uint8))
+            else:
+                packed, scales = pool.pack_index(rotated, rne=True)
+                assert torch.equal(out[:, :32], data[:, :32])
+                assert torch.equal(sf[0][:, :2], scale[0][:, :2])
+                assert torch.equal(out[:, 32:], packed.view(torch.uint8)[:, 32:])
+                assert torch.equal(
+                    sf[0][:, 2:], scales.view(torch.uint8).view(-1, 4)[:, 2:]
+                )
+
+
+@pytest.mark.parametrize("name", ["V41", "V41_FP4"])
+def test_alternate_compressed_tail_planes(ds, packed_pool, monkeypatch, name):
+    # SM90 uses V4. Exercise the other compressed format adapters with a
+    # sentinel native packer, without enabling any additional device backend.
+    pool = packed_pool()
+    layout = pool.layouts[name]
+    page = 128
+    storage = torch.randint(256, (3, layout.page_bytes(page)), dtype=torch.uint8)
+    slots = torch.arange(250, 380)
+    freq = pool.dsv4_akv_freqs[2][: len(slots)]
+    birth = pool.birth_kv_rope_tail[2][: len(slots)]
+    planes = (layout.data_bytes, layout.scale_bytes)
+    before = _packed_rows(storage, slots, page, *planes)
+
+    def pack(x, scratch, loc, *, page_size, type, layout, freqs_cis):
+        assert page_size == page and type == "flashmla"
+        assert x.shape == (len(slots), 512) and not x[:, :448].any()
+        if name == "V41_FP4":
+            assert torch.equal(freqs_cis, freq) and torch.equal(x[:, 448:], birth)
+        else:
+            assert freqs_cis is None
+            assert torch.equal(
+                x[:, 448:], pool.sparse._rope_fq4(birth, freq, 64, compressed_kv=True)
+            )
+        assert torch.equal(loc, torch.arange(len(slots)))
+        scratch.fill_(17)
+        scratch[:, page * planes[0] :] = 71
+
+    monkeypatch.setitem(
+        sys.modules, "sglang.kernels.ops.attention.dsv4", NS(fused_store_cache=pack)
+    )
+    ds.dsv41_kv._store_kv_tail((storage, page, layout), slots, birth, freq)
+    after = _packed_rows(storage, slots, page, *planes)
+    for src, dst, fill in zip(before, after, [17, 71], strict=True):
+        split = src.size(1) * 7 // 8
+        assert torch.equal(src[:, :split], dst[:, :split])
+        assert dst[:, split:].eq(fill).all()
+
+
+@pytest.mark.parametrize("index_page", [64, 128])
+def test_paged_owner_cow(ds, packed_pool, index_page):
+    kv = ds.dsv41_kv
+    pool = packed_pool(index_page=index_page)
+    state = pool.get_attention_compress_states(2)
     old = torch.arange(9)
     live = torch.tensor([True, True, False, False, False, True, True, True, True])
     new = torch.tensor([0, 1, 2, 3, 4, 3, 4, 5, 6])
-    archive = kv.WindowArchive(torch.where(live)[0])
-    archive.save(pool, old, old, 0, 9)
+    archive = kv.WindowArchive(torch.where(live)[0], old)
+    src = torch.arange(256, 265)
+    dst = torch.arange(512, 519)
+    shared = _snapshot(pool, torch.arange(256, 512))
+    archive.save(pool, src, old, 0, 9)
     previous = state.kv_score_buffer.kv_score.clone()
-    kv.reposition_kv(pool, 1, old, torch.arange(256, 263), old, new, live, archive, 0)
-    pool.get_extra_key_bytes_per_token = lambda layer: 288
-    pool.get_swa_key_bytes_per_token = lambda: 584
-    for idx in index.values():
-        idx.get_bytes_per_token = lambda: 68
+    pending = _snapshot(pool, dst[-1:])
+    kv.reposition_kv(pool, 1, src, dst, old, new, live, archive, 0)
+    # The trailing half-pair has no compressed slot to populate yet.
+    after = _snapshot(pool, dst[-1:])
+    for kind in ("kv", "idx", "birth"):
+        key = (kind, 2)
+        _assert_identical({key: after[key]}, {key: pending[key]})
     moved = new[live & (old != new)]
-    # 3 complete pairs, 7 ratio-one rows including the unchanged prefix hole,
-    # and 6 live SWA rows across all five layers.
+    # Three complete pairs, seven ratio-one rows including the prefix hole,
+    # six live SWA rows, and all destination birth sidecars.
     assert ds.dsv41._cow_payload_bytes(pool, archive, new, live, moved, 0, 7) == (
-        (3 + 7) * (288 + 68),
-        6 * 5 * 584,
+        (3 + 7) * (584 + 68 + 256),
+        6 * 5 * (584 + 128),
     )
-    for x, src in zip(sources, before):
-        torch.testing.assert_close(x[0], src)
-    for l in range(5):
-        slots, x = writes["swa", l]
-        assert slots == [256, 257, 259, 260, 261, 262]
-        freq = pool.dsv4_akv_freqs[l]
-        expected = sparse.rope_tail(
-            torch.ones_like(x).float(), freq[new[live]] * freq[old[live]].conj(), 64
-        )
-        tail = expected[2:, -64:].reshape(-1, 32)
-        scale = (tail.abs().amax(-1, keepdim=True) / 448).log2().ceil().exp2()
-        expected[2:, -64:] = (
-            (tail / scale).to(torch.float8_e4m3fn).float() * scale
-        ).reshape(-1, 64)
-        torch.testing.assert_close(x, expected.to(x.dtype))
-    for l, src, dst in [(2, [4, 6], [2, 4]), (4, [5, 6, 7, 8], [3, 4, 5, 6])]:
-        freq = pool.dsv4_akv_freqs[l]
-        delta = freq[dst] * freq[src].conj()
-        assert extra[l][1, 0] == extra[l][0, 0]
-        for kind, quantize in [
-            ("extra", quant.fake_quant_compressed_kv),
-            ("index", quant.fake_quant_fp4),
-        ]:
-            slots, x = writes[kind, l]
-            assert slots == [(256 + i) // ratios[l] for i in dst]
-            torch.testing.assert_close(
-                x, quantize(sparse.rope_tail(torch.ones_like(x), delta, 64))
-            )
+    _assert_identical(_snapshot(pool, torch.arange(256, 512)), shared)
+    # Only the odd member of the pair at 4 survived. Its key is anchored at 2.
+    positions = torch.tensor([5, 6, 7])
+    _assert_precision(
+        pool,
+        _snapshot(pool, src[positions]),
+        _snapshot(pool, dst[new[positions]]),
+        positions,
+        new[positions],
+    )
     torch.testing.assert_close(state.kv_score_buffer.kv_score[6], previous[4])
     kv.clear_half_group(pool, 1, 7)
     assert state.kv_score_buffer[6].kv.eq(0).all()
     assert state.kv_score_buffer[6].score.isneginf().all()
     torch.testing.assert_close(state.kv_score_buffer.kv_score[:4], previous[:4])
 
-    for owner in extra:
-        ratio = ratios[owner]
-        table = pool.get_index_k_with_scale_buffer(owner)
-        start = 256 // ratio // index_page
-        assert table[start, 0] == 0x22 and table[start, index_page * 64] == 127
-        table[:start].random_()
-        table[start:].zero_()
-        source = table[:start].clone()
-        kv._copy_unchanged(
-            pool, owner, torch.arange(256), torch.arange(256, 512), 254, ratio
-        )
-        torch.testing.assert_close(table[:start], source)
-        # Copy both planes over whole index pages and the final partial page.
-        for width, base in [(64, 0), (4, index_page * 64)]:
-            plane = table[:, base : base + width * index_page].reshape(-1, width)
-            end = 254 // ratio
-            dest = 256 // ratio
-            torch.testing.assert_close(plane[:end], plane[dest : dest + end])
-            assert not plane[dest + end :].any()
+    # Whole pages and a 254-token seam, including the last partial index page.
+    for ratio, owners in pool.sources_by_ratio.items():
+        for owner in owners:
+            src = torch.arange(256, 512)
+            dst = src + 256
+            before = _snapshot(pool, dst[254:])
+            kv._copy_unchanged(pool, owner, src, dst, 254, ratio)
+            after = _snapshot(pool, dst)
+            for kind in ("kv", "idx", "birth"):
+                key = (kind, owner)
+                for out, original, suffix in zip(
+                    after[key], shared[key], before[key], strict=True
+                ):
+                    assert torch.equal(out[:254], original[:254])
+                    assert torch.equal(out[254:], suffix)
+    _assert_identical(_snapshot(pool, torch.arange(256, 512)), shared)
+
+
+@pytest.mark.parametrize("recapture", [False, True])
+def test_birth_precision_at_every_hop(ds, packed_pool, recapture):
+    kv = ds.dsv41_kv
+    pool = packed_pool()
+    raw = torch.arange(80)
+    target = raw[-12:]
+    original = raw + 256
+    initial = _snapshot(pool, original[target])
+    direct = None
+    for hops in (1, 3, 6, 29):
+        row = original
+        prev = raw
+        for step in range(1, hops + 1):
+            if step == 1 or recapture:
+                archive = kv.WindowArchive(target, raw)
+                archive.save(pool, row, prev, 0, len(raw))
+                frozen = {l: x.clone() for l, x in archive.layers.items()}
+                assert all(t.shape == (12, 584) for t in frozen.values())
+            removed = 2 * (30 * step // hops)
+            new = raw - removed
+            live = raw >= removed
+            dest = torch.arange(len(raw) - removed) + (512 if step % 2 else 768)
+            kv.reposition_kv(pool, 1, row, dest, prev, new, live, archive, 0)
+            assert all(torch.equal(x, frozen[l]) for l, x in archive.layers.items())
+            prev, row = new, dest
+        result = _snapshot(pool, row[new[target]])
+        _assert_precision(pool, initial, result, target, new[target])
+        if direct is None:
+            direct = result
+        _assert_identical(result, direct)
+        _assert_identical(_snapshot(pool, original[target]), initial)
+        # Restoring to birth uses a direct BF16 byte copy, even after rotation.
+        archive.restore(pool, torch.arange(80) + 768, raw, live, 0)
+        for l in archive.layers:
+            restored = _snapshot(pool, target + 768)["swa", l]
+            assert torch.equal(restored[0], initial["swa", l][0])
+            assert torch.equal(restored[1], initial["swa", l][1])
+            assert torch.equal(archive.layers[l], frozen[l])
 
 
 @pytest.mark.parametrize(
@@ -1168,8 +1585,8 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
         torch.testing.assert_close(rows, original)
     else:
         first = 0 if borrowed else 256
-        assert stats.cow_full_bytes == (400 - first) // 2 * 5 * (288 + 68)
-        assert stats.cow_swa_bytes == 128 * 2 * 584
+        assert stats.cow_full_bytes == (400 - first) // 2 * 5 * (288 + 68 + 256)
+        assert stats.cow_swa_bytes == 128 * 2 * (584 + 128)
         assert allocs == [(400 - first, 144)] and relocations == [first]
         assert frees == [(512 if borrowed else 256, 600)]
         assert (
@@ -1233,6 +1650,101 @@ def native_cache(compiler, monkeypatch):
         yield cache, allocator, rows, request
     finally:
         reset_context()
+
+
+def test_plain_and_relocated_radix_birth_hits(native_cache, packed_pool, monkeypatch):
+    from sglang.srt.context_system import dsv41, dsv41_kv
+    from sglang.srt.mem_cache.base_prefix_cache import EvictParams, InsertParams
+    from sglang.srt.mem_cache.common import release_kv_cache
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+
+    cache, allocator, rows, request = native_cache
+    full, swa = allocator.full_available_size(), allocator.swa_available_size()
+    pool = packed_pool(pages=21)  # Last four pages are independent oracle scratch.
+    pool.translate_loc_from_full_to_swa = lambda x: allocator.full_to_swa_index_mapping[
+        x.long()
+    ]
+    dsv41_kv.init_visibility(pool, rows.req_to_token)
+    monkeypatch.setattr(allocator, "get_kvcache", lambda: pool)
+    monkeypatch.setattr(dsv41, "reposition_kv", dsv41_kv.reposition_kv)
+
+    plain = allocator.full_attn_allocator.alloc(1024)
+    allocator.set_full_to_swa_mapping(plain, allocator.swa_attn_allocator.alloc(1024))
+    key = RadixKey(array("q", range(1024)), cache_salt="tenant")
+    cache.insert(InsertParams(key=key, value=plain))
+    target = torch.tensor([1000, 1001])
+    initial = _snapshot(pool, plain[target])
+
+    def pin(req):
+        req.init_next_round_input(cache)
+        req.lock_receipt = cache.inc_lock_ref(req.last_node).to_dec_params()
+        req.dsv41.on_pin(req, cache)
+        [slot] = rows.alloc([req])
+        row = rows.req_to_token[slot]
+        assert len(req.prefix_indices) == 1024
+        row[:1024] = req.prefix_indices
+        return row
+
+    def extend(req, row, start, end):
+        prefix, length = torch.tensor([start]), torch.tensor([end])
+        last = row[start - 1 : start].long()
+        row[start:end] = allocator.alloc_extend(
+            prefix, prefix, length, length, last, end - start
+        )
+        req.set_extend_range(start, end)
+        req.kv.kv_allocated_len = req.kv.kv_committed_len = end
+        receipt = req.dsv41.prepare(req, pool)
+        assert req.dsv41.finish(req, cache)
+        receipt.complete(allocator)
+
+    first = request(1225, {1040: [(0, 200)]}, [1039])
+    row = pin(first)
+    assert first.dsv41.stage == 0
+    assert torch.equal(row[:1024], plain)
+    extend(first, row, 1024, 1040)
+    assert first.dsv41.positions[1000] == 800
+    mid = _snapshot(pool, row[target - 200])
+    _assert_precision(pool, initial, mid, target, target - 200)
+    extend(first, row, 840, 1024)
+    cache.cache_unfinished_req(first, chunked=True)
+    extend(first, row, 1024, 1025)
+    release_kv_cache(first, cache)
+
+    # A suffix drop brings the original pair back inside the SWA window.
+    second = request(
+        1227, {1040: [(0, 200)], 1226: [(200, 400), (1040, 1224)]}, [1039, 1225]
+    )
+    row = pin(second)
+    assert second.dsv41.stage == 1 and second.dsv41.matched_raw == 1224
+    shared = row[target - 200].clone()
+    _assert_identical(_snapshot(pool, shared), mid)
+    extend(second, row, 1024, 1026)
+    assert second.dsv41.positions[1000] == 600
+    final = _snapshot(pool, row[target - 400])
+    _assert_precision(pool, initial, final, target, target - 400)
+    _assert_identical(_snapshot(pool, shared), mid)
+    _assert_identical(_snapshot(pool, plain[target]), initial)
+
+    # Direct 1000 -> 600, with a fresh archive and private physical slots.
+    raw = torch.arange(1024)
+    archive = dsv41_kv.WindowArchive(target, raw)
+    archive.save(pool, plain, raw, 0, 1024)
+    direct = torch.arange(624) + 17 * 256
+    with monkeypatch.context() as m:
+        m.setattr(pool, "translate_loc_from_full_to_swa", lambda x: x)
+        dsv41_kv.reposition_kv(
+            pool, 1, plain, direct, raw, raw - 400, raw >= 400, archive, 0
+        )
+        _assert_identical(_snapshot(pool, direct[target - 400]), final)
+
+    extend(second, row, 642, 643)
+    release_kv_cache(second, cache)
+    cache.evict(EvictParams(num_tokens=full, swa_num_tokens=swa))
+    assert (allocator.full_available_size(), allocator.swa_available_size()) == (
+        full,
+        swa,
+    )
+    assert not pool.dsv4_akv_slots
 
 
 def test_native_paged_cache(compiler, native_cache):

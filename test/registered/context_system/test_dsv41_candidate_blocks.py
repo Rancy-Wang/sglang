@@ -8,6 +8,75 @@ import torch
 from test_dsv41_context import INDEX, definitions
 
 
+def _pin_api(mode):
+    return definitions(
+        "../kernels/ops/attention/dsv4/candidate_blocks.py",
+        "_candidate_pin_mode",
+        "_newest_nonempty_block",
+        "select_candidate_block_ids",
+        _CANDIDATE_PIN_MODE=mode,
+        os=os,
+        F=torch.nn.functional,
+    )
+
+
+def test_candidate_pin_env(monkeypatch):
+    name = "SGLANG_DSV41_CANDIDATE_PIN_MODE"
+    read = _pin_api("current")._candidate_pin_mode
+    monkeypatch.delenv(name, raising=False)
+    assert read() == "current"
+    for mode in ("current", "redirect", "none"):
+        monkeypatch.setenv(name, mode)
+        assert read() == mode
+    for bad in ("", "false", "CURRENT", "redirect "):
+        monkeypatch.setenv(name, bad)
+        with pytest.raises(ValueError, match=name):
+            read()
+
+
+@pytest.mark.parametrize("mode", ["current", "redirect", "none"])
+def test_candidate_pin_masks(mode):
+    pick = _pin_api(mode).select_candidate_block_ids
+    # Empty tail, partial tail, all empty, full tail, zero length.
+    logits = torch.full((5, 19), -torch.inf)
+    logits[[0, 1, 3], :8] = 9
+    logits[[0, 1, 3], 8:16] = 1
+    logits[1, 18] = 0
+    lens = torch.tensor([19, 19, 19, 16, 0])[:, None]
+    original = logits.clone()
+    pinned = mode != "none"
+    expected = [int(mode == "redirect"), 2 if pinned else 0, -1, int(pinned), -1]
+    assert pick(logits, lens, 1, 8, exclude_empty=True).flatten().tolist() == expected
+    wide = pick(logits, lens, 8, 8, exclude_empty=True)
+    assert wide.dtype == torch.int32
+    assert wide.sort().values.tolist() == [
+        [-1, 0, 1],
+        [0, 1, 2],
+        [-1, -1, -1],
+        [-1, 0, 1],
+        [-1, -1, -1],
+    ]
+    assert torch.equal(logits, original)
+    assert pick(logits[1:2], 19, 1, 8).item() == (2 if pinned else 0)
+    assert pick(logits[0:1], 19, 1, 8).item() == (2 if pinned else 0)
+
+
+@pytest.mark.parametrize("mode", ["current", "redirect", "none"])
+def test_candidate_pin_real_budget(mode):
+    api = _pin_api(mode)
+    scores = torch.arange(2050, 0, -1, dtype=torch.float32)[None, :]
+    scores[:, -1] = -torch.inf
+    logits = scores.repeat_interleave(8, dim=1)
+    target = api._newest_nonempty_block(scores, 2049)
+    assert target.item() == 2048
+    blocks = api.select_candidate_block_ids(
+        logits, logits.size(1), 2048, 8, exclude_empty=True
+    )
+    assert blocks.shape == (1, 2048)
+    expected = set(range(2047)) | {2048 if mode == "redirect" else 2047}
+    assert set(blocks[0].tolist()) == expected
+
+
 @pytest.fixture(scope="module")
 def api():
     candidates = definitions(

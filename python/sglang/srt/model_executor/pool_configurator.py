@@ -31,7 +31,9 @@ from sglang.srt.configs.model_config import (
 from sglang.srt.environ import envs
 from sglang.srt.mem_cache.allocation_sizing import get_alloc_len_per_decode
 from sglang.srt.mem_cache.deepseek_v4_memory_pool import (
+    DSV41_BIRTH_TAIL_BYTES,
     collect_sources_by_ratio,
+    dsv41_birth_tails_supported,
     get_compress_state_write_pad,
     get_dsv4_indexer_bytes_per_token,
     get_swa_ring_size,
@@ -956,6 +958,7 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
 
     # object.__new__ stubs (SWA floor tests) skip __init__
     _dspark_draft_on_bf16 = False
+    _birth_tail_bytes = 0
 
     def __init__(self, kvc: KVCacheConfigurator):
         self.kv_cache_dtype_str = kvc.kv_cache_dtype_str
@@ -974,6 +977,11 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
 
         # Resolve the unified-kv gate before any sizing so the two cannot drift.
         self._unified = is_unified_kv_triton()
+        text_config = getattr(cfg, "hf_text_config", cfg.hf_config)
+        if dsv41_birth_tails_supported(
+            getattr(text_config, "model_type", None), unified=self._unified
+        ):
+            self._birth_tail_bytes = DSV41_BIRTH_TAIL_BYTES
         self._unified_fp8 = is_unified_kv_fp8()
         # DSpark draft still allocates a bf16 ring; target fp8 * (T+1)/T would
         # under-count that ring (640 vs 1024). MTP keeps the old inflation.
@@ -1251,7 +1259,8 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
         c4_indexer_state_bytes = 2 * 2 * self.indexer_head_dim * c4_state_dtype_size
 
         c4_state_ratio = self.ring_sizes.get(4, 0) / self.page_size
-        return self._get_paged_kv_bytes_per_token() * self.num_layers_total + (
+        per_layer = self._get_paged_kv_bytes_per_token() + self._birth_tail_bytes
+        return per_layer * self.num_layers_total + (
             c4_state_ratio
             * (c4_state_bytes + c4_indexer_state_bytes)
             * self.num_layers(4)
@@ -1261,7 +1270,9 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
         """Compressed KV (+ indexer) bytes one full token adds per layer of `ratio`;
         compress state is priced per SWA slot (c4) or as fixed bytes (c128, ratio 2)."""
         if ratio in (1, 2):
-            return (self.kv_bytes + self.low_ratio_index_bytes) / ratio
+            return (
+                self.kv_bytes + self.low_ratio_index_bytes + 2 * self._birth_tail_bytes
+            ) / ratio
         if ratio == 4:
             c4_frac = 1 / (4 * self.c4_shrink_factor)
             return (
@@ -1289,7 +1300,12 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
             if self.swa_cap_tokens is None
             else self.swa_cap_tokens * self.bytes_per_swa_token
         )
-        return self.request_window_bytes + paged_bytes
+        # Both sizing modes reserve physical page zero in FULL and SWA.
+        reserved = 0
+        if self._birth_tail_bytes:
+            tails = self.num_layers_total + 2 * self.num_layers(1) + self.num_layers(2)
+            reserved = self.page_size * tails * self._birth_tail_bytes
+        return self.request_window_bytes + paged_bytes + reserved
 
     def _get_swa_tokens(self, full_token: int, page_size: int) -> int:
         # swa_cap_tokens was already page-aligned at resolve time.

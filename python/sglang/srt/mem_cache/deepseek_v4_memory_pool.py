@@ -5,6 +5,8 @@ from contextlib import nullcontext
 from typing import List, Literal, NamedTuple, Optional, Sequence, Tuple, Union
 
 import torch
+import triton
+import triton.language as tl
 
 from sglang.kernels.ops.attention.dsa import index_buf_accessor
 from sglang.kernels.ops.attention.dsv4 import (
@@ -34,6 +36,36 @@ logger = logging.getLogger(__name__)
 _is_hip = is_hip()
 
 ONLINE_C128 = not _is_hip and envs.SGLANG_OPT_USE_ONLINE_COMPRESS.get()
+
+
+DSV41_BIRTH_TAIL_BYTES = 64 * torch.bfloat16.itemsize
+
+
+def dsv41_birth_tails_supported(model_type: str, *, unified: bool) -> bool:
+    """Shared by sizing and allocation, independent of the current request mix."""
+    if model_type != "deepseek_v41" or unified or not get_platform().is_sm90:
+        return False
+    config = get_exec()
+    return (
+        config.kernel.dsv4_attn_backend in ("auto", "flashmla")
+        and not config.features.enable_encoder_swa_bounded_replay
+        and not config.features.enable_decoder_swa_bounded_replay
+        and get_spec().speculative_algorithm is None
+    )
+
+
+@triton.jit
+def _store_birth_tails(slots, kv, index, kv_out, index_out, kv_stride, index_stride):
+    # Graph padding and incomplete pairs can repeat slot zero. Do not scatter
+    # to a dummy slot or compact the batch on the host.
+    row = tl.program_id(0)
+    slot = tl.load(slots + row).to(tl.int64)
+    col = tl.arange(0, 64)
+    offset = slot * 64 + col
+    tl.store(kv_out + offset, tl.load(kv + row * kv_stride + col), mask=slot > 0)
+    tl.store(
+        index_out + offset, tl.load(index + row * index_stride + col), mask=slot > 0
+    )
 
 
 def get_dsv4_indexer_bytes_per_token(index_head_dim: int, use_fp4_indexer: bool) -> int:
@@ -1170,6 +1202,58 @@ class DeepSeekV4TokenToKVPool(BaseSWAKVPool):
         self._init_compressed_layer_mapping()
 
         self._init_paged_compress_states(enable_memory_saver)
+        self.birth_kv_rope_tail = {}
+        self.birth_index_rope_tail = {}
+        self.birth_swa_rope_tail = {}
+
+    def init_birth_tails(self, model_type: str) -> bool:
+        """Allocate once before graph capture, including physical page zero.
+
+        Ordinary requests can supply Radix hits to later Context requests.
+        SWA needs a sidecar only for restored rows: native V4 rows already
+        contain their own BF16 birth tail.
+        """
+        if not dsv41_birth_tails_supported(model_type, unified=self._unified_kv):
+            return False
+
+        def allocate(n):
+            return torch.empty((n, 64), dtype=torch.bfloat16, device=self.device)
+
+        with self.memory_saver_adapter.region(GPU_MEMORY_TYPE_KV_CACHE):
+            for ratio in (1, 2):
+                for owner in self.sources_by_ratio.get(ratio, ()):
+                    n = (self.full_size + self.page_size) // ratio
+                    self.birth_kv_rope_tail[owner] = allocate(n)
+                    self.birth_index_rope_tail[owner] = allocate(n)
+            for layer in range(self._stage_start, self._stage_end):
+                self.birth_swa_rope_tail[layer] = allocate(
+                    self.swa_size + self.swa_page_size
+                )
+        return True
+
+    def store_birth_tails(self, owner, slots, latent, index_k):
+        # Graph metadata may have capacity beyond the actual projection.
+        rows = latent.size(0)
+        assert rows == index_k.size(0) and rows <= slots.numel()
+        assert latent.stride(1) == index_k.stride(1) == 1
+        if rows:
+            _store_birth_tails[(rows,)](
+                slots.contiguous(),
+                latent[:, -64:],
+                index_k[:, -64:],
+                self.birth_kv_rope_tail[owner],
+                self.birth_index_rope_tail[owner],
+                latent.stride(0),
+                index_k.stride(0),
+                num_warps=1,
+            )
+
+    def copy_birth_tails(self, owner, src, dst):
+        kv = self.birth_kv_rope_tail[owner]
+        index = self.birth_index_rope_tail[owner]
+        kv_src, index_src = kv[src], index[src]
+        kv[dst], index[dst] = kv_src, index_src
+        return kv_src, index_src
 
     def get_unified_kv(self, layer_id: int) -> torch.Tensor:
         # Under HiCache the compressed region is loaded H->D per layer; wait for this

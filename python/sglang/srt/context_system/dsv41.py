@@ -27,6 +27,9 @@ def _cow_payload_bytes(pool, archive, new, live, moved, first, end):
     holes), write each moved complete group once, restore only live SWA rows.
     All indices here are CPU metadata.
     """
+    # Each restored SWA row writes one BF16 birth tail. Complete compressed
+    # groups write two, including groups in the unchanged COW prefix.
+    tail_bytes = 64 * torch.bfloat16.itemsize
     full = swa = 0
     for ratio in (2, 1):
         owners = pool.sources_by_ratio.get(ratio, ())
@@ -39,12 +42,17 @@ def _cow_payload_bytes(pool, archive, new, live, moved, first, end):
         count = seam - first // ratio + len(groups)
         index_bytes = pool._indexer_pool(ratio).get_bytes_per_token()
         full += count * sum(
-            pool.get_extra_key_bytes_per_token(owner) + index_bytes for owner in owners
+            pool.get_extra_key_bytes_per_token(owner) + index_bytes + 2 * tail_bytes
+            for owner in owners
         )
     if archive.layers:
         ids = archive.raw[archive.raw < len(live)]
         restored = live[ids] & (new[ids] >= max(first, end - WINDOW))
-        swa = int(restored.sum()) * len(archive.layers) * pool.get_swa_key_bytes_per_token()
+        swa = (
+            int(restored.sum())
+            * len(archive.layers)
+            * (pool.get_swa_key_bytes_per_token() + tail_bytes)
+        )
     return full, swa
 
 
@@ -148,7 +156,9 @@ class DSV41Context:
         self.repos = torch.where(layout.records[:, 0] == 2)[0].tolist()
         self.starts = [0] + [int(layout.records[i, 1]) + 1 for i in self.repos]
         self.recovery = window_recovery_sources(program, self.starts)
-        self.archive = WindowArchive(torch.where(self.recovery > 0)[0])
+        self.archive = WindowArchive(
+            torch.where(self.recovery > 0)[0], layout.birth_positions
+        )
         self.stage = 0
         self.raw_offset = 0
         self.matched_raw = 0
@@ -248,7 +258,7 @@ class DSV41Context:
                     rejected_raw = max(rejected_raw, raw)
                     limit = missing
                     continue
-                self.archive = WindowArchive(sources)
+                self.archive = WindowArchive(sources, layout.birth_positions)
                 self.matched_raw = raw
                 req.prefix_indices = result.device_indices
                 req.last_node = result.last_device_node
