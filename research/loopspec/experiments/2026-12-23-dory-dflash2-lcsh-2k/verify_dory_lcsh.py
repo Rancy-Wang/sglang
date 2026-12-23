@@ -270,7 +270,7 @@ timeline.ensure(locs, "post", 3)
 model.model.capture_recurrent_taps = False
 with torch.no_grad():
     ref_out = model(input_ids, positions, fb)
-    ref_taps = [t.clone() for t in ref_out.hidden_states]
+    ref_taps = [model.model.dflash_features[i].clone() for i in taps]
 
 # Candidate: RecurrentRunner prefill tap capture (LCSH path)
 model.model.capture_recurrent_taps = True
