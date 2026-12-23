@@ -27,9 +27,9 @@ def _cow_payload_bytes(pool, archive, new, live, moved, first, end):
     holes), write each moved complete group once, restore only live SWA rows.
     All indices here are CPU metadata.
     """
-    # Each restored SWA row writes one BF16 birth tail. Complete compressed
+    # With sidecars, each restored SWA row writes one BF16 birth tail. Compressed
     # groups write two, including groups in the unchanged COW prefix.
-    tail_bytes = 64 * torch.bfloat16.itemsize
+    tail_bytes = 64 * torch.bfloat16.itemsize if pool.birth_kv_rope_tail else 0
     full = swa = 0
     for ratio in (2, 1):
         owners = pool.sources_by_ratio.get(ratio, ())

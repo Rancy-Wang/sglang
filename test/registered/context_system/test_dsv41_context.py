@@ -1132,6 +1132,7 @@ def test_window_archive_uses_allocated_swa_layers(ds, stage_start):
         _stage_end=40,
         request_window=None,
         swa_kv_pool=NS(get_key_buffer=buffers.__getitem__),
+        birth_swa_rope_tail={i: None for i in range(stage_start, 40)},
         swa_page_size=1,
         get_swa_key_layout=lambda: NS(name="V4", data_bytes=576, scale_bytes=8),
         translate_loc_from_full_to_swa=lambda x: x,
@@ -1151,13 +1152,67 @@ POOL = "mem_cache/deepseek_v4_memory_pool.py"
 POOL_CLASS = "DeepSeekV4TokenToKVPool."
 
 
+@pytest.mark.parametrize("disabled", [False, True])
+def test_birth_tails_cli(disabled):
+    import argparse
+
+    from sglang.srt.arg_groups.fields.exec_ import ExecFeatures
+    from sglang.srt.runtime_context import ParallelContext, RuntimeContext
+    from sglang.srt.server_args import ServerArgs
+
+    parser = argparse.ArgumentParser()
+    ServerArgs.add_cli_args(parser)
+    flags = ["--disable-dsv41-birth-tails"] if disabled else []
+    raw = ServerArgs.from_cli_args(parser.parse_args(["--model", "dummy", *flags]))
+    assert ExecFeatures().disable_dsv41_birth_tails is False
+    # Preserve the previously implicit tail of the positional signature.
+    fields = ServerArgs.__struct_fields__
+    assert fields[fields.index("grpc_response_timeout_secs") + 1] == (
+        "disable_dsv41_birth_tails"
+    )
+    assert ServerArgs._NS_BY_FIELD["disable_dsv41_birth_tails"] == "exec.features"
+    assert raw.disable_dsv41_birth_tails is disabled
+    raw.resolve_once()
+    context = RuntimeContext(parallel=ParallelContext())
+    context.set_server_args(raw)
+    assert context.config_bag("exec").features.disable_dsv41_birth_tails is disabled
+
+
+def test_legacy_visibility(monkeypatch):
+    from sglang.srt.context_system.dsv41_kv import init_visibility
+    from sglang.srt.runtime_context import get_context
+
+    class CudaTable(torch.Tensor):
+        is_cuda = True
+
+    table = torch.zeros(2, 256).as_subclass(CudaTable)
+    pool = NS(birth_kv_rope_tail={}, birth_index_rope_tail={}, birth_swa_rope_tail={})
+    with get_context().override_server_args(disable_dsv41_birth_tails=True):
+        for sm in (8, 10, 9):
+            monkeypatch.setattr(
+                torch.cuda, "get_device_capability", lambda _, sm=sm: (sm, 0)
+            )
+            init_visibility(pool, table)
+            assert pool.dsv4_akv_supported is (sm == 9)
+        assert pool.dsv4_akv_visible.all() and not pool.dsv4_akv_active.any()
+        for field in ("request_window", "unified_kv_pool", "uniform_fp8"):
+            setattr(pool, field, True)
+            init_visibility(pool, table)
+            assert not pool.dsv4_akv_supported
+            delattr(pool, field)
+        init_visibility(pool, torch.zeros(2, 256))
+        assert pool.dsv4_akv_supported
+        assert pool.birth_kv_rope_tail == pool.birth_index_rope_tail == {}
+        assert pool.birth_swa_rope_tail == {}
+
+
 @pytest.mark.parametrize("ratio", [None, 0.04])
 def test_birth_pool_budget(monkeypatch, ratio):
     from contextlib import nullcontext
 
     from sglang.srt.mem_cache import deepseek_v4_memory_pool as pools
     from sglang.srt.model_executor import pool_configurator as config
-    from sglang.srt.runtime_context import get_context
+    from sglang.srt.runtime_context import get_context, get_exec
 
     monkeypatch.setattr(pools, "get_platform", lambda: NS(is_sm90=True))
     monkeypatch.setattr(config, "_operator_swa_full_tokens_ratio", lambda: ratio)
@@ -1193,6 +1248,7 @@ def test_birth_pool_budget(monkeypatch, ratio):
         assert not old._birth_tail_bytes
         hf.model_type = "deepseek_v41"
         new = config.DSV4PoolConfigurator(kvc)
+        assert new._birth_tail_bytes == 128
         assert new.bytes_per_swa_token - old.bytes_per_swa_token == 5120
         assert new.bytes_per_full_token - old.bytes_per_full_token == pytest.approx(
             640 + (ratio or 0) * 5120
@@ -1230,6 +1286,19 @@ def test_birth_pool_budget(monkeypatch, ratio):
         )
         init = pools.DeepSeekV4TokenToKVPool.init_birth_tails
         assert not init(pool, "deepseek_v4") and not pool.birth_swa_rope_tail
+        with get_exec().features.override(disable_dsv41_birth_tails=True):
+            legacy = config.DSV4PoolConfigurator(kvc)
+            assert not pools.dsv41_birth_tails_supported("deepseek_v41", unified=False)
+            assert legacy._birth_tail_bytes == 0
+            assert legacy.bytes_per_full_token == old.bytes_per_full_token
+            assert legacy.bytes_per_swa_token == old.bytes_per_swa_token
+            assert legacy._get_swa_fixed_bytes() == old._get_swa_fixed_bytes()
+            assert legacy.calculate_pool_sizes(budget, 256) == old.calculate_pool_sizes(
+                budget, 256
+            )
+            assert not init(pool, "deepseek_v41")
+            assert pool.birth_kv_rope_tail == pool.birth_index_rope_tail == {}
+            assert pool.birth_swa_rope_tail == {}
         assert init(pool, "deepseek_v41")
         tables = [
             pool.birth_kv_rope_tail,
@@ -1257,7 +1326,9 @@ def test_birth_pool_budget(monkeypatch, ratio):
 
 def test_birth_support_exclusions():
     features = NS(
-        enable_encoder_swa_bounded_replay=False, enable_decoder_swa_bounded_replay=False
+        enable_encoder_swa_bounded_replay=False,
+        enable_decoder_swa_bounded_replay=False,
+        disable_dsv41_birth_tails=False,
     )
     kernel = NS(dsv4_attn_backend="auto")
     platform = NS(is_sm90=True)
@@ -1276,6 +1347,7 @@ def test_birth_support_exclusions():
         (kernel, "dsv4_attn_backend", "trtllm"),
         (features, "enable_encoder_swa_bounded_replay", True),
         (features, "enable_decoder_swa_bounded_replay", True),
+        (features, "disable_dsv41_birth_tails", True),
         (spec, "speculative_algorithm", "EAGLE"),
     ]:
         previous = getattr(obj, field)
@@ -1343,7 +1415,7 @@ def packed_pool(monkeypatch):
         dsv41_birth_tails_supported=lambda *a, **kw: True,
     )
 
-    def make(pages=4, index_page=64):
+    def make(pages=4, index_page=64, *, birth_tails=True):
         g = torch.Generator().manual_seed(415)
         layout = layouts.V4
         ratios = [0, 0, 2, 2, 1]
@@ -1378,7 +1450,8 @@ def packed_pool(monkeypatch):
             pack_index=pack_index,
             layouts=layouts,
         )
-        assert methods.init_birth_tails(pool, "deepseek_v41")
+        if birth_tails:
+            assert methods.init_birth_tails(pool, "deepseek_v41")
         pool.copy_birth_tails = methods.copy_birth_tails.__get__(pool)
         pool.dsv4_akv_freqs = {
             i: torch.polar(
@@ -1395,6 +1468,10 @@ def packed_pool(monkeypatch):
             )
             tail = table[:, : 576 * p].view(pages, p, 576)[:, :, 448:]
             tail.view(torch.bfloat16).normal_(generator=g)
+            if not birth_tails:
+                # Incremental rotation actually decodes the FP8 NoPE values.
+                table[:, : 576 * p].view(pages, p, 576)[:, :, :448] = 0x38
+                table[:, 576 * p :] = 127  # UE8M0 unit scale
             return table
 
         swa = [buffer(256) for _ in ratios]
@@ -1416,9 +1493,53 @@ def packed_pool(monkeypatch):
         pool.get_swa_key_buffer_radix = swa.__getitem__
         pool.get_extra_key_buffer = extra.__getitem__
         pool.get_index_k_with_scale_buffer = index.__getitem__
+        if not birth_tails:
+            _legacy_cpu_stores(pool, index, index_page)
         return pool
 
     return make
+
+
+def _legacy_cpu_stores(pool, index, page):
+    """Use packed pages for both reads and writes between incremental jumps."""
+    from sglang.srt.mem_cache.deepseek_v4_memory_pool import DeepSeekV4IndexerPool
+
+    for table in index.values():
+        table[:, 64 * page :] = 127
+    indexer = NS(
+        start_layer=0,
+        page_size=page,
+        index_k_with_scale_buffer=index,
+        use_fp4_indexer=True,
+    )
+    pool.get_low_ratio_index_k_dequant = lambda l, slots: (
+        DeepSeekV4IndexerPool.get_index_k_dequant(indexer, l, slots)
+    )
+
+    def store_index(layer, slots, x):
+        data, scales = pool.pack_index(x, rne=True)
+        buf = index[layer]
+        p, i = slots // page, slots % page
+        buf[:, : 64 * page].view(-1, page, 64)[p, i] = data.view(torch.uint8)
+        buf[:, 64 * page :].view(-1, page, 4)[p, i] = scales.view(torch.uint8).view(
+            -1, 4
+        )
+
+    def store_v4(buf, size, slots, x):
+        # Fixture NoPE has unit scale. RoPE is stored as 64 BF16 values.
+        p, i = slots // size, slots % size
+        data = buf[:, : size * 576].view(len(buf), size, 576)
+        data[p, i, :448] = x[:, :448].to(torch.float8_e4m3fn).view(torch.uint8)
+        data[p, i, 448:] = x[:, 448:].view(torch.uint8)
+        buf[:, size * 576 : size * 584].view(len(buf), size, 8)[p, i] = 127
+
+    pool.set_index_k_fp4 = store_index
+    pool.set_extra_key_buffer_fused = lambda l, slots, x: store_v4(
+        pool.get_extra_key_buffer(l), pool.get_extra_key_page_size(l), slots, x
+    )
+    pool.set_swa_key_buffer_radix_fused = lambda l, slots, x: store_v4(
+        pool.get_swa_key_buffer_radix(l), pool.swa_page_size, slots, x
+    )
 
 
 def _cpu_birth_kernel():
@@ -1521,6 +1642,18 @@ def test_capture_ordinary_akv_and_padding(ds, packed_pool, batch):
     pool.store_birth_tails(2, torch.tensor([0, 129]), latent[:1], k[:1])
     for out, want in zip(outputs, expected, strict=True):
         assert torch.equal(out, want)
+    # With the sidecars disabled the same projection feeds the normal stores.
+    pool.birth_kv_rope_tail.clear()
+    pool.birth_index_rope_tail.clear()
+    pool.birth_swa_rope_tail.clear()
+    slots.fill_(128)
+    calls.clear()
+    expected_packed = packed.copy()
+    packed.clear()
+    write(backend, layer, x, slots, pos)
+    assert calls == ["wk", "norm"]
+    for kind in ("index", "kv"):
+        assert torch.equal(packed[kind], expected_packed[kind])
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA Graph replay")
@@ -1574,18 +1707,20 @@ def _snapshot(pool, rows):
                 64,
                 4,
             )
-            result["birth", layer] = (
-                pool.birth_kv_rope_tail[layer][slots].view(torch.uint8),
-                pool.birth_index_rope_tail[layer][slots].view(torch.uint8),
-            )
+            if pool.birth_kv_rope_tail:
+                result["birth", layer] = (
+                    pool.birth_kv_rope_tail[layer][slots].view(torch.uint8),
+                    pool.birth_index_rope_tail[layer][slots].view(torch.uint8),
+                )
     slots = pool.translate_loc_from_full_to_swa(rows).long()
     for layer in range(pool._stage_end):
         result["swa", layer] = _packed_rows(
             pool.get_swa_key_buffer_radix(layer), slots, 256, 576, 8
         )
-        result["swa_birth", layer] = (
-            pool.birth_swa_rope_tail[layer][slots].view(torch.uint8),
-        )
+        if pool.birth_swa_rope_tail:
+            result["swa_birth", layer] = (
+                pool.birth_swa_rope_tail[layer][slots].view(torch.uint8),
+            )
     return result
 
 
@@ -1769,7 +1904,7 @@ def test_birth_precision_at_every_hop(ds, packed_pool, recapture):
         _assert_identical(result, direct)
         _assert_identical(_snapshot(pool, original[target]), initial)
         # Restoring to birth uses a direct BF16 byte copy, even after rotation.
-        archive.restore(pool, torch.arange(80) + 768, raw, live, 0)
+        archive.restore(pool, torch.arange(80) + 768, prev, raw, live, 0)
         for l in archive.layers:
             restored = _snapshot(pool, target + 768)["swa", l]
             assert torch.equal(restored[0], initial["swa", l][0])
@@ -1804,6 +1939,7 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
     )
     pool = NS(
         sources_by_ratio={2: [2, 8, 14], 1: [20]},
+        birth_kv_rope_tail={2: None, 8: None, 14: None, 20: None},
         _indexer_pool=lambda ratio: NS(get_bytes_per_token=lambda: 68),
         get_extra_key_bytes_per_token=lambda layer: 288,
         get_swa_key_bytes_per_token=lambda: 584,
@@ -1948,6 +2084,7 @@ def native_cache(compiler, monkeypatch):
         monkeypatch.setattr(pool, "_stage_start", 0, raising=False)
         monkeypatch.setattr(pool, "_stage_end", 0, raising=False)
         monkeypatch.setattr(pool, "sources_by_ratio", {}, raising=False)
+        monkeypatch.setattr(pool, "birth_kv_rope_tail", {}, raising=False)
         dsv41_kv.init_visibility(pool, rows.req_to_token)
         monkeypatch.setattr(dsv41, "reposition_kv", lambda *args: None)
 
@@ -2055,7 +2192,102 @@ def test_plain_and_relocated_radix_birth_hits(native_cache, packed_pool, monkeyp
     assert not pool.dsv4_akv_slots
 
 
-def test_private_swa_same_page_rewind(native_cache, packed_pool, monkeypatch):
+def _legacy_swa_tail(pool, layer, tail, src, dst):
+    freq = pool.dsv4_akv_freqs[layer]
+    x = pool.sparse.rope_tail(tail.float(), freq[dst] * freq[src].conj(), 64)
+    groups = x.reshape(-1, 2, 32)
+    peak = groups.abs().amax(-1, keepdim=True).clamp_min(1e-4)
+    scale = (peak / 448).log2().ceil().exp2()
+    fp8 = (groups / scale).clamp(-448, 448).to(torch.float8_e4m3fn)
+    return (fp8.float() * scale).flatten(1).bfloat16()
+
+
+@pytest.mark.parametrize("index_page", [64, 128])
+def test_legacy_incremental_reposition(packed_pool, index_page):
+    from sglang.srt.context_system import dsv41, dsv41_kv
+
+    pool = packed_pool(pages=7, index_page=index_page, birth_tails=False)
+    raw = old = torch.arange(320)
+    original = row = raw + 256
+    shared = _snapshot(pool, original)
+    archive = dsv41_kv.WindowArchive(raw, raw)
+    archive.save(pool, row, old, 0, len(row))
+    for layer, values in archive.layers.items():
+        assert values.shape == (320, 512) and values.dtype == torch.bfloat16
+        assert torch.equal(
+            values[:, 448:].view(torch.uint8), shared["swa", layer][0][:, 448:]
+        )
+
+    # First 258 tokens cover a full page plus an unaligned seam. Re-read the
+    # first jump's quantized values for the second jump, never the original.
+    for removed, base in [(2, 768), (6, 1280)]:
+        live = (raw < 258) | (raw >= 258 + removed)
+        new = torch.where(raw < 258, raw, raw - removed)
+        target = torch.where(live & (old != new))[0]
+        dest = torch.arange(len(raw) - removed) + base
+        tails = {l: x[target, -64:] for l, x in archive.layers.items()}
+        dsv41_kv.reposition_kv(pool, 1, row, dest, old, new, live, archive, 0)
+        assert dsv41._cow_payload_bytes(
+            pool, archive, new, live, new[target], 0, len(dest)
+        ) == (len(dest) * 3 // 2 * (584 + 68), 128 * pool._stage_end * 584)
+        prefix = _snapshot(pool, dest[:258])
+        for key, planes in prefix.items():
+            if key[0] in ("kv", "idx"):
+                for out, src in zip(planes, shared[key], strict=True):
+                    assert torch.equal(out, src[:258])
+        for layer, tail in tails.items():
+            expected = _legacy_swa_tail(pool, layer, tail, old[target], new[target])
+            assert torch.equal(archive.layers[layer][target, -64:], expected)
+        for ratio, (layer,) in pool.sources_by_ratio.items():
+            src, dst = old[target[::ratio]], new[target[::ratio]]
+            before, after = row[src] // ratio, dest[dst] // ratio
+            freq = pool.dsv4_akv_freqs[layer]
+            delta = freq[dst] * freq[src].conj()
+            buf = pool.get_extra_key_buffer(layer)
+            layout = pool.get_extra_key_layout(layer)
+            prev = dsv41_kv._read(buf, before, 256 // ratio, layout)
+            want = pool.sparse._rope_fq4(prev, delta, 64, compressed_kv=True)
+            payload, _ = _packed_rows(buf, after, 256 // ratio, 576, 8)
+            assert torch.equal(
+                payload[:, :448],
+                want[:, :448].to(torch.float8_e4m3fn).view(torch.uint8),
+            )
+            assert torch.equal(payload[:, 448:], want[:, 448:].view(torch.uint8))
+            index = pool.get_low_ratio_index_k_dequant(layer, before)
+            data, scales = pool.pack_index(
+                pool.sparse.rope_tail(index, delta, 64), rne=True
+            )
+            packed, sf = _packed_rows(
+                pool.get_index_k_with_scale_buffer(layer), after, index_page, 64, 4
+            )
+            assert torch.equal(packed, data.view(torch.uint8))
+            assert torch.equal(sf, scales.view(torch.uint8).view(-1, 4))
+        _assert_identical(_snapshot(pool, original), shared)
+        old, row = new, dest
+
+
+def test_legacy_fp4_fused_rotation(packed_pool, monkeypatch):
+    from sglang.srt.context_system import dsv41_kv
+
+    pool = packed_pool(birth_tails=False)
+    values = torch.randn(2, 512, dtype=torch.bfloat16)
+    monkeypatch.setattr(dsv41_kv, "_read", lambda *a: values)
+    pool.get_extra_key_layout = lambda l: pool.layouts.V41_FP4
+    writes = []
+    pool.set_extra_key_buffer_fused = lambda *a, **kw: writes.append((a, kw))
+    x, y = torch.tensor([8, 10]), torch.tensor([2, 4])
+    dst = 256 + y // 2
+    dsv41_kv._reposition_incremental(pool, 2, 128 + x // 2, dst, x, y)
+    [((layer, loc, data), kwargs)] = writes
+    assert layer == 2 and torch.equal(loc, dst) and data is values
+    freq = pool.dsv4_akv_freqs[layer]
+    assert torch.equal(kwargs["freqs_cis"], freq[y] * freq[x].conj())
+
+
+@pytest.mark.parametrize("birth_tails", [True, False], ids=["strict", "legacy"])
+def test_private_swa_same_page_rewind(
+    native_cache, packed_pool, monkeypatch, birth_tails
+):
     from sglang.srt.context_system import dsv41, dsv41_kv
     from sglang.srt.mem_cache.base_prefix_cache import EvictParams
     from sglang.srt.mem_cache.common import release_kv_cache
@@ -2065,7 +2297,7 @@ def test_private_swa_same_page_rewind(native_cache, packed_pool, monkeypatch):
     pools = (allocator.full_attn_allocator, allocator.swa_attn_allocator)
     free = [p.get_all_free_pages().sort().values for p in pools]
     full, swa = allocator.full_available_size(), allocator.swa_available_size()
-    pool = packed_pool(pages=17)
+    pool = packed_pool(pages=17, birth_tails=birth_tails)
     pool.translate_loc_from_full_to_swa = lambda x: allocator.full_to_swa_index_mapping[
         x.long()
     ]
@@ -2109,11 +2341,12 @@ def test_private_swa_same_page_rewind(native_cache, packed_pool, monkeypatch):
         data, scales = dsv41_kv._planes(
             pool.get_swa_key_buffer_radix(layer), 256, pool.get_swa_key_layout()
         )
-        birth = pool.birth_swa_rope_tail[layer]
-        assert birth[slots].eq(-9).all()
         data[slots // 256, slots % 256] = 0xA5
         scales[slots // 256, slots % 256] = 0xA5
-        birth.view(torch.uint8)[slots] = 0xA5
+        if birth_tails:
+            birth = pool.birth_swa_rope_tail[layer]
+            assert birth[slots].eq(-9).all()
+            birth.view(torch.uint8)[slots] = 0xA5
     allocate(550, 562)
     appended = _snapshot(pool, row[554:562])
     finish()
@@ -2133,17 +2366,27 @@ def test_private_swa_same_page_rewind(native_cache, packed_pool, monkeypatch):
 
     dst = torch.arange(392, 520)
     src = torch.cat((torch.arange(610, 730), torch.arange(554, 562)))
-    for layer in range(pool._stage_end):
-        payload, scales = final["swa", layer]
-        (birth,) = final["swa_birth", layer]
-        stale = torch.cat((payload, scales, birth), 1).eq(0xA5).all(1)
-        assert not stale.any(), f"unwritten SWA rows: {dst[stale].tolist()}"
+    for (kind, layer), planes in final.items():
+        if kind in ("swa", "swa_birth"):
+            for plane in planes:
+                stale = plane.eq(0xA5).all(1)
+                assert not stale.any(), f"unwritten SWA rows: {dst[stale].tolist()}"
     initial_swa = {
         k: tuple(torch.cat(parts) for parts in zip(v, appended[k], strict=True))
         for k, v in original.items()
         if k[0] == "swa"
     }
-    _assert_precision(pool, initial_swa, final, src, dst)
+    if birth_tails:
+        _assert_precision(pool, initial_swa, final, src, dst)
+    else:
+        for key, (data, scales) in initial_swa.items():
+            payload, sf = final[key]
+            expected = _legacy_swa_tail(
+                pool, key[1], data[:, 448:].view(torch.bfloat16), src, dst
+            )
+            assert torch.equal(payload[:, :448], data[:, :448])
+            assert torch.equal(sf, scales)
+            assert torch.equal(payload[:, 448:], expected.view(torch.uint8))
 
 
 def test_native_paged_cache(compiler, native_cache):
