@@ -1,0 +1,124 @@
+"""Single-host torchrun admission and live monitoring for owned processes only."""
+
+from contextlib import ExitStack
+from pathlib import Path
+import os
+import socket
+import sys
+import subprocess
+import csv
+import time
+
+from common import DORY, ROOT, save
+from recipe import TASK
+
+sys.path.insert(0, str(DORY))
+from devices import preflight, lease, inventory, command
+
+
+def training(output, data, chunk, args):
+    gpus, batch = list(range(8)), 2
+    import psutil
+
+    n = len(gpus)
+    assert n and len(set(gpus)) == n and 128 % (n * batch) == 0
+    output = Path(output)
+    assert output.resolve().is_relative_to(ROOT.resolve())
+    output.mkdir(parents=True, exist_ok=False)
+    uuids = []
+    with ExitStack() as stack:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        for rank, i in enumerate(gpus):
+            folder = output / f"admit-{i}"
+            folder.mkdir()
+            dev = preflight(folder, i, 27460 + 20 * rank)
+            uuid = dev["uuid"]
+            stack.enter_context(lease(ROOT / "locks" / uuid))
+            uuids.append(uuid)
+        assert [inventory(i)["uuid"] for i in gpus] == uuids
+        cmd = [
+            sys.executable,
+            "-u",
+            "-m",
+            "torch.distributed.run",
+            "--nnodes=1",
+            "--nproc-per-node",
+            str(n),
+            "--master-addr=127.0.0.1",
+            "--master-port",
+            str(port),
+            str(TASK / "anneal_v2.py"),
+            "--output",
+            str(output),
+            "--data",
+            str(data),
+            "--batch-size",
+            str(batch),
+            "--accumulation",
+            str(128 // (n * batch)),
+            "--chunk-size",
+            str(chunk),
+            *map(str, args),
+        ]
+        save(output / "command.json", dict(cmd=cmd, uuids=uuids))
+        print("Launching", output, uuids, flush=True)
+        log = stack.enter_context((output / "torchrun.log").open("x"))
+        monitor = stack.enter_context((output / "gpu.jsonl").open("x"))
+        env = dict(
+            os.environ, CUDA_VISIBLE_DEVICES=",".join(uuids), PYTHONUNBUFFERED="1"
+        )
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        leader = psutil.Process(proc.pid)
+        peak = {u: 0 for u in uuids}
+        try:
+            while proc.poll() is None:
+                active = command(
+                    "nvidia-smi",
+                    "--query-compute-apps=gpu_uuid,pid",
+                    "--format=csv,noheader,nounits",
+                )
+                if proc.poll() is not None:
+                    break
+                owned = {proc.pid, *[p.pid for p in leader.children(recursive=True)]}
+                for u, p in csv.reader(active.splitlines(), skipinitialspace=True):
+                    if u in peak and int(p) not in owned and psutil.pid_exists(int(p)):
+                        raise BlockingIOError(
+                            ("Foreign compute, stopping own job", u, p)
+                        )
+                mem = command(
+                    "nvidia-smi",
+                    "--query-gpu=uuid,memory.used,memory.total,utilization.gpu",
+                    "--format=csv,noheader,nounits",
+                )
+                current = {
+                    u: list(map(int, row))
+                    for u, *row in csv.reader(mem.splitlines(), skipinitialspace=True)
+                    if u in peak
+                }
+                assert set(current) == set(peak)
+                for u, (used, total, util) in current.items():
+                    peak[u] = max(peak[u], used)
+                import json
+
+                print(json.dumps([time.time(), current]), file=monitor, flush=True)
+                time.sleep(2)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+            save(
+                output / "exit.json",
+                dict(rc=proc.returncode, peak_mib=peak, uuids=uuids),
+            )
+        if proc.returncode:
+            raise RuntimeError((output, proc.returncode))
+        print("Finished", output, peak, flush=True)

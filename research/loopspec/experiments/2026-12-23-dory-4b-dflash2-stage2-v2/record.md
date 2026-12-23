@@ -49,3 +49,19 @@
 6. 本机 bash -n、Python 编译、过滤边界测试、git diff --check。A10 执行 tmux 下的 q8、必要的补充探针、rollout 和缓存复检，保存 stdout、退出码、GPU UUID、采样配置和数据摘要。先验空闲与端口，使用原租约及外部进程守卫，训练另行过门禁。
 
 - 本地使用 /tmp/ls-01a28e82-d2-cpu/bin/python，固定旧模块路径。bash -n env.sh、Python compile 全部本目录脚本、ruff check --select F,E9（新增三个模块）、pytest -p no:cacheprovider -q --noconftest test_rollout.py（2 passed）、git diff --check 均 rc=0。
+
+- 2/10 本地、origin、A10 脚本同步为 5ca177e57b75ce3ab8da83cc9d4fe0706ef39e2a，git push origin HEAD:refs/heads/loopspec-test、git pull --ff-only origin loopspec-test 均成功。固定 S 和 SpecForge 未动。下文命令默认在 D 的本实验目录 source ./env.sh 后以 $D2_PYTHON -u 运行，长任务 tmux dory-s2v2-01a28e82-<名称>，日志 $R/logs/<名称>.{log,rc}。
+- A10 GPU 0（GPU-28724466-676c-013c-747a-ae88ed3f11ec）空闲复查后执行 recipe.py 0 q8-r2，rc=0、contested=null、用时 52.63 s，已释放。$R/results/phase0/q8-r2/result.json 中 HumanEval#14/#1 两项 ok，argmax 2000/9960，均与单次 prefill 及 DFLASH 服务一致。#14 q8 两候选 logits 19.632975/19.651077 与 prefill 相同，完整 logits RMSE 0.044935，post RMSE 0.000436，cosine 0.999758。#1 完整 logits RMSE 0.038757。已补足原 q8 诊断，不声称全部 logits 逐位一致。生成候选仍在等待原两路探针，下一轮仅先本地准备训练。
+
+### 3/10 · 修改前计划（2026-12-23 03:59 UTC）
+
+1. 以只读 Stage 1 权重初始化 v2 独立训练，落实实际 objective、三套验证与 8 卡精确恢复。
+2. 复用冻结 S 中的采集、设备准入、FSDP、断点比较与 W&B。训练在新目录适配 GBS、监督、种子、验证集与门禁。先本地检查，再以 8192 长度合成数据在八卡连续和恢复运行，真数据上复验热启动后正式训练。
+3. 仅新增本目录 anneal_v2.py、train_v2.py、launch_v2.py 及记录。固定 SpecForge 74ba2686 和 S，不在旧目录写缓存。2/10 的生成和建缓存脚本保持原候选。
+4. anchors=1024，gamma=4，8×2×8=128，100000 行每轮 782 步，尾批 32，三轮 2346 步恰好 300000 行。0.05 预热，cosine 2e-4→0。第 0 与末步三套全验证，v2 每 250 步抽查和轮末全验。W&B dory-1.0-4b-dflash2 / dory-4b-stage2-v2-20261223-cosine-e3。
+5. 风险为显存、动态编译 PGO、旧权重载入和 W&B 断点续传。整卡超 70 GiB 或 OOM 走预设 128 分块重新烟测；任何恢复不等、数据或凭据异常均拦截正式训练。
+6. 本地编译、CPU 逐样本覆盖及 git diff --check。A10 tmux 中先用 chunk=256，8 卡同种子 2→8 与连续 8 步，逐项比较批次、特征、优化器、RNG、权重、指标。重查冻结分组、三份缓存和四项受保护 SHA。独立 weights-only 热启一步，正式运行要求输出、断点 SHA、验证点和服务端 W&B 都可核查。
+
+- 补记 2/10 的只读输入核查。A10 identity-r2（sources、protected）、cpu-pre-r2（屏蔽 GPU，W&B viewer 及 torch.load weights_only=True）均 rc=0。实际导入 $S/python/sglang/__init__.py 和 /homes/ruoxi07/repo/SpecForge-dory-test/specforge/__init__.py。W&B 在线凭据可用，种子读取 81 项，参数张量 SHA-256 bfdda3ab240114b807ebccadf3621b8ea083d79f18102aa46898147023efcb91。既有导出、种子文件清单逐件通过。
+- 3/10 本地 zsh 首次将 ruff 文件列表当单一路径，rc=2，改用逐个路径后 rc=0。首次 train_v2.py --help 的本地模拟环境未传 ROOT，rc=1，补齐 env.sh 已有的 ROOT/PAPER/REPO 后 rc=0。ruff check --select F,E9、Python 编译、anneal_v2.py --cpu-contract、git diff --check 均 rc=0；三个 epoch 各覆盖 100000 行一次。
+- 本机 CPU 上用固定 SpecForge CosineAnnealingWarmupLR 跑 2346 步。初次把瞬时最大值按 2e-4 的 1e-9 相对误差断言，rc=1。复核原生调度器的切换点后，用逐步解析值验证 rc=0，最大绝对误差 4.34e-19。预热 117 步，记录步 116、117、118 分别为 0.0002、0.0002000000993229835、0.0002，末步为 0。切换步的极小增量来自原生嵌套调度器 get_lr，配置保持 lr=2e-4，未更改 SpecForge 或训练逻辑。
