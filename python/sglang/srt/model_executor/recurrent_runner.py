@@ -142,9 +142,11 @@ class RecurrentRunner:
                 if rows >= batch.batch_size:
                     return graph.replay(batch, state, depths), True
         elif batch.forward_mode.is_extend():
-            for tokens, graph in self.prefill_graphs.items():
-                if tokens >= len(state.hidden):
-                    return graph.replay(batch, state, depths), True
+            core = getattr(self.model, "model", self.model)
+            if not getattr(core, "capture_recurrent_taps", False):
+                for tokens, graph in self.prefill_graphs.items():
+                    if tokens >= len(state.hidden):
+                        return graph.replay(batch, state, depths), True
         if batch.forward_mode.is_decode() and os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1":
             raise RuntimeError(f"Required decode CUDA Graph missing for core batch {batch.batch_size}")
         return self.advance(batch, state, depths, token_rows=token_rows), False
@@ -171,22 +173,75 @@ class RecurrentRunner:
                     return graph.replay(batch, None, batch.req_pool_indices)
         return self._prepare(batch, token_rows=token_rows)
 
+    def _merge_recurrent_taps(self, existing, captured):
+        core = getattr(self.model, "model", self.model)
+        ids = core.dflash_layer_ids
+        merged = list(existing) if existing is not None else [None] * len(ids)
+        for idx, lid in enumerate(ids):
+            if lid in captured:
+                merged[idx] = captured[lid]
+        return tuple(merged)
+
     def _prepare(self, batch, *, token_rows=None):
         depths = torch.zeros_like(batch.req_pool_indices)
         mapped, backend = self.timeline.target_batch(
             batch, "pre", depths, token_rows
         )
+        core = getattr(self.model, "model", self.model)
+        capture = batch.forward_mode.is_extend() and getattr(
+            core, "capture_recurrent_taps", False
+        )
         with forward_context(ForwardContext(backend)):
-            hidden, injected = self.model.prepare_recurrent(
-                batch.input_ids, batch.positions, mapped
-            )
-        return RecurrentState(hidden, injected)
+            if capture:
+                core.dflash_features = {}
+                core._dflash_capture_active = True
+                core._dflash_capture_depth = 0
+                core._dflash_capture_rows = None
+                core._dflash_capture_all_depths = False
+                try:
+                    hidden, injected = self.model.prepare_recurrent(
+                        batch.input_ids, batch.positions, mapped
+                    )
+                    features = self._merge_recurrent_taps(None, core.dflash_features)
+                finally:
+                    core._dflash_capture_active = False
+                    core._dflash_capture_depth = None
+                    core._dflash_capture_rows = None
+                    core._dflash_capture_all_depths = False
+            else:
+                hidden, injected = self.model.prepare_recurrent(
+                    batch.input_ids, batch.positions, mapped
+                )
+                features = None
+        return RecurrentState(hidden, injected, features)
 
     def advance(self, batch, state, depths, *, token_rows=None):
         mapped, backend = self.timeline.target_batch(
             batch, "core", depths, token_rows
         )
-        return self.advance_mapped(mapped, state, backend)
+        core = getattr(self.model, "model", self.model)
+        capture = batch.forward_mode.is_extend() and getattr(
+            core, "capture_recurrent_taps", False
+        )
+        if not capture:
+            return self.advance_mapped(mapped, state, backend)
+        depth = int(depths[0].item())
+        if not bool((depths == depth).all()):
+            raise ValueError("Recurrent extend tap capture requires uniform depth")
+        core.dflash_features = {}
+        core._dflash_capture_active = True
+        core._dflash_capture_depth = depth
+        core._dflash_capture_rows = None
+        core._dflash_capture_all_depths = False
+        try:
+            advanced = self.advance_mapped(mapped, state, backend)
+            features = self._merge_recurrent_taps(state.features, core.dflash_features)
+        finally:
+            core._dflash_capture_active = False
+            core._dflash_capture_depth = None
+            core._dflash_capture_rows = None
+            core._dflash_capture_all_depths = False
+        return RecurrentState(advanced.hidden, advanced.injected, features)
 
     def advance_mapped(self, batch, state, backend):
         # Timeline storage folds depth into token slots. Layer zero's core
@@ -218,10 +273,33 @@ class RecurrentRunner:
             batch, "post", depths, token_rows
         )
         groups = [(0, 0, len(state.hidden), mapped, backend)]
+        core = getattr(self.model, "model", self.model)
+        capture = batch.forward_mode.is_extend() and getattr(
+            core, "capture_recurrent_taps", False
+        )
         with forward_context(ForwardContext(backend)):
-            hidden = self.model.finish_recurrent(
-                state.hidden, batch.positions, groups
-            )
+            if capture:
+                core.dflash_features = {}
+                core._dflash_capture_active = True
+                core._dflash_capture_depth = 0
+                core._dflash_capture_rows = None
+                core._dflash_capture_all_depths = False
+                try:
+                    hidden = self.model.finish_recurrent(
+                        state.hidden, batch.positions, groups
+                    )
+                    state.features = self._merge_recurrent_taps(
+                        state.features, core.dflash_features
+                    )
+                finally:
+                    core._dflash_capture_active = False
+                    core._dflash_capture_depth = None
+                    core._dflash_capture_rows = None
+                    core._dflash_capture_all_depths = False
+            else:
+                hidden = self.model.finish_recurrent(
+                    state.hidden, batch.positions, groups
+                )
             return self.model.logits_processor(
                 batch.input_ids, hidden, self.model.lm_head, batch
             )

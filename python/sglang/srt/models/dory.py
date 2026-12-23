@@ -179,24 +179,53 @@ class DoryBackbone(nn.Module):
             for i, slots in enumerate(mapping)
         )
         self.dflash_layer_ids = ()
+        self.dflash_tap_depths = {}
         self.dflash_features = {}
         self._dflash_capture_active = False
+        self._dflash_capture_depth = None
+        self._dflash_capture_rows = None
+        self._dflash_capture_all_depths = False
+        self.capture_recurrent_taps = False
 
     def section(self, first, last, x, positions, groups):
         capture = self._dflash_capture_active
         if capture:
             if len(groups) != 1 or groups[0][1:3] != (0, len(x)):
                 raise ValueError("Dory DFLASH capture requires one full depth group")
-            depth = groups[0][0]
+            depth = (
+                groups[0][0]
+                if self._dflash_capture_depth is None
+                else self._dflash_capture_depth
+            )
+            all_depths = self._dflash_capture_all_depths
+            rows = self._dflash_capture_rows
         for i in range(first, last):
             x = self.layers[i](x, positions, groups)
             if capture and i % 2:
                 # The preceding attention owns the slot for this visit. Capture
                 # before advance_recurrent normalizes the end of the section.
                 attn = self.layers[i - 1].mixer.attn
-                index = attn[depth if len(attn) > 1 else 0].layer_id
-                if index in self.dflash_layer_ids:
-                    self.dflash_features[index] = x.clone()
+                if all_depths:
+                    matched = [
+                        a.layer_id for a in attn if a.layer_id in self.dflash_layer_ids
+                    ]
+                    if matched:
+                        if rows is not None:
+                            batch, width, start, end = rows
+                            captured = x.view(batch, width, -1)[:, start:end].clone()
+                        else:
+                            captured = x.clone()
+                        for lid in matched:
+                            self.dflash_features[lid] = captured
+                else:
+                    index = attn[depth if len(attn) > 1 else 0].layer_id
+                    if index in self.dflash_layer_ids:
+                        if rows is not None:
+                            batch, width, start, end = rows
+                            captured = x.view(batch, width, -1)[:, start:end].clone()
+                        else:
+                            captured = x.clone()
+                        self.dflash_features[index] = captured
         return x
 
 
@@ -252,6 +281,23 @@ class DoryForCausalLM(nn.Module):
             or any(a >= b for a, b in zip(layer_ids, layer_ids[1:]))
         ):
             raise ValueError("Dory taps must be increasing non-final logical block IDs")
+        tap_depths = {}
+        for phys, layer in enumerate(self.model.layers):
+            if layer.dory_mlp_only:
+                continue
+            role = (
+                "pre"
+                if phys < self.first
+                else "core"
+                if phys < self.last
+                else "post"
+            )
+            for slot_depth, attn_mod in enumerate(layer.mixer.attn):
+                if attn_mod.layer_id in layer_ids:
+                    tap_depths[attn_mod.layer_id] = (role, slot_depth)
+        if len(tap_depths) != len(layer_ids):
+            raise ValueError("Unresolved Dory DFLASH tap layer IDs")
+        self.model.dflash_tap_depths = tap_depths
         self.model.dflash_layer_ids = tuple(layer_ids)
 
     @torch.no_grad()
@@ -392,7 +438,7 @@ class DoryForCausalLM(nn.Module):
             raise ValueError(f"Missing Dory weights {list(expected)[:8]}")
         if (
             self._dflash_head is not None
-            or get_spec().speculative_algorithm == "DFLASH"
+            or get_spec().speculative_algorithm in ("DFLASH", "LCSH")
         ):
             self._refresh_dflash_head()
         logging.getLogger(__name__).info(

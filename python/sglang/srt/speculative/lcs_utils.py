@@ -200,15 +200,13 @@ def handle_server_args(server_args):
     # Same native recurrent scheduler, model, backend and ownership constraints.
     cfg = resolving_view(server_args)
     hybrid = cfg.speculative_algorithm == "LCSH"
-    allowed = ("OuroForCausalLM", "RavenForCausalLM")
-    if cfg.speculative_algorithm in ("LCS", "LCS_V2"):
-        allowed += ("DoryForCausalLM",)
+    allowed = ("OuroForCausalLM", "RavenForCausalLM", "DoryForCausalLM")
     base_validate(server_args, allowed_models=allowed, allow_draft=hybrid)
     model = model_config_of(server_args).hf_config
     policy = model_policy(model)
     if hybrid:
-        if cfg.lcsh_verify_width is not None and policy.private_kv:
-            raise ValueError("LCSH-DFlash2 verification width is specific to Ouro")
+        if cfg.lcsh_verify_width is not None and cfg.lcsh_verify_width != 8 and policy.private_kv:
+            raise ValueError("Non-default LCSH-DFlash2 verification width is specific to Ouro")
         if cfg.tp_size != 1:
             raise ValueError("LCSH requires TP1")
         if not cfg.speculative_draft_model_path and not cfg.lcs_draft_checkpoint:
@@ -382,9 +380,13 @@ class SharedPagedTailAttention:
         self.spec_loops = spec_loops
         self.tile = {}
         if dim == 256:
-            # Four Q heads x five rows amortize a single A100 KV read.
-            # Eight warps avoid spilling the 32x256 output accumulator.
-            group = 4 if heads // kv_heads == 4 else 1
+            # Four Q heads x five rows amortize a single A100 KV read (br=32).
+            # Width-8 LCSH (rows=9) uses group=2 to keep br=32 (avoiding 64x256
+            # FP32 register spilling) while doubling CTA parallelism across Q heads.
+            if heads // kv_heads == 4:
+                group = 2 if rows > 5 else 4
+            else:
+                group = 1
             splits = 16 if batch <= 2 else 8 if batch <= 8 else 4
             self.tile = dict(group=group, bn=32 if batch <= 2 else 64, warps=8, stages=2)
         self.batch, self.rows, self.heads = batch, rows, heads
@@ -421,8 +423,8 @@ def strict_hybrid_head(count, correction, columns, branches, inject_context):
     """
     width = torch.ones_like(count)
     tokens = torch.zeros_like(branches[-1][2])
-    context = torch.zeros_like(branches[-1][3])
-    valid = torch.zeros_like(branches[-1][4])
+    context = torch.zeros_like(branches[-1][3]) if inject_context else None
+    valid = torch.zeros_like(branches[-1][4]) if inject_context else None
     for base, length, source, features, feature_valid in branches:
         match = (length > 0) & (base == count) & (source[:, 0] == correction)
         width = torch.where(match, length, width)
@@ -487,7 +489,10 @@ def validate_dflash2_config(config, target):
             or config.sliding_window != 2048
             or list(config.layer_types) != ["sliding_attention"] * config.num_hidden_layers
             or not draft["target_layer_ids"]
-            or not all(0 <= i < target.num_hidden_layers for i in draft["target_layer_ids"])):
+            or not all(
+                0 <= i < getattr(target, "logical_attention_layers", target.num_hidden_layers)
+                for i in draft["target_layer_ids"]
+            )):
         raise ValueError("Incompatible LCSH DFlash2 target, block, selector, convolution or attention")
 
 
@@ -512,7 +517,9 @@ class HybridDraft:
         cfg = get_spec()
         device = worker.model_runner.device
         target = worker.model_runner.model
-        self.r32 = worker.policy.private_kv
+        self.private_kv = worker.policy.private_kv
+        self.r32 = target.config.model_type == "huginn_raven"
+        self.use_shallow_head_context = not self.private_kv
         self.target_hidden_size = target.config.hidden_size
         checkpoint = cfg.lcs_draft_checkpoint
         root = Path(cfg.speculative_draft_model_path or ".")
@@ -611,7 +618,8 @@ class HybridDraft:
         if self.dflash2:
             self.model.set_block_size(8)
             # Only bind the target head after checking and loading draft weights.
-            self.model.lm_head = target.lm_head
+            resolve_head = getattr(target, "get_dflash_lm_head", None)
+            self.model.lm_head = resolve_head() if resolve_head is not None else target.lm_head
         self.markov = None
         if cfg.lcs_draft_variant == "dspark":
             if markov is None:
@@ -626,7 +634,12 @@ class HybridDraft:
         self.heads, self.dim = config.num_key_value_heads, config.head_dim
         self.query_heads = config.num_attention_heads
         self.mask_embedding = self.slot_embedding = self.emb_in = self.head_out = None
-        self.embedding_scale = float(target.config.init_values["embed_scale"]) if self.r32 else 1.0
+        if self.r32:
+            self.embedding_scale = float(target.config.init_values["embed_scale"])
+        elif hasattr(target, "get_dflash_noise_embedding_scale"):
+            self.embedding_scale = float(target.get_dflash_noise_embedding_scale())
+        else:
+            self.embedding_scale = 1.0
         if self.r32:
             expected_extras = {"mask_emb", "slot_pos_emb"}
             if self.target_hidden_size != self.hidden_size:
@@ -638,10 +651,15 @@ class HybridDraft:
             self.slot_embedding[0].zero_()
             self.emb_in, self.head_out = extras.get("emb_in.weight"), extras.get("head_out.weight")
         else:
-            if self.query_heads != self.heads or self.hidden_size != self.target_hidden_size:
+            if self.query_heads % self.heads or self.hidden_size != self.target_hidden_size:
+                raise ValueError("LCSH draft requires matching hidden size and divisible GQA heads")
+            if not self.private_kv and self.query_heads != self.heads:
                 raise ValueError("Ouro LCSH requires a matching-width MHA draft")
             target.set_dflash_layers_to_capture(self.layer_ids)
-            target.model.capture_current_loop = True
+            if self.private_kv:
+                target.model.capture_recurrent_taps = True
+            else:
+                target.model.capture_current_loop = True
         aux = worker.model_runner.spec_aux_config
         aux.dflash_draft_num_layers = len(self.model.layers)
         aux.dflash_draft_cell_size_per_token = len(self.model.layers) * self.heads * self.dim * 4

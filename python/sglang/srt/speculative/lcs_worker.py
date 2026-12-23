@@ -78,9 +78,11 @@ class LCSWorker(BaseSpecWorker):
         if self.hybrid:
             self.hybrid.allocate_context(self)
             self.bank.hybrid_hidden_size = self.hybrid.hidden_size
-            self.bank.head_context = torch.zeros((len(self.bank.tokens), self.block_width, self.hybrid.hidden_size),
-                                                device=self.model_runner.device, dtype=torch.bfloat16)
-            self.bank.head_context_valid = torch.zeros_like(self.bank.tokens, dtype=torch.bool)
+            self.bank.hybrid_num_taps = len(self.hybrid.layer_ids)
+            if self.hybrid.use_shallow_head_context:
+                self.bank.head_context = torch.zeros((len(self.bank.tokens), self.block_width, self.hybrid.hidden_size),
+                                                    device=self.model_runner.device, dtype=torch.bfloat16)
+                self.bank.head_context_valid = torch.zeros_like(self.bank.tokens, dtype=torch.bool)
 
     @torch.no_grad()
     def init_attention_backends(self):
@@ -152,7 +154,11 @@ class LCSWorker(BaseSpecWorker):
     @torch.no_grad()
     def finish_recurrent_prefill(self,batch,result,target_features=None):
         if self.hybrid:
-            if target_features is None or len(target_features) != len(self.hybrid.layer_ids):
+            if (
+                target_features is None
+                or len(target_features) != len(self.hybrid.layer_ids)
+                or any(t is None for t in target_features)
+            ):
                 raise RuntimeError("LCSH prefill did not preserve final target hidden taps")
             projected = self.hybrid.project(target_features)
             positions = torch.tensor([position for start, length in zip(batch.prefix_lens, batch.extend_lens, strict=True)
@@ -171,7 +177,7 @@ class LCSWorker(BaseSpecWorker):
             if req.rid in self.contexts:
                 raise RuntimeError('LCS-v2 request identity reused before completion')
             self.contexts[req.rid] = Context(req,row,length,req.sampling_params.top_k == 1)
-            if self.hybrid:
+            if self.hybrid and self.hybrid.use_shallow_head_context:
                 self.bank.head_context[row].zero_()
                 self.bank.head_context_valid[row].zero_()
             self.bank.phase[row] = 0

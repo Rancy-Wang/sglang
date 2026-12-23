@@ -125,8 +125,8 @@ class DoryConfig(PretrainedConfig):
         self.validate_layout()
         if algorithm is None:
             return
-        if algorithm not in ("LOOPSPEC", "LCS", "LCS_V2", "DFLASH"):
-            raise ValueError("Dory supports LoopSpec, LCS and DFLASH speculation")
+        if algorithm not in ("LOOPSPEC", "LCS", "LCS_V2", "LCSH", "DFLASH"):
+            raise ValueError("Dory supports LoopSpec, LCS, LCSH and DFLASH speculation")
         if self.recurrent_kv_cache_mode != "per_loop" or self.total_ut_steps != 4:
             raise ValueError("Dory speculation requires four loops and per_loop KV")
         repeats = 4 if algorithm == "LOOPSPEC" else 1

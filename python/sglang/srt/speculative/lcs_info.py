@@ -27,7 +27,9 @@ from .lcs_utils import GraphTiming, draw, probabilities, reject_sample, selector
 
 def _inject_head_context(hybrid, greedy):
     # A capture-time ablation. The full-depth committed prefix is unchanged.
-    return not (greedy and hybrid is not None and not hybrid.r32 and hybrid.dflash2
+    if hybrid is None or not hybrid.use_shallow_head_context:
+        return False
+    return not (greedy and hybrid.dflash2
                 and os.environ.get("SGLANG_LCSH_GREEDY_HEAD_CONTEXT") == "0")
 
 
@@ -109,8 +111,9 @@ class RequestBank:
             self.pipeline["refine_trace"] = torch.zeros((n, self.stages - 2, 8), device=device, dtype=torch.int64)
         if getattr(self, "hybrid_hidden_size", 0):
             if self.private_kv and "hybrid_features" not in self.pipeline:
+                taps = getattr(self, "hybrid_num_taps", 5)
                 self.pipeline["hybrid_features"] = torch.zeros(
-                    (n, self.block_width, 5, hidden), device=device, dtype=torch.bfloat16)
+                    (n, self.block_width, taps, hidden), device=device, dtype=torch.bfloat16)
             elif not self.private_kv and "chain_context" not in self.pipeline:
                 for prefix, shape in (("chain", (n, self.block_width)),
                                       ("archive", (n, self.stages - 2, self.block_width))):
@@ -616,11 +619,11 @@ class CycleGraph:
         if hybrid is not None:
             if self.greedy:
                 next_tokens, next_width, head_context, context_valid = self.reuse_head(count, correction)
-            elif not hybrid.r32:
+            elif hybrid.use_shallow_head_context:
                 head_context = self.chain_context
                 context_valid = self.chain_context_valid & reuse[:, None]
             next_width = next_width.clamp_max(self.stages)
-            if not hybrid.r32:
+            if hybrid.use_shallow_head_context:
                 context_valid &= self.columns[None] < next_width[:, None] - 1
                 self.bank.head_context.index_copy_(0, self.bank_ids, torch.where(
                     active[:, None, None], head_context, self.bank.head_context[self.bank_ids]))
@@ -628,8 +631,8 @@ class CycleGraph:
                     active[:, None], context_valid, self.bank.head_context_valid[self.bank_ids]))
         self.commit(count)
         if hybrid is not None:
-            features = ([self.hybrid_features[:, :, i].reshape(-1, self.hidden_dim) for i in range(5)]
-                        if hybrid.r32 else
+            features = ([self.hybrid_features[:, :, i].reshape(-1, self.hidden_dim) for i in range(len(hybrid.layer_ids))]
+                        if self.bank.private_kv else
                         [self.model.model.dflash_features[i].view(self.batch, self.block_width + 1, -1)[:, :self.block_width].reshape(-1, self.hidden_dim)
                          for i in hybrid.layer_ids])
             with self.profile("project_committed"):
@@ -672,14 +675,19 @@ class CycleGraph:
         draft feature. All reused tokens still undergo full-depth verification.
         """
         hybrid = self.worker.hybrid
-        if not hybrid.r32 and hybrid.dflash2:
-            # Ouro LCSH refines only at phase 1. The remaining phases append
+        if hybrid.dflash2:
+            # DFlash2 LCSH refines only at phase 1. The remaining phases append
             # to the live branch and never populate a second archive.
-            saved = (self.archive_base[:, 0], self.archive_length[:, 0],
-                     self.archive_tokens[:, 0], self.archive_context[:, 0],
-                     self.archive_context_valid[:, 0])
-            live = (self.base, self.spec_len, self.chain, self.chain_context,
-                    self.chain_context_valid)
+            if hybrid.use_shallow_head_context:
+                saved = (self.archive_base[:, 0], self.archive_length[:, 0],
+                         self.archive_tokens[:, 0], self.archive_context[:, 0],
+                         self.archive_context_valid[:, 0])
+                live = (self.base, self.spec_len, self.chain, self.chain_context,
+                        self.chain_context_valid)
+            else:
+                saved = (self.archive_base[:, 0], self.archive_length[:, 0],
+                         self.archive_tokens[:, 0], None, None)
+                live = (self.base, self.spec_len, self.chain, None, None)
             return strict_hybrid_head(count, correction, self.columns, (saved, live),
                                       _inject_head_context(hybrid, self.greedy))
         desired = count[:, None] + self.columns[None]
@@ -980,7 +988,7 @@ class MixedCycleGraph(CycleGraph):
                                     self.temperature, self.top_p, draft=draft)
         if self.fixed_phase in (None, 0):
             root = law[:, 0] if self.fixed_phase == 0 and not self.greedy else self.last(law, self.width - 1)
-            if hybrid is not None and not self.bank.private_kv and self.greedy:
+            if hybrid is not None and hybrid.dflash2 and self.greedy:
                 mismatch = (law[:, :self.block_width - 1] != self.tokens[:, 1:]) & (
                     self.edges[None] < self.width[:, None] - 1)
                 j = torch.where(mismatch, self.edges[None], self.block_width).amin(-1)
@@ -1087,9 +1095,33 @@ class R32CycleGraph(MixedCycleGraph):
         else:
             embedded = torch.cat((torch.nn.functional.embedding(self.tokens, self.worker.embedding_table),
                                   hidden[:, width:]), 1).flatten(0, 1)
+        hybrid = getattr(self.worker, "hybrid", None)
+        backbone = getattr(self.model, "model", self.model)
+        tap_depths = getattr(backbone, "dflash_tap_depths", {}) if (hybrid is not None and not hybrid.r32) else {}
+        tap_index = {lid: idx for idx, lid in enumerate(hybrid.layer_ids)} if tap_depths else {}
         with forward_context(ForwardContext(self.runner.attn_backend)):
-            initial, injected = self.model.prepare_recurrent(
-                pre_fb.input_ids, pre_fb.positions, pre_fb, input_embeds=embedded)
+            capture_pre = bool(tap_depths) and not draft_only_pre and any(
+                role == "pre" for role, _ in tap_depths.values()
+            )
+            if capture_pre:
+                backbone.dflash_features = {}
+                backbone._dflash_capture_active = True
+                backbone._dflash_capture_depth = 0
+                backbone._dflash_capture_rows = (self.batch, width + 1, 0, width)
+                backbone._dflash_capture_all_depths = False
+                try:
+                    initial, injected = self.model.prepare_recurrent(
+                        pre_fb.input_ids, pre_fb.positions, pre_fb, input_embeds=embedded)
+                finally:
+                    backbone._dflash_capture_active = False
+                    backbone._dflash_capture_depth = None
+                    backbone._dflash_capture_rows = None
+                    backbone._dflash_capture_all_depths = False
+                captured_pre = dict(backbone.dflash_features)
+            else:
+                initial, injected = self.model.prepare_recurrent(
+                    pre_fb.input_ids, pre_fb.positions, pre_fb, input_embeds=embedded)
+                captured_pre = {}
             if draft_only_pre:
                 injected = torch.cat((self.injected, injected[:, None]), 1).flatten(0, 1)
                 carried = torch.cat((hidden[:, :width], initial[:, None]), 1).flatten(0, 1)
@@ -1101,16 +1133,64 @@ class R32CycleGraph(MixedCycleGraph):
                 injected = torch.cat((target_injected, injected[:, width:]), 1).flatten(0, 1)
                 target_hidden = torch.where(first[:, None, None], initial[:, :width], hidden[:, :width])
                 carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
-            if getattr(self.worker, "hybrid", None) is not None:
+            if hybrid is not None and hybrid.r32:
                 pre_features = injected.view(self.batch, width + 1, -1)[:, :width]
                 self.hybrid_features[:, :, 0] = torch.where(first[:, None, None], pre_features, self.hybrid_features[:, :, 0])
+            elif captured_pre:
+                for lid, feat in captured_pre.items():
+                    idx = tap_index[lid]
+                    if self.fixed_phase == 0:
+                        self.hybrid_features[:, :, idx] = feat
+                    else:
+                        self.hybrid_features[:, :, idx] = torch.where(
+                            first[:, None, None], feat, self.hybrid_features[:, :, idx]
+                        )
             for step in range(loops):
                 depths = (self.phases * loops + step)[:, None].expand(-1, width + 1)
                 draft_write_depths = torch.full((self.batch, 1), step, device=self.device, dtype=torch.int64)
                 write_depths = torch.cat((depths[:, :width], draft_write_depths), 1)
                 self.prepare_role("core", depths, write_depths=write_depths)
-                carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
-            if getattr(self.worker, "hybrid", None) is not None:
+                if tap_depths:
+                    if self.fixed_phase is not None:
+                        phase_depth = self.fixed_phase * loops + step
+                        capture_core = ("core", phase_depth) in tap_depths.values()
+                        all_depths = False
+                    else:
+                        phase_depth = None
+                        capture_core = any(role == "core" for role, _ in tap_depths.values())
+                        all_depths = capture_core
+                else:
+                    phase_depth = None
+                    capture_core = False
+                    all_depths = False
+                if capture_core:
+                    backbone.dflash_features = {}
+                    backbone._dflash_capture_active = True
+                    backbone._dflash_capture_depth = phase_depth
+                    backbone._dflash_capture_rows = (self.batch, width + 1, 0, width)
+                    backbone._dflash_capture_all_depths = all_depths
+                    try:
+                        carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
+                    finally:
+                        backbone._dflash_capture_active = False
+                        backbone._dflash_capture_depth = None
+                        backbone._dflash_capture_rows = None
+                        backbone._dflash_capture_all_depths = False
+                    for lid, feat in backbone.dflash_features.items():
+                        role, slot_depth = tap_depths[lid]
+                        if role != "core":
+                            continue
+                        idx = tap_index[lid]
+                        if self.fixed_phase is not None:
+                            self.hybrid_features[:, :, idx] = feat
+                        else:
+                            mask = ((self.phases * loops + step) == slot_depth)[:, None, None]
+                            self.hybrid_features[:, :, idx] = torch.where(
+                                mask, feat, self.hybrid_features[:, :, idx]
+                            )
+                else:
+                    carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
+            if hybrid is not None and hybrid.r32:
                 target_features = carried.view(self.batch, width + 1, -1)[:, :width]
                 for index, phase in enumerate((1, 3, 5, 7), 1):
                     if self.fixed_phase in (None, phase):
@@ -1133,8 +1213,36 @@ class R32CycleGraph(MixedCycleGraph):
                 self.prepare_role("post", zeros[:, -1:] if draft_only_post else zeros, draft_only_post)
                 post_fb, post_groups = (small_fb, small_groups) if draft_only_post else (fb, groups)
                 readout = carried.view(self.batch, width + 1, -1)[:, -1].contiguous() if draft_only_post else carried
+            capture_post = (
+                bool(tap_depths)
+                and self.fixed_phase in (None, self.stages - 1)
+                and any(role == "post" for role, _ in tap_depths.values())
+            )
             with self.profile("post"):
-                post = self.model.post_hidden(readout, post_fb.positions, post_groups)
+                if capture_post:
+                    backbone.dflash_features = {}
+                    backbone._dflash_capture_active = True
+                    backbone._dflash_capture_depth = 0
+                    backbone._dflash_capture_rows = (self.batch, width + 1, 0, width)
+                    backbone._dflash_capture_all_depths = False
+                    try:
+                        post = self.model.post_hidden(readout, post_fb.positions, post_groups)
+                    finally:
+                        backbone._dflash_capture_active = False
+                        backbone._dflash_capture_depth = None
+                        backbone._dflash_capture_rows = None
+                        backbone._dflash_capture_all_depths = False
+                    for lid, feat in backbone.dflash_features.items():
+                        idx = tap_index[lid]
+                        if self.fixed_phase == self.stages - 1:
+                            self.hybrid_features[:, :, idx] = feat
+                        else:
+                            mask = (self.phases == self.stages - 1)[:, None, None]
+                            self.hybrid_features[:, :, idx] = torch.where(
+                                mask, feat, self.hybrid_features[:, :, idx]
+                            )
+                else:
+                    post = self.model.post_hidden(readout, post_fb.positions, post_groups)
             with self.profile("lm_head"):
                 logits = self.model.logits_processor(post_fb.input_ids, post, self.model.lm_head, post_fb).next_token_logits
         return carried, logits
@@ -1156,7 +1264,10 @@ class HybridTailGraph:
         self.worker, self.runner, self.bank = worker, worker.model_runner, worker.bank
         self.timing = GraphTiming() if os.environ.get("SGLANG_LCS_CYCLE_PROFILE") == "1" else None
         self.hybrid, self.batch, self.greedy = worker.hybrid, batch, greedy
-        self.use_head_context = not self.hybrid.r32 and _inject_head_context(self.hybrid, greedy)
+        self.use_head_context = (
+            self.hybrid.use_shallow_head_context
+            and _inject_head_context(self.hybrid, greedy)
+        )
         self.device, self.capture, self.graphs = self.runner.device, capture, []
         self.width = 8 if self.hybrid.dflash2 else worker.block_width
         self.hidden_size = self.hybrid.hidden_size
@@ -1175,11 +1286,11 @@ class HybridTailGraph:
         shape = (batch, self.width, heads, dim)
         self.noise_k, self.noise_v = [
             torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(2)]
-        self.context_width = self.width if self.hybrid.r32 else self.bank.stages - 1
+        self.context_width = self.width if not self.use_head_context else self.bank.stages - 1
         self.head_k, self.head_v = [torch.empty(
             (batch, self.context_width, heads, dim), device=self.device, dtype=torch.bfloat16)
             for _ in range(2)]
-        if not self.use_head_context and not self.hybrid.r32:
+        if not self.use_head_context:
             self.head_k.zero_()
             self.head_v.zero_()
         self.output = torch.empty((batch, self.width, self.hybrid.query_heads, dim), device=self.device, dtype=torch.bfloat16)

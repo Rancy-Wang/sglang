@@ -253,10 +253,13 @@ class RecurrentScheduler:
             token_rows = None
         advanced, used_graph = self.executor.execute_core(batch, state, depths, token_rows=token_rows)
         offset = 0
+        core = getattr(self.runner.model, "model", self.runner.model)
+        capture_taps = getattr(core, "capture_recurrent_taps", False)
         for work in works:
             length = len(work.state.hidden)
-            features = (tuple(x[offset:offset+length].clone() for x in advanced.features)
-                        if advanced.features and work.depth == self.total - 1 else None)
+            keep_taps = capture_taps and work.batch.forward_mode.is_extend()
+            features = (tuple(x[offset:offset+length].clone() if x is not None else None for x in advanced.features)
+                        if advanced.features and (keep_taps or work.depth == self.total - 1) else None)
             capture = getattr(self.policy, "capture_prefill_features", None)
             if capture is not None:
                 features = capture(work.state, advanced.hidden[offset:offset+length], work.depth) or features
