@@ -266,8 +266,7 @@ for d in range(4):
     timeline.ensure(locs, "core", d)
 timeline.ensure(locs, "post", 3)
 
-# Reference: Pure DFLASH forward() path
-model.timeline_runtime = rr.timeline
+# Reference: Pure DFLASH forward() path (uses model.timeline_runtime = TimelineRuntime)
 model.model.capture_recurrent_taps = False
 with torch.no_grad():
     ref_out = model(input_ids, positions, fb)
