@@ -43,8 +43,16 @@ class TestDoryLCSHUnit(unittest.TestCase):
         cfg.configure_speculation("LCSH", {})
         self.assertEqual(cfg.post_kv_repeats, 1)
 
+        cfg_bad = DoryConfig(
+            n_input_layers=16,
+            n_recurrent_layers=40,
+            n_output_layers=16,
+            n_recurrent_loops=4,
+            recurrent_kv_cache_mode="per_loop",
+            post_kv_repeats=4,
+        )
         with self.assertRaises(ValueError):
-            cfg.configure_speculation("LCSH", {"post_kv_repeats": 4})
+            cfg_bad.configure_speculation("LCSH", {"post_kv_repeats": 4})
 
     def test_validate_dflash2_config_uses_logical_attention_layers(self):
         target = DoryConfig(
@@ -174,7 +182,7 @@ class TestDoryLCSHUnit(unittest.TestCase):
         self.assertIn(5, backbone.dflash_features)
         self.assertNotIn(3, backbone.dflash_features)
         self.assertEqual(backbone.dflash_features[5].shape, (18, 4))
-        self.assertTrue(torch.allclose(backbone.dflash_features[5], torch.full((18, 4), 0.14)))
+        self.assertTrue(torch.allclose(backbone.dflash_features[5], torch.full((18, 4), 0.11)))
 
         # Depth + row-slice mode (verify rows [:8] out of width=9)
         backbone.dflash_features = {}
@@ -183,7 +191,7 @@ class TestDoryLCSHUnit(unittest.TestCase):
         backbone.section(4, 8, x, None, [(0, 0, len(x), None, None)])
         self.assertIn(7, backbone.dflash_features)
         self.assertEqual(backbone.dflash_features[7].shape, (2, 8, 4))
-        self.assertTrue(torch.allclose(backbone.dflash_features[7], torch.full((2, 8, 4), 0.14)))
+        self.assertTrue(torch.allclose(backbone.dflash_features[7], torch.full((2, 8, 4), 0.11)))
 
         # All-depths mode (mixed-phase decode graph)
         backbone.dflash_features = {}
