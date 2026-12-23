@@ -35,7 +35,7 @@ GATES = [
     ("lcsh-dflash2", 16, "greedy"),
     ("lcsh-dflash2", 16, "sampling"),
 ]
-REPO = m.HOME / "repo/sglang-dory-dflash2-lcsh-2k-r2"
+REPO = m.HOME / "repo/sglang-dory-dflash2-lcsh-2k-r3"
 PRIMARY = (
     m.HOME
     / "repo/sglang-01a26ffa-max2048"
@@ -205,7 +205,7 @@ def prepare(root):
             "seed": 0,
             "bbh_shards": 16,
             "gates": GATES,
-            "pure_verify": "paired greedy B16 A/B, use M16 only if faster and identical",
+            "pure_verify": "SM80 fixed-QKV equality, ordered HTTP SSE B16x128 parity and dual speedup",
             "stop_token_ids": [2, 11],
             "sampling": {"temperature": 1.0, "top_k": -1, "top_p": 0.7},
             "lock_dir": str(BASE / "locks"),

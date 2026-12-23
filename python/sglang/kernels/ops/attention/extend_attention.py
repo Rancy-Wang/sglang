@@ -914,8 +914,12 @@ def _fwd_kernel(
 
 
 @lru_cache(maxsize=1)
-def _announce_short_verify():
-    print("Dory DFLASH SM80 verify tile=16x64 warps=4", flush=True)
+def _short_verify_layout(layout: str):
+    allowed = {"16x2": (16, 2), "16x4": (16, 4), "32x4": (32, 4),
+               "32x8": (32, 8), "64x4": (64, 4)}
+    rows, warps = allowed[layout]
+    print(f"Dory DFLASH SM80 verify layout={layout}", flush=True)
+    return rows, warps
 
 
 def extend_attention_fwd(
@@ -949,7 +953,7 @@ def extend_attention_fwd(
     aux_tensors=None,
     extend_seq_lens_cpu=None,
     identity_kv_indices: bool = False,
-    short_verify: bool = False,
+    short_verify: Optional[str] = None,
 ):
     """
     q_extend, k_extend, v_extend, o_extend: contiguous tensors
@@ -1029,8 +1033,7 @@ def extend_attention_fwd(
         and Lq == Lv == 256
         and max_len_extend == 8
     ):
-        BLOCK_M, num_warps = 16, 4
-        _announce_short_verify()
+        BLOCK_M, num_warps = _short_verify_layout(short_verify)
 
     USE_CUSTOM_MASK = custom_mask is not None
     # Skip custom mask for prefix part

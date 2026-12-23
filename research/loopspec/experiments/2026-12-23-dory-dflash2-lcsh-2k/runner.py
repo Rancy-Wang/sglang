@@ -6,6 +6,7 @@ import re
 import sys
 import time
 import traceback
+import uuid
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def launch(root, job, method, b, port, longest, *, narrow=None):
         narrow = method == "dflash2" and read(root / "gates/0/pass.json")["narrow"]
     require(not narrow or method == "dflash2", "wrong verify path")
     env = {
-        "SGLANG_DORY_DFLASH_SHORT_VERIFY": str(int(narrow)),
+        "SGLANG_DORY_DFLASH_VERIFY_LAYOUT": narrow or "",
         "SGLANG_LCS_CYCLE_PROFILE": "0",
         "CXX": "/usr/bin/g++-13",
         "HF_HUB_OFFLINE": "1",
@@ -139,19 +140,19 @@ def server(root, path, job, method, b, longest, *, narrow=None):
                         f"LCS captured mixed-depth graph BS={size} " in text,
                         ("LCSH graph", size),
                     )
-        if env["SGLANG_DORY_DFLASH_SHORT_VERIFY"] == "1":
-            require(
-                "Dory DFLASH SM80 verify tile=16x64 warps=4" in text, "tile inactive"
-            )
+        if layout := env["SGLANG_DORY_DFLASH_VERIFY_LAYOUT"]:
+            require(f"Dory DFLASH SM80 verify layout={layout}" in text, "tile inactive")
         print("ready", path, flush=True)
         with log.open(errors="replace") as logs:
             logs.seek(0, os.SEEK_END)
 
-            def run(ids, limit, stops):
+            def run(ids, limit, stops, *, ordered=False):
                 require(
                     len(ids) == b and all(len(x) + limit + 16 <= ctx for x in ids),
                     ("context or batch", ctx, b, limit, list(map(len, ids))),
                 )
+                if ordered:
+                    return ordered_probe(url, ids, limit, guard, logs, method)
                 return old.run_batch(
                     proc,
                     guard,
@@ -273,13 +274,11 @@ def reduce_segment(seg, job, segment, method, src):
         samples=hi - lo,
         requests=len(seen),
         clock="http-stream",
-        pure_verify_rows=(
-            16
-            if read(Path(row["service"]) / "options.json")["env"][
-                "SGLANG_DORY_DFLASH_SHORT_VERIFY"
+        pure_verify_layout=(
+            read(Path(row["service"]) / "options.json")["env"][
+                "SGLANG_DORY_DFLASH_VERIFY_LAYOUT"
             ]
-            == "1"
-            else 64
+            or "64x8"
         )
         if method == "dflash2"
         else None,
@@ -297,6 +296,111 @@ def reduce_segment(seg, job, segment, method, src):
     m.once(folder / "audit.json", {"services": services, "errors": errors})
     m.once(folder / "result.json", result)
     return result
+
+
+def check_tiles(path, job):
+    """Use the same UUID lease, preflight and competition guard as the services."""
+    from tile_probe import winner
+
+    folder = path / "kernel"
+    evidence = folder / "tiles.json"
+    p.owns(job)
+    port = bench.paired_port(job["index"])
+    args = [sys.executable, "-u", str(p.HERE / "tile_probe.py"), str(evidence)]
+    with m.devices.supervised(folder, job["index"], port, args) as (proc, guard, pre):
+        require(
+            pre["uuid"] == job["uuid"] and pre["revision"] == job["runtime_sha"],
+            "wrong probe device or build",
+        )
+        require(proc.wait(timeout=600) == 0, "kernel probe failed")
+        guard.record(evidence)
+        guard.finish()
+    result = read(evidence)
+    cases = result["cases"]
+    require(
+        result["uuid"] == job["uuid"]
+        and len(cases) == 12
+        and {(x["batch"], x["window"], x["prefix"][0]) for x in cases}
+        == {(b, w, n) for b in (1, 16) for w in (-1, 1023) for n in (49, 1020, 2353)}
+        and winner(cases) == result["selected"],
+        "unexpected probe",
+    )
+    print("bitwise tile selection", result["selected"], flush=True)
+    return result["selected"]
+
+
+def ordered_probe(url, ids, limit, guard, logs, method):
+    """One ordered batch for A/B only. Formal runs still use the Track A client.
+
+    The pretokenized batch follows TokenizerManager._send_batch_request.
+    Independent TCP connections can otherwise reorder lanes during prefill.
+    """
+    params = bench.params(False, limit, set())
+    rids = [uuid.uuid4().hex for _ in ids]
+    guard.ready()
+    sent = time.perf_counter()
+    rows = [dict(rid=rid, sent=sent, output_ids=[], events=[]) for rid in rids]
+    with bench.http(
+        url,
+        "/generate",
+        dict(rid=rids, input_ids=ids, stream=True, sampling_params=params),
+    ) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            raw = line[5:].strip()
+            if raw == b"[DONE]":
+                break
+            part = json.loads(raw)
+            if "error" in part:
+                raise RuntimeError(part)
+            lane = part["index"]
+            state = rows[lane]
+            meta = part["meta_info"]
+            n = meta["completion_tokens"]
+            current = part.get("output_ids") or []
+            state["output_ids"] = (
+                current if len(current) == n else state["output_ids"] + current
+            )
+            require(
+                meta["id"] == rids[lane] and len(state["output_ids"]) == n,
+                "ordered stream drift",
+            )
+            if n:
+                state["events"].append((time.perf_counter(), n))
+            state["meta"] = meta
+    guard.ready()
+    require(
+        all(
+            r["meta"]["finish_reason"]["type"] == "length"
+            and r["meta"]["num_retractions"] == 0
+            and len(r["output_ids"]) == limit
+            for r in rows
+        ),
+        "incomplete ordered probe",
+    )
+    logtext = logs.read()
+    for attempt in range(101):
+        try:
+            stats = bench.counts(method, rows, logtext)
+            break
+        except LookupError:
+            if attempt == 100:
+                raise
+            time.sleep(0.02)
+            logtext += logs.read()
+    row = bench.http_metrics(rows, len(ids), method, stats, set())
+    bench.validate(row, ids, set(), limit)
+    row.update(
+        input_ids=ids,
+        sampling_params=params,
+        num_retractions=sum(r["meta"]["num_retractions"] for r in rows),
+        decode_peak_running=max(
+            map(int, re.findall(r"Decode batch[^\n]*?#running-req: (\d+)", logtext)),
+            default=0,
+        ),
+    )
+    return row
 
 
 def prefer_narrow(stock, trial):
@@ -329,7 +433,7 @@ def gate(root, card, number):
             guard,
         ):
             m.save(folder / "warm.json", run(ids, 32, set()))
-            probe = run(ids, n, set())
+            probe = run(ids, n, set(), ordered=n == 128)
             m.save(folder / "probe.json", probe)
             guard.record(folder / "probe.json")
             guard.finish()
@@ -350,6 +454,7 @@ def gate(root, card, number):
 
     narrow = False
     row = None
+    selected = check_tiles(path, job) if number == 0 else None
     if mode == "greedy":
         ref, _ = measure("reference", "ar", False, 128)
         stock, _ = measure("baseline", method, False, 128)
@@ -364,13 +469,14 @@ def gate(root, card, number):
                 audit.append(dict(lane=i, first=first, ar=x[first], observed=y[first]))
         m.save(path / "first-diffs.json", audit)
         require(all(a["first"] > 0 for a in audit), ("first token mismatch", audit))
-        if method == "dflash2":
-            trial, row = measure("narrow", method, True, 128, check_trial=True)
-            narrow = row is not None
+        if method == "dflash2" and selected:
+            trial, row = measure("narrow", method, selected, 128, check_trial=True)
+            narrow = selected if row is not None else False
             m.save(
                 path / "decision.json",
                 dict(
                     narrow=narrow,
+                    candidate=selected,
                     identical=trial["output_ids"] == stock["output_ids"],
                     rates=[
                         (r["whole_decode_tok_s"], r["live_B_tok_s"])
@@ -561,6 +667,8 @@ def run(root, card):
     with p.device(root, card):
         for number in range(len(p.GATES)):
             dest = root / "gates" / str(number) / "pass.json"
+            if (root / "pause").exists():
+                return
             if dest.exists() or (
                 number == 1 and not (root / "gates/0/pass.json").exists()
             ):

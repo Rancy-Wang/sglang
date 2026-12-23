@@ -1,5 +1,7 @@
 """Offline checks for the Dory Stage 2 paired queue."""
 
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +13,47 @@ import runner
 
 
 class QueueTest(unittest.TestCase):
+    def test_exact_kernel_selection(self):
+        from tile_probe import LAYOUTS, winner
+
+        rows = [
+            dict(batch=b, layouts={k: dict(ms=1.0, identical=True) for k in LAYOUTS})
+            for b in (1, 16)
+        ]
+        self.assertIsNone(winner(rows))
+        rows[1]["layouts"]["16x4"]["ms"] = 0.3
+        self.assertEqual(winner(rows), "16x4")
+        rows[0]["layouts"]["16x4"]["identical"] = False
+        self.assertIsNone(winner(rows))
+        rows[1]["layouts"]["32x4"]["ms"] = 0.5
+        self.assertEqual(winner(rows), "32x4")
+
+    def test_ordered_probe(self):
+        def http(url, route, data):
+            self.assertEqual(route, "/generate")
+            events = []
+            for n in (1, 2):
+                for i in (1, 0):
+                    meta = dict(
+                        id=data["rid"][i],
+                        completion_tokens=n,
+                        prompt_tokens=1,
+                        num_retractions=0,
+                        finish_reason={"type": "length"} if n == 2 else None,
+                    )
+                    part = dict(index=i, meta_info=meta, output_ids=[i])
+                    events.append("data: " + json.dumps(part))
+            return io.BytesIO(("\n".join(events) + "\ndata: [DONE]\n").encode())
+
+        with patch.object(runner.bench, "http", http):
+            from unittest.mock import Mock
+
+            probe = runner.ordered_probe(
+                "unused", [[1], [2]], 2, Mock(), io.StringIO(), "ar"
+            )
+        self.assertEqual(probe["output_ids"], [[0, 0], [1, 1]])
+        self.assertEqual(probe["num_retractions"], 0)
+
     def test_scope_and_totals(self):
         self.assertEqual(
             {h: list(c) for h, c in p.CARDS.items()},

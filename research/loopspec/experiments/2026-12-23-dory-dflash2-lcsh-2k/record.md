@@ -7,7 +7,7 @@
 - 代码基线 SHA：`97d8b5daa8043218b29951de23b255d33997280a`
 - 参考 LoopSpec SHA：`41aa710ed7c9ce908cffa03597be5d1df19d7b56`
 - 分支：`loopspec-test`
-- 已用轮次：1/10
+- 已用轮次：3/10（沿用交接预算）
 - 用户新增预算或正式分支批准：无（严禁触碰正式分支 `loopspec`）
 
 ## 修改前计划
@@ -87,3 +87,37 @@
 4. 成功标准为 60 单元、30 组、38 分段、114 逻辑方法段、204 分片方法点。B16 满载、正确性与零回退不放宽，收益需实测，未证明更快不启用优化。验证同卡 AR，无跨版本拼接。
 5. 风险包括 NFS 争锁、重启后在途子进程不在 heartbeat、跨批 BF16 首差、调用路径未命中和空卡被他人使用。遇竞争只退出私有服务，保留证据。
 6. 本机 compileall、ruff、单测、git diff --check。新干净检出复核 SHA、包路径、manifest、权重和输入。A12/A13 按共享锁拿卡，先同卡验证小样本、实际图回放、两种方法双模式饱和与 Pure A/B，再自动进入正式 SSE 同卡配对。
+
+### 双机接管与同卡诊断
+
+- 两机经 X5 连接，使用原有隔离环境 `/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python`。旧轨 `d10137c0ea` 控制器 A12 2741603、A13 211549。UTC 04:02，A12:1 原任务 ouro14-sampling-GSM8K-b1 结算，Track A 累计 128/300、632/722 逻辑方法段。已结单元中有 4 个 capacity、8 个 blocked_ar 物理点，不能把 settled 当作方法全部实测。A12:2 的临时验证曾在换服务时被旧调度器预绑定 3 个单元，均因共享锁退让，04:03:41 复核三者正式 raw 都为零。未删除任何归档或改写原绑定。
+- 按用户要求核对 `362c68c49e`。该提交为 Dory 验证报告。Ouro 的 `pure_cli/ouro_pure_alias.py` 将 DFLASH2 转至 DFLASH 并仅允许 Ouro 权重。Dory 使用同一 DFLASH 原生 worker 与 8 槽草稿，Dory 专用的四圈配置与原 Track A 相同。使用 Triton、8 splits、BF16、PyTorch sampling、page 1、禁用 radix / overlap，静态显存比例 0.85，context 8192，max_total_tokens 65536，B16 时 max_running_requests 17。Ouro 专属 LM head、sandwich 与 rounding 配置不适用于 Dory。A12:2 的 Pure Greedy 日志中 507 张量、target 与 draft 均捕获 1/2/4/8/16，selector 已折叠，40 条 Decode batch 均命中图，21 条图外记录是 Prefill。B16 饱和 Greedy 135.60、Sampling 119.18 tok/s，峰值 16，无请求回退。
+- 重用 `c2b57719d6` 的 verify_dory_lcsh.launch_server、共享 UUID 锁与 sampling_guard，A12:1 对 LCS 和 LCSH 同开 SGLANG_LCS_CYCLE_PROFILE=1。日志和逐请求证据在 `/homes/ruoxi07/experiments/loopspec/2026-12-23-dory-dflash2-lcsh-2k/round1-a12/r1-ab-1/`，见 [同卡阶段统计](round1-profile.csv)。MATH-500 前 B 条、Greedy、32 token 预热、上限 512，以下为诊断值，不计入正式 2048 汇总。
+
+| B | 方法 | 整批 tok/s | 活跃 tok/s | 接受长度 | 四阶段 replay 合计 ms | 尾图 ms | 全员活跃结束至最后完成 s |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 8 | LCS | 457.99 | 511.57 | 3.476 | 53.29 | — | 1.330 |
+| 8 | LCSH | 503.25 | 566.56 | 4.656 | 62.23 | 1.665 | 1.675 |
+| 16 | LCS | 799.02 | 858.89 | 3.482 | 62.92 | — | 1.501 |
+| 16 | LCSH | 787.66 | 875.77 | 4.532 | 79.59 | 2.025 | 2.040 |
+
+仅取该 B 全行活跃的 GPU Events。四阶段 replay 为各自中位数之和，model / post / lm_head 为嵌套计时，不能叠加。B16 接受长度约 +30.2%，每轮回放约 +29.7%，额外 18.69 ms 里约 16.67 ms 来自较宽的四阶段主图。尾图内 selector 仅约 0.675 ms。所有行均达到 512，LCSH 最后部分多耗 0.539 s，抵消全员活跃部分少用的 0.392 s。暂不改动选择器和验证算法。
+
+### 2/10 实施与部署
+
+- `189c26a40392af4f2b50c8a8f82c59862b03e6a4`，仅向 origin/loopspec-test 推送。除任务脚本、单测与记录，改动为 Dory 的 DFLASH TARGET_VERIFY 可选 SM80 16×64 / 4 warps 分块、保留原 Ouro 消融零特征缓冲区和原有非 DFlash2 pivot。默认通用参数不变，Dory 单独 A/B 决策。同卡 16×128 要求输出 token、停止原因均一致，整批与活跃吞吐均更快才选小块。正式测量关闭周期 profile。修正 gate1 辅助参数和 34→38 逻辑段分母。OOM 或容量不足只留失败证据，不结算，不换 B。
+- 本地 python3 -m compileall -q、git diff --cached --check、ruff check --isolated --select F,E9 --ignore F841、python3 test_increment.py 均退出 0，4/4。初检 F 报告旧内核未使用局部变量 offs_n 和 4 个无用导入，已清理导入，未改无关旧内核。新检出 `/homes/ruoxi07/repo/sglang-dory-dflash2-lcsh-2k-r2` 通过 git pull --ff-only 指定 SHA，工作树干净。A12 同脚本 4/4，A13 CUDA_VISIBLE_DEVICES 为空执行 pytest -p no:cacheprovider -q --disable-warnings test_dory_lcsh_unit.py test_hybrid.py，9 passed，22 warnings，退出 0。torch 2.14.1+cu130、triton 3.8.0、transformers 5.19.0、sglang 0.5.22。
+- controller.py prepare 退出 0。新归档 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-189c26a40392af4f2b50c8a8f82c59862b03e6a4/`。manifest SHA256 `58a8b8cf17e8f2a0079bdef79c1f13c9851ffa9d7fbefdf64770a9593d6e0cac`，权重 SHA256 `6f2e9b8cdce5349bfa0a721174798ab6b229770f95f6c03968b05a1ef170a754`。原有 7 集文件与模板独立复制并核验哈希。主表所有分片锁定 host/index/UUID、提交、manifest 与每批输入，AR 输出固定 MT-Bench 的第二轮历史。16 个 BBH 子片合并前按键逐一核验同卡 AR，按 token 与秒数分别求和。全表 60 单元，204 物理方法段，114 逻辑方法段。
+- UTC 04:06 两机独立 setsid 控制器 A12 2833130、A13 2683085。每轮检查后休眠 1 秒，另查原主控重启前的独立 worker，准入后通过 BASE/locks/GPU-… 独占并复查，m.devices.supervised 每服务保护。同一块卡必须无进程、pmon 明确空、util=0、A12 ≤4 MiB 或 A13 ≤32 MiB，A13:0 永久排除。A13:2 虽显示 0% 但显存 54 MiB 且 pmon 有 4 个图形进程，排除。A12:1 在剖析结束后由新控制器自动进入门禁 0，正式执行仍以四项 pass.json 为准。
+
+- 补充 CPU 核验退出 0，A13 的 test_hybrid.py（head、条件 q、Greedy、前缀、残差和拒绝后缀）、test_2k.py 7/7、test_increment.py 4/4。第 1 轮 A12:2 同卡套件已结束，独占锁按 pidfd 正常释放，2 号卡接续 Gate 2。逐服务核查 preflight 见 [round1-gates.csv](round1-gates.csv)，47408a2730、7ddbc70ce1、1976e6ff9c 到 c2b57719d6 仅改验证辅助脚本，运行时代码相同。A12:5 附加 LCSH 启动中曾受让卡保护中断，不纳入通过证据。
+- A12:1 第 2 轮 Gate 0（1797998839488512918）同卡 16×128，按 MATH-500 输入长度降序，默认 64×64/8 与候选 16×64/4 的整批吞吐分别为 214.07 和 774.85，活跃吞吐 257.60 和 1081.52，0 回退。首个输出均与 AR 相符，但两种 Pure 输出之间有 9/16 条出现后续差异。门禁拒绝采用该候选。与 AR 相比默认 10/16，候选 8/16，不能据此证明差异全是 BF16。保留本轮门禁证据，不启动本轮正式服务。
+
+## 3/10 修改前六项计划
+
+1. 目标是找到不改变目标验证结果的较快实例，区分 Triton 归约顺序与服务调度差异。
+2. 固定 Q、K、V、索引、位置、窗口，实测同一 extend 内核的多个 SM80 配置。候选先验证输出逐元素相同，再做同卡端到端对比。
+3. 范围为上轮两个 attention 文件的分块参数、任务目录内的 CPU 测试、GPU 诊断和准入编排。沿用原算法和主表协议。
+4. 成功标准为滑窗与全注意力逐元素一致、同卡 16×128 的完整输出和停止原因相同、整批与全员活跃同时提速，四项 16×2048 继续强制 32768 输出、峰值 16、无回退。
+5. 防止共享锁跨轨竞争、异步请求带来的批形变化、未获验收的配置混入正式数据。上轮仅结束本轨放行，保留所有旧数据。不得占用被排除的卡。
+6. compileall、ruff、test_increment、CPU 非回归、全新独立检出和 manifest。通过原有准入和让卡保护执行 CUDA Graph 微测与 HTTP SSE 复验，保留原始证据，按新提交单独归档。

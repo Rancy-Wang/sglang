@@ -258,8 +258,9 @@ class TritonAttnBackend(AttentionBackend):
         self.kv_index_translator = model_runner.kv_index_translator
         self.num_draft_tokens = get_spec().speculative_num_draft_tokens
         self._short_dory_verify = (
-            os.environ.get("SGLANG_DORY_DFLASH_SHORT_VERIFY") == "1"
-            and model_runner.spec_algorithm.is_dflash()
+            os.environ.get("SGLANG_DORY_DFLASH_VERIFY_LAYOUT")
+            if model_runner.spec_algorithm is not None and model_runner.spec_algorithm.is_dflash()
+            else None
         )
         self.dllm_block_size = (
             model_runner.decode_num_tokens_per_req()
@@ -1903,7 +1904,7 @@ class TritonAttnBackend(AttentionBackend):
             score_mod=score_mod,
             aux_tensors=aux_tensors,
             extend_seq_lens_cpu=forward_batch.extend_seq_lens_cpu,
-            **({"short_verify": True} if short_verify else {}),
+            **({"short_verify": self._short_dory_verify} if short_verify else {}),
         )
         return o
 
