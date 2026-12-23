@@ -425,7 +425,8 @@ def run_one_batch_audit(input_path, output_path):
     import torch
     from sglang.benchmark import one_batch as b
     from sglang.srt.managers.schedule_batch import Req
-    from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode
+    from types import SimpleNamespace
+    from sglang.srt.speculative.dflash_info import DFlashVerifyInput
     from sglang.srt.sampling.sampling_params import SamplingParams
     from sglang.srt.server_args import prepare_server_args
     from common import read, save
@@ -593,24 +594,17 @@ def run_one_batch_audit(input_path, output_path):
                 )
                 pos_t = torch.arange(cur_len, cur_len + 8, dtype=torch.int64, device=runner.device)
                 inp_t = torch.tensor(block_tokens, dtype=torch.int64, device=runner.device)
-                seq_lens_t = torch.tensor([cur_len + 8], dtype=torch.int64, device=runner.device)
-                fb = ForwardBatch(
-                    forward_mode=ForwardMode.TARGET_VERIFY,
-                    batch_size=1,
-                    input_ids=inp_t,
-                    req_pool_indices=req_pool_idx,
-                    seq_lens=seq_lens_t,
-                    out_cache_loc=out_loc,
-                    seq_lens_sum=cur_len + 8,
-                    positions=pos_t,
-                    extend_seq_lens=torch.tensor([8], dtype=torch.int64, device=runner.device),
-                    extend_prefix_lens=torch.tensor([cur_len], dtype=torch.int64, device=runner.device),
-                    extend_seq_lens_cpu=[8],
-                    extend_prefix_lens_cpu=[cur_len],
-                    extend_num_tokens=8,
-                    seq_lens_cpu=torch.tensor([cur_len + 8], dtype=torch.int64, device=runner.device),
+                # Match DFlashWorkerV2: GPU lengths exclude the new block,
+                # host lengths bound the full KV span. Use native metadata.
+                assert batch_c.seq_lens.tolist() == [cur_len]
+                batch_c.seq_lens_cpu = batch_c.seq_lens_cpu + 8
+                batch_c.seq_lens_sum = cur_len + 8
+                batch_c.out_cache_loc = out_loc
+                verify = DFlashVerifyInput(inp_t, pos_t, 8)
+                fb, graph = verify.prepare_for_verify(
+                    batch_c, SimpleNamespace(model_runner=runner)
                 )
-                runner.attn_backend.init_forward_metadata(fb)
+                assert not graph and fb.positions.tolist() == pos_t.tolist()
                 cap_c, out_c = capture_hooks(lambda: runner.forward(fb).logits_output.next_token_logits)
                 sec_c = slice_sections(cap_c, target_slot)
                 log_c = out_c[target_slot].detach().clone()
@@ -654,6 +648,8 @@ def run_one_batch_audit(input_path, output_path):
         ),
     }
     save(output_path, res)
+    for case in res.values():
+        assert case["verify_q8"]["ok"], case["verify_q8"]
     print("[one-batch-audit] OK", json.dumps(res, indent=2)[:4000], flush=True)
 
 

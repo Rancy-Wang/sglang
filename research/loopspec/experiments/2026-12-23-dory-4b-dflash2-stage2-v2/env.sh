@@ -2,7 +2,8 @@
 # Source this file from the isolated SGLang checkout for Dory Stage 2 v2 (2026-12-23).
 export D2_ROOT="$HOME/experiments/loopspec/2026-12-23-dory-4b-dflash2-stage2-v2"
 export D2_PREV_ROOT="$HOME/experiments/loopspec/2026-12-19-dory-4b-dflash2"
-export D2_REPO="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+export D2_DRIVER="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+export D2_REPO="$HOME/repo/sglang-20261223-dory-s2v2"
 export D2_SPEC=/homes/ruoxi07/repo/SpecForge-dory-test
 export D2_VENV=/homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv
 export D2_PYTHON="$D2_VENV/bin/python"
@@ -24,9 +25,9 @@ export PYTHONDONTWRITEBYTECODE=1
 export TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
 export CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13
 export LD_LIBRARY_PATH=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/compat:$CUDA_HOME/lib:${LD_LIBRARY_PATH:-}
-export D2_TASK="$D2_REPO/research/loopspec/experiments/2026-12-23-dory-4b-dflash2-stage2-v2"
+export D2_TASK="$D2_DRIVER/research/loopspec/experiments/2026-12-23-dory-4b-dflash2-stage2-v2"
 export D2_PREV_TASK="$D2_REPO/research/loopspec/experiments/2026-12-19-dory-4b-dflash2"
-export PYTHONPATH="$D2_SPEC:$D2_REPO/python:$D2_PREV_TASK:$D2_REPO/research/loopspec/experiments/2026-12-19-dory-loop4"
+export PYTHONPATH="$D2_SPEC:$D2_REPO/python:$D2_TASK:$D2_PREV_TASK:$D2_REPO/research/loopspec/experiments/2026-12-19-dory-loop4"
 export NCCL_DEBUG=WARN
 export NCCL_DEBUG_FILE="$D2_ROOT/logs/nccl-%h-%p.log"
 unset PYTORCH_NO_CUDA_MEMORY_CACHING
