@@ -222,7 +222,7 @@ ob.publish(
 )
 ob._init_process_global_configs()
 ob.configure_logger(args, prefix=" DoryParity")
-loaded = ob.load_model(args, ports, 0, 0)
+loaded, _ = ob.load_model(args, ports, 0, 0)
 mr = loaded.torch_runner
 model = mr.model
 model.set_dflash_layers_to_capture(taps)
