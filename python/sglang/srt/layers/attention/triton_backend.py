@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, List, Optional
 
@@ -256,6 +257,10 @@ class TritonAttnBackend(AttentionBackend):
         self.page_size = getattr(model_runner, "page_size", 1) or 1
         self.kv_index_translator = model_runner.kv_index_translator
         self.num_draft_tokens = get_spec().speculative_num_draft_tokens
+        self._short_dory_verify = (
+            os.environ.get("SGLANG_DORY_DFLASH_SHORT_VERIFY") == "1"
+            and model_runner.spec_algorithm.is_dflash()
+        )
         self.dllm_block_size = (
             model_runner.decode_num_tokens_per_req()
             if get_exec().dllm.dllm_algorithm is not None
@@ -1865,6 +1870,12 @@ class TritonAttnBackend(AttentionBackend):
         ):
             return o
 
+        short_verify = (
+            self._short_dory_verify
+            and hasattr(layer, "dory_window")
+            and forward_batch.forward_mode.is_target_verify()
+            and self.dllm_attention is None
+        )
         self._forward_extend_kernel(
             layer,
             q.view(-1, layer.tp_q_head_num, layer.qk_head_dim),
@@ -1892,6 +1903,7 @@ class TritonAttnBackend(AttentionBackend):
             score_mod=score_mod,
             aux_tensors=aux_tensors,
             extend_seq_lens_cpu=forward_batch.extend_seq_lens_cpu,
+            **({"short_verify": True} if short_verify else {}),
         )
         return o
 

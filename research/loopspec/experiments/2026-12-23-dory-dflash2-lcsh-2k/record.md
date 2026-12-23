@@ -70,3 +70,20 @@
 ## 最终汇报
 
 - 待完成。
+
+## 2026-12-23 交接与 1/10 复核
+
+本次以用户交接明确指定的 1/10 为起点，保留 49f758fb1e 至 c2b57719d658ebfd7bf62cae1ba2a48cfd146552 的所有历史提交与早期失败。原计划中多机范围及旧的下一步已被用户最新要求替代。当前仅 A12 0–7 与 A13 1–7，禁止 A13:0，排除 A10/A11。原 Track A 和 LoopCache 各自计数不变。
+
+- UTC 03:53:56，经同一 X5 保活跳板，核实 UID、cwd、argv、heartbeat、stdout、进程会话、旧仓库 d10137c0ea 与 6 项归档后，仅向 A12 3815339 pidfd 发送 SIGTERM，原环境原命令续启 campaign2k.py control 为 2741603，退出检查 0。四个独立 worker 2106276、2610002、3784379、3817360 均保留。A12:3 领取 ouro14-greedy-HumanEval-b2，A12:5 领取 ouro14-sampling-MATH-500-b1。A13 211549 存活。未改旧检出。
+- 已核对 7 份运行时差分。Dory 仅启用四圈 per_loop，经原生捕获接口传 pre/core/post，沿用验证、残差、KV、selector 和 CUDA Graph。gate1e/parity.json 的 64 token 五路特征及 logits 最大绝对差均为 0。原 helper 无 token_rows，gate1 至 gate1d 留存。gate3.log 中 Ouro 两模式 216.29/185.64 tok/s，接受长度 5.3125/4.7222。原 6/6 为交接证据。独立 sha256sum 权重与配置均符合 protocol.py 固定值。
+- A12:0 的 lcsh_sat 与 A12:5 的 fast 均已完成双模式 16×2048、32768 输出、峰值 16、零回退。A12:2 的 gate2_paired 仍跑，已在核实其私有锁、GPU 客户端与父进程后为 2644799 按 pidfd 生命周期使用原 devices.lease 增补共享锁，避免换挡重入。不同物理卡的数值不用于倍率。512 token 长 Greedy 的原脚本只统计整句不同数，尚不足以判别首差来源，不作严格一致结论。
+
+## 2/10 修改前六项计划
+
+1. 目标是确保同卡调度与容量统计正确，检验 Dory Pure 的验证分块开销，消除 Ouro 可选关闭浅层特征时空掩码回归。
+2. 仅为 Dory DFLASH 八槽目标验证在 SM80 提供更窄的现有 Triton tile，用同卡同输入对照选档，保留掩码和 KV 语义。修正 gate1 token_rows。用现有独占锁、放行证据、轮询与子任务身份保护 Track A 在途单元。
+3. 范围限 srt/layers/attention/triton_backend.py、kernels/ops/attention/extend_attention.py、srt/speculative/lcs_info.py 和 lcs_utils.py 的接口分支、本目录编排、单测与记录。无算法重写，不改原主表工作树。
+4. 成功标准为 60 单元、30 组、38 分段、114 逻辑方法段、204 分片方法点。B16 满载、正确性与零回退不放宽，收益需实测，未证明更快不启用优化。验证同卡 AR，无跨版本拼接。
+5. 风险包括 NFS 争锁、重启后在途子进程不在 heartbeat、跨批 BF16 首差、调用路径未命中和空卡被他人使用。遇竞争只退出私有服务，保留证据。
+6. 本机 compileall、ruff、单测、git diff --check。新干净检出复核 SHA、包路径、manifest、权重和输入。A12/A13 按共享锁拿卡，先同卡验证小样本、实际图回放、两种方法双模式饱和与 Pure A/B，再自动进入正式 SSE 同卡配对。

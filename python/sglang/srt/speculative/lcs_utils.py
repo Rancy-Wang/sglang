@@ -423,8 +423,10 @@ def strict_hybrid_head(count, correction, columns, branches, inject_context):
     """
     width = torch.ones_like(count)
     tokens = torch.zeros_like(branches[-1][2])
-    context = torch.zeros_like(branches[-1][3]) if inject_context else None
-    valid = torch.zeros_like(branches[-1][4]) if inject_context else None
+    # An ablated Ouro head still owns feature buffers. Dory has no such buffers.
+    features, mask = branches[-1][3:]
+    context = torch.zeros_like(features) if features is not None else None
+    valid = torch.zeros_like(mask) if mask is not None else None
     for base, length, source, features, feature_valid in branches:
         match = (length > 0) & (base == count) & (source[:, 0] == correction)
         width = torch.where(match, length, width)

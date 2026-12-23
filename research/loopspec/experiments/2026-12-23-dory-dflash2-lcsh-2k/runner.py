@@ -6,7 +6,6 @@ import re
 import sys
 import time
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
@@ -18,12 +17,17 @@ serve = old.serve
 ALGO = {"ar": None, "dflash2": "DFLASH", "lcsh-dflash2": "LCSH"}
 
 
-def launch(root, job, method, b, port, longest):
+def launch(root, job, method, b, port, longest, *, narrow=None):
     require(method in p.METHODS and b in serve.SIZES, "unknown method or batch")
     ctx = m.context(m.DORY_NAME, job["dataset"], longest)
-    capacity = max(65536, (longest + m.LIMIT + 256) * b)
+    capacity = max(65536, (longest + m.LIMIT + 128) * b)
     args = serve.cli("ar", port, b, ctx, capacity)
+    if narrow is None:
+        narrow = method == "dflash2" and read(root / "gates/0/pass.json")["narrow"]
+    require(not narrow or method == "dflash2", "wrong verify path")
     env = {
+        "SGLANG_DORY_DFLASH_SHORT_VERIFY": str(int(narrow)),
+        "SGLANG_LCS_CYCLE_PROFILE": "0",
         "CXX": "/usr/bin/g++-13",
         "HF_HUB_OFFLINE": "1",
         "TRANSFORMERS_OFFLINE": "1",
@@ -39,7 +43,9 @@ def launch(root, job, method, b, port, longest):
     draft_sha = None
     if method in p.DRAFT_METHODS:
         meta = p.verify_draft()
-        require(meta == p.manifest(root)["models"][m.DORY_NAME]["draft"], "changed draft")
+        require(
+            meta == p.manifest(root)["models"][m.DORY_NAME]["draft"], "changed draft"
+        )
         draft_sha = meta["sha256"]
         if method == "dflash2":
             args += [
@@ -74,10 +80,10 @@ def launch(root, job, method, b, port, longest):
 
 
 @contextmanager
-def server(root, path, job, method, b, longest):
+def server(root, path, job, method, b, longest, *, narrow=None):
     p.owns(job)
     port = bench.paired_port(job["index"])
-    args, env, ctx, weight = launch(root, job, method, b, port, longest)
+    args, env, ctx, weight = launch(root, job, method, b, port, longest, narrow=narrow)
     url = f"http://127.0.0.1:{port}"
     with m.devices.supervised(path, job["index"], port, args, extra_env=env) as (
         proc,
@@ -133,6 +139,10 @@ def server(root, path, job, method, b, longest):
                         f"LCS captured mixed-depth graph BS={size} " in text,
                         ("LCSH graph", size),
                     )
+        if env["SGLANG_DORY_DFLASH_SHORT_VERIFY"] == "1":
+            require(
+                "Dory DFLASH SM80 verify tile=16x64 warps=4" in text, "tile inactive"
+            )
         print("ready", path, flush=True)
         with log.open(errors="replace") as logs:
             logs.seek(0, os.SEEK_END)
@@ -224,7 +234,8 @@ def reduce_segment(seg, job, segment, method, src):
             require(
                 all(pre[k] == job[k] for k in ("host", "uuid", "index"))
                 and pre["revision"] == job["runtime_sha"]
-                and read(run_dir / "options.json")["draft_sha256"] == row["draft_sha256"],
+                and read(run_dir / "options.json")["draft_sha256"]
+                == row["draft_sha256"],
                 "preflight drift",
             )
             services[str(run_dir)] = m.sha(run_dir / "command.json")
@@ -262,6 +273,16 @@ def reduce_segment(seg, job, segment, method, src):
         samples=hi - lo,
         requests=len(seen),
         clock="http-stream",
+        pure_verify_rows=(
+            16
+            if read(Path(row["service"]) / "options.json")["env"][
+                "SGLANG_DORY_DFLASH_SHORT_VERIFY"
+            ]
+            == "1"
+            else 64
+        )
+        if method == "dflash2"
+        else None,
         max_new_tokens=m.LIMIT,
         draft_sha256=row["draft_sha256"],
         num_retractions=0,
@@ -278,6 +299,20 @@ def reduce_segment(seg, job, segment, method, src):
     return result
 
 
+def prefer_narrow(stock, trial):
+    require(
+        stock["input_ids"] == trial["input_ids"]
+        and stock["sampling_params"] == trial["sampling_params"],
+        "unpaired A/B",
+    )
+    return (
+        trial["output_ids"] == stock["output_ids"]
+        and trial["stop_reasons"] == stock["stop_reasons"]
+        and trial["whole_decode_tok_s"] > stock["whole_decode_tok_s"]
+        and trial["live_B_tok_s"] > stock["live_B_tok_s"]
+    )
+
+
 def gate(root, card, number):
     method, b, mode = p.GATES[number]
     key = f"{m.SHORT[m.DORY_NAME]}-{mode}-MATH-500-b{b}"
@@ -286,27 +321,80 @@ def gate(root, card, number):
     ids = [x["input_ids"] for x in sorted(src, key=lambda x: -len(x["input_ids"]))[:b]]
     base = root / "gates" / str(number)
     path = base / str(time.time_ns())
-    stress = b == 16
-    with server(root, path, job, method, b, len(ids[0])) as (run, guard):
-        warm = run(ids, 32, set())
-        m.save(path / "warm.json", warm)
-        row = run(ids, 2048 if stress else 48, set() if stress else set(m.STOPS[m.DORY_NAME]))
-        m.save(path / "probe.json", row)
-        guard.record(path / "probe.json")
-        guard.finish()
-        if stress:
+
+    def measure(label, algo, narrow, n, *, check_trial=False):
+        folder = path / label
+        with server(root, folder, job, algo, b, len(ids[0]), narrow=narrow) as (
+            run,
+            guard,
+        ):
+            m.save(folder / "warm.json", run(ids, 32, set()))
+            probe = run(ids, n, set())
+            m.save(folder / "probe.json", probe)
+            guard.record(folder / "probe.json")
+            guard.finish()
             require(
-                row["output_tokens"] == 32768
-                and row["live_B_seconds"] > 0
-                and row["decode_peak_running"] == 16
-                and row["num_retractions"] == 0,
-                "B16 capacity gate",
+                probe["output_tokens"] == n * b
+                and probe["live_B_seconds"] > 0
+                and probe["num_retractions"] == 0,
+                "bad gate probe",
             )
+            print(label, algo, n, probe["whole_decode_tok_s"], flush=True)
+            if check_trial and prefer_narrow(stock, probe):
+                full = run(ids, 2048, set())
+                m.save(folder / "full.json", full)
+                guard.record(folder / "full.json")
+                guard.finish()
+                return probe, full
+        return probe, None
+
+    narrow = False
+    row = None
+    if mode == "greedy":
+        ref, _ = measure("reference", "ar", False, 128)
+        stock, _ = measure("baseline", method, False, 128)
+        audit = []
+        for i, (x, y) in enumerate(
+            zip(ref["output_ids"], stock["output_ids"], strict=True)
+        ):
+            first = next(
+                (j for j, (a, c) in enumerate(zip(x, y, strict=True)) if a != c), None
+            )
+            if first is not None:
+                audit.append(dict(lane=i, first=first, ar=x[first], observed=y[first]))
+        m.save(path / "first-diffs.json", audit)
+        require(all(a["first"] > 0 for a in audit), ("first token mismatch", audit))
+        if method == "dflash2":
+            trial, row = measure("narrow", method, True, 128, check_trial=True)
+            narrow = row is not None
+            m.save(
+                path / "decision.json",
+                dict(
+                    narrow=narrow,
+                    identical=trial["output_ids"] == stock["output_ids"],
+                    rates=[
+                        (r["whole_decode_tok_s"], r["live_B_tok_s"])
+                        for r in (stock, trial)
+                    ],
+                    binding=job,
+                ),
+            )
+    elif method == "dflash2":
+        narrow = read(root / "gates/0/pass.json")["narrow"]
+    if row is None:
+        row, _ = measure("saturation", method, narrow, 2048)
+    require(
+        row["output_tokens"] == 32768
+        and row["decode_peak_running"] == 16
+        and row["num_retractions"] == 0,
+        "B16 capacity gate",
+    )
     result = dict(
         binding=job,
         method=method,
-        service=str(path),
-        draft_sha256=p.DRAFT_SHA if method in p.DRAFT_METHODS else None,
+        service=str(path / ("narrow" if number == 0 and narrow else "saturation")),
+        narrow=narrow,
+        draft_sha256=p.DRAFT_SHA,
         **{
             k: row[k]
             for k in (
@@ -338,6 +426,11 @@ def gated(root):
             and res["num_retractions"] == 0
             and res["draft_sha256"] == p.DRAFT_SHA,
             "gate mismatch",
+        )
+        require(
+            res["narrow"]
+            == (method == "dflash2" and read(root / "gates/0/pass.json")["narrow"]),
+            "verify configuration changed",
         )
         if b == 16:
             require(
@@ -442,7 +535,9 @@ def choose(jobs, bindings, settled, card, skip):
         if key in settled or key in skip:
             continue
         bound = bindings.get(key)
-        if bound is not None and all(bound[k] == card[k] for k in ("host", "index", "uuid")):
+        if bound is not None and all(
+            bound[k] == card[k] for k in ("host", "index", "uuid")
+        ):
             return key
         if bound is not None:
             continue
@@ -466,7 +561,9 @@ def run(root, card):
     with p.device(root, card):
         for number in range(len(p.GATES)):
             dest = root / "gates" / str(number) / "pass.json"
-            if dest.exists():
+            if dest.exists() or (
+                number == 1 and not (root / "gates/0/pass.json").exists()
+            ):
                 continue
             with candidate(dest) as acquired:
                 if not acquired or dest.exists():
@@ -489,6 +586,9 @@ def run(root, card):
                 bindings[key] = read(path)
                 continue
             job = read(path)
+            if (root / "settled" / (key + ".json")).exists():
+                settled.add(key)
+                continue
             require(job == expected, "changed assignment")
             print("paired", key, card["uuid"], flush=True)
             src = p.inputs(root, job)
@@ -523,8 +623,16 @@ def run(root, card):
                             reason=msg[:1000],
                             time=time.time(),
                         )
-                        m.once(root / "jobs" / key / segment / method / "failure.json", failure)
-                        m.once(stamp, failure)
+                        m.save(
+                            root
+                            / "failures"
+                            / key
+                            / segment
+                            / method
+                            / f"{time.time_ns()}.json",
+                            failure,
+                        )
+                        raise
             m.once(root / "settled" / (key + ".json"), job)
             return
 

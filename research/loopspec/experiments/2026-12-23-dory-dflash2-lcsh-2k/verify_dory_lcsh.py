@@ -275,11 +275,12 @@ with torch.no_grad():
 # Candidate: RecurrentRunner prefill tap capture (LCSH path)
 model.model.capture_recurrent_taps = True
 with torch.no_grad():
-    state = rr._prepare(fb)
+    token_rows = torch.zeros(L, device=device, dtype=torch.int64)
+    state = rr._prepare(fb, token_rows=token_rows)
     for d in range(4):
         depths = torch.tensor([d], device=device, dtype=torch.int64)
-        state = rr.advance(fb, state, depths)
-    cand_out = rr._finish(fb, state, torch.tensor([3], device=device, dtype=torch.int64))
+        state = rr.advance(fb, state, depths, token_rows=token_rows)
+    cand_out = rr._finish(fb, state, depths, token_rows=token_rows)
     cand_taps = list(state.features)
 
 diffs = {}

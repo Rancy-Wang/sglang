@@ -1,6 +1,7 @@
 """Immutable protocol for Dory 1.0-4B DFlash2 + LCSH 2048-token main table."""
 
 import os
+import subprocess
 import sys
 import time
 from contextlib import contextmanager
@@ -23,17 +24,24 @@ METHODS = ("ar", "dflash2", "lcsh-dflash2")
 DRAFT_METHODS = ("dflash2", "lcsh-dflash2")
 DRAFT_PATH = m.HOME / "models/NVIDIA-Nemotron-Labs-Dory1.0-4B-DFlash2-onpolicy100k"
 DRAFT_EXPORT = (
-    m.HOME / "experiments/loopspec/2026-12-19-dory-4b-dflash2/evidence/stage2-export.json"
+    m.HOME
+    / "experiments/loopspec/2026-12-19-dory-4b-dflash2/evidence/stage2-export.json"
 )
 DRAFT_SHA = "6f2e9b8cdce5349bfa0a721174798ab6b229770f95f6c03968b05a1ef170a754"
 DRAFT_CFG_SHA = "07be7a2c047b17ecd54a8cb34642ef28e89bd6a7974612f8f38ff50c7240416f"
 GATES = [
-    ("dflash2", 1, "greedy"),
+    ("dflash2", 16, "greedy"),
     ("dflash2", 16, "sampling"),
     ("lcsh-dflash2", 16, "greedy"),
     ("lcsh-dflash2", 16, "sampling"),
 ]
-REPO = m.HOME / "repo/sglang-dory-dflash2-lcsh-2k"
+REPO = m.HOME / "repo/sglang-dory-dflash2-lcsh-2k-r2"
+PRIMARY = (
+    m.HOME
+    / "repo/sglang-01a26ffa-max2048"
+    / m.HERE.relative_to(m.REPO)
+    / "measure2k.py"
+)
 HOST = m.HOST
 require = m.require
 read = m.read
@@ -196,6 +204,10 @@ def prepare(root):
             "warmup": 32,
             "seed": 0,
             "bbh_shards": 16,
+            "gates": GATES,
+            "pure_verify": "paired greedy B16 A/B, use M16 only if faster and identical",
+            "stop_token_ids": [2, 11],
+            "sampling": {"temperature": 1.0, "top_k": -1, "top_p": 0.7},
             "lock_dir": str(BASE / "locks"),
         },
     )
@@ -209,7 +221,12 @@ def manifest(root):
         and data["jobs"] == matrix()
         and data["methods"] == list(METHODS)
         and data["parent_manifest_sha256"] == BASE_HASH
-        and data["max_new_tokens"] == 2048,
+        and data["max_new_tokens"] == 2048
+        and data["gates"] == [list(g) for g in GATES]
+        and data["stop_token_ids"] == m.STOPS[m.DORY_NAME]
+        and data["depth"] == 4
+        and data["kv_mode"] == "per_loop"
+        and data["lock_dir"] == str(BASE / "locks"),
         "unexpected experiment",
     )
     return data
@@ -220,7 +237,9 @@ def inputs(root, job):
     sub = Path("inputs") / m.SHORT[m.DORY_NAME]
     name = sub / (job["dataset"] + ".json")
     require(
-        m.sha(root / name) == spec["inputs"][job["dataset"]]["sha256"] == m.sha(BASE / name)
+        m.sha(root / name)
+        == spec["inputs"][job["dataset"]]["sha256"]
+        == m.sha(BASE / name)
         and m.sha(root / sub / "template.json") == spec["template_sha256"],
         "input drift",
     )
@@ -243,6 +262,29 @@ def bind(root, job, card):
         baseline_sha=BASE_SHA,
         manifest_sha256=m.sha(root / "manifest.json"),
     )
+
+
+def detached_workers():
+    """Surviving Track A children are invisible to a restarted control process."""
+    busy = {}
+    lines = subprocess.check_output(
+        ["ps", "-ww", "-u", str(os.getuid()), "-o", "pid=,args="],
+        text=True,
+        timeout=5,
+    )
+    for line in lines.splitlines():
+        fields = line.split()
+        if len(fields) < 5 or fields[-3:-1] != [str(PRIMARY), "worker"]:
+            continue
+        key = fields[-1]
+        if "/" in key:
+            continue
+        card = read(BASE / "bindings" / (key + ".json"))
+        require(
+            card["host"] == HOST and card["runtime_sha"] == BASE_SHA, "worker drift"
+        )
+        busy[card["index"]] = {"pid": int(fields[0]), "key": key}
+    return busy
 
 
 def primary_busy(host, index):
@@ -276,7 +318,11 @@ def device(root, card):
         owner = read(path / "owner.json")
         require(owner["pid"] == os.getpid() and owner["host"] == HOST, "lease owner")
         current = m.devices.inventory(card["index"])
-        if current["uuid"] != card["uuid"] or primary_busy(HOST, card["index"]):
+        if (
+            current["uuid"] != card["uuid"]
+            or primary_busy(HOST, card["index"])
+            or card["index"] in detached_workers()
+        ):
             raise BlockingIOError("primary assignment or UUID changed")
         log = root / "admission" / HOST / f"{time.time_ns()}-{os.getpid()}.json"
         m.once(log, {"owner": owner, "lease": str(path), "after_acquire": current})

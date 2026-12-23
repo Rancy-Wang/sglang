@@ -1,8 +1,5 @@
-import sys
-import types
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import torch
 
@@ -116,6 +113,16 @@ class TestDoryLCSHUnit(unittest.TestCase):
         self.assertIsNone(valid)
         self.assertEqual(width.tolist(), [2, 3])
         self.assertEqual(tokens.tolist(), [[10, 99, 0, 0], [20, 21, 22, 0]])
+
+    def test_ouro_ablation_preserves_empty_feature_buffers(self):
+        branch = (torch.tensor([1]), torch.tensor([2]), torch.tensor([[4, 8]]),
+                  torch.ones(1, 2, 4), torch.ones(1, 2, dtype=torch.bool))
+        _, _, features, valid = strict_hybrid_head(
+            branch[0], torch.tensor([4]), torch.arange(2), [branch], False
+        )
+        self.assertEqual(features.shape, branch[3].shape)
+        self.assertFalse(valid.any())
+        self.assertFalse(features.any())
 
     def test_inject_head_context_gate(self):
         dory_hybrid = SimpleNamespace(use_shallow_head_context=False, dflash2=True)

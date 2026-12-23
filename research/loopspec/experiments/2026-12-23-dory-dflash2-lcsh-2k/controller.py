@@ -1,6 +1,5 @@
 """Multi-host controller for Dory 1.0-4B DFlash2 + LCSH 2K main table."""
 
-import csv
 import os
 import subprocess
 import sys
@@ -50,6 +49,30 @@ def export(root):
         for segment in job["segments"]:
             for method in p.METHODS:
                 pt = points.get(f"{key}.{segment}.{method}")
+                if pt:
+                    ar = points[f"{key}.{segment}.ar"]
+                    require(
+                        card
+                        and pt["status"] == "complete"
+                        and pt["num_retractions"] == 0
+                        and all(
+                            pt[x] == card[x]
+                            for x in (
+                                "host",
+                                "uuid",
+                                "index",
+                                "runtime_sha",
+                                "manifest_sha256",
+                                "key",
+                            )
+                        )
+                        and (pt["segment"], pt["method"]) == (segment, method)
+                        and pt["draft_sha256"]
+                        == (None if method == "ar" else p.DRAFT_SHA)
+                        and pt["input_hash"] == ar["input_hash"]
+                        and pt["ar_whole_decode_tok_s"] == ar["whole_decode_tok_s"],
+                        ("point drift", key, segment, method),
+                    )
                 state = pt["status"] if pt else ("bound" if card else "queued")
                 status.append(
                     {
@@ -83,7 +106,10 @@ def export(root):
         "settled_units": len(legacy.names(root / "settled")),
         "units": len(jobs),
         "method_segments": len(summary),
-        "expected_method_segments": 34 * len(p.METHODS),
+        "expected_method_segments": len(
+            {(j["group"], seg) for j in jobs.values() for seg in j["segments"]}
+        )
+        * len(p.METHODS),
         "physical_points": dict(Counter(x["status"] for x in status)),
         "time": time.time(),
     }
@@ -113,6 +139,30 @@ def spawn(root, card):
     return proc, card["uuid"], str(log)
 
 
+def can_dispatch(root, card, settled):
+    """No repeated Python workers on an idle GPU waiting for the last gate/shard."""
+    missing = [
+        i
+        for i in range(len(p.GATES))
+        if not (root / "gates" / str(i) / "pass.json").exists()
+    ]
+    for i in missing:
+        if i == 1 and 0 in missing:
+            continue
+        try:
+            with legacy.exclusive(root / "gates" / str(i) / "probe.lock"):
+                return True
+        except BlockingIOError:
+            continue
+    if missing:
+        return False
+    for key in p.matrix().keys() - settled:
+        assignment = root / "bindings" / (key + ".json")
+        if not assignment.exists() or read(assignment)["uuid"] == card["uuid"]:
+            return True
+    return False
+
+
 def control(root):
     p.environment(root)
     p.manifest(root)
@@ -132,17 +182,20 @@ def control(root):
                 if rc:
                     failures[i] += int(rc != 75)
                     cooldown[i] = now + (
-                        10 if rc == 75 else min(900, 30 * 2 ** min(failures[i], 5))
+                        1 if rc == 75 else min(120, 5 * 2 ** min(failures[i], 5))
                     )
                 else:
                     failures[i] = 0
-                    cooldown[i] = now + 3
+                    cooldown[i] = now + 1
             settled = legacy.names(root / "settled")
-            if not (root / "pause").exists():
+            primary = p.detached_workers()
+            if not (root / "pause").exists() and len(settled) < len(p.matrix()):
                 free = [
                     i
                     for i in p.CARDS[HOST]
-                    if i not in children and cooldown.get(i, 0) <= now
+                    if i not in children
+                    and i not in primary
+                    and cooldown.get(i, 0) <= now
                 ]
                 for card in pool.map(legacy.admit, free):
                     if not card:
@@ -151,7 +204,8 @@ def control(root):
                         continue
                     if (p.BASE / "locks" / card["uuid"]).exists():
                         continue
-                    children[card["index"]] = spawn(root, card)
+                    if can_dispatch(root, card, settled):
+                        children[card["index"]] = spawn(root, card)
             m.save(
                 root / f"heartbeat-{HOST}.json",
                 {
@@ -163,6 +217,12 @@ def control(root):
                         for i, (proc, uuid, log) in children.items()
                     },
                     "settled": len(settled),
+                    "primary": primary,
+                    "gates": [
+                        i
+                        for i in range(len(p.GATES))
+                        if (root / "gates" / str(i) / "pass.json").exists()
+                    ],
                 },
             )
             done = len(settled) == len(p.matrix()) and not children
@@ -180,7 +240,7 @@ def control(root):
                 break
         except (OSError, ValueError, subprocess.SubprocessError):
             traceback.print_exc()
-        time.sleep(6)
+        time.sleep(1)
 
 
 def main():

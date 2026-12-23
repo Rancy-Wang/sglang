@@ -988,7 +988,8 @@ class MixedCycleGraph(CycleGraph):
                                     self.temperature, self.top_p, draft=draft)
         if self.fixed_phase in (None, 0):
             root = law[:, 0] if self.fixed_phase == 0 and not self.greedy else self.last(law, self.width - 1)
-            if hybrid is not None and hybrid.dflash2 and self.greedy:
+            if (hybrid is not None and self.greedy
+                    and (not self.bank.private_kv or (hybrid.dflash2 and not hybrid.r32))):
                 mismatch = (law[:, :self.block_width - 1] != self.tokens[:, 1:]) & (
                     self.edges[None] < self.width[:, None] - 1)
                 j = torch.where(mismatch, self.edges[None], self.block_width).amin(-1)
@@ -1286,7 +1287,7 @@ class HybridTailGraph:
         shape = (batch, self.width, heads, dim)
         self.noise_k, self.noise_v = [
             torch.empty(shape, device=self.device, dtype=torch.bfloat16) for _ in range(2)]
-        self.context_width = self.width if not self.use_head_context else self.bank.stages - 1
+        self.context_width = self.width if not self.hybrid.use_shallow_head_context else self.bank.stages - 1
         self.head_k, self.head_v = [torch.empty(
             (batch, self.context_width, heads, dim), device=self.device, dtype=torch.bfloat16)
             for _ in range(2)]

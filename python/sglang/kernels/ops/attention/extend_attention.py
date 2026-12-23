@@ -17,6 +17,7 @@ It supports page size = 1 and prefill with KV cache (i.e. extend).
 """
 
 import math
+from functools import lru_cache
 from typing import Optional
 
 import torch
@@ -912,6 +913,11 @@ def _fwd_kernel(
         )
 
 
+@lru_cache(maxsize=1)
+def _announce_short_verify():
+    print("Dory DFLASH SM80 verify tile=16x64 warps=4", flush=True)
+
+
 def extend_attention_fwd(
     q_extend,
     k_extend,
@@ -943,6 +949,7 @@ def extend_attention_fwd(
     aux_tensors=None,
     extend_seq_lens_cpu=None,
     identity_kv_indices: bool = False,
+    short_verify: bool = False,
 ):
     """
     q_extend, k_extend, v_extend, o_extend: contiguous tensors
@@ -1012,6 +1019,18 @@ def extend_attention_fwd(
     BLOCK_DMODEL, BLOCK_DPE, BLOCK_DV, BLOCK_M, BLOCK_N, num_warps = (
         _get_block_sizes_for_extend_attention(Lq, Lv)
     )
+
+    # Dory DFlash2 verifies eight queries per sequence. On SM80 avoid
+    # computing 64 query rows, keeping the KV tile and all masks unchanged.
+    if (
+        short_verify
+        and _is_cuda
+        and CUDA_CAPABILITY == (8, 0)
+        and Lq == Lv == 256
+        and max_len_extend == 8
+    ):
+        BLOCK_M, num_warps = 16, 4
+        _announce_short_verify()
 
     USE_CUSTOM_MASK = custom_mask is not None
     # Skip custom mask for prefix part
