@@ -65,3 +65,17 @@
 - 补记 2/10 的只读输入核查。A10 identity-r2（sources、protected）、cpu-pre-r2（屏蔽 GPU，W&B viewer 及 torch.load weights_only=True）均 rc=0。实际导入 $S/python/sglang/__init__.py 和 /homes/ruoxi07/repo/SpecForge-dory-test/specforge/__init__.py。W&B 在线凭据可用，种子读取 81 项，参数张量 SHA-256 bfdda3ab240114b807ebccadf3621b8ea083d79f18102aa46898147023efcb91。既有导出、种子文件清单逐件通过。
 - 3/10 本地 zsh 首次将 ruff 文件列表当单一路径，rc=2，改用逐个路径后 rc=0。首次 train_v2.py --help 的本地模拟环境未传 ROOT，rc=1，补齐 env.sh 已有的 ROOT/PAPER/REPO 后 rc=0。ruff check --select F,E9、Python 编译、anneal_v2.py --cpu-contract、git diff --check 均 rc=0；三个 epoch 各覆盖 100000 行一次。
 - 本机 CPU 上用固定 SpecForge CosineAnnealingWarmupLR 跑 2346 步。初次把瞬时最大值按 2e-4 的 1e-9 相对误差断言，rc=1。复核原生调度器的切换点后，用逐步解析值验证 rc=0，最大绝对误差 4.34e-19。预热 117 步，记录步 116、117、118 分别为 0.0002、0.0002000000993229835、0.0002，末步为 0。切换步的极小增量来自原生嵌套调度器 get_lr，配置保持 lr=2e-4，未更改 SpecForge 或训练逻辑。
+
+- 3/10 本地、origin 及 A10 D 检出均为 819f40a52114cbb7de7e9f79f240dace28f1b3a4，git push、git pull --ff-only 和远端 anneal_v2.py --cpu-contract 均 rc=0。S 不动。未启动 GPU 训练。旧 v1 验证 1024 行，legacy 1218 行。
+
+### 4/10 · 修改前计划（2026-12-23 04:04 UTC）
+
+1. 完成独立发布和同物理卡四路配对评测，保留所有原始证据。当前仅准备脚本，数据、烟测、训练门禁顺序不变。
+2. 检查退出码和样本覆盖、断点全文件摘要及 W&B 服务端训练与三套验证，复用 export 和 reload_model，先验独立候选再独占创建新目录并重载。AR→Epoch 1→v1→v2 顺序，每批核对输入、采样参数、时间和重排计数。
+3. 仅新目录的 publish_v2.py、paired_v2.py、serve_v2.py、CPU 测试和实验记录。沿用 Dory 原生 cli 及计时口径，统一更密的 decode 日志以检查满宽。无运行时或 SpecForge 修改。
+4. 六文件，31/1025/2049 各两种解码均可用，保护摘要一致。每路 suite48、smoke7 加共用第二轮历史、B1/2/4/8/16 各八批，greedy、T1 p.95、T1 p.7 均跑。零回退，逐批验证满宽，严格 greedy 比 token 和完整停止条件。
+5. 风险为 W&B 延迟、NFS 文件竞争、短任务漏记 Graph 和小样本不确定性。新目录独占创建，任一门禁异常即停。统计单位为对应批次，保留失败与差异。
+6. CPU 复核配对重采样及拒绝不完整输入，编译和 diff 检查。训练结束后在 A10 tmux 上发布并顺序评测，计算 10000 次成对 bootstrap 的 v2/v1、v2/AR decode 与端到端比值及 v2/v1 接受指标区间，归档 RESULTS.md、paired-metrics.csv 与记录。
+
+- 本机 ruff check --select F,E9、Python 编译、pytest -q --noconftest -p no:cacheprovider test_rollout.py test_release.py（4 passed）、git diff --check 均 rc=0。覆盖过滤及选择边界、尾批、错位和缺批拒绝、解码和端到端速率与接受指标配对、停止原因不同的严格 parity。同期 loopspec-test 上的 189c26a40392af4f2b50c8a8f82c59862b03e6a4 未改变本目录，运行时继续固定 S。
+- 回填 1/10 诊断 A。用户会话 dory-s2v2-21d5-et 自然退出，phase0_diag.py eval-topp --gpu 2 rc=0，GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd 归零。$R/results/phase0/eval-topp.json 中 suite48 每档 48 对，零回退。T=1 p=.7 时 AR/v1 为 33.6277/52.3453 tok/s，接受长度 3.56875、接受率 36.8440%，decode 比 1.55661 [1.47877,1.64270]。T=.6 p=.95 时 33.6519/56.2822 tok/s，3.83171、40.6600%，比 1.67248 [1.58130,1.77327]。区间为配对重采样 10000 次，seed=20261223，仅作诊断。
