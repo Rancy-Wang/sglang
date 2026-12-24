@@ -27,9 +27,9 @@ def _cow_payload_bytes(pool, archive, new, live, moved, first, end):
     holes), write each moved complete group once, restore only live SWA rows.
     All indices here are CPU metadata.
     """
-    # With sidecars, each restored SWA row writes one BF16 birth tail. Compressed
+    # Each restored SWA row writes one BF16 birth tail. Complete compressed
     # groups write two, including groups in the unchanged COW prefix.
-    tail_bytes = 64 * torch.bfloat16.itemsize if pool.birth_kv_rope_tail else 0
+    tail_bytes = 64 * torch.bfloat16.itemsize
     full = swa = 0
     for ratio in (2, 1):
         owners = pool.sources_by_ratio.get(ratio, ())
@@ -408,11 +408,8 @@ class DSV41Context:
         previous_dead = kv.get_evicted_seqlen(ComponentType.SWA)
         if kv.cache_protected_len:
             first = 0
-        elif previous_dead > dead or (
-            self.stage > 0 and max(0, end - WINDOW) < max(0, self.compacted - WINDOW)
-        ):
-            # A rewind can reach an evicted page or unwritten rows in the
-            # first retained page. The previous jump restored only its window.
+        elif previous_dead > dead:
+            # The new window reaches into an already evicted private page.
             first = min(first, dead)
         swa_start = max(first, dead)
         if first:

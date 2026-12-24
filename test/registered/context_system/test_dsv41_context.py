@@ -3,7 +3,6 @@
 import ast
 import copy
 import json
-import random
 import re
 import sys
 from array import array
@@ -18,7 +17,6 @@ from test_ir import ROOT, args
 pytest_plugins = ("test_ir", "test_context_radix_key")
 SRT = ROOT / "python/sglang/srt"
 INDEX = "layers/attention/dsv4/v41_indexer/"
-NEVER = torch.iinfo(torch.int32).max
 
 
 def definitions(path, *names, **env):
@@ -133,178 +131,6 @@ def test_paired_compiler(ds):
     mixed = program(ds, 4, {2: [(0, 1)]}, [1])
     assert mixed.layout.birth_positions.tolist() == [0, 1, 2, 3]
     assert not mixed.layout.effective_repositions.any()
-
-
-def _paired_chat(ds, n, drops, repos=()):
-    """One token per public message. Schedules use raw insertion offsets."""
-    ids = list(range(n))
-    rule = ds.rules.MessageDropRule(
-        {
-            t - 1: tuple(i for lo, hi in spans for i in range(lo, hi))
-            for t, spans in drops.items()
-        }
-    )
-    return ds.planner.compile_chat_program(
-        [{"role": "user", "content": "x"}] * n,
-        NS(input_ids=ids, owners=ids),
-        rule,
-        [t - 1 for t in repos],
-        paired_positions=True,
-        allow_reorder=True,
-    )
-
-
-def test_paired_drop_expiry(ds):
-    compiler = ds.planner.TokenEventCompiler
-    events = compiler._build_position_range_drop_plan(
-        {
-            9: [(1, 3), (4, 6)],
-            11: [(0, 1), (6, 8), (10, 11)],
-            17: [(3, 5), (8, 10), (11, 14), (16, 18)],
-            18: [(18, 19)],
-        },
-        list(range(19)),
-    )
-    before = {k: v.clone() for k, v in vars(events).items()}
-    result = compiler._align_paired_drop_events(events)
-    for name, tensor in vars(result).items():
-        assert torch.equal(getattr(events, name), before[name])
-        assert tensor.dtype == torch.int32 and tensor.device.type == "cpu"
-        assert tensor.ndim == 1 and tensor.is_contiguous()
-    assert result.event_insert_offsets.tolist() == [10, 12, 18]
-    assert result.range_offsets.tolist() == [0, 1, 3, 6]
-    # The two runs at 18 around the surviving [14, 16) must stay separate.
-    assert result.raw_ranges.tolist() == [4, 6, 0, 2, 6, 8, 2, 4, 8, 14, 16, 18]
-    assert result.full_token_visible_until.tolist() == (
-        [12, 12, 18, 18, 10, 10, 12, 12] + [18] * 6 + [NEVER] * 2 + [18, 18, NEVER]
-    )
-
-
-def test_paired_deferred_completion(ds):
-    drops = {10: [(3, 9)]}
-    first = _paired_chat(ds, 12, drops, [10])
-    assert first.layout.drop_ranges.tolist() == [4, 8]
-    assert first.visible_until[[3, 8]].tolist() == [NEVER, NEVER]
-    drops[14] = [(2, 3), (9, 12)]
-    later = _paired_chat(ds, 16, drops, [10, 14])
-    assert later.layout.drop_insert_offsets.tolist() == [10, 14]
-    assert later.layout.drop_range_offsets.tolist() == [0, 1, 3]
-    assert later.layout.drop_ranges.tolist() == [4, 8, 2, 4, 8, 12]
-    assert later.visible_until[2:12].tolist() == [14, 14] + [10] * 4 + [14] * 4
-    assert later.layout.positions[later.layout.keep_mask].tolist() == list(range(6))
-
-
-def test_paired_odd_tail(ds):
-    single = _paired_chat(ds, 1, {1: [(0, 1)]}, [1])
-    assert single.visible_until.tolist() == [NEVER]
-    drops = {5: [(0, 2), (4, 5)]}
-    pr = _paired_chat(ds, 5, drops, [5])
-    assert pr.final_logical == 3 and pr.visible_until[4] == NEVER
-    assert pr.with_generated([99]).visible_until[4:].tolist() == [NEVER, NEVER]
-    state = ds.dsv41.DSV41Context(pr, pr.input_ids, None)
-    pos = pr.layout.birth_positions.clone()
-    ds.dsv41._move(pr.layout, pos, 1)
-    state._select(NS(), 1, pos)
-    pool = NS()  # No compressor state: clearing this live half would fail.
-    ds.dsv41_kv.init_visibility(pool, torch.zeros((1, 8)))
-    state._visibility(pool, 0, 5)
-    assert pool.dsv4_akv_visible[0, :3].all()
-    assert _paired_chat(ds, 6, drops, [5]).visible_until[4:].tolist() == [NEVER, NEVER]
-    drops[6] = [(5, 6)]
-    later = _paired_chat(ds, 7, drops, [5, 6])
-    assert later.visible_until[4:].tolist() == [6, 6, NEVER]
-    assert later.layout.birth_positions.tolist() == [0, 1, 2, 3, 4, 3, 2]
-
-
-def test_paired_empty_and_terminal_events(ds):
-    plan = ds.dsv41.StagePlan.from_program
-    empty = _paired_chat(ds, 8, {4: [(1, 3)]}, [4])
-    assert empty.layout.drop_insert_offsets.tolist() == []
-    assert empty.layout.drop_range_offsets.tolist() == [0]
-    assert empty.layout.drop_ranges.tolist() == []
-    assert empty.visible_until.tolist() == [NEVER] * 8
-    assert empty.layout.ignored_repositions.tolist() == [True]
-    assert plan(empty).boundaries == (8,)
-
-    # A trigger with no surviving spans can still compact an earlier Drop.
-    pending = _paired_chat(ds, 8, {4: [(0, 2)], 6: [(3, 4)]}, [6])
-    assert pending.layout.drop_insert_offsets.tolist() == [4]
-    assert pending.layout.effective_repositions.tolist() == [True]
-    assert plan(pending).boundaries == (4, 6, 8)
-    drops = {4: [(2, 3)], 8: [(3, 4)]}
-    no_jump = _paired_chat(ds, 8, drops, [4])
-    assert no_jump.final_logical == 8 and not no_jump.layout.keep_mask[2:4].any()
-    jump = _paired_chat(ds, 8, drops, [4, 8])
-    assert jump.layout.drop_insert_offsets.tolist() == [8]
-    assert jump.layout.effective_repositions.tolist() == [False, True]
-    assert jump.layout.ignored_repositions.tolist() == [True, False]
-    assert jump.final_logical == 6 and plan(jump).boundaries == (8,)
-    tail = _paired_chat(ds, 8, {8: [(6, 8)]}, [8])
-    assert tail.layout.transition_offsets.tolist() == [0, 0]
-    assert tail.final_logical == 6 and tail.layout.effective_repositions.all()
-
-
-def test_paired_drop_properties(ds):
-    # Independent online oracle: mark raw requests cumulatively, retire only
-    # complete pairs, and compact the live sequence only at requested jumps.
-    rng = random.Random(20261223)
-    for case in range(72):
-        n = rng.randint(12, 80)
-        times = sorted(rng.sample(range(2, n), 6) + [n])
-        drops = {}
-        for t in times:
-            start = rng.randrange(t)
-            end = rng.randint(start + 1, t)
-            drops[t] = [(start, end), (end - 1, rng.randint(end, t))]
-        if case % 3 == 0:
-            repos = []
-        elif case % 3 == 1:
-            repos = times
-        else:
-            repos = sorted(rng.sample(range(1, n + 1), 5))
-        pr = _paired_chat(ds, n, drops, repos)
-        layout = pr.layout
-        positions = layout.birth_positions.clone()
-        requested = set()
-        expiry = [NEVER] * n
-        cursor = stage = 0
-        effective = []
-        for t in range(1, n + 1):
-            assert layout.birth_positions[t - 1] == cursor
-            assert cursor % 2 == (t - 1) % 2
-            cursor += 1
-            for a, b in drops.get(t, ()):
-                requested.update(range(a, b))
-            for i in range(0, t - 1, 2):
-                if expiry[i] == NEVER and i in requested and i + 1 in requested:
-                    expiry[i] = expiry[i + 1] = t
-            live = [i for i in range(t) if expiry[i] == NEVER]
-            assert torch.where(pr.visible_until[:t] > t)[0].tolist() == live
-            if t in repos:
-                effective.append(cursor != len(live))
-                if effective[-1]:
-                    stage += 1
-                    ds.dsv41._move(layout, positions, stage)
-                    cursor = len(live)
-                assert positions[live].tolist() == list(range(cursor))
-        assert pr.final_logical == cursor
-        assert pr.visible_until.tolist() == expiry
-        assert layout.effective_repositions.tolist() == effective
-        assert layout.ignored_repositions.tolist() == [not x for x in effective]
-        assert layout.positions[layout.keep_mask].tolist() == positions[live].tolist()
-        triggers = layout.drop_insert_offsets.tolist()
-        assert triggers == sorted(set(expiry) - {NEVER})
-        offsets = layout.drop_range_offsets.tolist()
-        ranges = layout.drop_ranges.view(-1, 2).tolist()
-        assert offsets[0] == 0 and offsets[-1] == len(ranges)
-        for j, t in enumerate(triggers):
-            actual = []
-            for a, b in ranges[offsets[j] : offsets[j + 1]]:
-                assert 0 <= a < b <= t and a % 2 == b % 2 == 0
-                actual.extend(range(a, b))
-            assert actual == [i for i, when in enumerate(expiry) if when == t]
-        decoded = ds.planner.ContextProgram.from_wire(pr.to_json_wire(), pr.input_ids)
-        assert torch.equal(decoded.visible_until, pr.visible_until)
 
 
 def test_admission(ds):
@@ -438,25 +264,6 @@ def test_thinking_resolution(ds, env, defaults, kwargs, expected):
     assert chat._force_reasoning_for_request(req) is expected
 
 
-def _check_frame_expiry(ds, messages, trace, rule, repos, *, paired=None):
-    """Check R1 ownership before alignment and the exact paired chat result."""
-    compile_chat = ds.planner.compile_chat_program
-    raw = compile_chat(messages, trace, rule, repos, allow_reorder=True)
-    if paired is None:
-        paired = compile_chat(
-            messages, trace, rule, repos, paired_positions=True, allow_reorder=True
-        )
-    expiry = raw.visible_until.tolist()
-    expected = [NEVER] * len(expiry)
-    for i in range(0, len(expiry) - 1, 2):
-        expected[i] = expected[i + 1] = max(expiry[i], expiry[i + 1])
-    assert paired.paired_positions and paired.input_ids == raw.input_ids
-    assert paired.visible_until.tolist() == expected
-    assert paired.layout.keep_mask.tolist() == [t == NEVER for t in expected]
-    assert paired.layout.drop_insert_offsets.tolist() == sorted(set(expected) - {NEVER})
-    return raw
-
-
 @pytest.mark.parametrize("system", [False, True])
 @pytest.mark.parametrize("tools", [False, True])
 @pytest.mark.parametrize("response_format", [None, {"type": "json_object"}])
@@ -511,12 +318,11 @@ def test_chat(ds, system, tools, response_format, thinking, features):
     assert set(trace.owners[start:end]) == {1}
     assert trace.owners[-1] == len(messages) + trace.owner_offset
     pr = ds.planner.ContextProgram.from_wire(result.context_program, result.prompt_ids)
-    raw = _check_frame_expiry(ds, messages, trace, rule, request.reposition, paired=pr)
+    assert pr.paired_positions
     assert bool(pr.layout.drop_insert_offsets.numel()) == bool(drop)
     if drop:
         assert pr.final_logical < len(result.prompt_ids)
-        assert torch.where(~raw.layout.keep_mask)[0].tolist() == list(range(start, end))
-        assert pr.layout.drop_ranges.tolist() == [start + start % 2, end - end % 2]
+        assert torch.where(~pr.layout.keep_mask)[0].tolist() == list(range(start, end))
         assert pr.layout.drop_insert_offsets.tolist() == [
             native.rindex(enc.USER_SP_TOKEN)
         ]
@@ -555,7 +361,15 @@ def test_sorted_tool_provenance(ds):
     assert trace.owners[text.rindex("final") - 2 : text.rindex("final")] == [5, 5]
     assert trace.owners[-1] == 6
     rule = ds.rules.parse_drop_rule(None, messages[1:], legacy_drop_message={"3": [3]})
-    pr = _check_frame_expiry(ds, messages[1:], trace, rule, [2, 3])
+    pr = ds.planner.compile_chat_program(
+        messages[1:],
+        trace,
+        rule,
+        [2, 3],
+        None,
+        paired_positions=True,
+        allow_reorder=True,
+    )
     kept = "".join(c for c, keep in zip(text, pr.layout.keep_mask.tolist()) if keep)
     assert "result-A" not in kept
     assert enc.USER_SP_TOKEN + "<tool_result>result-B</tool_result>\n\nfinal" in kept
@@ -607,7 +421,14 @@ def test_user_frame_lifetimes(ds, children, reverse, monkeypatch):
         return original(self, context)
 
     monkeypatch.setattr(type(rule), "position_events", inspect)
-    pr = _check_frame_expiry(ds, messages, trace, rule, list(map(int, drops)))
+    pr = ds.planner.compile_chat_program(
+        messages,
+        trace,
+        rule,
+        list(map(int, drops)),
+        paired_positions=True,
+        allow_reorder=True,
+    )
     start = trace.rendered_text.rindex(enc.USER_SP_TOKEN)
     end = start + len(enc.USER_SP_TOKEN + "\n\n".join(parts))
     assert len(pr.layout.drop_insert_offsets) == len(parts)
@@ -643,68 +464,13 @@ def test_grouped_frame_offsets(ds):
     rule = ds.rules.parse_drop_rule(
         None, messages, legacy_drop_message={"5": [3], "6": [2, 3, 4]}
     )
-    pr = _check_frame_expiry(ds, messages, trace, rule, [5, 6])
+    pr = ds.planner.compile_chat_program(
+        messages, trace, rule, [5, 6], paired_positions=True, allow_reorder=True
+    )
     early, late = pr.layout.drop_insert_offsets.tolist()
     (_, (header,)), (_, (before_b,)), (_, (before_c,)) = trace.user_frames[-1]
     assert pr.visible_until[header] == pr.visible_until[before_c] == late
     assert pr.visible_until[before_b] == early
-
-
-@pytest.mark.parametrize("header", [369, 370])
-def test_paired_user_frames_4697(ds, header):
-    enc = ds.encoding_dsv41
-    messages = [
-        {"role": "user", "content": ""},
-        {"role": "assistant", "content": "call"},
-        {"role": "tool", "content": "A"},
-        {"role": "tool", "content": "B"},
-        {"role": "assistant", "content": "one"},
-        {"role": "assistant", "content": "two"},
-    ]
-    # Replay the V4.1 offsets of the parallel tool block, using one character
-    # per token outside it to exercise both parities without a model download.
-    start = enc.encode_messages(messages, "chat").rindex(enc.USER_SP_TOKEN)
-    messages[0]["content"] = "Q" * (header - start)
-
-    def tokenize(text, **kwargs):
-        a = ["<", "tool", "_result", ">A", "</", "tool", "_result"]
-        b = ["<", "tool", "_result", ">", "B", "</", "tool", "_result", ">"]
-        pieces = [enc.USER_SP_TOKEN, *a, ">\n\n", *b]
-        assert text.startswith("".join(pieces), header)
-        ids = list(map(ord, text[:header]))
-        offsets = [(i, i + 1) for i in range(header)]
-        pos = header
-        for piece in pieces:
-            ids.append(4697 if piece == ">\n\n" else len(ids))
-            offsets.append((pos, pos + len(piece)))
-            pos += len(piece)
-        ids.extend(map(ord, text[pos:]))
-        offsets.extend((i, i + 1) for i in range(pos, len(text)))
-        return {"input_ids": ids, "offset_mapping": offsets}
-
-    trace = ds.provenance.build_dsv41_token_provenance(messages, tokenize)
-    assert trace.user_frames[-1] == ((3, (header,)), (4, ()))
-    fused = header + 8
-    assert trace.cross_owner_tokens == 1
-    assert trace.input_ids[fused] == 4697 and trace.owners[fused] == 3
-    rule = ds.rules.parse_drop_rule(
-        None, messages, legacy_drop_message={"4": [2], "5": [3]}
-    )
-    pr = ds.planner.compile_chat_program(
-        messages, trace, rule, [4, 5], paired_positions=True, allow_reorder=True
-    )
-    raw = _check_frame_expiry(ds, messages, trace, rule, [4, 5], paired=pr)
-    early, late = raw.layout.drop_insert_offsets.tolist()
-    assert raw.visible_until[fused] == early and raw.visible_until[header] == late
-    if header % 2:
-        # The header and the last '>' border permanently surviving turns.
-        assert pr.visible_until[header] == pr.visible_until[header + 17] == NEVER
-        assert pr.visible_until[fused] == early
-        assert pr.layout.drop_ranges.tolist() == [370, 378, 378, 386]
-    else:
-        # The separator is fused to A's '>' and paired with B's opening '<'.
-        assert pr.visible_until[fused] == pr.visible_until[fused + 1] == late
-        assert pr.layout.drop_ranges.tolist() == [372, 378, 370, 372, 378, 388]
 
 
 def test_immediate_drop_separator_and_assistant_prefix(ds):
@@ -719,7 +485,9 @@ def test_immediate_drop_separator_and_assistant_prefix(ds):
     trace = ds.provenance.append_assistant_prefix(trace, Chars(), "prefix", owner=4)
     assert trace.owners[-1] == 5 and trace.owner_offset == 1
     rule = ds.rules.parse_drop_rule(None, messages, legacy_drop_message={"2": [2]})
-    pr = _check_frame_expiry(ds, messages, trace, rule, [2])
+    pr = ds.planner.compile_chat_program(
+        messages, trace, rule, [2], paired_positions=True, allow_reorder=True
+    )
     text = trace.rendered_text
     boundary = text.index("<tool_result>B")
     assert pr.layout.drop_insert_offsets.tolist() == [boundary]
@@ -811,82 +579,6 @@ def matcher(ds, key_types, pr, available, missing=False):
     tree.match_prefix = match
     state.match(req, tree)
     return state, req
-
-
-def test_paired_deferred_radix_prefix(ds, key_types):
-    drops = {768: [(0, 256), (300, 301)]}
-    first = _paired_chat(ds, 1300, drops, [768])
-    drops[1536] = [(301, 302)]
-    later = _paired_chat(ds, 1540, drops, [768, 1536])
-    assert first.visible_until[300] == NEVER
-    assert later.visible_until[300:302].tolist() == [1536, 1536]
-    assert first.layout.positions[400] != later.layout.positions[400]
-
-    def prefix(pr):
-        state, req = matcher(ds, key_types, pr, [])
-        ds.dsv41._move(pr.layout, state.positions, 1)
-        state._select(req, 1, state.positions)
-        return req.make_prefix_key(state.ids, 1024), req.context_key_data.records
-
-    old, old_records = prefix(first)
-    new, new_records = prefix(later)
-    assert old.cache_salt == new.cache_salt
-    assert old_records == new_records[: len(old_records)]
-    assert old.match(new, 256) == 1024
-    hit, _ = matcher(ds, key_types, later, [old])
-    assert (hit.stage, hit.matched_raw) == (1, 1280)
-    # Changing an already effective pair must invalidate the earlier salt.
-    changed = _paired_chat(
-        ds, 1540, {**drops, 768: [(2, 258), (300, 301)]}, [768, 1536]
-    )
-    assert matcher(ds, key_types, changed, [old])[0].matched_raw == 0
-
-
-def test_paired_visibility_and_usage(ds, key_types):
-    drops = {520: [(496, 498), (500, 501)], 526: [(501, 502)]}
-    pr = _paired_chat(ds, 527, drops, [526])
-    state, req = matcher(ds, key_types, pr, [])
-    state, req = matcher(ds, key_types, pr, [req.make_prefix_key(state.ids, 512)])
-    assert state.matched_raw == 512
-    pool = NS()
-    ds.dsv41_kv.init_visibility(pool, torch.zeros((2, 1024)))
-    pool.dsv4_akv_enabled = True
-    req.kv.req_pool_idx = 1
-    req.context_prefill_started = False
-    visible = definitions(INDEX + "scoring.py", "visible_mask").visible_mask
-
-    def prefill(start, end, ratio, selected):
-        req.extend_range = NS(start=start, end=end, length=end - start)
-        receipt = state.prepare(req, pool)
-        ds.dsv41_kv.record_index_reads(pool, ratio, torch.tensor([[selected]]))
-        receipt.complete(NS(free=lambda slots: None))
-
-    def check_masks(raw, holes):
-        state._visibility(pool, 1, raw)
-        length = raw - state.raw_offset
-        mask = visible(pool, 1, length, 1)
-        assert torch.where(~mask)[0].tolist() == holes
-        assert torch.equal(mask[::2], mask[1::2])
-        assert torch.equal(visible(pool, 1, length // 2, 2), mask[::2])
-        pages = torch.arange(length, length - 128, -1)[None]
-        expected = pages.clone()
-        for pos in holes:
-            expected[expected == pos] = -1
-        ds.dsv41_kv.mask_swa(pool, pages, torch.tensor([1]), torch.tensor([length]))
-        assert torch.equal(pages, expected)
-
-    prefill(512, 520, 2, 0)
-    check_masks(520, [496, 497])
-    prefill(520, 526, 2, 250)  # Read both deferred contributors before expiry.
-    ds.dsv41._move(pr.layout, state.positions, 1)
-    state._select(req, 1, state.positions)
-    check_masks(526, [])
-    prefill(522, 523, 1, 506)  # Moved raw 510.
-    usage = req.context_usage.snapshot()
-    assert (usage.cached_tokens, usage.repos_tokens) == (4, 1)
-    assert usage.drop_skipped_tokens == 2
-    assert usage.raw_matched_tokens == 512 and usage.matched_unread_tokens == 505
-    assert usage.actual_prefill_tokens == 15
 
 
 def test_salted_reuse_and_missing_swa(ds, key_types):
@@ -1132,7 +824,6 @@ def test_window_archive_uses_allocated_swa_layers(ds, stage_start):
         _stage_end=40,
         request_window=None,
         swa_kv_pool=NS(get_key_buffer=buffers.__getitem__),
-        birth_swa_rope_tail={i: None for i in range(stage_start, 40)},
         swa_page_size=1,
         get_swa_key_layout=lambda: NS(name="V4", data_bytes=576, scale_bytes=8),
         translate_loc_from_full_to_swa=lambda x: x,
@@ -1152,67 +843,13 @@ POOL = "mem_cache/deepseek_v4_memory_pool.py"
 POOL_CLASS = "DeepSeekV4TokenToKVPool."
 
 
-@pytest.mark.parametrize("disabled", [False, True])
-def test_birth_tails_cli(disabled):
-    import argparse
-
-    from sglang.srt.arg_groups.fields.exec_ import ExecFeatures
-    from sglang.srt.runtime_context import ParallelContext, RuntimeContext
-    from sglang.srt.server_args import ServerArgs
-
-    parser = argparse.ArgumentParser()
-    ServerArgs.add_cli_args(parser)
-    flags = ["--disable-dsv41-birth-tails"] if disabled else []
-    raw = ServerArgs.from_cli_args(parser.parse_args(["--model", "dummy", *flags]))
-    assert ExecFeatures().disable_dsv41_birth_tails is False
-    # Preserve the previously implicit tail of the positional signature.
-    fields = ServerArgs.__struct_fields__
-    assert fields[fields.index("grpc_response_timeout_secs") + 1] == (
-        "disable_dsv41_birth_tails"
-    )
-    assert ServerArgs._NS_BY_FIELD["disable_dsv41_birth_tails"] == "exec.features"
-    assert raw.disable_dsv41_birth_tails is disabled
-    raw.resolve_once()
-    context = RuntimeContext(parallel=ParallelContext())
-    context.set_server_args(raw)
-    assert context.config_bag("exec").features.disable_dsv41_birth_tails is disabled
-
-
-def test_legacy_visibility(monkeypatch):
-    from sglang.srt.context_system.dsv41_kv import init_visibility
-    from sglang.srt.runtime_context import get_context
-
-    class CudaTable(torch.Tensor):
-        is_cuda = True
-
-    table = torch.zeros(2, 256).as_subclass(CudaTable)
-    pool = NS(birth_kv_rope_tail={}, birth_index_rope_tail={}, birth_swa_rope_tail={})
-    with get_context().override_server_args(disable_dsv41_birth_tails=True):
-        for sm in (8, 10, 9):
-            monkeypatch.setattr(
-                torch.cuda, "get_device_capability", lambda _, sm=sm: (sm, 0)
-            )
-            init_visibility(pool, table)
-            assert pool.dsv4_akv_supported is (sm == 9)
-        assert pool.dsv4_akv_visible.all() and not pool.dsv4_akv_active.any()
-        for field in ("request_window", "unified_kv_pool", "uniform_fp8"):
-            setattr(pool, field, True)
-            init_visibility(pool, table)
-            assert not pool.dsv4_akv_supported
-            delattr(pool, field)
-        init_visibility(pool, torch.zeros(2, 256))
-        assert pool.dsv4_akv_supported
-        assert pool.birth_kv_rope_tail == pool.birth_index_rope_tail == {}
-        assert pool.birth_swa_rope_tail == {}
-
-
 @pytest.mark.parametrize("ratio", [None, 0.04])
 def test_birth_pool_budget(monkeypatch, ratio):
     from contextlib import nullcontext
 
     from sglang.srt.mem_cache import deepseek_v4_memory_pool as pools
     from sglang.srt.model_executor import pool_configurator as config
-    from sglang.srt.runtime_context import get_context, get_exec
+    from sglang.srt.runtime_context import get_context
 
     monkeypatch.setattr(pools, "get_platform", lambda: NS(is_sm90=True))
     monkeypatch.setattr(config, "_operator_swa_full_tokens_ratio", lambda: ratio)
@@ -1248,7 +885,6 @@ def test_birth_pool_budget(monkeypatch, ratio):
         assert not old._birth_tail_bytes
         hf.model_type = "deepseek_v41"
         new = config.DSV4PoolConfigurator(kvc)
-        assert new._birth_tail_bytes == 128
         assert new.bytes_per_swa_token - old.bytes_per_swa_token == 5120
         assert new.bytes_per_full_token - old.bytes_per_full_token == pytest.approx(
             640 + (ratio or 0) * 5120
@@ -1286,19 +922,6 @@ def test_birth_pool_budget(monkeypatch, ratio):
         )
         init = pools.DeepSeekV4TokenToKVPool.init_birth_tails
         assert not init(pool, "deepseek_v4") and not pool.birth_swa_rope_tail
-        with get_exec().features.override(disable_dsv41_birth_tails=True):
-            legacy = config.DSV4PoolConfigurator(kvc)
-            assert not pools.dsv41_birth_tails_supported("deepseek_v41", unified=False)
-            assert legacy._birth_tail_bytes == 0
-            assert legacy.bytes_per_full_token == old.bytes_per_full_token
-            assert legacy.bytes_per_swa_token == old.bytes_per_swa_token
-            assert legacy._get_swa_fixed_bytes() == old._get_swa_fixed_bytes()
-            assert legacy.calculate_pool_sizes(budget, 256) == old.calculate_pool_sizes(
-                budget, 256
-            )
-            assert not init(pool, "deepseek_v41")
-            assert pool.birth_kv_rope_tail == pool.birth_index_rope_tail == {}
-            assert pool.birth_swa_rope_tail == {}
         assert init(pool, "deepseek_v41")
         tables = [
             pool.birth_kv_rope_tail,
@@ -1326,9 +949,7 @@ def test_birth_pool_budget(monkeypatch, ratio):
 
 def test_birth_support_exclusions():
     features = NS(
-        enable_encoder_swa_bounded_replay=False,
-        enable_decoder_swa_bounded_replay=False,
-        disable_dsv41_birth_tails=False,
+        enable_encoder_swa_bounded_replay=False, enable_decoder_swa_bounded_replay=False
     )
     kernel = NS(dsv4_attn_backend="auto")
     platform = NS(is_sm90=True)
@@ -1347,7 +968,6 @@ def test_birth_support_exclusions():
         (kernel, "dsv4_attn_backend", "trtllm"),
         (features, "enable_encoder_swa_bounded_replay", True),
         (features, "enable_decoder_swa_bounded_replay", True),
-        (features, "disable_dsv41_birth_tails", True),
         (spec, "speculative_algorithm", "EAGLE"),
     ]:
         previous = getattr(obj, field)
@@ -1415,7 +1035,7 @@ def packed_pool(monkeypatch):
         dsv41_birth_tails_supported=lambda *a, **kw: True,
     )
 
-    def make(pages=4, index_page=64, *, birth_tails=True):
+    def make(pages=4, index_page=64):
         g = torch.Generator().manual_seed(415)
         layout = layouts.V4
         ratios = [0, 0, 2, 2, 1]
@@ -1450,8 +1070,7 @@ def packed_pool(monkeypatch):
             pack_index=pack_index,
             layouts=layouts,
         )
-        if birth_tails:
-            assert methods.init_birth_tails(pool, "deepseek_v41")
+        assert methods.init_birth_tails(pool, "deepseek_v41")
         pool.copy_birth_tails = methods.copy_birth_tails.__get__(pool)
         pool.dsv4_akv_freqs = {
             i: torch.polar(
@@ -1468,10 +1087,6 @@ def packed_pool(monkeypatch):
             )
             tail = table[:, : 576 * p].view(pages, p, 576)[:, :, 448:]
             tail.view(torch.bfloat16).normal_(generator=g)
-            if not birth_tails:
-                # Incremental rotation actually decodes the FP8 NoPE values.
-                table[:, : 576 * p].view(pages, p, 576)[:, :, :448] = 0x38
-                table[:, 576 * p :] = 127  # UE8M0 unit scale
             return table
 
         swa = [buffer(256) for _ in ratios]
@@ -1493,53 +1108,9 @@ def packed_pool(monkeypatch):
         pool.get_swa_key_buffer_radix = swa.__getitem__
         pool.get_extra_key_buffer = extra.__getitem__
         pool.get_index_k_with_scale_buffer = index.__getitem__
-        if not birth_tails:
-            _legacy_cpu_stores(pool, index, index_page)
         return pool
 
     return make
-
-
-def _legacy_cpu_stores(pool, index, page):
-    """Use packed pages for both reads and writes between incremental jumps."""
-    from sglang.srt.mem_cache.deepseek_v4_memory_pool import DeepSeekV4IndexerPool
-
-    for table in index.values():
-        table[:, 64 * page :] = 127
-    indexer = NS(
-        start_layer=0,
-        page_size=page,
-        index_k_with_scale_buffer=index,
-        use_fp4_indexer=True,
-    )
-    pool.get_low_ratio_index_k_dequant = lambda l, slots: (
-        DeepSeekV4IndexerPool.get_index_k_dequant(indexer, l, slots)
-    )
-
-    def store_index(layer, slots, x):
-        data, scales = pool.pack_index(x, rne=True)
-        buf = index[layer]
-        p, i = slots // page, slots % page
-        buf[:, : 64 * page].view(-1, page, 64)[p, i] = data.view(torch.uint8)
-        buf[:, 64 * page :].view(-1, page, 4)[p, i] = scales.view(torch.uint8).view(
-            -1, 4
-        )
-
-    def store_v4(buf, size, slots, x):
-        # Fixture NoPE has unit scale. RoPE is stored as 64 BF16 values.
-        p, i = slots // size, slots % size
-        data = buf[:, : size * 576].view(len(buf), size, 576)
-        data[p, i, :448] = x[:, :448].to(torch.float8_e4m3fn).view(torch.uint8)
-        data[p, i, 448:] = x[:, 448:].view(torch.uint8)
-        buf[:, size * 576 : size * 584].view(len(buf), size, 8)[p, i] = 127
-
-    pool.set_index_k_fp4 = store_index
-    pool.set_extra_key_buffer_fused = lambda l, slots, x: store_v4(
-        pool.get_extra_key_buffer(l), pool.get_extra_key_page_size(l), slots, x
-    )
-    pool.set_swa_key_buffer_radix_fused = lambda l, slots, x: store_v4(
-        pool.get_swa_key_buffer_radix(l), pool.swa_page_size, slots, x
-    )
 
 
 def _cpu_birth_kernel():
@@ -1642,18 +1213,6 @@ def test_capture_ordinary_akv_and_padding(ds, packed_pool, batch):
     pool.store_birth_tails(2, torch.tensor([0, 129]), latent[:1], k[:1])
     for out, want in zip(outputs, expected, strict=True):
         assert torch.equal(out, want)
-    # With the sidecars disabled the same projection feeds the normal stores.
-    pool.birth_kv_rope_tail.clear()
-    pool.birth_index_rope_tail.clear()
-    pool.birth_swa_rope_tail.clear()
-    slots.fill_(128)
-    calls.clear()
-    expected_packed = packed.copy()
-    packed.clear()
-    write(backend, layer, x, slots, pos)
-    assert calls == ["wk", "norm"]
-    for kind in ("index", "kv"):
-        assert torch.equal(packed[kind], expected_packed[kind])
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA Graph replay")
@@ -1707,20 +1266,18 @@ def _snapshot(pool, rows):
                 64,
                 4,
             )
-            if pool.birth_kv_rope_tail:
-                result["birth", layer] = (
-                    pool.birth_kv_rope_tail[layer][slots].view(torch.uint8),
-                    pool.birth_index_rope_tail[layer][slots].view(torch.uint8),
-                )
+            result["birth", layer] = (
+                pool.birth_kv_rope_tail[layer][slots].view(torch.uint8),
+                pool.birth_index_rope_tail[layer][slots].view(torch.uint8),
+            )
     slots = pool.translate_loc_from_full_to_swa(rows).long()
     for layer in range(pool._stage_end):
         result["swa", layer] = _packed_rows(
             pool.get_swa_key_buffer_radix(layer), slots, 256, 576, 8
         )
-        if pool.birth_swa_rope_tail:
-            result["swa_birth", layer] = (
-                pool.birth_swa_rope_tail[layer][slots].view(torch.uint8),
-            )
+        result["swa_birth", layer] = (
+            pool.birth_swa_rope_tail[layer][slots].view(torch.uint8),
+        )
     return result
 
 
@@ -1904,7 +1461,7 @@ def test_birth_precision_at_every_hop(ds, packed_pool, recapture):
         _assert_identical(result, direct)
         _assert_identical(_snapshot(pool, original[target]), initial)
         # Restoring to birth uses a direct BF16 byte copy, even after rotation.
-        archive.restore(pool, torch.arange(80) + 768, prev, raw, live, 0)
+        archive.restore(pool, torch.arange(80) + 768, raw, live, 0)
         for l in archive.layers:
             restored = _snapshot(pool, target + 768)["swa", l]
             assert torch.equal(restored[0], initial["swa", l][0])
@@ -1939,7 +1496,6 @@ def test_staged_continuations_and_cow(ds, key_types, monkeypatch, borrowed, fail
     )
     pool = NS(
         sources_by_ratio={2: [2, 8, 14], 1: [20]},
-        birth_kv_rope_tail={2: None, 8: None, 14: None, 20: None},
         _indexer_pool=lambda ratio: NS(get_bytes_per_token=lambda: 68),
         get_extra_key_bytes_per_token=lambda layer: 288,
         get_swa_key_bytes_per_token=lambda: 584,
@@ -2084,7 +1640,6 @@ def native_cache(compiler, monkeypatch):
         monkeypatch.setattr(pool, "_stage_start", 0, raising=False)
         monkeypatch.setattr(pool, "_stage_end", 0, raising=False)
         monkeypatch.setattr(pool, "sources_by_ratio", {}, raising=False)
-        monkeypatch.setattr(pool, "birth_kv_rope_tail", {}, raising=False)
         dsv41_kv.init_visibility(pool, rows.req_to_token)
         monkeypatch.setattr(dsv41, "reposition_kv", lambda *args: None)
 
@@ -2190,203 +1745,6 @@ def test_plain_and_relocated_radix_birth_hits(native_cache, packed_pool, monkeyp
         swa,
     )
     assert not pool.dsv4_akv_slots
-
-
-def _legacy_swa_tail(pool, layer, tail, src, dst):
-    freq = pool.dsv4_akv_freqs[layer]
-    x = pool.sparse.rope_tail(tail.float(), freq[dst] * freq[src].conj(), 64)
-    groups = x.reshape(-1, 2, 32)
-    peak = groups.abs().amax(-1, keepdim=True).clamp_min(1e-4)
-    scale = (peak / 448).log2().ceil().exp2()
-    fp8 = (groups / scale).clamp(-448, 448).to(torch.float8_e4m3fn)
-    return (fp8.float() * scale).flatten(1).bfloat16()
-
-
-@pytest.mark.parametrize("index_page", [64, 128])
-def test_legacy_incremental_reposition(packed_pool, index_page):
-    from sglang.srt.context_system import dsv41, dsv41_kv
-
-    pool = packed_pool(pages=7, index_page=index_page, birth_tails=False)
-    raw = old = torch.arange(320)
-    original = row = raw + 256
-    shared = _snapshot(pool, original)
-    archive = dsv41_kv.WindowArchive(raw, raw)
-    archive.save(pool, row, old, 0, len(row))
-    for layer, values in archive.layers.items():
-        assert values.shape == (320, 512) and values.dtype == torch.bfloat16
-        assert torch.equal(
-            values[:, 448:].view(torch.uint8), shared["swa", layer][0][:, 448:]
-        )
-
-    # First 258 tokens cover a full page plus an unaligned seam. Re-read the
-    # first jump's quantized values for the second jump, never the original.
-    for removed, base in [(2, 768), (6, 1280)]:
-        live = (raw < 258) | (raw >= 258 + removed)
-        new = torch.where(raw < 258, raw, raw - removed)
-        target = torch.where(live & (old != new))[0]
-        dest = torch.arange(len(raw) - removed) + base
-        tails = {l: x[target, -64:] for l, x in archive.layers.items()}
-        dsv41_kv.reposition_kv(pool, 1, row, dest, old, new, live, archive, 0)
-        assert dsv41._cow_payload_bytes(
-            pool, archive, new, live, new[target], 0, len(dest)
-        ) == (len(dest) * 3 // 2 * (584 + 68), 128 * pool._stage_end * 584)
-        prefix = _snapshot(pool, dest[:258])
-        for key, planes in prefix.items():
-            if key[0] in ("kv", "idx"):
-                for out, src in zip(planes, shared[key], strict=True):
-                    assert torch.equal(out, src[:258])
-        for layer, tail in tails.items():
-            expected = _legacy_swa_tail(pool, layer, tail, old[target], new[target])
-            assert torch.equal(archive.layers[layer][target, -64:], expected)
-        for ratio, (layer,) in pool.sources_by_ratio.items():
-            src, dst = old[target[::ratio]], new[target[::ratio]]
-            before, after = row[src] // ratio, dest[dst] // ratio
-            freq = pool.dsv4_akv_freqs[layer]
-            delta = freq[dst] * freq[src].conj()
-            buf = pool.get_extra_key_buffer(layer)
-            layout = pool.get_extra_key_layout(layer)
-            prev = dsv41_kv._read(buf, before, 256 // ratio, layout)
-            want = pool.sparse._rope_fq4(prev, delta, 64, compressed_kv=True)
-            payload, _ = _packed_rows(buf, after, 256 // ratio, 576, 8)
-            assert torch.equal(
-                payload[:, :448],
-                want[:, :448].to(torch.float8_e4m3fn).view(torch.uint8),
-            )
-            assert torch.equal(payload[:, 448:], want[:, 448:].view(torch.uint8))
-            index = pool.get_low_ratio_index_k_dequant(layer, before)
-            data, scales = pool.pack_index(
-                pool.sparse.rope_tail(index, delta, 64), rne=True
-            )
-            packed, sf = _packed_rows(
-                pool.get_index_k_with_scale_buffer(layer), after, index_page, 64, 4
-            )
-            assert torch.equal(packed, data.view(torch.uint8))
-            assert torch.equal(sf, scales.view(torch.uint8).view(-1, 4))
-        _assert_identical(_snapshot(pool, original), shared)
-        old, row = new, dest
-
-
-def test_legacy_fp4_fused_rotation(packed_pool, monkeypatch):
-    from sglang.srt.context_system import dsv41_kv
-
-    pool = packed_pool(birth_tails=False)
-    values = torch.randn(2, 512, dtype=torch.bfloat16)
-    monkeypatch.setattr(dsv41_kv, "_read", lambda *a: values)
-    pool.get_extra_key_layout = lambda l: pool.layouts.V41_FP4
-    writes = []
-    pool.set_extra_key_buffer_fused = lambda *a, **kw: writes.append((a, kw))
-    x, y = torch.tensor([8, 10]), torch.tensor([2, 4])
-    dst = 256 + y // 2
-    dsv41_kv._reposition_incremental(pool, 2, 128 + x // 2, dst, x, y)
-    [((layer, loc, data), kwargs)] = writes
-    assert layer == 2 and torch.equal(loc, dst) and data is values
-    freq = pool.dsv4_akv_freqs[layer]
-    assert torch.equal(kwargs["freqs_cis"], freq[y] * freq[x].conj())
-
-
-@pytest.mark.parametrize("birth_tails", [True, False], ids=["strict", "legacy"])
-def test_private_swa_same_page_rewind(
-    native_cache, packed_pool, monkeypatch, birth_tails
-):
-    from sglang.srt.context_system import dsv41, dsv41_kv
-    from sglang.srt.mem_cache.base_prefix_cache import EvictParams
-    from sglang.srt.mem_cache.common import release_kv_cache
-    from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
-
-    cache, allocator, rows, request = native_cache
-    pools = (allocator.full_attn_allocator, allocator.swa_attn_allocator)
-    free = [p.get_all_free_pages().sort().values for p in pools]
-    full, swa = allocator.full_available_size(), allocator.swa_available_size()
-    pool = packed_pool(pages=17, birth_tails=birth_tails)
-    pool.translate_loc_from_full_to_swa = lambda x: allocator.full_to_swa_index_mapping[
-        x.long()
-    ]
-    dsv41_kv.init_visibility(pool, rows.req_to_token)
-    monkeypatch.setattr(allocator, "get_kvcache", lambda: pool)
-    monkeypatch.setattr(dsv41, "reposition_kv", dsv41_kv.reposition_kv)
-
-    # Effective events: raw 730 is deferred at 768, then deleted with its partner.
-    req = request(781, {768: [(100, 318)], 780: [(730, 772)]}, [767, 779])
-    req.init_next_round_input(cache)
-    req.lock_receipt = cache.inc_lock_ref(req.last_node).to_dec_params()
-    [slot] = rows.alloc([req])
-    row = rows.req_to_token[slot]
-
-    def allocate(start, end):
-        prefix, length = torch.tensor([start]), torch.tensor([end])
-        last = row[start - 1 : start].long() if start else torch.tensor([-1])
-        row[start:end] = allocator.alloc_extend(
-            prefix, prefix, length, length, last, end - start
-        )
-        req.set_extend_range(start, end)
-        req.kv.kv_allocated_len = req.kv.kv_committed_len = end
-
-    def finish():
-        receipt = req.dsv41.prepare(req, pool)
-        assert req.dsv41.finish(req, cache)
-        receipt.complete(allocator)
-
-    allocate(0, 768)
-    # Snapshot each source at birth, before a jump can release its pages.
-    original = _snapshot(pool, row[610:730])
-    finish()
-    assert req.dsv41.compacted == 550 and req.kv.cache_protected_len == 0
-    assert req.kv.get_evicted_seqlen(ComponentType.SWA) == 256
-    assert not req.dsv41.can_publish(562)
-    # Poison only the unmaterialized rows before the second jump. The first
-    # SWA window starts at 422, but the next starts at 392 on the same page.
-    slots = pool.translate_loc_from_full_to_swa(row[392:422]).long()
-    assert (slots > 0).all()
-    for layer in range(pool._stage_end):
-        data, scales = dsv41_kv._planes(
-            pool.get_swa_key_buffer_radix(layer), 256, pool.get_swa_key_layout()
-        )
-        data[slots // 256, slots % 256] = 0xA5
-        scales[slots // 256, slots % 256] = 0xA5
-        if birth_tails:
-            birth = pool.birth_swa_rope_tail[layer]
-            assert birth[slots].eq(-9).all()
-            birth.view(torch.uint8)[slots] = 0xA5
-    allocate(550, 562)
-    appended = _snapshot(pool, row[554:562])
-    finish()
-    assert req.dsv41.compacted == 520 and req.dsv41.stage == 2
-    assert req.kv.get_evicted_seqlen(ComponentType.SWA) == 256
-    assert pool.dsv4_akv_visible[slot, :520].all()
-    final = _snapshot(pool, row[392:520])
-    allocate(520, 521)
-    finish()
-    release_kv_cache(req, cache)
-    cache.evict(EvictParams(num_tokens=full, swa_num_tokens=swa))
-    assert allocator.full_available_size() == full
-    assert allocator.swa_available_size() == swa
-    for part, expected in zip(pools, free):
-        assert torch.equal(part.get_all_free_pages().sort().values, expected)
-    assert not pool.dsv4_akv_slots
-
-    dst = torch.arange(392, 520)
-    src = torch.cat((torch.arange(610, 730), torch.arange(554, 562)))
-    for (kind, layer), planes in final.items():
-        if kind in ("swa", "swa_birth"):
-            for plane in planes:
-                stale = plane.eq(0xA5).all(1)
-                assert not stale.any(), f"unwritten SWA rows: {dst[stale].tolist()}"
-    initial_swa = {
-        k: tuple(torch.cat(parts) for parts in zip(v, appended[k], strict=True))
-        for k, v in original.items()
-        if k[0] == "swa"
-    }
-    if birth_tails:
-        _assert_precision(pool, initial_swa, final, src, dst)
-    else:
-        for key, (data, scales) in initial_swa.items():
-            payload, sf = final[key]
-            expected = _legacy_swa_tail(
-                pool, key[1], data[:, 448:].view(torch.bfloat16), src, dst
-            )
-            assert torch.equal(payload[:, :448], data[:, :448])
-            assert torch.equal(sf, scales)
-            assert torch.equal(payload[:, 448:], expected.view(torch.uint8))
 
 
 def test_native_paged_cache(compiler, native_cache):

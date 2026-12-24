@@ -113,13 +113,6 @@ class ExecFeatures(msgspec.Struct):
         bool,
         "Enable Multi-Item Scoring optimization. Combines query and multiple items into a single sequence for efficient batch processing. Requires --attention-backend flashinfer; auto-disables CUDA graph, radix cache, and chunked prefill.",
     ] = False
-    disable_dsv41_birth_tails: A[
-        bool,
-        (
-            "Skip DeepSeek-V4.1 RoPE birth-tail storage and use incremental rotation "
-            "on Reposition. This saves KV memory but can accumulate quantization error."
-        ),
-    ] = False
 
 
 class ExecKernel(msgspec.Struct):

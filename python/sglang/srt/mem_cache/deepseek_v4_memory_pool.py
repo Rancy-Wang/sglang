@@ -47,8 +47,7 @@ def dsv41_birth_tails_supported(model_type: str, *, unified: bool) -> bool:
         return False
     config = get_exec()
     return (
-        not config.features.disable_dsv41_birth_tails
-        and config.kernel.dsv4_attn_backend in ("auto", "flashmla")
+        config.kernel.dsv4_attn_backend in ("auto", "flashmla")
         and not config.features.enable_encoder_swa_bounded_replay
         and not config.features.enable_decoder_swa_bounded_replay
         and get_spec().speculative_algorithm is None

@@ -519,16 +519,5 @@ POSITIONAL_FIELD_ORDER = (
     "enable_decoder_swa_bounded_replay",
     "enable_response_store",
     "disaggregation_decode_host_receive_threshold",
-    # Preserve fields previously appended by collect_input_fields.
-    "speculative_boundary_reduction",
-    "speculative_draft_sink_size",
-    "disable_aiter_allreduce_fusion_in_prefill",
-    "disable_aiter_allreduce_fusion_in_decode",
-    "disable_drop_aware_eviction",
-    "drop_aware_priority_min_tokens",
-    "context_execution_mode",
-    "context_attention_mode",
-    "grpc_response_timeout_secs",
-    "disable_dsv41_birth_tails",
 )
 # fmt: on

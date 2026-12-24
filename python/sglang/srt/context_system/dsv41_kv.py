@@ -12,17 +12,8 @@ def init_visibility(pool, table, model_type="deepseek_v41"):
         getattr(pool, "request_window", None) is None
         and getattr(pool, "unified_kv_pool", None) is None
         and not getattr(pool, "uniform_fp8", False)
+        and (not table.is_cuda or pool.init_birth_tails(model_type))
     )
-    if pool.dsv4_akv_supported and table.is_cuda:
-        from sglang.srt.runtime_context import get_exec
-
-        # Incremental rotation still needs the SM90 paged AKV masks.
-        if get_exec().features.disable_dsv41_birth_tails:
-            pool.dsv4_akv_supported = (
-                torch.cuda.get_device_capability(table.device)[0] == 9
-            )
-        else:
-            pool.dsv4_akv_supported = pool.init_birth_tails(model_type)
     pool.dsv4_akv_slots = set()
     pool.dsv4_akv_reads = {}
     pool.dsv4_akv_enabled = False
@@ -78,19 +69,6 @@ def _move_pending(pool, slot, old_end, end):
                 state.kv_score_buffer[dst] = state.kv_score_buffer[src].clone()
 
 
-def _read(buf, slots, page_size, layout):
-    from sglang.kernels.ops.attention.dsv4.dequant_k_cache import (
-        dequantize_k_cache_paged,
-        dequantize_k_cache_paged_ref,
-    )
-
-    if not buf.is_cuda and layout.name == "V4":
-        return dequantize_k_cache_paged_ref(buf, slots, page_size).reshape(-1, 512)
-    return dequantize_k_cache_paged(
-        buf, slots.contiguous(), page_size, layout=layout
-    ).reshape(-1, 512)
-
-
 def _planes(storage, page, layout):
     """Views of paged payload and scales, excluding any page-stride padding."""
     split = page * layout.data_bytes
@@ -125,69 +103,26 @@ class WindowArchive:
         slots = pool.translate_loc_from_full_to_swa(
             row[src.long().to(row.device)]
         ).long()
+        relocated = torch.where(src != self.birth[which])[0].to(row.device)
         page = pool.swa_page_size
+        p, i = slots // page, slots % page
         layout = pool.get_swa_key_layout()
-        if pool.birth_swa_rope_tail:
-            assert layout.name == "V4"
-            relocated = torch.where(src != self.birth[which])[0].to(row.device)
-            p, i = slots // page, slots % page
+        assert layout.name == "V4"
+        # V4 (the paged SM90 layout) has exactly 128 BF16 tail bytes. Use
+        # those bytes in the archive for the *birth* tail even on Radix hits.
         # NextN entries in compression_ratios do not own target SWA storage.
         for layer in range(pool._stage_start, pool._stage_end):
-            storage = pool.get_swa_key_buffer_radix(layer)
-            if pool.birth_swa_rope_tail:
-                # Preserve the original BF16 tail even on a relocated Radix hit.
-                data, scales = _planes(storage.view(torch.uint8), page, layout)
-                values = torch.cat((data[p, i], scales[p, i]), dim=1)
-                if relocated.numel():
-                    birth = pool.birth_swa_rope_tail[layer][slots[relocated]]
-                    values[relocated, 448:576] = birth.view(torch.uint8)
-            else:
-                values = _read(storage, slots, page, layout)
+            storage = pool.get_swa_key_buffer_radix(layer).view(torch.uint8)
+            data, scales = _planes(storage, page, layout)
+            packed = torch.cat((data[p, i], scales[p, i]), dim=1)
+            if relocated.numel():
+                birth = pool.birth_swa_rope_tail[layer][slots[relocated]]
+                packed[relocated, 448:576] = birth.view(torch.uint8)
             if layer not in self.layers:
-                self.layers[layer] = values.new_empty((len(self.raw), values.shape[1]))
-            self.layers[layer][at] = values
+                self.layers[layer] = packed.new_empty((len(self.raw), packed.shape[1]))
+            self.layers[layer][at] = packed
 
-    def _restore_incremental(self, pool, new_row, old, new, live, first):
-        from sglang.kernels.ops.attention.dsv4.torch_quant import ceil_pow2
-        from sglang.srt.layers.attention.dsv4.dsv41_sparse import rope_tail
-
-        ids = self.raw[self.raw < len(live)]
-        ids = ids[live[ids]]
-        if not len(ids):
-            return
-        src, dst = old[ids], new[ids]
-        at = torch.searchsorted(self.raw, ids)
-        moved = src != dst
-        window = dst >= max(first, len(new_row) - 128)
-        src_pos, dst_pos, rotate, save, pos = [
-            t.long().to(new_row.device)
-            for t in (src[moved], dst[moved], at[moved], at[window], dst[window])
-        ]
-        loc = pool.translate_loc_from_full_to_swa(new_row[pos])
-        for layer, values in self.layers.items():
-            if len(rotate):
-                # The reference rounds the rotated tail to FP8 even when
-                # the V4 storage format itself uses BF16 for RoPE.
-                tail = rope_tail(
-                    values[rotate, -64:].float(),
-                    _delta(pool, layer, src_pos, dst_pos),
-                    64,
-                ).unflatten(-1, (-1, 32))
-                scale = ceil_pow2(
-                    tail.abs().amax(-1, keepdim=True).clamp_min(1e-4) / 448
-                )
-                quant = (tail / scale).clamp(-448, 448).to(torch.float8_e4m3fn)
-                values[rotate, -64:] = (
-                    (quant.float() * scale).flatten(-2).to(values.dtype)
-                )
-            if len(save):
-                pool.set_swa_key_buffer_radix_fused(layer, loc, values[save])
-
-    def restore(self, pool, new_row, old, new, live, first):
-        if not pool.birth_swa_rope_tail:
-            # Advance even rows outside this window: a later rewind may need them.
-            return self._restore_incremental(pool, new_row, old, new, live, first)
-
+    def restore(self, pool, new_row, new, live, first):
         from sglang.srt.layers.attention.dsv4.dsv41_sparse import rope_tail
 
         ids = self.raw[self.raw < len(live)]
@@ -266,8 +201,6 @@ def _copy_unchanged(pool, owner, old, new, count, ratio):
                 storage, storage, src, dst, page_size=page, layout=layout
             )
 
-    if not pool.birth_kv_rope_tail:
-        return
     for i in range(0, stop, 2048):
         rows = slice(i * ratio, min(i + 2048, stop) * ratio, ratio)
         pool.copy_birth_tails(
@@ -329,26 +262,6 @@ def _store_index_tail(buffer, slots, birth, freqs):
     scales[p, i, 2:] = sf.view(torch.uint8).view(-1, 4)[:, 2:]
 
 
-def _reposition_incremental(pool, owner, before, after, x, y):
-    from sglang.srt.layers.attention.dsv4.dsv41_sparse import _rope_fq4, rope_tail
-
-    delta = _delta(pool, owner, x, y)
-    layout = pool.get_extra_key_layout(owner)
-    k = _read(
-        pool.get_extra_key_buffer(owner),
-        before,
-        pool.get_extra_key_page_size(owner),
-        layout,
-    )
-    if layout.name == "V41_FP4":
-        pool.set_extra_key_buffer_fused(owner, after, k, freqs_cis=delta)
-    else:
-        k = _rope_fq4(k, delta, 64, compressed_kv=True)
-        pool.set_extra_key_buffer_fused(owner, after, k)
-    index = pool.get_low_ratio_index_k_dequant(owner, before)
-    pool.set_index_k_fp4(owner, after, rope_tail(index, delta, 64))
-
-
 def reposition_kv(pool, slot, old_row, new_row, old, new, live, archive, first):
     """Populate distinct destination pages from the immutable pre-event row.
 
@@ -360,7 +273,7 @@ def reposition_kv(pool, slot, old_row, new_row, old, new, live, archive, first):
 
     end = len(new_row)
     _move_pending(pool, slot, len(old_row), end)
-    archive.restore(pool, new_row, old, new, live, first)
+    archive.restore(pool, new_row, new, live, first)
     moved = live & (old != new)
     for ratio in (2, 1):
         src, dst = old[moved] // ratio, new[moved] // ratio
@@ -380,9 +293,6 @@ def reposition_kv(pool, slot, old_row, new_row, old, new, live, archive, first):
             x, y = (t.long().to(new_row.device) * ratio for t in (a, b))
             before, after = old_row[x].long() // ratio, new_row[y].long() // ratio
             for owner in owners:
-                if not pool.birth_kv_rope_tail:
-                    _reposition_incremental(pool, owner, before, after, x, y)
-                    continue
                 buffers = _packed_buffers(pool, owner, ratio)
                 for storage, page, layout in buffers:
                     copy_packed_tokens(
