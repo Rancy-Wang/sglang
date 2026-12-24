@@ -3,10 +3,10 @@
 ## 身份与预算
 
 - 任务 ID / 用户请求：`2026-12-23-dory-4b-dflash2-stage2-v2` — 执行方案 A（先做两项快速排查，再以低噪完整闭合 `<think>` 轨迹和更密监督重跑 Stage 2），严格保留已有 Stage 1 与 Stage 2（`2026-12-22`）模型并用日期区分。
-- 状态：进行中（Phase 0 回收与 Phase 1 本地准备）
+- 状态：已按用户指令暂停（Phase 1 rollout 中途停止，A10 全部 8 卡已释放，已生成轨迹保留可断点续跑）
 - 代码基线 SHA：`362c68c49e6edd251ce5be0902704a8b03e5ba49`（`sglang` `loopspec-test`）；`SpecForge` `test` `74ba268618455eeee36bdbfee3d99aea989c2bef`；参考 `LoopSpec` `41aa710ed7c9ce908cffa03597be5d1df19d7b56`
 - 分支：`loopspec-test`
-- 已用轮次：2/10（1/10 的另外两项探针仍在运行）
+- 已用轮次：4/10（本次按用户指令停机存档不计新候选轮次）
 - 用户新增预算或正式分支批准：无；严禁触碰 `Rancy-Wang/sglang:loopspec`（`82a851f6fe12c6e17354054fd7b160594f203b66`）和 `Rancy-Wang/SpecForge:main`（`40d8feffdc7ef77a38278802301981897bb6f250`）
 - 受保护产物（只读校验，严禁覆盖）：
   - 原始目标模型：`/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16`（`model.safetensors` SHA `207483664dfef54c4c4438863260d3ba423bf3d6009b43fe84264b281e9fda23`）
@@ -79,3 +79,34 @@
 
 - 本机 ruff check --select F,E9、Python 编译、pytest -q --noconftest -p no:cacheprovider test_rollout.py test_release.py（4 passed）、git diff --check 均 rc=0。覆盖过滤及选择边界、尾批、错位和缺批拒绝、解码和端到端速率与接受指标配对、停止原因不同的严格 parity。同期 loopspec-test 上的 189c26a40392af4f2b50c8a8f82c59862b03e6a4 未改变本目录，运行时继续固定 S。
 - 回填 1/10 诊断 A。用户会话 dory-s2v2-21d5-et 自然退出，phase0_diag.py eval-topp --gpu 2 rc=0，GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd 归零。$R/results/phase0/eval-topp.json 中 suite48 每档 48 对，零回退。T=1 p=.7 时 AR/v1 为 33.6277/52.3453 tok/s，接受长度 3.56875、接受率 36.8440%，decode 比 1.55661 [1.47877,1.64270]。T=.6 p=.95 时 33.6519/56.2822 tok/s，3.83171、40.6600%，比 1.67248 [1.58130,1.77327]。区间为配对重采样 10000 次，seed=20261223，仅作诊断。
+
+- 4/10 补录中的文末空行触发首次 git diff --cached --check rc=2，移除空行后 rc=0。提交 b405a52681a754576bb2cc0376c0d4d22e22bd0c 与 origin、A10 D 一致，push 和 pull --ff-only 均 rc=0。所有候选运行时仍为 97d8b5daa8。
+
+### 1/10 诊断回收与 2/10 执行（2026-12-23 04:17 UTC）
+
+- dory-s2v2-21d5-gp 自然结束。phase0_diag.py gen-probe --gpu 1 rc=0，$R/results/phase0/gen-probe.json，GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f。两原会话和独立补测均已退出，八卡 0 MiB / 0%。
+- 冻结训练池四域各 50 条。T=0 的均长 2982.58，截断 45.0%，含 13 占 58%，EOS 55%，尾部重复 0.5%，评测命中 0.5%，严格通过 54.5%，383.61 tok/s。T=.6 p=.9 的均长 2981.515，截断 40.5%，含 13 占 62.5%，EOS 59.5%，尾部重复及命中均为零，严格通过 59.5%，373.68 tok/s。四域严格通过率分别为 88/34/50/46% 和 92/38/60/48%。
+- 按规则锁定 T=.6 p=.9，top_k=-1。4,096 输出上限时 code 和 chat 通过率不足冻结池一半，正式生成保留 8192 上下文，按 8191 减 prompt 长度设置输出上限，留一格并严格拒绝所有 length。仅按短探针 100k 尝试就需 27.70 小时，拒绝重采和验证还需额外时间，因此采用 100k+1024，三轮。未启动额外温度探针。
+
+### 2026-12-24 按用户指令暂停与进度存档
+
+- 停机时间与原因：`2026-12-24 06:07:05 UTC`（`14:07:05 +08`），按用户明确指令停止 Dory v2 训练并释放 A10 全部 8 张 A100 供其他任务使用（原话：“算了，停止dory v2的训练。先记录进度，我要用这些卡做别的事。”）。已取消半小时巡检定时任务，并向 Codex 线程 `01a28e82-7e24-7d01-90ae-0e499bbb9d46` 投递停机指令（消息 ID `01a2a6a8-ffd4-7a93-bd4f-745be2515a6e`）。
+- 停机方式与 GPU 释放核验：在 A10 写入 `$R/STOPPED_BY_USER.txt` 并向 `tmux dory-s2v2-01a28e82-rollout-r2` 发送 `C-c` 后终止残余 rollout 进程树、`kill-session`，在 `$R/logs/rollout-r2.log` 追加 `[USER-STOPPED 2026-12-24 06:07:05 UTC]` 标记。核验结果：A10 8 张 A100 全部空闲（GPU 0/1/2/6/7 `0 MiB`、GPU 3/4/5 `4 MiB`，利用率均 `0%`，`nvidia-smi --query-compute-apps` 为空，无残余 `rollout.py` 或 `sglang-20261223-dory-s2v2` 进程）；其他 5 个 tmux 会话未受影响。
+- 静默轨迹统计（`$R/evidence/paused-20261224.json`，快照时间 `2026-12-24 06:08:13 UTC`，共 8 个分片 `responses.jsonl`，总计 `1,525,069,411` 字节 / `du -sh` `1.6G`，`duplicate_keys=0`，`incomplete_trailing_lines=[]`）：
+
+| 划分 / 域 | 目标配额 | 尝试数 | 严格通过数 | 剩余缺口 | 通过率 | 闭合 `</think>` 率 | 均长（全部 / 通过） | 拒绝原因 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `train/math` | 30,000 | 32,124 | 30,000 | 0 | 93.39% | 93.96% | 2,650.78 / 2,275.23 | `truncated=2064, eval_match=59, unclosed=1` |
+| `train/code` | 20,000 | 31,666 | 20,000 | 0 | 63.16% | 72.55% | 5,528.90 / 4,188.78 | `truncated=11368, eval_match=297, unclosed=1` |
+| `train/reasoning` | 25,000 | 3,007 | 2,536 | 22,464 | 84.34% | 86.80% | 4,466.91 / 3,860.16 | `truncated=458, eval_match=13` |
+| `train/chat` | 25,000 | 0 | 0 | 25,000 | — | — | — | 未开始 |
+| `val/math` | 256 | 0 | 0 | 256 | — | — | — | 未开始 |
+| `val/code` | 256 | 0 | 0 | 256 | — | — | — | 未开始 |
+| `val/reasoning` | 256 | 0 | 0 | 256 | — | — | — | 未开始 |
+| `val/chat` | 256 | 0 | 0 | 256 | — | — | — | 未开始 |
+| **合计（train）** | **100,000** | **66,797** | **52,536** | **47,464** | — | — | — | **8 分片均无 `complete.json`** |
+
+- 分片进度（`train/reasoning` 已通过数，各分片 `math=3,750`、`code=2,500` 均已完成）：shard 0–7 分别为 `398 / 150 / 261 / 333 / 409 / 399 / 264 / 322`（总计 `2,536`）。
+- 下游阶段与受保护资产确认：未构建数据集缓存（`$R/datasets/` 仅含 `hf-cache/`），未启动 8192 显存/恢复烟测与正式训练（`$R/checkpoints/` 为空），未创建导出目录 `/homes/ruoxi07/models/NVIDIA-Nemotron-Labs-Dory1.0-4B-DFlash2-onpolicy-20261223`，未开展四路评测。四个受保护权重文件（原始目标模型、Stage 1、Stage 2 v1 `onpolicy100k`、Stage 1 `model.pt` 种子）尺寸与修改时间均保持不变。
+- 磁盘快照：`$R` 占用 `1.6G`，`$R/trajectories` 占用 `1.6G`；共享 `/homes` 剩余 `599G`（`100%`）。
+- 断点续跑方式：后续若需恢复，先移除 `$R/STOPPED_BY_USER.txt` 并在确认 A10 八卡空闲后，在驱动目录 `D` 执行 `source ./env.sh` 并重新运行 `CUDA_VISIBLE_DEVICES= $D2_PYTHON -u rollout.py generate --q8 q8-r2`；脚本会直接读取 `$R/trajectories/{0..7}/run-*/responses.jsonl` 中已落盘的 `prompt_id` 跳过已完成样本并续采剩余配额（`train/reasoning` 剩余 `22,464`、`train/chat` `25,000` 及 `val` `1,024`）。
