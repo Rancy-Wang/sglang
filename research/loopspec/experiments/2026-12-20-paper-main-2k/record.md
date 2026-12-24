@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-用户单独立项，启动于北京时间 2026-12-21。仅在 loopspec-test 开发，基线 102af8ad19037f0a503f2b7b526d56f6c6b6c688，官方参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56 只读。新预算 10 轮，当前 1/10，进行中。无正式分支晋升授权。用户指定仅经 X5 到 A12 0–7 与 A13 1–7，不访问 A10/A11，不分配 A13 GPU 0。
+用户单独立项，启动于北京时间 2026-12-21。仅在 loopspec-test 开发，基线 102af8ad19037f0a503f2b7b526d56f6c6b6c688，官方参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56 只读。已用 8/10，正式测试进行中。无正式分支晋升授权。初始范围为 A12 0–7 与 A13 1–7，2026-12-24 追加 A10 1–7 与 A11 0–7，均经 X5。A10:0、A13:0 排除。
 
 ## 修改前六项计划 · 1/10
 
@@ -91,3 +91,41 @@
 4. 继承命令行的子进程不重复计数，两个真实会话抢同卡仍须拒绝，切换前后核对 22 个自有 worker。
 5. 风险是漏识别旧路径，部署前新旧扫描结果应与账本一致，旧 driver 保持原位，保留外部竞争让卡。
 6. 默认 lint、compileall、unittest、git diff 及四机干净预检，分轨仅切换自有控制器，检查两轨心跳、实际进程与导出。
+
+### 8/10 四机验收 · 2026-12-24 15:03 UTC+8
+
+- 2026-12-24 的最终 driver 是 `9b124e0510a68e6580ced1d7ee7b25638e6255f4`。四机共用独立干净稀疏检出 `/homes/ruoxi07/repo/sglang-2k-driver-9b124e0510`，仅检出实验文件，不包含 python/sglang 工作树。保留第一版独立 driver，已启动的 7 个 A10 worker 仍从该目录运行。两个调度版本的 measure2k.py 与 runner.py 均未改变。
+- 本地与四机经 X5 逐机执行对应实验目录的 `python -m unittest discover`，分别 11/11 和 7/7，退出 0。默认 Ruff 0.17.8 检查与格式检查、compileall、git diff --check、本次代码提交范围 `git diff --exit-code f79811b8a6..9b124e0510 -- python/sglang` 均退出 0。测试覆盖 138 个已结算、2 个绑定中的前置单元、空闲卡可领 BBH、两轨导出与真重复冲突。四机已核验 NFS、锁、环境、导入、已有门禁、GPU、端口和内存。均为 ruoxi07，使用 /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python。
+- 运行时独立锁定。分别在下表两处运行目录做 `git diff --exit-code <对应 pin>..HEAD -- python/sglang` 和相对 HEAD 的工作区差分，结果均为空，Git 状态干净。控制器和服务的 cwd、PYTHONPATH、sglang.__file__ 均以对应目录为准。没有在这两处执行 pull。两个历史提交的 python/sglang 树原有 31 个文件不同，不能用同一个 driver 的 HEAD 同时表示它们。
+
+| 轨道 | 运行目录（/homes/ruoxi07/repo/ 下） | 运行 SHA | manifest SHA256 |
+|---|---|---|---|
+| Track A | sglang-01a26ffa-max2048 | `d10137c0ea0ea5743f51e4e85d2ecda45e2b0571` | `6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d` |
+| Dory | sglang-dory-dflash2-lcsh-2k-r3 | `6dbf9f2b457d942716edd130acd6fb00b0c493fc` | `cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03` |
+
+- 两个 manifest 的内容、时间戳与目录不变。根路径 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/` 下分别用完整运行 SHA 和 `dory-dflash2-lcsh-<完整运行 SHA>`。各自 control-<host>-driver-9b124e0510.log、heartbeat-<host>.json、status.json、matrix-status.csv 持续记录。driver_sha 和 runtime_sha 分列，按 UUID 先取可继承的 dispatch 文件锁，再由服务在共享 BASE/locks/<uuid> 下独占复检。控制器按 1 秒间隔循环，实际还需加上设备查询与 I/O 时间。A10/A11/A12 上限 4 MiB，A13 上限 32 MiB，均要求 0% 利用率、无计算进程且 pmon 明确空闲。A10:0 同时按索引和 UUID 排除，A13:0 按索引排除。
+- 轮换预检第一次因旧日志名不匹配安全退出，未发信号。保留原快照，用确切日志名重取 before-confirmed 身份。先在 A12/A13 按轨逐个替换已核对的主控，确认新导出后再轮换 A10/A11。X5 长连接终端 16491，四机终端依次 99631、91612、63955、55542。切换证据在 `/homes/ruoxi07/experiments/loopspec/2026-12-20-paper-main-2k/scale-20261224/`，含 *-before-confirmed-9b124e0510.json、*-after-9b124e0510.json、*-audit-*.json。
+
+| 主机 | Track A 主控 PID | Dory 主控 PID | 运行 worker | 状态 |
+|---|---:|---:|---:|---|
+| A10 | 2918578 | 2920582 | 7 | 1–7 号卡均为 Track A BBH。0 号保留 |
+| A11 | 2707445 | 2708471 | 0 | 原 8 个 siqic 计算进程仍在，双轨轮询 |
+| A12 | 2577791 | 2580369 | 8 | Track A 在 2 号卡，另外 7 卡为 Dory |
+| A13 | 3295603 | 3305235 | 7 | 1–7 号均为 Dory，0 号排除 |
+
+第二次按轨切换后 22/22 个 worker PID、启动时间、key 和 UUID 未变，逐卡核实共享锁 owner、preflight、调度器所属服务、CUDA_VISIBLE_DEVICES 和运行时。以下为 07:03:07 UTC 利用率，以及 07:03:18 复核的 A10 BBH 第 0 片各自 AR 初始记录。吞吐仅对应每卡第一条正式请求，不是整片均值。每片 406 条，后续方法复用该片同 UUID 的 AR。
+
+| A10 | 模型及模式 | worker | scheduler | 利用率 | 已核验 AR 条数 | 首条输出 token | 首条整批 tok/s |
+|---:|---|---:|---:|---:|---:|---:|---:|
+|1|Ouro-2.6B Greedy|2855813|2859349|96%|36|410|46.29|
+|2|Ouro-2.6B Sampling|2855814|2859776|96%|34|450|45.69|
+|3|Ouro-1.4B Greedy|2855815|2860250|92%|62|250|89.20|
+|4|Ouro-1.4B Sampling|2855816|2860416|92%|58|757|85.28|
+|5|Huginn Greedy|2855817|2859355|99%|82|2|13.20|
+|6|Huginn Sampling|2855818|2859348|99%|191|74|13.27|
+|7|Raven Greedy|2855819|2859998|97%|8|2048|35.16|
+
+- 在 A10 对 471 条 raw 用 measure2k.check 核对输入 token、摘要、绑定、HTTP SSE、停止、计时和 num_retractions=0，退出 0。见上述证据目录 a10-confirmed-1798095798449995928.json。七个服务均有 CUDA Graph 解码日志。A10:0 只读复查为 0 MiB、0%，没有绑定或锁。初始化监测曾短暂显示 1 MiB、0%，未向该卡派过作业。
+- A12 导出复查退出 0。主表 status.json 包含 A10 的 7 个绑定单元，matrix-status.csv 的 29 个 A10 方法点和绑定一致。两轨总计分别 1292 和 204 个物理点，逐行核对主机、卡号、UUID、SHA 和状态数。新控制器日志无 KeyError、out-of-scope 或重复 worker。Track A 为 138/300，666 个已完成方法段，原有 4 个容量失败和 8 个缺 AR 点照实保留。160 个 BBH 片中本次接续 7 个，其他 153 个尚未绑定。Dory 为 28/60，14 个在跑、18 个排队。
+- A12:2 原 dory-sampling-MATH-500-b16 的历史错误包括 A13 旧缓存带来的 bad binding 和 A12 服务换挡时的 UUID 锁冲突。逐条复核同一 A12:2 绑定下既有 full AR 与 LoopSpec 各 496 条，均通过。用现场 bindings 运行 choose 确认当前 dory-greedy-GSM8K-b1 收尾后将从 LCS 接续，原结果不重跑。
+- 扩容验收通过，控制器继续运行。A11 尚未发生真实释放，验证了全忙时的避让和判空测试，未模拟抢占。仅向 loopspec-test 提交，无正式分支操作。
