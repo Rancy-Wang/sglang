@@ -50,16 +50,21 @@ def workers(base, host):
     primary, dory = {}, {}
     script = m.HERE / "measure2k.py"
     runner = m.HERE.parent / "2026-12-23-dory-dflash2-lcsh-2k/runner.py"
-    main_paths = {str(script), str(m.REPO / script.relative_to(m.DRIVER))}
-    dory_paths = {str(runner), str(m.DORY_REPO / runner.relative_to(m.DRIVER))}
+    drivers = (m.DRIVER, m.HOME / "repo/sglang-2k-driver-d9bf2276ec")
+    main_paths = {str(r / script.relative_to(m.DRIVER)) for r in (*drivers, m.REPO)}
+    dory_paths = {
+        str(r / runner.relative_to(m.DRIVER)) for r in (*drivers, m.DORY_REPO)
+    }
     out = subprocess.check_output(
-        ["ps", "-ww", "-u", str(os.getuid()), "-o", "pid=,args="],
+        ["ps", "-ww", "-u", str(os.getuid()), "-o", "pid=,sid=,args="],
         text=True,
         timeout=5,
     )
     for line in out.splitlines():
         fields = line.split()
-        if len(fields) < 5:
+        # Both workers start new sessions. A guard's fork can briefly show
+        # the identical argv before exec(nvidia-smi), but inherits its SID.
+        if len(fields) < 6 or fields[0] != fields[1]:
             continue
         path, mode, value = fields[-3:]
         if path in main_paths and mode == "worker" and "/" not in value:

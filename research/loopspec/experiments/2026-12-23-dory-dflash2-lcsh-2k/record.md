@@ -159,3 +159,15 @@
 4. 要求默认检查零错误且全部 17 项仍通过，四机验收条件保持。
 5. 防范误改字典键值和测试强度，不采用忽略规则。
 6. 重跑全部离线命令，按上轮顺序在 X5 后四台机器实测。
+
+### 5/10 部署与 6/10 修改前计划
+
+- 本地、origin 与独立 driver /homes/ruoxi07/repo/sglang-2k-driver-d9bf2276ec 一致，提交 d9bf2276ec83b43c66dfc8bfc69437503f2f6bb1。默认 ruff、格式检查、compileall、diff --check 和 17 项单测退出 0。四机分别在各自冻结 cwd 以对应 PYTHONPATH 跑 11+6 单测、门禁回读和 sglang 路径检查，全部通过。未重新运行任何门禁 GPU 任务。
+- 06:53 UTC 只向核验后的 A12 2741603/2917673 与 A13 211549/2727098 主控 PID 各发一次 TERM。切换前后 15 个 worker 的 PID、启动时间、绑定和 UUID 锁相同，子进程独立 SID。A12:3 在切换前已自然退出旧单元，原日志 exit 0，改由 2464568 接续。两台旧主机先启动，A12 重新导出后才启动 A10/A11。06:54:30 UTC，A10:1–7 获得 Track A 首批 7 个 BBH 分片，状态 CSV 新增 29 个绑定方法点，A11 全卡避让 siqic。06:55:43 七卡利用率为 96/92/92/92/99/98/97%，各有一个自有 sglang::scheduler。06:56:49 审计 71 条 AR 原始请求通过，含 2048 长度和自然停止，所有回退为 0。见 scale-20261224/a10-confirmed-1798095409294784108.json。
+- 06:56:13 UTC，A12 Dory 主控一次捕获 unexpected or duplicate worker，跳过该轮，下一轮恢复，服务和唯一 UUID 锁正常。只读采样复现 PID 2552973 在 SID 1470398 短暂继承 runner.py 命令行，2 ms 后是 nvidia-smi 查询。没有重复推理、KeyError 或主机范围异常。
+1. 消除 fork 到 exec 之间的重复检测误报，保证持续巡检。
+2. 读取 ps 的 pid、sid 和完整命令。所有正式 worker 都以 start_new_session 创建，只认独立会话首进程，同时接管第一版独立 driver 启动的 worker。
+3. 仅改 campaign2k.py 的进程识别、test_increment.py 和两处记录。保持资源范围、真实冲突检查、双锁、运行时及数据不变。
+4. 继承命令行的子进程不重复计数，两个真实会话抢同卡仍须拒绝，切换前后核对 22 个自有 worker。
+5. 风险是漏识别旧路径，部署前新旧扫描结果应与账本一致，旧 driver 保持原位，保留外部竞争让卡。
+6. 默认 lint、compileall、unittest、git diff 及四机干净预检，分轨仅切换自有控制器，检查两轨心跳、实际进程与导出。

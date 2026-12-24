@@ -109,16 +109,43 @@ class QueueTest(unittest.TestCase):
             with patch.object(
                 p.legacy.subprocess,
                 "check_output",
-                return_value=f"111 python -u {p.PRIMARY} worker demo\n222 python -u {p.HERE}/runner.py 2 GPU-2\n",
+                return_value=f"111 111 python -u {p.PRIMARY} worker demo\n222 222 python -u {p.HERE}/runner.py 2 GPU-2\n",
             ) as ps:
                 self.assertEqual(p.detached_workers(), {3: {"pid": 111, "key": "demo"}})
                 self.assertEqual(
                     p.legacy.workers(p.BASE, p.HOST)[1],
                     {2: {"pid": 222, "uuid": "GPU-2"}},
                 )
-                ps.return_value = f"111 python -u {p.m.HERE}/measure2k.py worker demo\n222 python -u {p.REPO / p.HERE.relative_to(p.m.DRIVER)}/runner.py 3 GPU-3\n"
+                ps.return_value = f"111 111 python -u {p.m.HERE}/measure2k.py worker demo\n222 222 python -u {p.REPO / p.HERE.relative_to(p.m.DRIVER)}/runner.py 3 GPU-3\n"
                 with self.assertRaises(ValueError):
                     p.legacy.workers(p.BASE, p.HOST)
+
+    def test_guard_fork_is_not_another_worker(self):
+        prior = p.m.HOME / "repo/sglang-2k-driver-d9bf2276ec"
+        main = prior / p.m.HERE.relative_to(p.m.DRIVER) / "measure2k.py"
+        runner_path = prior / p.HERE.relative_to(p.m.DRIVER) / "runner.py"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            p.m.once(
+                root / "bindings/demo.json",
+                {"host": "a10", "index": 1, "runtime_sha": p.BASE_SHA},
+            )
+            lines = (
+                f"111 111 python -u {main} worker demo\n"
+                f"333 111 python -u {main} worker demo\n"
+                f"444 222 python -u {runner_path} 7 GPU-test\n"
+                f"222 222 python -u {runner_path} 7 GPU-test\n"
+            )
+            with patch.object(
+                p.legacy.subprocess, "check_output", return_value=lines
+            ) as ps:
+                primary, dory = p.legacy.workers(root, "a10")
+                self.assertEqual(ps.call_args.args[0][-1], "pid=,sid=,args=")
+                self.assertEqual(primary, {1: {"pid": 111, "key": "demo"}})
+                self.assertEqual(dory, {7: {"pid": 222, "uuid": "GPU-test"}})
+                ps.return_value += f"555 555 python -u {runner_path} 7 GPU-test\n"
+                with self.assertRaises(ValueError):
+                    p.legacy.workers(root, "a10")
 
     def test_same_device_resume_and_priority(self):
         card = {"host": "a12", "index": 3, "uuid": "GPU-test"}
