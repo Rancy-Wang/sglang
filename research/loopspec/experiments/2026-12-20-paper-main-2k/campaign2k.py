@@ -136,6 +136,17 @@ def resume_bindings(root, jobs, indices):
     return bindings
 
 
+def still_pending(root, binding):
+    """Recheck the exact key under the dispatch lock after the GPU probe."""
+    path = root / "settled" / (binding["key"] + ".json")
+    try:
+        completed = read(path)
+    except FileNotFoundError:
+        return True
+    require(completed == binding, ("settlement drift", binding["key"]))
+    return False
+
+
 def export_exclusions(root, jobs, settled):
     """Keep historical BBH artefacts out of all active counters and tables."""
     rows = [
@@ -390,6 +401,8 @@ def control(root):
                         with reservation(root, card) as fd:
                             if key := choose(jobs, bindings, settled, card, skip):
                                 require(key in bindings, "missing resume binding")
+                                if not still_pending(root, bindings[key]):
+                                    continue
                                 children[card["index"]] = spawn(root, bindings[key], fd)
                     except BlockingIOError:
                         continue

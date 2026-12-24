@@ -199,12 +199,46 @@ class Protocol(unittest.TestCase):
                 c.resume_bindings(root, jobs, {2})
             m.once(root / "bindings" / (key + ".json"), b)
             self.assertEqual(c.resume_bindings(root, jobs, {2}), {key: b})
+            self.assertTrue(c.still_pending(root, b))
             with self.assertRaises(ValueError):
                 c.resume_bindings(root, jobs, {1, 5})
             with patch.object(m, "HOST", "a11"), self.assertRaises(ValueError):
                 c.resume_bindings(root, jobs, {2})
             m.once(root / "settled" / (key + ".json"), b)
             self.assertEqual(c.resume_bindings(root, jobs, {2}), {})
+            self.assertFalse(c.still_pending(root, b))
+            with self.assertRaisesRegex(ValueError, "settlement drift"):
+                c.still_pending(root, dict(b, uuid="GPU-other"))
+
+    def test_worker_settles_during_admission(self):
+        key = "dory-sampling-MATH-500-b16"
+        job = m.matrix()[key]
+        card = {"host": "a12", "index": 2, "uuid": "GPU-2"}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(m, "HOST", "a12"),
+            patch.object(m, "manifest", return_value={"jobs": {key: job}}),
+            patch.object(m, "environment"),
+            patch.object(c, "gates"),
+            patch.object(c, "workers", return_value=({}, {})),
+            patch.object(c, "admit") as admit,
+            patch.object(c, "spawn", side_effect=AssertionError("already settled")),
+            patch.object(c.time, "sleep", side_effect=[None]),
+        ):
+            root = Path(folder)
+            m.once(root / "manifest.json", {})
+            bound = m.bind(root, job, card)
+            m.once(root / "bindings" / (key + ".json"), bound)
+
+            def complete(index):
+                self.assertEqual(index, 2)
+                m.once(root / "settled" / (key + ".json"), bound)
+                return card
+
+            admit.side_effect = complete
+            c.control(root)
+            admit.assert_called_once_with(2)
+            self.assertEqual(m.read(root / "status.json")["settled_units"], 1)
 
     def test_drained_controller_ignores_archived_work(self):
         jobs = m.matrix()

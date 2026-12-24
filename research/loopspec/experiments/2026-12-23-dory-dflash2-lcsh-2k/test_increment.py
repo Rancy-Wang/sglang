@@ -164,6 +164,43 @@ class QueueTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     p.legacy.workers(p.BASE, p.HOST)
 
+    def test_worker_settles_during_admission(self):
+        key = "dory-greedy-GSM8K-b1"
+        jobs = p.matrix()
+        card = {"host": "a12", "index": 1, "uuid": "GPU-1"}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(p, "BASE", Path(folder) / "primary"),
+            patch.object(p.m, "HOST", "a12"),
+            patch.object(controller, "HOST", "a12"),
+            patch.object(p, "manifest", return_value={"jobs": jobs}),
+            patch.object(p, "environment"),
+            patch.object(p.legacy, "workers", return_value=({}, {})),
+            patch.object(p.legacy, "admit") as admit,
+            patch.object(
+                controller, "spawn", side_effect=AssertionError("already settled")
+            ),
+            patch.object(controller.time, "sleep", side_effect=[None]),
+        ):
+            root = Path(folder) / "dory"
+            p.m.once(root / "manifest.json", {})
+            for i in range(len(p.GATES)):
+                p.m.once(root / "gates" / str(i) / "pass.json", {})
+            for other in p.m.active_jobs(jobs).keys() - {key}:
+                p.m.once(root / "settled" / (other + ".json"), {})
+            bound = p.bind(root, jobs[key], card)
+            p.m.once(root / "bindings" / (key + ".json"), bound)
+
+            def complete(index):
+                self.assertEqual(index, 1)
+                p.m.once(root / "settled" / (key + ".json"), bound)
+                return card
+
+            admit.side_effect = complete
+            controller.control(root)
+            admit.assert_called_once_with(1)
+            self.assertEqual(p.read(root / "status.json")["settled_units"], 28)
+
     def test_guard_fork_is_not_another_worker(self):
         prior = p.m.HOME / "repo/sglang-2k-driver-d9bf2276ec"
         main = prior / p.m.HERE.relative_to(p.m.DRIVER) / "measure2k.py"

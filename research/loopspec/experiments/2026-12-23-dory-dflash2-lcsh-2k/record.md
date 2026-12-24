@@ -195,3 +195,14 @@
 4. 有效 28 单元、108 方法段，排除 32 片。只在 A12 运行控制器，本轨只跟进 1、5 号卡原绑定直至结算。其余机器不重启。
 5. 主要风险为旧 worker 未被认出、旧 BBH 结果混入分母、重派和误伤同卡服务。核对旧 driver 路径与进程 SID、PID 启动时间、原锁、既有文件哈希及导出状态。保留历史容量和缺 AR 标记。
 6. 本地执行 Ruff、compileall、unittest discover 和 git diff --check。经 X5 在 A12 新检出复查两个 pin、sglang.__file__、manifest、单测与导出，跟踪存量服务和进度。四机复查 compute-apps、pmon、利用率与锁，不做性能或算法改动。
+
+### 7/10 验证与 8/10 修改前六项计划 · 2026-12-24 23:42 UTC+8
+
+- 候选 `1658d87b9e9838d8319d9898f094199b3cf71e61` 从两轨移出 BBH。本地与 A12 各运行 test_2k.py 13 项、Dory test_increment.py 8 项与共用选队的 LoopCache 6 项，全部退出 0。compileall、Ruff format --check、Ruff E9/F/I 和 git diff --check 退出 0。全文件 Ruff 检查在 Dory runner.py 返回 1，逐行对比上一提交发现仍为原有 5 处 C408，调度改动未增加警告。
+- 独立目录 `/homes/ruoxi07/repo/sglang-2k-driver-1658d87b9e`，仅在 A12 启动 3240823 和 3240824。23:37 首次导出分别为 139/140 和 26/28。A12:2 的 PID 3048204 于 23:40:42.653 正常结算，约 0.39 秒后旧一轮轮询仍派出 PID 3257179。它检测到已有全部分段，日志为 0 字节，退出 0，未启动服务或重跑请求。Track A 于 23:40:45 完成 140/140 后主控自行退出。该竞态和 BBH 无关。
+1. 防止最后一个活跃单元在控制器读取目录与 worker 退出之间完成，造成无效子进程。
+2. 在 UUID 派发锁内按原绑定直接读取结算文件，已结算则跳过；绑定不一致拒绝启动。两轨共用判定。
+3. 仅改 campaign2k.py、controller.py、对应两个单测、记录与汇总。保留原绑定、两套 manifest、runtime、全部服务和采集实现。
+4. 模拟在准入阶段完成的单元，启动次数为零，保留 140/28 口径、BBH 排除与原卡续跑能力。Track A 不再启动，只切换运行中的 Dory 控制器。
+5. 风险为误判文件缺失、遗漏真中断、误停存量 worker。只对文件不存在允许恢复，核验进程身份、原 PID、锁与 UUID。
+6. 两轨运行 Ruff、compileall、单测和 git diff --check。新 driver 通过 Git 干净检出，A12 复核测试和双轨哈希，Dory 接管后核对心跳、CSV 和四机无 BBH 重拉。

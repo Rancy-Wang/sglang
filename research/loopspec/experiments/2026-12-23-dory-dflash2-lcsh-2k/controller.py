@@ -168,13 +168,13 @@ def control(root):
                         continue
                     if p.primary_busy(HOST, card["index"]):
                         continue
-                    if (
-                        legacy.choose(jobs, bindings, settled, card, set())
-                        not in bindings
-                    ):
+                    key = legacy.choose(jobs, bindings, settled, card, set())
+                    if key not in bindings:
                         continue
                     try:
                         with legacy.reservation(p.BASE, card) as fd:
+                            if not legacy.still_pending(root, bindings[key]):
+                                continue
                             children[card["index"]] = spawn(root, card, fd)
                     except BlockingIOError:
                         continue
