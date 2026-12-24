@@ -149,3 +149,22 @@
 4. 模拟在准入阶段完成的单元，启动次数为零，保留 140/28 口径、BBH 排除与原卡续跑能力。Track A 不再启动，只切换运行中的 Dory 控制器。
 5. 风险为误判文件缺失、遗漏真中断、误停存量 worker。只对文件不存在允许恢复，核验进程身份、原 PID、锁与 UUID。
 6. 两轨运行 Ruff、compileall、单测和 git diff --check。新 driver 通过 Git 干净检出，A12 复核测试和双轨哈希，Dory 接管后核对心跳、CSV 和四机无 BBH 重拉。
+
+### 10/10 验收与取消 BBH 操作记录 · 2026-12-24 23:45 UTC+8
+
+用户于 23:25 取消两轨全部 BBH 实验。经同一条 X5 持久跳板和四台主机的独立长连接操作。先按进程用户、启动时间、SID、argv、日志、主控心跳与 runtime 核验，依次对 A10、A11、A13 六个主控及 A12 两个主控发送 SIGTERM。确认原 30 个 worker 全部保持，再按 manifest 数据集、绑定、UUID、服务目录、GPU 调度进程、共享锁和进程树逐一比对。23:28:36–37 只通过 pidfd 向 27 个 BBH worker 发送 SIGINT。各自执行原服务回收与释放流程，未发进程组级别的信号。
+
+| 主机 | 原主控 PID（主表 / Dory） | 主表撤出卡号 | Dory 撤出卡号 | 23:43 复查 |
+|---|---|---|---|---|
+| A10 | 2918578 / 2920582 | 1、2、3、5、6、7 | 4 | 7 卡均 0 MiB |
+| A11 | 2707445 / 2708471 | 0、1、2、5、7 | 3、4、6 | 3 号 4 MiB，其余 0 MiB |
+| A12 | 2577791 / 2580369 | 无 | 0、3、4、6、7 | 撤出 5 卡均 0 MiB |
+| A13 | 3295603 / 3305235 | 1、2、3 | 4、5、6、7 | 1–7 号依次为 10、9、11、11、13、11、12 MiB |
+
+- 撤出 14 个主表和 13 个 Dory 分片。两次复核 27 卡均为 0% 利用率、compute-apps 空、pmon 空闲。原有 143 个相关进程均退出，原会话无残留，ruoxi07 僵尸进程为零。UUID 租约目录自动释放，dispatch 文件无独占持有者，保留 flock 使用的常驻文件。未对驱动基线做 GPU 重置。A10:0、A13:0、其他用户进程、与本次进程树无关的旧休眠进程均未操作。
+- A12:2 的 `3048204`（`GPU-70859fd0-1839-71a2-2ad4-76f495f0d055`）持续运行到全部结果写入并自然退出。跨切换由同一 PID 完成整批 LCS 和 4 行尾批的 AR、LoopSpec、LCS。整批 AR 和 LoopSpec 已由 `2974967` 在同卡完成。逐请求核验最初错误地要求所有分段来自同 PID，读取原 preflight 后按上述分段 PID、同机同卡及同输入重新核验，1,500 条全部通过，零回退。A12:1、5 的原进程与锁保留。
+- Track A 已由 `1658d87b9e` 最终导出，140/140 单元结算，672 个有效方法段，4 个容量不足，8 个缺 AR。160 片 BBH 记为 excluded，含已结算的 12 片。首轮审计逐字典比较时发现方法点 CSV 对失败专用列 pid、service、time、reason 写空值，成功汇总没有这些列。按列名并集统一空值后完整核对，其余字段逐项相等。未调整正式数据。
+- 收尾保护提交 `de5d92867a2ecd6ff6005c3b1ace0620ea3eee19` 在 `/homes/ruoxi07/repo/sglang-2k-driver-de5d92867a` 干净检出。新增测试在判空期间写入结算文件，确认两轨均无重复派发。对本轮 4 个 Python 文件运行 `uvx --offline ruff check`、`ruff format --check`、`python3 -m compileall -q` 与 `git diff --check` 均退出 0。本地及 A12 分目录运行 `python -m unittest discover -s <目录> -p 'test_*.py'`，Track A 14/14、Dory 9/9、LoopCache 6/6 通过。没有再启动已完成的 Track A。只在 A12 将 Dory 主控 3240824 换成 3267050。
+- `git diff --exit-code 356067ca13 de5d92867a -- python/sglang` 退出 0。原 runtime 分别锁定 `d10137c0ea0ea5743f51e4e85d2ecda45e2b0571` 和 `6dbf9f2b457d942716edd130acd6fb00b0c493fc`，git status 均干净，服务包路径在各自的 python 子目录。两个 manifest 的 SHA-256 保持为 `6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d` 和 `cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03`。基准 1,282 份 manifest、binding、settled、point 文件逐份哈希复查通过，后续 5 份仅为新结果与结算。所有 BBH 历史数据保留。
+- 两轨正式目录仍为 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/` 下的原运行时目录。六份轻量 CSV 与远端 SHA-256 一致。完整审计在 `/homes/ruoxi07/experiments/loopspec/2026-12-20-paper-main-2k/drop-bbh-20261224/` 下，包括四机 control-before、control-stop、inventory、stopped、postcheck、a12-baseline、a12-final-math、a12-resume-guard 和 a12-verified-export 等 JSON。[正式结果与最后一组实测](RESULTS.md)。
+- 本轨 10/10 已用完。本次仅向 loopspec-test 推送。正式分支、模型权重和历史实验运行时均未改动。

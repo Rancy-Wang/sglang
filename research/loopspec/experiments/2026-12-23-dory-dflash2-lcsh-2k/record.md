@@ -206,3 +206,12 @@
 4. 模拟在准入阶段完成的单元，启动次数为零，保留 140/28 口径、BBH 排除与原卡续跑能力。Track A 不再启动，只切换运行中的 Dory 控制器。
 5. 风险为误判文件缺失、遗漏真中断、误停存量 worker。只对文件不存在允许恢复，核验进程身份、原 PID、锁与 UUID。
 6. 两轨运行 Ruff、compileall、单测和 git diff --check。新 driver 通过 Git 干净检出，A12 复核测试和双轨哈希，Dory 接管后核对心跳、CSV 和四机无 BBH 重拉。
+
+### 8/10 验收 · 2026-12-24 23:45 UTC+8
+
+- 取消 BBH 的 driver 为 `1658d87b9e9838d8319d9898f094199b3cf71e61`，派发锁内复查结算的 driver 为 `de5d92867a2ecd6ff6005c3b1ace0620ea3eee19`，新检出目录 `/homes/ruoxi07/repo/sglang-2k-driver-de5d92867a`。只变更实验脚本和轻量记录，`git diff --exit-code 356067ca13 de5d92867a -- python/sglang` 退出 0。Dory 服务包仍从 `/homes/ruoxi07/repo/sglang-dory-dflash2-lcsh-2k-r3/python/sglang/__init__.py` 导入，运行时仍为 `6dbf9f2b457d942716edd130acd6fb00b0c493fc`。两个运行仓库均干净，旧主表、原权重和正式分支未修改。
+- 先停四机 8 个旧主控，再终止经过身份核验的 27 个 BBH worker。其中本轨撤出 A10 的 4 号，A11 的 3、4、6 号，A12 的 0、3、4、6、7 号和 A13 的 4、5、6、7 号。A10、A11、A13 没有重启。共享 UUID 锁由原 worker 自行释放。原 27 卡无占用进程，利用率均 0%，pmon 空。A11:3 为 4 MiB，A13:1–7 为 9–13 MiB。[四机进程核验、显存和审计目录](../2026-12-20-paper-main-2k/record.md)。
+- 两轨均于 A12 重新接管，主表最终 140/140 后退出。23:43 仅替换 Dory 轻量主控 3240824 → 3267050，切换前后确认两个独立 worker 进程启动时间、命令、SID、设备、原始锁 owner 全部一致。控制器每秒巡检，仅可按原绑定恢复未结项。结算后刷新 NFS，并在 28/28 且无活跃 worker 时退出。该轨未向其余 GPU 派发任何作业。
+- 本轮修改文件的 Ruff、格式、compileall、git diff --check 均退出 0。两次运行分目录 unittest discover（本地和 A12），各 29 项通过，其中 9 项覆盖本轨，含完成后无新派发、历史 BBH 干扰及准入期间刚完成的竞态。
+- Dory manifest 仍为 `cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03`。本轨 32 个 BBH 分片全部标记 excluded，其中 9 片已历史结算。23:44 账本为 26/28，106/108 方法段，29,336 个已汇总请求，逐方法段同主机、UUID、输入哈希、AR 分母与零回退核验通过。原始数据及正式表仍位于 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-6dbf9f2b457d942716edd130acd6fb00b0c493fc/`。
+- 两个 GSM8K B=1 的 LCSH 方法进行中。A12:1 `GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c` 原 PID 3924173，Greedy 1,123/1,319。A12:5 `GPU-77884f42-7b1e-cd9f-5040-d63776da5190` 原 PID 4046810，Sampling 610/1,319。23:44 快照按 runner.check 逐请求验证，对照各自原卡 AR 的 binding、input_hash、input_ids、sampling_params 均一致。详见主表证据目录中的 `a12-progress-gsm8k-1798127055824220226.json`、`a12-verified-export-1798127029930180707.json` 和[汇总](RESULTS.md)。未完成的方法未计入正式速度或倍率。

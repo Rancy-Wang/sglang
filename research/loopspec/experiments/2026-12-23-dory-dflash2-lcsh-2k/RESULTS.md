@@ -2,11 +2,24 @@
 
 **运行提交** `6dbf9f2b457d942716edd130acd6fb00b0c493fc` · **权重** `6f2e9b8cdce5349bfa0a721174798ab6b229770f95f6c03968b05a1ef170a754`
 
-`/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-6dbf9f2b457d942716edd130acd6fb00b0c493fc/` 下的 `status.json`、`heartbeat-a12.json`、`heartbeat-a13.json` 为运行时账本。正式统计仅来自 `jobs/` 和 `points/`。容量检查强制生成 2048 个 token，正式测试按 2、11 停止。
+`/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-6dbf9f2b457d942716edd130acd6fb00b0c493fc/` 下的 `status.json` 和 `heartbeat-a12.json` 记录最新进度。其他主机的心跳是停调前的快照。正式统计仅来自 `jobs/` 和 `points/`。容量检查强制生成 2048 个 token，正式测试按 2、11 停止。
+
+## 2026-12-24 23:44 UTC+8 六集快照
+
+**26/28 个单元已结算，106/108 个方法段已完成。** 现有正式汇总含 29,336 个请求，全部零回退。唯一在跑的方法是 GSM8K B=1 的 LCSH。下表按本轨同卡 AR 配对，速度单位为整批 tok/s。未完成的方法不提前估计吞吐或倍率。
+
+| 模式 | 原卡 | AR | Pure DFlash2 | Pure 倍率 | LCSH 已核验请求 |
+|---|---|---:|---:|---:|---:|
+| Greedy | A12 GPU 1 | 32.93 | 95.71 | 2.907× | 1,123/1,319 |
+| Sampling | A12 GPU 5 | 32.71 | 83.88 | 2.564× | 610/1,319 |
+
+两行沿用原 worker、GPU UUID、输入和同轨 AR。BBH 的 32 个分片全部排除，其中已结算的 9 片原样保留。仓库 CSV 为此次快照，A12 控制器在每个方法段和单元完成后继续刷新 NFS 表格，结算完毕后退出。
+
+[调度状态](matrix-status.csv) · [同卡方法汇总](main-summary.csv) · [排除清单](excluded-units.csv) · [现场记录](record.md)
 
 ## 配置与计数
 
-四圈 per_loop，原模板，常规 BF16，Greedy 为 T=0、top_k=1，Sampling 为 T=1、top_k=−1、top_p=0.7。预热 32，正式上限 2048。AR、Pure DFlash2、LCSH 在每个单元内顺序使用同一主机、UUID 和冻结输入。MT-Bench 固定同卡 AR 一轮回答。每模式 15 个整批组加 4 个独立尾段，BBH 按 16 个互斥分片调度。两模式共 60 个调度单元、204 个物理方法点，折合 114 个逻辑方法段。
+四圈 per_loop，原模板，常规 BF16，Greedy 为 T=0、top_k=1，Sampling 为 T=1、top_k=−1、top_p=0.7。预热 32，正式上限 2048。AR、Pure DFlash2、LCSH 在每个单元内顺序使用同一主机、UUID 和冻结输入。MT-Bench 固定同卡 AR 一轮回答。每模式 14 个整批组加 4 个独立尾段，两模式共 28 个调度单元、108 个方法段。冻结 manifest 保留最初的 60 个调度单元。
 
 整批吞吐为全员首 token 都到达后到最后完成的 token 增量除以秒数。活跃吞吐的截止时刻提前到第一行完成。接受长度为扣除每行首 token 的输出数除以活跃行周期，接受率为接受的草稿数除以验证的草稿数。合并时先求和再相除。Greedy 记录首差、长度与停止原因。Sampling 用请求、时序和计数审计，不能据此推断分布完全一致。
 
@@ -53,7 +66,7 @@ A12:2，`GPU-70859fd0-1839-71a2-2ad4-76f495f0d055`。MATH-500 前 B 条，单次
 
 ## 正式开跑快照 · 2026-12-23 12:31 UTC+8
 
-- [调度账本](matrix-status.csv) 中，Dory 0/60 个单元结算，AIME25 B=1 双模式进行中，6 个方法点已绑定，198 个待绑定。每个单元由同卡 AR 开始，随后 Pure DFlash2 和 LCSH。首个完整单元结算后再计算正式倍率。
+- 启动时 Dory 0/60 个单元结算，AIME25 B=1 双模式进行中，6 个方法点已绑定，198 个待绑定。每个单元由同卡 AR 开始，随后 Pure DFlash2 和 LCSH。首个完整单元结算后再计算正式倍率。
 - [首条 AR 请求复核](first-ar.csv) 表中两模式的首个输入哈希相同。Greedy 在 A12:1，Sampling 在 A12:7，均按 [2, 11] 自然停止配置运行，首条各输出 2048 token、回退 0。其整批吞吐分别为 32.71 与 32.45 tok/s，仅对应各自第一条请求。
 - Track A 129/300 个单元、636/722 个逻辑方法段。Huginn B16 的两个数据集、两种模式共 4 个 AR 整批未达到并发容量门槛，另有 8 个关联方法点缺 AR，按原规则保留，不计算这些点的加速比。前六集尚有 11 个未结单元，原控制器仍保留 BBH 前置顺序。
 - 两轨共 11 张卡实际承载任务。A12:0–7 和 A13:1/5/7 的 GPU UUID 均与各自锁和绑定相符。A13:2/3/4/6 有外部图形或计算进程，A13:0 排除。双机动态控制器及竞争避让继续运行。
