@@ -9,17 +9,25 @@ from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[3]
+DRIVER = HERE.parents[3]
 LEGACY = HERE.parent / "2026-12-13-floodgates-lcsh-matrix"
 DORY = HERE.parent / "2026-12-19-dory-loop4"
 HOME = Path("/homes/ruoxi07")
 PAPER = HOME / "local/lcs/data_for_paper"
 M = HOME / "models/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16"
-CARDS = {"a12": range(8), "a13": range(1, 8)}
+REPO = HOME / "repo/sglang-01a26ffa-max2048"
+DORY_REPO = HOME / "repo/sglang-dory-dflash2-lcsh-2k-r3"
+BASE_SHA = "d10137c0ea0ea5743f51e4e85d2ecda45e2b0571"
+BASE_HASH = "6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d"
+DORY_SHA = "6dbf9f2b457d942716edd130acd6fb00b0c493fc"
+DORY_HASH = "cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03"
+CARDS = {"a10": range(1, 8), "a11": range(8), "a12": range(8), "a13": range(1, 8)}
+RESERVED_UUID = "GPU-28724466-676c-013c-747a-ae88ed3f11ec"
+DRIVER_SHA = os.environ.get("LOOPSPEC_DRIVER_SHA")
 # Only import the previous dataset readers, not their controllers or output paths.
 sys.path[:0] = [str(DORY), str(LEGACY)]
 os.environ.update(
-    REPO=str(REPO),
+    REPO=str(Path.cwd() if Path.cwd() == DORY_REPO else REPO),
     M=str(M),
     PAPER=str(PAPER),
     ROOT=str(HOME / "experiments/loopspec" / LEGACY.name),
@@ -32,6 +40,8 @@ save = prompts.save
 
 os.environ.pop("ROOT")
 HOST = devices.HOST
+# Scope this process's preflight, including manual worker entry points.
+devices.VALID = CARDS
 MODELS = [*prompts.MODELS, M.name]
 O26, O14, HUG, RAVEN, DORY_NAME = MODELS
 SHORT = dict(zip(MODELS, ("ouro26", "ouro14", "huginn", "raven", "dory"), strict=True))
@@ -164,18 +174,26 @@ def context(model, ds, longest):
     return (need + 255) // 256 * 256
 
 
-def checkout():
+def verify_checkout(repo, runtime_sha):
+    """The driver supplies experiment scripts only. CWD always pins serving code."""
     require(
         HOST in CARDS and devices.command("hostname", "-f") == HOST + ".mit.edu", HOST
     )
     require(
-        Path.cwd() == REPO == HOME / "repo/sglang-01a26ffa-max2048", "private checkout"
+        DRIVER not in (REPO, DORY_REPO)
+        and Path.cwd() == repo
+        and os.environ.get("PYTHONPATH") == str(repo / "python")
+        and os.environ["REPO"] == str(repo),
+        "driver/runtime isolation",
     )
-    require(
-        devices.command("git", "branch", "--show-current") == "loopspec-test"
-        and not devices.command("git", "status", "--porcelain"),
-        "unclean revision",
-    )
+    for tree, expected in ((DRIVER, DRIVER_SHA), (repo, runtime_sha)):
+        git = ("git", "-C", str(tree))
+        require(
+            devices.command(*git, "rev-parse", "HEAD") == expected
+            and devices.command(*git, "branch", "--show-current") == "loopspec-test"
+            and not devices.command(*git, "status", "--porcelain"),
+            ("wrong or dirty checkout", tree, expected),
+        )
     require(
         devices.command(
             "findmnt", "-n", "-o", "SOURCE,FSTYPE", "-T", str(PAPER)
@@ -183,10 +201,14 @@ def checkout():
         == ["s1-ib:/data_raid5/NFS/home", "nfs4"],
         "NFS",
     )
-    root = PAPER / "max2048" / devices.command("git", "rev-parse", "HEAD")
+
+
+def checkout():
+    verify_checkout(REPO, BASE_SHA)
+    root = PAPER / "max2048" / BASE_SHA
     require(
-        root.resolve() == root and os.environ.get("PYTHONPATH") == str(REPO / "python"),
-        "redirected path",
+        root.resolve() == root and sha(root / "manifest.json") == BASE_HASH,
+        "redirected path or manifest drift",
     )
     os.environ.update(
         ROOT=str(root), CUDA_VISIBLE_DEVICES="", TOKENIZERS_PARALLELISM="false"
@@ -366,8 +388,14 @@ def inputs(root, job):
     return read(path)
 
 
+def allowed(card):
+    return (
+        card["index"] in CARDS.get(card["host"], ()) and card["uuid"] != RESERVED_UUID
+    )
+
+
 def bind(root, job, card):
-    require(card["index"] in CARDS[card["host"]], "excluded GPU")
+    require(allowed(card), "excluded GPU")
     return dict(
         **job,
         host=card["host"],

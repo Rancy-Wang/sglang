@@ -1,7 +1,6 @@
 """Immutable protocol for Dory 1.0-4B DFlash2 + LCSH 2048-token main table."""
 
 import os
-import subprocess
 import sys
 import time
 from contextlib import contextmanager
@@ -15,10 +14,10 @@ import measure2k as old
 
 __all__ = ["legacy", "m", "old"]
 
-BASE_SHA = "d10137c0ea0ea5743f51e4e85d2ecda45e2b0571"
-BASE_HASH = "6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d"
+BASE_SHA = m.BASE_SHA
+BASE_HASH = m.BASE_HASH
 BASE = m.PAPER / "max2048" / BASE_SHA
-CARDS = {"a12": range(8), "a13": range(1, 8)}
+CARDS = m.CARDS
 MODELS = (m.DORY_NAME,)
 METHODS = ("ar", "dflash2", "lcsh-dflash2")
 DRAFT_METHODS = ("dflash2", "lcsh-dflash2")
@@ -35,13 +34,8 @@ GATES = [
     ("lcsh-dflash2", 16, "greedy"),
     ("lcsh-dflash2", 16, "sampling"),
 ]
-REPO = m.HOME / "repo/sglang-dory-dflash2-lcsh-2k-r3"
-PRIMARY = (
-    m.HOME
-    / "repo/sglang-01a26ffa-max2048"
-    / m.HERE.relative_to(m.REPO)
-    / "measure2k.py"
-)
+REPO = m.DORY_REPO
+PRIMARY = m.REPO / m.HERE.relative_to(m.DRIVER) / "measure2k.py"
 HOST = m.HOST
 require = m.require
 read = m.read
@@ -56,24 +50,9 @@ def revision(root):
 
 
 def workspace():
-    cmd = m.devices.command
-    require(HOST in CARDS and cmd("hostname", "-f") == HOST + ".mit.edu", HOST)
-    require(
-        HERE.parents[3] == Path.cwd() == REPO
-        and os.environ.get("PYTHONPATH") == str(REPO / "python"),
-        "isolated checkout",
-    )
-    require(
-        cmd("git", "branch", "--show-current") == "loopspec-test"
-        and not cmd("git", "status", "--porcelain"),
-        "unclean checkout",
-    )
-    require(
-        cmd("findmnt", "-n", "-o", "SOURCE,FSTYPE", "-T", str(m.PAPER)).split()
-        == ["s1-ib:/data_raid5/NFS/home", "nfs4"],
-        "mount",
-    )
-    root = BASE.parent / ("dory-dflash2-lcsh-" + cmd("git", "rev-parse", "HEAD"))
+    require(HERE.parents[3] == m.DRIVER, "mixed driver")
+    m.verify_checkout(REPO, m.DORY_SHA)
+    root = BASE.parent / ("dory-dflash2-lcsh-" + m.DORY_SHA)
     require(
         root == root.resolve()
         and BASE == BASE.resolve()
@@ -82,6 +61,7 @@ def workspace():
         "paths",
     )
     require(m.sha(BASE / "manifest.json") == BASE_HASH, "baseline manifest changed")
+    require(m.sha(root / "manifest.json") == m.DORY_HASH, "Dory manifest changed")
     os.environ.update(
         ROOT=str(root), CUDA_VISIBLE_DEVICES="", TOKENIZERS_PARALLELISM="false"
     )
@@ -248,9 +228,7 @@ def inputs(root, job):
 
 def bind(root, job, card):
     require(
-        card["host"] in CARDS
-        and card["index"] in CARDS[card["host"]]
-        and job == matrix()[job["key"]],
+        m.allowed(card) and job == matrix()[job["key"]],
         "out-of-scope device/job",
     )
     return dict(
@@ -266,25 +244,7 @@ def bind(root, job, card):
 
 def detached_workers():
     """Surviving Track A children are invisible to a restarted control process."""
-    busy = {}
-    lines = subprocess.check_output(
-        ["ps", "-ww", "-u", str(os.getuid()), "-o", "pid=,args="],
-        text=True,
-        timeout=5,
-    )
-    for line in lines.splitlines():
-        fields = line.split()
-        if len(fields) < 5 or fields[-3:-1] != [str(PRIMARY), "worker"]:
-            continue
-        key = fields[-1]
-        if "/" in key:
-            continue
-        card = read(BASE / "bindings" / (key + ".json"))
-        require(
-            card["host"] == HOST and card["runtime_sha"] == BASE_SHA, "worker drift"
-        )
-        busy[card["index"]] = {"pid": int(fields[0]), "key": key}
-    return busy
+    return legacy.workers(BASE, HOST)[0]
 
 
 def primary_busy(host, index):
@@ -293,15 +253,17 @@ def primary_busy(host, index):
         return False
     state = read(path)
     require(state["runtime_sha"] == BASE_SHA, "controller identity")
+    if index in state.get("pending_indices", []) and time.time() - state["time"] < 15:
+        return True
     active = state["active"].get(str(index))
     return bool(active) and not (BASE / "settled" / (active["key"] + ".json")).is_file()
 
 
 def shared_path(card):
-    host, index, uuid = card["host"], card["index"], card["uuid"]
+    host, uuid = card["host"], card["uuid"]
     require(
         host == HOST
-        and index in CARDS[host]
+        and m.allowed(card)
         and uuid.startswith("GPU-")
         and "/" not in uuid,
         "device scope",

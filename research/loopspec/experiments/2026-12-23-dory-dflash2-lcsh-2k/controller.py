@@ -103,6 +103,8 @@ def export(root):
     state = {
         "runtime_sha": p.revision(root),
         "baseline_sha": p.BASE_SHA,
+        "driver_sha": m.DRIVER_SHA,
+        "bound_units_by_host": dict(Counter(b["host"] for b in bindings.values())),
         "settled_units": len(legacy.names(root / "settled")),
         "units": len(jobs),
         "method_segments": len(summary),
@@ -117,7 +119,7 @@ def export(root):
     print("summary", state, flush=True)
 
 
-def spawn(root, card):
+def spawn(root, card, fd):
     folder = root / "runs" / HOST / f"gpu-{card['index']}"
     folder.mkdir(parents=True, exist_ok=True)
     log = folder / f"{time.time_ns()}.log"
@@ -134,6 +136,7 @@ def spawn(root, card):
             stdout=f,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            pass_fds=(fd,),
         )
     print("start", HOST, card["index"], card["uuid"], proc.pid, log, flush=True)
     return proc, card["uuid"], str(log)
@@ -188,12 +191,13 @@ def control(root):
                     failures[i] = 0
                     cooldown[i] = now + 1
             settled = legacy.names(root / "settled")
-            primary = p.detached_workers()
+            primary, active = legacy.workers(p.BASE, HOST)
             if not (root / "pause").exists() and len(settled) < len(p.matrix()):
                 free = [
                     i
                     for i in p.CARDS[HOST]
                     if i not in children
+                    and i not in active
                     and i not in primary
                     and cooldown.get(i, 0) <= now
                 ]
@@ -202,20 +206,27 @@ def control(root):
                         continue
                     if p.primary_busy(HOST, card["index"]):
                         continue
-                    if (p.BASE / "locks" / card["uuid"]).exists():
+                    if not can_dispatch(root, card, settled):
                         continue
-                    if can_dispatch(root, card, settled):
-                        children[card["index"]] = spawn(root, card)
+                    try:
+                        with legacy.reservation(p.BASE, card) as fd:
+                            children[card["index"]] = spawn(root, card, fd)
+                    except BlockingIOError:
+                        continue
+            active.update(
+                {
+                    i: {"pid": proc.pid, "uuid": uuid, "log": log}
+                    for i, (proc, uuid, log) in children.items()
+                }
+            )
             m.save(
                 root / f"heartbeat-{HOST}.json",
                 {
                     "time": time.time(),
                     "pid": os.getpid(),
                     "runtime_sha": p.revision(root),
-                    "active": {
-                        i: {"pid": proc.pid, "uuid": uuid, "log": log}
-                        for i, (proc, uuid, log) in children.items()
-                    },
+                    "driver_sha": m.DRIVER_SHA,
+                    "active": active,
                     "settled": len(settled),
                     "primary": primary,
                     "gates": [
@@ -225,7 +236,7 @@ def control(root):
                     ],
                 },
             )
-            done = len(settled) == len(p.matrix()) and not children
+            done = len(settled) == len(p.matrix()) and not active
             if HOST == "a12" or done:
                 stamp = (
                     len(legacy.names(root / "bindings")),

@@ -21,7 +21,64 @@ def exclusive(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+") as f:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
+        yield f.fileno()
+
+
+@contextmanager
+def reservation(base, card):
+    """Bridge admission, Python startup and gaps between UUID service leases.
+
+    The detached worker inherits this open description. Its final close frees
+    the flock even after controller replacement. Never remove the lock file.
+    """
+    uuid = card["uuid"]
+    require(
+        card["host"] == m.HOST
+        and m.allowed(card)
+        and uuid.startswith("GPU-")
+        and "/" not in uuid,
+        "device scope",
+    )
+    with exclusive(base / "locks" / f"dispatch-{uuid}.lock") as fd:
+        if (base / "locks" / uuid).exists():
+            raise BlockingIOError("shared GPU busy")
+        yield fd
+
+
+def workers(base, host):
+    """Recognize both pinned and driver-launched workers after a handover."""
+    primary, dory = {}, {}
+    script = m.HERE / "measure2k.py"
+    runner = m.HERE.parent / "2026-12-23-dory-dflash2-lcsh-2k/runner.py"
+    main_paths = {str(script), str(m.REPO / script.relative_to(m.DRIVER))}
+    dory_paths = {str(runner), str(m.DORY_REPO / runner.relative_to(m.DRIVER))}
+    out = subprocess.check_output(
+        ["ps", "-ww", "-u", str(os.getuid()), "-o", "pid=,args="],
+        text=True,
+        timeout=5,
+    )
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        path, mode, value = fields[-3:]
+        if path in main_paths and mode == "worker" and "/" not in value:
+            card = read(base / "bindings" / (value + ".json"))
+            require(
+                card["host"] == host and card["runtime_sha"] == m.BASE_SHA,
+                "worker drift",
+            )
+            index, info, group = card["index"], {"key": value}, primary
+        elif path in dory_paths and mode.isdigit() and value.startswith("GPU-"):
+            index, info, group = int(mode), {"uuid": value}, dory
+        else:
+            continue
+        require(
+            index in m.CARDS[host] and index not in primary and index not in dory,
+            ("unexpected or duplicate worker", host, index),
+        )
+        group[index] = dict(info, pid=int(fields[0]))
+    return primary, dory
 
 
 def csv_out(path, rows):
@@ -35,13 +92,16 @@ def csv_out(path, rows):
 
 
 def choose(jobs, bindings, settled, card, skip):
-    """Never take a BBH unit while another dataset is outstanding anywhere."""
-    before = any(k not in settled and j["dataset"] != "BBH" for k, j in jobs.items())
+    """Keep non-BBH priority without waiting for other devices to finish."""
+    unbound_non_bbh = any(
+        k not in settled and k not in bindings and j["dataset"] != "BBH"
+        for k, j in jobs.items()
+    )
     for key, job in jobs.items():
         if key in settled or key in skip:
             continue
-        if before and job["dataset"] == "BBH":
-            break
+        if unbound_non_bbh and job["dataset"] == "BBH":
+            continue
         bound = bindings.get(key)
         if bound is None or all(bound[k] == card[k] for k in ("host", "index", "uuid")):
             return key
@@ -53,7 +113,8 @@ def names(path):
 
 def admit(i):
     try:
-        return m.devices.inventory(i)
+        card = m.devices.inventory(i)
+        return card if m.allowed(card) else None
     except BlockingIOError:
         return None
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -136,11 +197,13 @@ def export(root, jobs):
     }
     settled = names(root / "settled")
     status, summary, shards = [], [], defaultdict(list)
+    by_host = Counter()
     for key, job in jobs.items():
         p = root / "bindings" / (key + ".json")
         bind = read(p) if p.exists() else {}
         if bind:
             require(bind == m.bind(root, job, bind), key)
+            by_host[bind["host"]] += 1
         for seg in job["segments"]:
             for method in m.methods(job["model"]):
                 point = points.get(f"{key}.{seg}.{method}")
@@ -196,6 +259,8 @@ def export(root, jobs):
     csv_out(root / "main-summary.csv", summary)
     state = {
         "runtime_sha": root.name,
+        "driver_sha": m.DRIVER_SHA,
+        "bound_units_by_host": dict(by_host),
         "settled_units": len(settled),
         "units": len(jobs),
         "method_segments": len(summary),
@@ -229,7 +294,7 @@ def gates(root):
             )
 
 
-def spawn(root, job):
+def spawn(root, job, fd):
     folder = root / "runs" / job["key"]
     folder.mkdir(parents=True, exist_ok=True)
     log = folder / f"{time.time_ns()}.log"
@@ -240,6 +305,7 @@ def spawn(root, job):
             stdout=f,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            pass_fds=(fd,),
         )
     print(
         "start", m.HOST, job["index"], job["uuid"], job["key"], p.pid, log, flush=True
@@ -269,47 +335,70 @@ def control(root):
                 if rc:
                     failures[key] += int(rc != 75)
                     cooldown[key] = now + (
-                        10 if rc == 75 else min(1800, 30 * 2 ** min(failures[key], 6))
+                        1 if rc == 75 else min(1800, 30 * 2 ** min(failures[key], 6))
                     )
                     save(
                         root / "retry" / (key + ".json"),
                         {"log": log, "status": rc, "retry": cooldown[key], "time": now},
                     )
             settled = names(root / "settled")
-            for k in names(root / "bindings") - bindings.keys():
+            existing = names(root / "bindings")
+            for k in bindings.keys() - existing:
+                del bindings[k]
+            for k in existing - bindings.keys():
                 bindings[k] = read(root / "bindings" / (k + ".json"))
-            if not (root / "pause").exists():
-                free = [i for i in m.CARDS[host] if i not in children]
+            active, dory = workers(root, host)
+            if not (root / "pause").exists() and len(settled) < len(jobs):
+                free = [
+                    i
+                    for i in m.CARDS[host]
+                    if i not in children and i not in active and i not in dory
+                ]
                 for card in pool.map(admit, free):
                     if not card:
                         continue
                     skip = {k for k, t in cooldown.items() if t > now} | {
                         k for _, k, _ in children.values()
                     }
-                    while key := choose(jobs, bindings, settled, card, skip):
-                        if key not in bindings:
-                            path = root / "bindings" / (key + ".json")
-                            proposed = m.bind(root, jobs[key], card)
-                            if not m.claim(path, proposed):
-                                bindings[key] = read(path)
-                                continue
-                            bindings[key] = proposed
-                        children[card["index"]] = spawn(root, bindings[key])
-                        break
+                    try:
+                        with reservation(root, card) as fd:
+                            while key := choose(jobs, bindings, settled, card, skip):
+                                if key not in bindings:
+                                    path = root / "bindings" / (key + ".json")
+                                    proposed = m.bind(root, jobs[key], card)
+                                    if not m.claim(path, proposed):
+                                        bindings[key] = read(path)
+                                        continue
+                                    bindings[key] = proposed
+                                children[card["index"]] = spawn(root, bindings[key], fd)
+                                break
+                    except BlockingIOError:
+                        continue
+            active.update(
+                {
+                    i: {"pid": p.pid, "key": k, "log": log}
+                    for i, (p, k, log) in children.items()
+                }
+            )
             save(
                 root / f"heartbeat-{host}.json",
                 {
                     "time": time.time(),
                     "pid": os.getpid(),
                     "runtime_sha": root.name,
-                    "active": {
-                        i: {"pid": p.pid, "key": k, "log": log}
-                        for i, (p, k, log) in children.items()
-                    },
+                    "driver_sha": m.DRIVER_SHA,
+                    "active": active,
+                    "pending_indices": sorted(
+                        {
+                            b["index"]
+                            for k, b in bindings.items()
+                            if k not in settled and b["host"] == host
+                        }
+                    ),
                     "settled": len(settled),
                 },
             )
-            done = len(settled) == len(jobs) and not children
+            done = len(settled) == len(jobs) and not active
             if host == "a12" or done:
                 stamp = (len(bindings), len(settled), len(names(root / "points")))
                 if last != stamp or done:
@@ -320,7 +409,7 @@ def control(root):
                 break
         except (OSError, ValueError, subprocess.SubprocessError):
             traceback.print_exc()
-        time.sleep(6)
+        time.sleep(1)
 
 
 def main():

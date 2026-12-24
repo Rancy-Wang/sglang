@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -125,10 +127,11 @@ class Protocol(unittest.TestCase):
         first = next(iter(jobs))
         card = {"host": "a13", "index": 1, "uuid": "x"}
         nonbbh = {k for k, j in jobs.items() if j["dataset"] != "BBH"}
-        self.assertIsNone(
-            c.choose(
-                jobs, {first: dict(card, host="a12")}, nonbbh - {first}, card, set()
-            )
+        left = nonbbh - {first}
+        self.assertIsNone(c.choose(jobs, {}, left, card, {first}))
+        self.assertEqual(c.choose(jobs, {first: card}, left, card, set()), first)
+        self.assertIn(
+            "BBH", c.choose(jobs, {first: dict(card, host="a12")}, left, card, set())
         )
         self.assertIn("BBH", c.choose(jobs, {}, nonbbh, card, set()))
         with self.assertRaises(ValueError):
@@ -139,6 +142,73 @@ class Protocol(unittest.TestCase):
             self.assertFalse(m.claim(f, dict(card, uuid="y")))
             self.assertEqual(m.read(f), card)
 
+    def test_bound_backlog_and_four_host_export(self):
+        jobs = m.matrix()
+        early = [k for k, j in jobs.items() if j["dataset"] != "BBH"]
+        bindings = {
+            k: {"host": "a12", "index": 2, "uuid": "GPU-old"} for k in early[-2:]
+        }
+        card = {"host": "a10", "index": 1, "uuid": "GPU-new"}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            m.once(root / "manifest.json", {})
+            self.assertFalse(m.allowed(dict(card, uuid=m.RESERVED_UUID)))
+            for host, index in (("a10", 0), ("a13", 0), ("a11", 8), ("bad", 1)):
+                with self.assertRaises(ValueError):
+                    m.bind(root, jobs[early[0]], dict(card, host=host, index=index))
+            settled = set(early[:-2])
+            for host, index in (("a10", 1), ("a11", 0)):
+                card = {"host": host, "index": index, "uuid": "GPU-" + host}
+                key = c.choose(jobs, bindings, settled, card, set())
+                self.assertIn("BBH", key)
+                bindings[key] = m.bind(root, jobs[key], card)
+                m.once(root / "bindings" / (key + ".json"), bindings[key])
+            c.export(root, jobs)
+            state = m.read(root / "status.json")
+            self.assertEqual(state["bound_units_by_host"], {"a10": 1, "a11": 1})
+            self.assertEqual(state["physical_points"]["bound"], 10)
+
+    def test_inherited_reservation_and_service_lock(self):
+        card = {"host": "a10", "index": 1, "uuid": "GPU-new"}
+        with tempfile.TemporaryDirectory() as folder, patch.object(m, "HOST", "a10"):
+            root = Path(folder)
+            with c.reservation(root, card) as fd:
+                proc = subprocess.Popen(
+                    [sys.executable, "-c", "input()"],
+                    stdin=subprocess.PIPE,
+                    pass_fds=(fd,),
+                )
+            try:
+                with self.assertRaises(BlockingIOError), c.reservation(root, card):
+                    self.fail("second controller admitted")
+            finally:
+                proc.communicate(b"done\n", timeout=5)
+            with c.reservation(root, card):
+                self.assertEqual(proc.returncode, 0)
+            (root / "locks" / card["uuid"]).mkdir()
+            with self.assertRaises(BlockingIOError), c.reservation(root, card):
+                self.fail("ignored existing GPU lease")
+
+    def test_admission(self):
+        for host in ["a10", "a11", "a12", "a13"]:
+            limit = 32 if host == "a13" else 4
+
+            def parse(used=limit, util=0, apps="", pmon="1 - -", host=host):
+                return m.devices.parse(
+                    f"1, A100, GPU-test, {used}, {util}", apps, pmon, host, 1
+                )
+
+            self.assertEqual(parse(), "GPU-test")
+            for args in (
+                {"used": limit + 1},
+                {"util": 1},
+                {"apps": "GPU-test, 444"},
+                {"pmon": "1 444 G"},
+                {"pmon": ""},
+            ):
+                with self.assertRaises(BlockingIOError):
+                    parse(**args)
+
     def test_history(self):
         with tempfile.TemporaryDirectory() as path:
             p = Path(path)
@@ -148,6 +218,33 @@ class Protocol(unittest.TestCase):
             m.once(p / "history/00000-1.json", {"turns": ["u", "u2"], "history": [88]})
             with self.assertRaises(ValueError):
                 run.batch_rows(p, src, job, 0, 1, 1)
+
+    def test_checkout_separates_driver_and_runtime(self):
+        def command(*args):
+            if args[0] == "hostname":
+                return "a10.mit.edu"
+            if args[0] == "findmnt":
+                return "s1-ib:/data_raid5/NFS/home nfs4"
+            return {
+                "HEAD": "driver" if args[2] == str(m.DRIVER) else m.BASE_SHA,
+                "--show-current": "loopspec-test",
+                "--porcelain": "",
+            }[args[-1]]
+
+        with (
+            patch.object(m, "HOST", "a10"),
+            patch.object(m, "DRIVER_SHA", "driver"),
+            patch.object(m.devices, "command", side_effect=command),
+            patch.object(Path, "cwd", return_value=m.REPO),
+            patch.dict(
+                m.os.environ, REPO=str(m.REPO), PYTHONPATH=str(m.REPO / "python")
+            ),
+        ):
+            m.verify_checkout(m.REPO, m.BASE_SHA)
+            with self.assertRaises(ValueError):
+                m.verify_checkout(m.REPO, m.DORY_SHA)
+            with self.assertRaises(ValueError):
+                m.verify_checkout(m.DRIVER, "driver")
 
     def test_comparison(self):
         ar = {

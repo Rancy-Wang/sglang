@@ -17,7 +17,10 @@ class QueueTest(unittest.TestCase):
         from tile_probe import LAYOUTS, winner
 
         rows = [
-            dict(batch=b, layouts={k: dict(ms=1.0, identical=True) for k in LAYOUTS})
+            {
+                "batch": b,
+                "layouts": {k: {"ms": 1.0, "identical": True} for k in LAYOUTS},
+            }
             for b in (1, 16)
         ]
         self.assertIsNone(winner(rows))
@@ -34,14 +37,14 @@ class QueueTest(unittest.TestCase):
             events = []
             for n in (1, 2):
                 for i in (1, 0):
-                    meta = dict(
-                        id=data["rid"][i],
-                        completion_tokens=n,
-                        prompt_tokens=1,
-                        num_retractions=0,
-                        finish_reason={"type": "length"} if n == 2 else None,
-                    )
-                    part = dict(index=i, meta_info=meta, output_ids=[i])
+                    meta = {
+                        "id": data["rid"][i],
+                        "completion_tokens": n,
+                        "prompt_tokens": 1,
+                        "num_retractions": 0,
+                        "finish_reason": {"type": "length"} if n == 2 else None,
+                    }
+                    part = {"index": i, "meta_info": meta, "output_ids": [i]}
                     events.append("data: " + json.dumps(part))
             return io.BytesIO(("\n".join(events) + "\ndata: [DONE]\n").encode())
 
@@ -57,7 +60,12 @@ class QueueTest(unittest.TestCase):
     def test_scope_and_totals(self):
         self.assertEqual(
             {h: list(c) for h, c in p.CARDS.items()},
-            {"a12": list(range(8)), "a13": list(range(1, 8))},
+            {
+                "a10": list(range(1, 8)),
+                "a11": list(range(8)),
+                "a12": list(range(8)),
+                "a13": list(range(1, 8)),
+            },
         )
         jobs = p.matrix()
         self.assertEqual(len(jobs), 60)
@@ -71,7 +79,22 @@ class QueueTest(unittest.TestCase):
             self.assertEqual(state["expected_method_segments"], 114)
             self.assertEqual(state["physical_points"], {"queued": 204})
             with self.assertRaises(ValueError):
-                p.bind(root, next(iter(jobs.values())), dict(host="a13", index=0))
+                p.bind(root, next(iter(jobs.values())), {"host": "a13", "index": 0})
+            with self.assertRaises(ValueError):
+                p.bind(root, next(iter(jobs.values())), {"host": "a10", "index": 0})
+            p.m.once(root / "manifest.json", {})
+            for j, host, index in zip(
+                list(jobs.values())[-2:], ["a10", "a11"], [7, 0], strict=True
+            ):
+                card = {"host": host, "index": index, "uuid": "GPU-" + host}
+                p.m.once(
+                    root / "bindings" / (j["key"] + ".json"), p.bind(root, j, card)
+                )
+            controller.export(root)
+            self.assertEqual(
+                p.read(root / "status.json")["bound_units_by_host"],
+                {"a10": 1, "a11": 1},
+            )
 
     def test_busy_after_parent_restart(self):
         with (
@@ -81,18 +104,25 @@ class QueueTest(unittest.TestCase):
         ):
             p.m.once(
                 Path(d) / "bindings/demo.json",
-                dict(index=3, host="a12", runtime_sha=p.BASE_SHA),
+                {"index": 3, "host": "a12", "runtime_sha": p.BASE_SHA},
             )
             with patch.object(
-                p.subprocess,
+                p.legacy.subprocess,
                 "check_output",
-                return_value=f"111 python -u {p.PRIMARY} worker demo\n",
-            ):
-                self.assertEqual(p.detached_workers(), {3: dict(pid=111, key="demo")})
+                return_value=f"111 python -u {p.PRIMARY} worker demo\n222 python -u {p.HERE}/runner.py 2 GPU-2\n",
+            ) as ps:
+                self.assertEqual(p.detached_workers(), {3: {"pid": 111, "key": "demo"}})
+                self.assertEqual(
+                    p.legacy.workers(p.BASE, p.HOST)[1],
+                    {2: {"pid": 222, "uuid": "GPU-2"}},
+                )
+                ps.return_value = f"111 python -u {p.m.HERE}/measure2k.py worker demo\n222 python -u {p.REPO / p.HERE.relative_to(p.m.DRIVER)}/runner.py 3 GPU-3\n"
+                with self.assertRaises(ValueError):
+                    p.legacy.workers(p.BASE, p.HOST)
 
     def test_same_device_resume_and_priority(self):
-        card = dict(host="a12", index=3, uuid="GPU-test")
-        jobs = {"a": dict(dataset="AIME25"), "b": dict(dataset="BBH")}
+        card = {"host": "a12", "index": 3, "uuid": "GPU-test"}
+        jobs = {"a": {"dataset": "AIME25"}, "b": {"dataset": "BBH"}}
         self.assertEqual(runner.choose(jobs, {}, set(), card, set()), "a")
         self.assertEqual(runner.choose(jobs, {"a": card}, set(), card, set()), "a")
         self.assertEqual(
@@ -108,14 +138,14 @@ class QueueTest(unittest.TestCase):
         )
 
     def test_verify_tile_requires_identical_outputs_and_faster_rates(self):
-        base = dict(
-            input_ids=[[1]],
-            sampling_params={},
-            output_ids=[[3]],
-            stop_reasons=["length"],
-            whole_decode_tok_s=50.0,
-            live_B_tok_s=60.0,
-        )
+        base = {
+            "input_ids": [[1]],
+            "sampling_params": {},
+            "output_ids": [[3]],
+            "stop_reasons": ["length"],
+            "whole_decode_tok_s": 50.0,
+            "live_B_tok_s": 60.0,
+        }
         trial = dict(base, whole_decode_tok_s=55.0, live_B_tok_s=70.0)
         self.assertTrue(runner.prefer_narrow(base, trial))
         self.assertFalse(runner.prefer_narrow(base, dict(trial, output_ids=[[4]])))
