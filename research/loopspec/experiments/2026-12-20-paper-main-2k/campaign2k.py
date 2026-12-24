@@ -1,4 +1,4 @@
-"""Start one controller per approved host. Shared immutable NFS bindings."""
+"""Finish the six-dataset campaign on the remaining A12 bindings."""
 
 import csv
 import fcntl
@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import traceback
-from collections import Counter, defaultdict
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
@@ -50,7 +50,11 @@ def workers(base, host):
     primary, dory = {}, {}
     script = m.HERE / "measure2k.py"
     runner = m.HERE.parent / "2026-12-23-dory-dflash2-lcsh-2k/runner.py"
-    drivers = (m.DRIVER, m.HOME / "repo/sglang-2k-driver-d9bf2276ec")
+    drivers = (
+        m.DRIVER,
+        m.HOME / "repo/sglang-2k-driver-d9bf2276ec",
+        m.HOME / "repo/sglang-2k-driver-9b124e0510",
+    )
     main_paths = {str(r / script.relative_to(m.DRIVER)) for r in (*drivers, m.REPO)}
     dory_paths = {
         str(r / runner.relative_to(m.DRIVER)) for r in (*drivers, m.DORY_REPO)
@@ -97,15 +101,9 @@ def csv_out(path, rows):
 
 
 def choose(jobs, bindings, settled, card, skip):
-    """Keep non-BBH priority without waiting for other devices to finish."""
-    unbound_non_bbh = any(
-        k not in settled and k not in bindings and j["dataset"] != "BBH"
-        for k, j in jobs.items()
-    )
+    """An existing binding never overrides dataset exclusion."""
     for key, job in jobs.items():
-        if key in settled or key in skip:
-            continue
-        if unbound_non_bbh and job["dataset"] == "BBH":
+        if job["dataset"] in m.EXCLUDED_DATASETS or key in settled or key in skip:
             continue
         bound = bindings.get(key)
         if bound is None or all(bound[k] == card[k] for k in ("host", "index", "uuid")):
@@ -114,6 +112,49 @@ def choose(jobs, bindings, settled, card, skip):
 
 def names(path):
     return {p.stem for p in path.glob("*.json") if not p.name.startswith(".")}
+
+
+def point_names(root, jobs):
+    return {n for n in names(root / "points") if n.partition(".")[0] in jobs}
+
+
+def resume_bindings(root, jobs, indices):
+    """No new assignments. Fail closed if a remaining unit lost its original card."""
+    require(m.HOST == "a12", "only A12 can resume this campaign")
+    pending = m.active_jobs(jobs).keys() - names(root / "settled")
+    bindings = {}
+    for key in pending:
+        card = read(root / "bindings" / (key + ".json"))
+        require(
+            card["key"] == key
+            and card["host"] == m.HOST
+            and card["index"] in indices
+            and m.allowed(card),
+            ("unexpected remaining binding", key),
+        )
+        bindings[key] = card
+    return bindings
+
+
+def export_exclusions(root, jobs, settled):
+    """Keep historical BBH artefacts out of all active counters and tables."""
+    rows = [
+        {
+            "key": key,
+            "dataset": job["dataset"],
+            "status": "excluded",
+            "historically_settled": key in settled,
+        }
+        for key, job in jobs.items()
+        if job["dataset"] in m.EXCLUDED_DATASETS
+    ]
+    csv_out(root / "excluded-units.csv", rows)
+    return {
+        "manifest_units": len(jobs),
+        "excluded_datasets": sorted(m.EXCLUDED_DATASETS),
+        "excluded_units": len(rows),
+        "excluded_settled_units": sum(r["historically_settled"] for r in rows),
+    }
 
 
 def admit(i):
@@ -196,12 +237,14 @@ def group_bbh(parts):
 
 
 def export(root, jobs):
+    settled = names(root / "settled")
+    exclusions = export_exclusions(root, jobs, settled)
+    jobs = m.active_jobs(jobs)
     points = {
         name: read(root / "points" / (name + ".json"))
-        for name in names(root / "points")
+        for name in sorted(point_names(root, jobs))
     }
-    settled = names(root / "settled")
-    status, summary, shards = [], [], defaultdict(list)
+    status, summary = [], []
     by_host = Counter()
     for key, job in jobs.items():
         p = root / "bindings" / (key + ".json")
@@ -238,38 +281,19 @@ def export(root, jobs):
                     and point["segment"] == seg,
                     key,
                 )
-                if job["dataset"] != "BBH":
-                    summary.append(point)
-                else:
-                    shards[job["group"], method].append(point)
-    for (group, method), rows in shards.items():
-        if len(rows) != m.SHARDS:
-            continue
-        ar = shards[group, "ar"]
-        require(
-            len(ar) == m.SHARDS
-            and [(r["key"], r["uuid"], r["host"], r["input_hash"]) for r in rows]
-            == [(r["key"], r["uuid"], r["host"], r["input_hash"]) for r in ar],
-            "unpaired shards",
-        )
-        row = group_bbh(rows)
-        baseline = group_bbh(ar)["whole_decode_tok_s"]
-        row.update(
-            ar_whole_decode_tok_s=baseline,
-            same_gpu_speedup=row["whole_decode_tok_s"] / baseline,
-        )
-        summary.append(row)
+                summary.append(point)
     csv_out(root / "matrix-status.csv", status)
     csv_out(root / "method-points.csv", list(points.values()))
     csv_out(root / "main-summary.csv", summary)
     state = {
+        **exclusions,
         "runtime_sha": root.name,
         "driver_sha": m.DRIVER_SHA,
         "bound_units_by_host": dict(by_host),
-        "settled_units": len(settled),
+        "settled_units": len(settled & jobs.keys()),
         "units": len(jobs),
         "method_segments": len(summary),
-        "expected_method_segments": 722,
+        "expected_method_segments": len(status),
         "physical_points": dict(Counter(x["status"] for x in status)),
         "time": time.time(),
     }
@@ -319,13 +343,14 @@ def spawn(root, job, fd):
 
 
 def control(root):
+    all_jobs = m.manifest(root)["jobs"]
+    jobs = m.active_jobs(all_jobs)
+    bindings = resume_bindings(root, jobs, {2})
     m.environment(root)
-    jobs = m.matrix()
-    m.manifest(root)
     gates(root)
     host = m.HOST
     pool = ThreadPoolExecutor(max_workers=8)
-    children, bindings, cooldown = {}, {}, {}
+    children, cooldown = {}, {}
     failures = Counter()
     last = None
     while True:
@@ -346,17 +371,13 @@ def control(root):
                         root / "retry" / (key + ".json"),
                         {"log": log, "status": rc, "retry": cooldown[key], "time": now},
                     )
-            settled = names(root / "settled")
-            existing = names(root / "bindings")
-            for k in bindings.keys() - existing:
-                del bindings[k]
-            for k in existing - bindings.keys():
-                bindings[k] = read(root / "bindings" / (k + ".json"))
+            settled = names(root / "settled") & jobs.keys()
+            pending = {b["index"] for k, b in bindings.items() if k not in settled}
             active, dory = workers(root, host)
             if not (root / "pause").exists() and len(settled) < len(jobs):
                 free = [
                     i
-                    for i in m.CARDS[host]
+                    for i in pending
                     if i not in children and i not in active and i not in dory
                 ]
                 for card in pool.map(admit, free):
@@ -367,16 +388,9 @@ def control(root):
                     }
                     try:
                         with reservation(root, card) as fd:
-                            while key := choose(jobs, bindings, settled, card, skip):
-                                if key not in bindings:
-                                    path = root / "bindings" / (key + ".json")
-                                    proposed = m.bind(root, jobs[key], card)
-                                    if not m.claim(path, proposed):
-                                        bindings[key] = read(path)
-                                        continue
-                                    bindings[key] = proposed
+                            if key := choose(jobs, bindings, settled, card, skip):
+                                require(key in bindings, "missing resume binding")
                                 children[card["index"]] = spawn(root, bindings[key], fd)
-                                break
                     except BlockingIOError:
                         continue
             active.update(
@@ -393,22 +407,18 @@ def control(root):
                     "runtime_sha": root.name,
                     "driver_sha": m.DRIVER_SHA,
                     "active": active,
-                    "pending_indices": sorted(
-                        {
-                            b["index"]
-                            for k, b in bindings.items()
-                            if k not in settled and b["host"] == host
-                        }
-                    ),
+                    "pending_indices": sorted(pending),
+                    "units": len(jobs),
+                    "excluded_datasets": sorted(m.EXCLUDED_DATASETS),
                     "settled": len(settled),
                 },
             )
             done = len(settled) == len(jobs) and not active
             if host == "a12" or done:
-                stamp = (len(bindings), len(settled), len(names(root / "points")))
+                stamp = (len(settled), len(point_names(root, jobs)))
                 if last != stamp or done:
                     with exclusive(root / "locks/export.lock"):
-                        export(root, jobs)
+                        export(root, all_jobs)
                     last = stamp
             if done:
                 break

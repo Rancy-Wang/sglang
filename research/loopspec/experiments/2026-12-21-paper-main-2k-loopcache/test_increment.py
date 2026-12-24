@@ -44,7 +44,7 @@ class Increment(unittest.TestCase):
                 jobs, {first: dict(card, uuid="other")}, early - {first}, card, set()
             )
         )
-        self.assertIn("BBH", legacy.choose(jobs, {}, early, card, set()))
+        self.assertIsNone(legacy.choose(jobs, {}, early, card, set()))
 
     def test_launch(self):
         for model in p.MODELS:

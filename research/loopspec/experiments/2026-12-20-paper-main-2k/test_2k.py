@@ -122,7 +122,7 @@ class Protocol(unittest.TestCase):
                         str(int(method == "lcsh-dflash2")),
                     )
 
-    def test_binding_and_barrier(self):
+    def test_exclusion_precedes_binding_and_resume(self):
         jobs = m.matrix()
         first = next(iter(jobs))
         card = {"host": "a13", "index": 1, "uuid": "x"}
@@ -130,10 +130,14 @@ class Protocol(unittest.TestCase):
         left = nonbbh - {first}
         self.assertIsNone(c.choose(jobs, {}, left, card, {first}))
         self.assertEqual(c.choose(jobs, {first: card}, left, card, set()), first)
-        self.assertIn(
-            "BBH", c.choose(jobs, {first: dict(card, host="a12")}, left, card, set())
+        self.assertIsNone(
+            c.choose(jobs, {first: dict(card, host="a12")}, left, card, set())
         )
-        self.assertIn("BBH", c.choose(jobs, {}, nonbbh, card, set()))
+        self.assertIsNone(c.choose(jobs, {}, nonbbh, card, set()))
+        shard = next(k for k in jobs if k not in nonbbh)
+        self.assertIsNone(c.choose(jobs, {shard: card}, nonbbh, card, set()))
+        with self.assertRaisesRegex(ValueError, "excluded dataset"):
+            m.bind(Path("/tmp"), jobs[shard], card)
         with self.assertRaises(ValueError):
             m.bind(Path("/tmp"), jobs[first], dict(card, index=0))
         with tempfile.TemporaryDirectory() as path:
@@ -157,16 +161,72 @@ class Protocol(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     m.bind(root, jobs[early[0]], dict(card, host=host, index=index))
             settled = set(early[:-2])
-            for host, index in (("a10", 1), ("a11", 0)):
+            self.assertIsNone(c.choose(jobs, bindings, settled, card, set()))
+            for key, host, index in ((early[0], "a10", 1), (early[1], "a11", 0)):
                 card = {"host": host, "index": index, "uuid": "GPU-" + host}
-                key = c.choose(jobs, bindings, settled, card, set())
-                self.assertIn("BBH", key)
                 bindings[key] = m.bind(root, jobs[key], card)
                 m.once(root / "bindings" / (key + ".json"), bindings[key])
+            shard = next(k for k in jobs if k not in early)
+            for name in ("bindings", "settled"):
+                m.once(root / name / (shard + ".json"), {"legacy": True})
+            prior = root / "points" / f"{shard}.full.ar.json"
+            m.once(prior, {"key": shard, "status": "complete"})
+            before = m.sha(prior)
             c.export(root, jobs)
             state = m.read(root / "status.json")
             self.assertEqual(state["bound_units_by_host"], {"a10": 1, "a11": 1})
             self.assertEqual(state["physical_points"]["bound"], 10)
+            self.assertEqual(state["manifest_units"], 300)
+            self.assertEqual(state["units"], 140)
+            self.assertEqual(state["settled_units"], 0)
+            self.assertEqual(state["expected_method_segments"], 684)
+            self.assertEqual(state["excluded_datasets"], ["BBH"])
+            self.assertEqual(state["excluded_units"], 160)
+            self.assertEqual(state["excluded_settled_units"], 1)
+            self.assertEqual(m.sha(prior), before)
+            self.assertIn(shard, (root / "excluded-units.csv").read_text())
+            for file in ("matrix-status.csv", "method-points.csv", "main-summary.csv"):
+                self.assertNotIn("BBH", (root / file).read_text())
+
+    def test_only_existing_a12_bindings_can_resume(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(m, "HOST", "a12"):
+            root = Path(d)
+            key = "dory-sampling-MATH-500-b16"
+            shard = "dory-sampling-BBH-b1-s00"
+            jobs = {k: m.matrix()[k] for k in (key, shard)}
+            b = dict(jobs[key], host="a12", index=2, uuid="GPU-2")
+            with self.assertRaises(FileNotFoundError):
+                c.resume_bindings(root, jobs, {2})
+            m.once(root / "bindings" / (key + ".json"), b)
+            self.assertEqual(c.resume_bindings(root, jobs, {2}), {key: b})
+            with self.assertRaises(ValueError):
+                c.resume_bindings(root, jobs, {1, 5})
+            with patch.object(m, "HOST", "a11"), self.assertRaises(ValueError):
+                c.resume_bindings(root, jobs, {2})
+            m.once(root / "settled" / (key + ".json"), b)
+            self.assertEqual(c.resume_bindings(root, jobs, {2}), {})
+
+    def test_drained_controller_ignores_archived_work(self):
+        jobs = m.matrix()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(m, "HOST", "a12"),
+            patch.object(m, "manifest", return_value={"jobs": jobs}),
+            patch.object(m, "environment"),
+            patch.object(c, "gates"),
+            patch.object(c, "workers", return_value=({}, {})),
+            patch.object(
+                c, "admit", side_effect=AssertionError("unexpected GPU probe")
+            ),
+            patch.object(c.time, "sleep", side_effect=AssertionError("did not exit")),
+        ):
+            root = Path(folder)
+            for key in m.active_jobs(jobs):
+                m.once(root / "settled" / (key + ".json"), {})
+            m.once(root / "settled/dory-sampling-BBH-b1-s00.json", {})
+            c.control(root)
+            self.assertEqual(m.read(root / "status.json")["settled_units"], 140)
+            self.assertEqual(m.read(root / "heartbeat-a12.json")["pending_indices"], [])
 
     def test_inherited_reservation_and_service_lock(self):
         card = {"host": "a10", "index": 1, "uuid": "GPU-new"}

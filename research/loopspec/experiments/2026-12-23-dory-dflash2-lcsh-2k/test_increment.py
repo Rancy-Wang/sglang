@@ -74,17 +74,35 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(sum(1 for j in jobs.values() if "tail" in j["segments"]), 8)
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
+            shard = next(k for k in jobs if jobs[k]["dataset"] == "BBH")
+            p.m.once(root / "bindings" / (shard + ".json"), {"host": "a13"})
+            p.m.once(root / "settled" / (shard + ".json"), {"key": shard})
+            prior = root / "points" / f"{shard}.full.dflash2.json"
+            p.m.once(prior, {"key": shard, "status": "complete"})
+            before = p.m.sha(prior)
             controller.export(root)
             state = p.read(root / "status.json")
-            self.assertEqual(state["expected_method_segments"], 114)
-            self.assertEqual(state["physical_points"], {"queued": 204})
+            self.assertEqual(state["expected_method_segments"], 108)
+            self.assertEqual(state["physical_points"], {"queued": 108})
+            self.assertEqual(state["manifest_units"], 60)
+            self.assertEqual(state["units"], 28)
+            self.assertEqual(state["settled_units"], 0)
+            self.assertEqual(state["excluded_units"], 32)
+            self.assertEqual(state["excluded_settled_units"], 1)
+            self.assertIn(shard, (root / "excluded-units.csv").read_text())
+            for file in ("matrix-status.csv", "method-points.csv", "main-summary.csv"):
+                self.assertNotIn("BBH", (root / file).read_text())
+            self.assertEqual(p.m.sha(prior), before)
             with self.assertRaises(ValueError):
                 p.bind(root, next(iter(jobs.values())), {"host": "a13", "index": 0})
             with self.assertRaises(ValueError):
                 p.bind(root, next(iter(jobs.values())), {"host": "a10", "index": 0})
             p.m.once(root / "manifest.json", {})
             for j, host, index in zip(
-                list(jobs.values())[-2:], ["a10", "a11"], [7, 0], strict=True
+                list(p.m.active_jobs(jobs).values())[-2:],
+                ["a10", "a11"],
+                [7, 0],
+                strict=True,
             ):
                 card = {"host": host, "index": index, "uuid": "GPU-" + host}
                 p.m.once(
@@ -95,6 +113,32 @@ class QueueTest(unittest.TestCase):
                 p.read(root / "status.json")["bound_units_by_host"],
                 {"a10": 1, "a11": 1},
             )
+
+    def test_drained_controller_ignores_archived_work(self):
+        jobs = p.matrix()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(p.m, "HOST", "a12"),
+            patch.object(controller, "HOST", "a12"),
+            patch.object(p, "manifest", return_value={"jobs": jobs}),
+            patch.object(p, "environment"),
+            patch.object(p.legacy, "workers", return_value=({}, {})),
+            patch.object(
+                p.legacy, "admit", side_effect=AssertionError("unexpected GPU probe")
+            ),
+            patch.object(
+                controller.time, "sleep", side_effect=AssertionError("did not exit")
+            ),
+        ):
+            root = Path(folder)
+            for i in range(len(p.GATES)):
+                p.m.once(root / "gates" / str(i) / "pass.json", {})
+            for key in p.m.active_jobs(jobs):
+                p.m.once(root / "settled" / (key + ".json"), {})
+            p.m.once(root / "settled/dory-sampling-BBH-b1-s00.json", {})
+            controller.control(root)
+            self.assertEqual(p.read(root / "status.json")["settled_units"], 28)
+            self.assertEqual(p.read(root / "heartbeat-a12.json")["pending_indices"], [])
 
     def test_busy_after_parent_restart(self):
         with (
@@ -143,6 +187,8 @@ class QueueTest(unittest.TestCase):
                 self.assertEqual(ps.call_args.args[0][-1], "pid=,sid=,args=")
                 self.assertEqual(primary, {1: {"pid": 111, "key": "demo"}})
                 self.assertEqual(dory, {7: {"pid": 222, "uuid": "GPU-test"}})
+                ps.return_value = lines.replace("d9bf2276ec", "9b124e0510")
+                self.assertEqual(p.legacy.workers(root, "a10"), (primary, dory))
                 ps.return_value += f"555 555 python -u {runner_path} 7 GPU-test\n"
                 with self.assertRaises(ValueError):
                     p.legacy.workers(root, "a10")
@@ -152,12 +198,11 @@ class QueueTest(unittest.TestCase):
         jobs = {"a": {"dataset": "AIME25"}, "b": {"dataset": "BBH"}}
         self.assertEqual(runner.choose(jobs, {}, set(), card, set()), "a")
         self.assertEqual(runner.choose(jobs, {"a": card}, set(), card, set()), "a")
-        self.assertEqual(
-            runner.choose(
-                jobs, {"a": card}, set(), dict(card, uuid="GPU-other"), set()
-            ),
-            "b",
+        self.assertIsNone(
+            runner.choose(jobs, {"a": card}, set(), dict(card, uuid="GPU-other"), set())
         )
+        self.assertIsNone(runner.choose(jobs, {"b": card}, {"a"}, card, set()))
+        self.assertIsNone(runner.choose(jobs, {}, {"a"}, card, set()))
         self.assertIsNone(
             runner.choose(
                 jobs, {"a": card, "b": card}, set(), dict(card, host="a13"), set()

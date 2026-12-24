@@ -62,6 +62,7 @@ COUNTS = {
     "BBH": 6511,
 }
 SHARDS = 16
+EXCLUDED_DATASETS = frozenset({"BBH"})
 LIMIT = 2048
 SEED = 0
 
@@ -150,6 +151,11 @@ def matrix():
                             "segments": split,
                         }
     return jobs
+
+
+def active_jobs(jobs):
+    """Leave the signed-off manifest intact, including its historical partitions."""
+    return {k: j for k, j in jobs.items() if j["dataset"] not in EXCLUDED_DATASETS}
 
 
 def batches(job, segment):
@@ -395,6 +401,7 @@ def allowed(card):
 
 
 def bind(root, job, card):
+    require(job["dataset"] not in EXCLUDED_DATASETS, "excluded dataset")
     require(allowed(card), "excluded GPU")
     return dict(
         **job,

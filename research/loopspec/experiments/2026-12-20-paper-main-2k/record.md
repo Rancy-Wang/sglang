@@ -129,3 +129,12 @@
 - A12 导出复查退出 0。主表 status.json 包含 A10 的 7 个绑定单元，matrix-status.csv 的 29 个 A10 方法点和绑定一致。两轨总计分别 1292 和 204 个物理点，逐行核对主机、卡号、UUID、SHA 和状态数。新控制器日志无 KeyError、out-of-scope 或重复 worker。Track A 为 138/300，666 个已完成方法段，原有 4 个容量失败和 8 个缺 AR 点照实保留。160 个 BBH 片中本次接续 7 个，其他 153 个尚未绑定。Dory 为 28/60，14 个在跑、18 个排队。
 - A12:2 原 dory-sampling-MATH-500-b16 的历史错误包括 A13 旧缓存带来的 bad binding 和 A12 服务换挡时的 UUID 锁冲突。逐条复核同一 A12:2 绑定下既有 full AR 与 LoopSpec 各 496 条，均通过。用现场 bindings 运行 choose 确认当前 dory-greedy-GSM8K-b1 收尾后将从 LCS 接续，原结果不重跑。
 - 扩容验收通过，控制器继续运行。A11 尚未发生真实释放，验证了全忙时的避让和判空测试，未模拟抢占。仅向 loopspec-test 提交，无正式分支操作。
+
+## 2026-12-24 取消 BBH · 9/10 修改前六项计划
+
+1. 按 23:25 UTC+8 指令撤出所有 BBH，继续按原 GPU 和输入完成六个数据集。已先停四机八个调度进程，再让经过 PID、会话、UUID、锁、服务日志及绑定核实的 27 个 BBH worker 退出。
+2. 保留完整冻结矩阵和 manifest 的逐字节校验。派发、绑定恢复、心跳、完成判定和 CSV 只看活跃单元。对已绑定、已结算及未领取的 BBH 均拒绝派发，另列排除清单。
+3. 修改 matrix2k.py、campaign2k.py、test_2k.py 及共享 choose 的 LoopCache 测试断言、记录和轻量汇总。只在 loopspec-test 开发并单独检出 driver。两个 runtime、manifest、原始记录和权重不动。
+4. 有效 140 单元、684 方法段，排除 160 片。只在 A12 运行控制器，本轨只跟进 2 号卡原绑定直至结算。其余机器不重启。
+5. 主要风险为旧 worker 未被认出、旧 BBH 结果混入分母、重派和误伤同卡服务。核对旧 driver 路径与进程 SID、PID 启动时间、原锁、既有文件哈希及导出状态。保留历史容量和缺 AR 标记。
+6. 本地执行 Ruff、compileall、unittest discover 和 git diff --check。经 X5 在 A12 新检出复查两个 pin、sglang.__file__、manifest、单测与导出，跟踪存量服务和进度。四机复查 compute-apps、pmon、利用率与锁，不做性能或算法改动。

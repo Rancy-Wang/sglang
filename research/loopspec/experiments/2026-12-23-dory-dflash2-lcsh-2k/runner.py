@@ -631,25 +631,8 @@ def formal(root, job, src, segment, method):
     )
 
 
-def choose(jobs, bindings, settled, card, skip):
-    """Run non-BBH first; once all non-BBH are bound/settled, start BBH shards immediately."""
-    unbound_non_bbh = any(
-        k not in settled and k not in bindings and j["dataset"] != "BBH"
-        for k, j in jobs.items()
-    )
-    for key, job in jobs.items():
-        if key in settled or key in skip:
-            continue
-        bound = bindings.get(key)
-        if bound is not None and all(
-            bound[k] == card[k] for k in ("host", "index", "uuid")
-        ):
-            return key
-        if bound is not None:
-            continue
-        if unbound_non_bbh and job["dataset"] == "BBH":
-            continue
-        return key
+# Use the same exclusion check before considering even a matching old binding.
+choose = legacy.choose
 
 
 @contextmanager
@@ -680,19 +663,13 @@ def run(root, card):
                 gate(root, card, number)
         if not gated(root) or (root / "pause").exists():
             return
-        jobs = p.matrix()
-        bindings = {
-            k: read(root / "bindings" / (k + ".json"))
-            for k in legacy.names(root / "bindings")
-        }
-        settled = legacy.names(root / "settled")
-        skip = set()
-        while key := choose(jobs, bindings, settled, card, skip):
+        jobs = m.active_jobs(p.matrix())
+        bindings = legacy.resume_bindings(root, jobs, {1, 5})
+        settled = legacy.names(root / "settled") & jobs.keys()
+        while key := choose(jobs, bindings, settled, card, set()):
+            require(key in bindings, "missing resume binding")
             path = root / "bindings" / (key + ".json")
             expected = p.bind(root, jobs[key], card)
-            if key not in bindings and not m.claim(path, expected):
-                bindings[key] = read(path)
-                continue
             job = read(path)
             if (root / "settled" / (key + ".json")).exists():
                 settled.add(key)

@@ -186,3 +186,12 @@
 | A13 | 3295603 | 3305235 | 7 | 1–7 号均为 Dory，0 号排除 |
 
 [四机部署、原始证据路径和 471 条 A10 首批核验](../2026-12-20-paper-main-2k/record.md)。控制器持续派发，保留全部 2K 原始记录、冻结提交和同卡规则。正式分支未晋升。
+
+## 2026-12-24 取消 BBH · 7/10 修改前六项计划
+
+1. 按 23:25 UTC+8 指令撤出所有 BBH，继续按原 GPU 和输入完成六个数据集。已先停四机八个调度进程，再让经过 PID、会话、UUID、锁、服务日志及绑定核实的 27 个 BBH worker 退出。
+2. 保留完整冻结矩阵和 manifest 的逐字节校验。派发、绑定恢复、心跳、完成判定和 CSV 只看活跃单元。对已绑定、已结算及未领取的 BBH 均拒绝派发，另列排除清单。
+3. 修改 runner.py、controller.py、test_increment.py 和共用的 Track A 队列工具、记录和轻量汇总。只在 loopspec-test 开发并单独检出 driver。两个 runtime、manifest、原始记录和权重不动。
+4. 有效 28 单元、108 方法段，排除 32 片。只在 A12 运行控制器，本轨只跟进 1、5 号卡原绑定直至结算。其余机器不重启。
+5. 主要风险为旧 worker 未被认出、旧 BBH 结果混入分母、重派和误伤同卡服务。核对旧 driver 路径与进程 SID、PID 启动时间、原锁、既有文件哈希及导出状态。保留历史容量和缺 AR 标记。
+6. 本地执行 Ruff、compileall、unittest discover 和 git diff --check。经 X5 在 A12 新检出复查两个 pin、sglang.__file__、manifest、单测与导出，跟踪存量服务和进度。四机复查 compute-apps、pmon、利用率与锁，不做性能或算法改动。
