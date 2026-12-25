@@ -1,13 +1,17 @@
 """8-GPU max-length smoke + exact 2->8 resume gate + warm-start + reload for Raven/Huginn."""
 
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
 import random
 import shutil
+import socket
 
-from cache import Writer, verify_stage1
+from cache import Writer, verify, verify_stage1
 from common import (
+    HERE,
     ROOT,
     get_spec,
     hashes,
@@ -18,8 +22,7 @@ from common import (
     sha,
     tokenizer,
 )
-from gate_target import reload_model
-from launch import training
+from launch import inventory, training
 from preflight import export
 
 
@@ -134,6 +137,47 @@ def backup(src, dst):
     save(dst.with_suffix(".sha256.json"), expected)
 
 
+def interrupted_reload(base, uuid):
+    """Allow only a contested, unfinished reload of this H1 run."""
+    assert base == ROOT / "checkpoints/smoke-huginn-s1" and base.resolve() == base
+    folder = base / "reload"
+    for path in (
+        ROOT / "checkpoints/huginn-stage1-e1",
+        ROOT / "checkpoints/huginn-stage1",
+        ROOT / "evidence/formal-gates-huginn-s1.json",
+        base / "report.json",
+        folder / "reload.json",
+    ):
+        if os.path.lexists(path):
+            raise FileExistsError(path)
+    assert not folder.is_symlink()
+    result = read(folder / "exit.json")
+    reason = result["contested"]
+    assert result["rc"] != 0 and reason["uuid"] == uuid and reason["contested"]
+    archive = base / f"reload-contested-{reason['service']}"
+    if os.path.lexists(archive):
+        raise FileExistsError(archive)
+    return archive
+
+
+def checked_export(path, expected):
+    weights = hashes(path)
+    digest = hashlib.sha256(json.dumps(weights, sort_keys=True).encode()).hexdigest()
+    if not weights or digest != expected:
+        raise ValueError("Export differs from the independent CPU audit")
+    return weights
+
+
+def publish_once(path, report):
+    # A competing launcher must never lose its report to a replace().
+    tmp = path.with_suffix(f".{os.getpid()}.new")
+    save(tmp, report)
+    try:
+        os.link(tmp, path)
+    finally:
+        tmp.unlink()
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model-key", choices=["raven", "huginn"], required=True)
@@ -143,15 +187,32 @@ def main():
     p.add_argument("--gpus", type=int, nargs="+", required=True)
     p.add_argument("--batch", type=int, default=2)
     p.add_argument("--chunk", type=int, default=256)
+    p.add_argument("--resume-reload", metavar="AUDITED_EXPORT_SHA256")
+    p.add_argument("--check-only", action="store_true", help="Audit recovery without GPU or writes")
     a = p.parse_args()
+    if not __debug__:
+        p.error("Gate checks require Python assertions")
 
     base = a.dest
-    base.mkdir(parents=True, exist_ok=False)
+    recover = a.resume_reload is not None
+    if a.check_only and not recover:
+        p.error("--check-only requires --resume-reload")
     data = base / "data"
-    sizes = make_smoke_cache(a.model_key, data)
     gpu = a.gpus[0]
     gate = read(a.target_gate / "gate-target.json")
     assert gate["passed"] is True and gate["model_key"] == a.model_key
+    if recover:
+        assert socket.gethostname().split(".")[0] == "a11"
+        assert (a.model_key, a.batch, a.chunk) == ("huginn", 1, 256)
+        assert a.target_gate == ROOT / "evidence/gate-target-huginn"
+        assert a.data_manifest == ROOT / "datasets/huginn-stage1-4096/manifest.json"
+        archive = interrupted_reload(base, gate["uuid"])
+        sizes = verify(data)
+        assert sizes["train"]["longest"] == 4096
+        assert (sizes["train"]["rows"], sizes["val"]["rows"]) == (512, 16)
+    else:
+        base.mkdir(parents=True, exist_ok=False)
+        sizes = make_smoke_cache(a.model_key, data)
     src = provenance()
     assert gate["source"] == src and gate["preflight"] and gate["reload"]["passed"]
     assert a.gpus == list(range(8)) and a.data_manifest.name == "manifest.json"
@@ -162,16 +223,24 @@ def main():
 
     def smoke(key, stage, end, *extra):
         folder = base / key
-        training(
-            a.model_key,
-            folder,
-            stage,
-            a.gpus,
-            data,
-            a.batch,
-            a.chunk,
-            ["--stop-after", end, "--quick-val", 16, "--keep-last", 0, *extra],
-        )
+        checkpoint = folder / f"step-{end:07d}"
+        if recover:
+            recipe = read(folder / "recipe.json")
+            meta = read(checkpoint / "complete.json")
+            assert recipe == meta["recipe"] and recipe["source"] == src
+            assert meta["step"] == end and meta["consumed_samples"] == end * 64
+            assert recipe["smoke"] and recipe["model_key"] == a.model_key
+            assert (
+                recipe["stage"], recipe["world_size"], recipe["batch_size"],
+                recipe["chunk_size"], recipe["accumulation"],
+            ) == (stage, 8, 1, 256, 8)
+            assert recipe["data_manifest_sha256"] == sha(data / "manifest.json")
+            assert recipe["training_script_sha256"] == sha(HERE / "train_anneal.py")
+        else:
+            training(
+                a.model_key, folder, stage, a.gpus, data, a.batch, a.chunk,
+                ["--stop-after", end, "--quick-val", 16, "--keep-last", 0, *extra],
+            )
         outcome = read(folder / "outcome.json")
         result = read(folder / "exit.json")
         assert result["rc"] == 0 and result["uuids"][0] == gate["uuid"]
@@ -188,7 +257,7 @@ def main():
             and not outcome["stopped_by_signal"]
             and outcome["consumed_samples"] == end * 64
         )
-        return folder / f"step-{end:07d}"
+        return checkpoint
 
     start = smoke("first", 1, 2)
     check_files(start)
@@ -197,13 +266,31 @@ def main():
     continuous = smoke("continuous", 1, 8)
     digest = compare(resumed, continuous)
     seed = ROOT / "seed-checkpoints" / f"smoke-{a.model_key}-{base.name}"
-    backup(resumed, seed)
+    if recover:
+        assert read(seed / "complete.json") == read(resumed / "complete.json")
+    else:
+        backup(resumed, seed)
     warm = smoke("warm", 2, 1, "--init-checkpoint", seed)
     check_files(warm)
-    assert read(warm.parent / "init-check.json")["weight_tensor_sha256"] == digest
+    init = read(warm.parent / "init-check.json")
+    assert init["passed"] and init["weight_tensor_sha256"] == digest
     assert hashes(seed) == read(seed.with_suffix(".sha256.json"))
     dest = base / "export"
-    weights = export(a.model_key, resumed / "canonical", dest)
+    if recover:
+        weights = checked_export(dest, a.resume_reload)
+        assert archive == interrupted_reload(base, gate["uuid"])
+        if a.check_only:
+            print("CPU recovery audit passed. Real reload still required.", flush=True)
+            return
+    else:
+        weights = export(a.model_key, resumed / "canonical", dest)
+
+    from gate_target import reload_model
+
+    if recover:
+        assert [inventory(i)["uuid"] for i in a.gpus] == result_uuids
+        assert archive == interrupted_reload(base, gate["uuid"])
+        (base / "reload").rename(archive)
     reload_model(
         a.model_key,
         dest,
@@ -231,8 +318,11 @@ def main():
         target_gate=str(a.target_gate),
         passed=True,
     )
-    save(base / "report.json", report)
-    save(ROOT / f"evidence/formal-gates-{a.model_key}-s1.json", report)
+    if recover:
+        report["recovery_driver_sha256"] = sha(Path(__file__))
+    publish = publish_once if recover else save
+    publish(base / "report.json", report)
+    publish(ROOT / f"evidence/formal-gates-{a.model_key}-s1.json", report)
     print("gate_train PASSED", a.model_key, base, flush=True)
 
 

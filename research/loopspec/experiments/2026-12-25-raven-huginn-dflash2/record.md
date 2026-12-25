@@ -11,7 +11,7 @@
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次为 **6/10**，剩余 4 轮。远端独立检出均固定在 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
+- 已用轮次为 **7/10**，剩余 3 轮。远端两个训练检出均固定在 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -141,3 +141,15 @@
 - A10 `$L/audit-raven-val250.log` rc=0。[W&B c9426b56](https://forge.coreweave.com/wandb/529513043-tsinghua-university/raven-llama-3.2-dflash2/runs/c9426b56) 状态 running，`scan_history` 逐项核对第 1–254 步 loss / lr / grad_norm 和第 0、250 步所有验证指标。第 0 步全量 878 条 loss 12.921076、CE 12.920540、acc 4.960244e-7、accepted_draft_tokens 0。第 250 步仅 128 条快速验证，loss 6.933453、CE 5.845324、acc 0.142779、accepted_draft_tokens 0.505725。11:19:48 +08 本地 279/13,767 步，17,856 条，loss 6.379212、grad_norm 2.237298、lr 2.034884e-4、平均 21.09 样本/秒，ETA 约 11.37 小时。首个正式断点计划在第 500 步。
 - A11 `rh-d2-train-huginn-s1` 的收尾进程早于 11:04:59 +08 新出现的 LoopCache 控制器 PID 1633908。11:06:02 GPU 0 上 PID 1637421 触发竞争保护，`$C/smoke-huginn-s1/reload/exit.json` 记录本次服务 rc=-15，`$L/train-huginn-s1.rc` 为 1，未执行 launch.py。没有正式 gates、step 0、训练行或 W&B run。11:17:10 +08 按最新指令核验 tmux 和父进程后，仅终止本任务等待重跑的 pidwait 1647343。`smoke-huginn-r6b` 与 `admission-huginn-r6b` rc=1 是撤队结果，未创建 retry 目录。此条取代 11:09 的整轮重试安排，禁止重跑已完成的烟测或重复启动任一正式任务。未干预外部进程。
 - A11 `$L/audit-h1-evidence-1118.log` rc=0，`CUDA_VISIBLE_DEVICES=` 只读调用锁定版 `cache.verify`、`verify_stage1`、`gate_train.check_files`、`compare` 与 `common.hashes`。复核最大长度 4096、512/16 条烟测数据、四个子任务峰值、8 个 UUID、2 → 8 位级恢复、warm 和种子全目录 SHA。正式 manifest SHA-256 为 `8961219147c0922177a86c1222ad97a11148fcb8a919d8a72261fb5d18ef68e5`，既有烟测导出 5 文件，model.safetensors SHA-256 为 `7aabdb91d4c50030cac5eba86a30c23038f9e522443e98be75a44f8315a7f286`。收尾脚本中 `read(base / "data/manifest.json")["sizes"]` 会出错，应由锁定版 `cache.verify(base / "data")` 返回。仍须在 A11 独占后仅对现有导出完成六例真实重载。保留 H1 全部证据及权重，Raven 已释放约 35.36 GB 大张量，暂未追加清理。
+
+### 7/10 · 11:23 +08，修改前计划
+
+1. 目的为只续接 Huginn 已中断的最后一步，解决收尾脚本读取不存在的 sizes 和重复开训风险。禁止重做烟测、覆盖导出或跳过重载。
+2. 在原门禁增加受限恢复入口，复用缓存校验、四个原结果、逐位 compare 和种子核验。匹配本次导出的完整文件摘要后，在空闲 A11 对原导出补验。保留竞争失败证据。仅全部成功后发布一次正式门禁。
+3. 仅本目录 `gate_train.py`、`test_contract.py` 与记录。用隔离 Git 检出取得管理入口，`cd "$D2_REPO"`、source 原 env，`python -P` 从原 `D2_TASK` 引用运行模块。两个训练检出均锁定 `c46973a247`，不 pull。
+4. 成功标准为 CPU 预检只读，原烟测文件及权重不变，完整核验 2 → 8、峰值 <72 GiB 和 warm，原物理卡六例真实重载及图、selector 通过，且只允许一次正式训练。
+5. 防范旧证据被替换、同伴并发启动或再次争用。核对 recipe、manifest、UUID、文件摘要、现有正式任务和数据目录。无独占或缺证据时停止，不手写通过结果。
+6. 本地 `pytest --noconftest -q -p no:cacheprovider test_contract.py`、ruff、diff。A11 先用禁用 GPU 的入口读取原证据。资源释放后复查独占、tmux、路径与提交，只补重载。通过才运行原 launch.py 并核验首段与在线 W&B。
+
+- 本地 CPU 6 passed (2.19s)，包括缺失中断证据、UUID 不符、已有门禁/训练目录、摘要改变和排他发布的负例。`git diff --check` 和与第 5、6 轮相同的 `ruff check --no-cache --select F,E9 *.py` 均 rc=0。追加全规则 `ruff check --no-cache gate_train.py test_contract.py` rc=1，共 10 条，基线 6 条，新增 4 条均是 CPU 测试的 import 排序与 dict 写法。尚未运行 GPU 补验。
+- 本轮管理入口的 SHA-256 为 `25545416654b1693098920b3d9fc215229ee3dcb1685098fdfc4ca90ff511169`。基于 11:18 独立审计日志中 5 个文件的路径与 SHA-256，`sha256(json.dumps(hashes, sort_keys=True).encode())` 为 `6aa8c3687cbe403a441a3eb3ca527291ffece3b08739be90c8669c5bd0f02fe4`，传给 `--resume-reload`。

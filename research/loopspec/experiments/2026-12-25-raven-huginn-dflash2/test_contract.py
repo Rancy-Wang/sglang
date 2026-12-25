@@ -60,3 +60,52 @@ def test_native_stops():
         config.hf_eos_token_id.add(65505 if spec["model_key"] == "raven" else 128001)
         with pytest.raises(AssertionError):
             common.check_stops(spec, config)
+
+
+def test_interrupted_reload_requires_exclusive_pending_run(tmp_path, monkeypatch):
+    import gate_train as gate
+    import pytest
+
+    root = tmp_path.resolve()
+    monkeypatch.setattr(gate, "ROOT", root)
+    base = root / "checkpoints/smoke-huginn-s1"
+    prior = base / "reload/exit.json"
+    with pytest.raises(FileNotFoundError):
+        gate.interrupted_reload(base, "GPU-a")
+    reason = dict(uuid="GPU-a", service=21, contested=[42])
+    common.save(prior, dict(rc=-15, contested=reason))
+    assert gate.interrupted_reload(base, "GPU-a") == base / "reload-contested-21"
+    with pytest.raises(AssertionError):
+        gate.interrupted_reload(base, "GPU-b")
+    for existing in (
+        root / "checkpoints/huginn-stage1-e1",
+        root / "evidence/formal-gates-huginn-s1.json",
+        base / "report.json",
+        base / "reload/reload.json",
+        base / "reload-contested-21",
+    ):
+        existing.mkdir(parents=True)
+        with pytest.raises(FileExistsError):
+            gate.interrupted_reload(base, "GPU-a")
+        existing.rmdir()
+    assert prior.exists()
+
+
+def test_recovery_digest_and_exclusive_publish(tmp_path):
+    import hashlib
+    import gate_train as gate
+    import pytest
+
+    export = tmp_path / "export"
+    common.save(export / "config.json", {"block_size": 8})
+    weights = common.hashes(export)
+    digest = hashlib.sha256(json.dumps(weights, sort_keys=True).encode()).hexdigest()
+    assert gate.checked_export(export, digest) == weights
+    (export / "config.json").write_text("{}")
+    with pytest.raises(ValueError):
+        gate.checked_export(export, digest)
+    report = tmp_path / "report.json"
+    gate.publish_once(report, {"original": True})
+    with pytest.raises(FileExistsError):
+        gate.publish_once(report, {"original": False})
+    assert common.read(report) == {"original": True}
