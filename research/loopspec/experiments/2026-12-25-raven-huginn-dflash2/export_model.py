@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import time
 
-from common import ROOT, get_spec, hashes, provenance, read, save, sha
+from common import HERE, ROOT, get_spec, hashes, provenance, read, save, sha
 from gate_target import reload_model
 from gate_train import backup, check_files
 from preflight import export
@@ -16,6 +16,8 @@ def validate_completion(outcome, recipe, checkpoint, validation):
     if outcome.get("smoke") or not outcome.get("full_epoch"):
         raise ValueError("Only a completed formal run can be exported")
     epochs = recipe["dataset_epochs"]
+    if checkpoint["recipe"] != recipe or checkpoint["epoch_cursor"] != epochs or checkpoint["step_in_epoch"] != 0:
+        raise ValueError("Checkpoint recipe or cursor disagrees with the completed run")
     if (
         epochs < 1
         or outcome.get("epochs_completed") != epochs
@@ -58,6 +60,13 @@ def wandb_final(model_key, run, recipe):
         time.sleep(10)
     else:
         raise ValueError("W&B incomplete")
+    seen = 0
+    for row in public.scan_history(keys=["_step", "train/lr", "train/loss"], page_size=1000):
+        seen += 1
+        assert row["_step"] == seen and math.isfinite(row["train/loss"])
+        assert math.isfinite(row["train/lr"])
+    assert seen == recipe["total_steps"]
+    assert row["train/lr"] == (0.0 if recipe["stage"] == 2 else recipe["learning_rate"])
     return info
 
 
@@ -65,6 +74,8 @@ def publish(model_key, run, target_gate, gpu):
     spec = get_spec(model_key)
     source = provenance()
     recipe = read(run / "recipe.json")
+    assert recipe["training_script_sha256"] == sha(HERE / "train_anneal.py")
+    assert recipe["config_sha256"] == sha(HERE / spec["config_file"])
     outcome = read(run / "outcome.json")
     assert read(run / "exit.json")["rc"] == 0 and not outcome["stopped_by_signal"]
     stage = recipe["stage"]
@@ -84,6 +95,7 @@ def publish(model_key, run, target_gate, gpu):
     published = export(model_key, folder / "canonical", tmp)
     assert meta["canonical_sha256"] == hashes(folder / "canonical")
     gate = read(target_gate / "gate-target.json")
+    assert gate["passed"] and gate["source"] == source and gate["model_key"] == model_key
     reload_model(
         model_key,
         tmp,

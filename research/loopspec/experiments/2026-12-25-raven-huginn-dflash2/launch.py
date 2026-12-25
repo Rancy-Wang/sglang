@@ -20,6 +20,14 @@ def training(model_key, output, stage, gpus, data, batch, chunk, args):
     import psutil
 
     n = len(gpus)
+    assert socket.gethostname().split(".")[0] == {"raven": "a10", "huginn": "a11"}[model_key]
+    assert gpus == list(range(8))
+    if "--stop-after" not in args:
+        from cache import verify, verify_stage1
+        if stage == 1:
+            verify_stage1(data, model_key)
+        else:
+            verify(data)
     assert n and len(set(gpus)) == n and 64 % (n * batch) == 0
     output = Path(output)
     assert output.resolve().is_relative_to(ROOT.resolve())

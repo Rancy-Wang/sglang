@@ -184,6 +184,32 @@ def save(path, value) -> None:
     tmp.replace(path)
 
 
+def runtime_target(spec, *, prepare=False):
+    """SGLang unions config and generation_config EOS. Raven shipped both with Huginn IDs."""
+    target = spec["target"]
+    if spec["model_key"] != "raven":
+        return target
+    view = ROOT / "runtime-targets" / target.name
+    corrected = dict(bos_token_id=128000, eos_token_id=spec["stops"], pad_token_id=128004)
+    configs = {name: {**read(target / name), **corrected}
+               for name in ("config.json", "generation_config.json")}
+    if prepare and not view.exists():
+        tmp = view.with_name(f"{target.name}.partial.{os.getpid()}")
+        tmp.mkdir(parents=True)
+        for path in target.iterdir():
+            if path.is_file() and path.name not in configs:
+                (tmp / path.name).symlink_to(path)
+        for name, config in configs.items():
+            save(tmp / name, config)
+        tmp.rename(view)
+    for name, config in configs.items():
+        assert read(view / name) == config
+    for path in target.iterdir():
+        if path.is_file() and path.name not in configs:
+            assert (view / path.name).samefile(path)
+    return view
+
+
 def revision(repo):
     return subprocess.check_output(
         ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
@@ -252,6 +278,7 @@ def tokenizer(model_key: str):
         assert tok.convert_ids_to_tokens(128000) == "<|begin_of_text|>"
         assert tok.convert_ids_to_tokens(128001) == "<|end_of_text|>"
         assert tok.convert_ids_to_tokens(128002) == "<|reserved_special_token_0|>"
+        assert tok.convert_ids_to_tokens(128004) == "<|finetune_right_pad_id|>"
         assert tok.convert_ids_to_tokens(128009) == "<|eot_id|>"
     else:
         assert len(tok) == 65536

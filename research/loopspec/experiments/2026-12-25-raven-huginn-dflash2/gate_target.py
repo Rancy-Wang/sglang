@@ -1,19 +1,16 @@
 """Phase 0 target capture + temporary DFlash2 real SGLang reload gate."""
 
 import argparse
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 from common import HERE, get_spec, provenance, read, save
 from preflight import prepare
-from service import server
+from service import server, supervised
 
 
 def reload_model(model_key, draft_path, folder, inputs, gpu, expected_uuid=None):
-    spec = get_spec(model_key)
-    cap = 16384 if model_key == "raven" else 16384
+    cap = 16384
     ctx = 4096
     with server(
         model_key,
@@ -31,6 +28,7 @@ def reload_model(model_key, draft_path, folder, inputs, gpu, expected_uuid=None)
             for sample in (False, True):
                 out = run([inputs[key]], 24, sample)[0]
                 assert out["output_ids"] and out["meta"]["spec_verify_ct"] > 0
+                assert out["meta"]["spec_num_proposed_drafts"] == 7 * out["meta"]["spec_verify_ct"]
                 rows[f"{key}-{sample}"] = dict(
                     len=len(out["output_ids"]),
                     spec_verify_ct=out["meta"]["spec_verify_ct"],
@@ -52,15 +50,13 @@ def main():
     a = p.parse_args()
     spec = get_spec(a.model_key)
     dest = a.dest
-    dest.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=False)
     pre = prepare(a.model_key, dest / "preflight")
     inputs_path = dest / "preflight/inputs.json"
     inputs = read(inputs_path)
     # Run capture_worker --diagnose on the assigned GPU.
-    env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(a.gpu))
-    for k in ("RANK", "LOCAL_RANK", "WORLD_SIZE", "MASTER_ADDR", "MASTER_PORT"):
-        env.pop(k, None)
-    subprocess.run(
+    with supervised(
+        dest / "diagnose", a.gpu, 27800 + 20 * a.gpu,
         [
             sys.executable,
             "-u",
@@ -76,17 +72,21 @@ def main():
             "--diagnose",
             str(inputs_path),
         ],
-        env=env,
-        check=True,
-    )
+    ) as (proc, guard, device):
+        rc = proc.wait()
+        guard.ready()
+        if rc:
+            raise RuntimeError(("capture_worker", rc, dest / "diagnose/service.log"))
     diag = read(dest / "diagnose/capture-diagnose.json")
     assert diag["passed"] is True
+    assert set(diag["cases"]) == {"short", "1025", "2049"}
     uuid = reload_model(
         a.model_key,
         Path(pre["export_dir"]),
         dest / "reload",
         inputs,
         a.gpu,
+        expected_uuid=device["uuid"],
     )
     report = dict(
         model_key=a.model_key,

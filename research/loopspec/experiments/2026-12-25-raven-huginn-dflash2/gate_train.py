@@ -6,7 +6,7 @@ from pathlib import Path
 import random
 import shutil
 
-from cache import Writer
+from cache import Writer, verify_stage1
 from common import (
     ROOT,
     get_spec,
@@ -139,7 +139,7 @@ def main():
     p.add_argument("--model-key", choices=["raven", "huginn"], required=True)
     p.add_argument("--target-gate", type=Path, required=True)
     p.add_argument("--dest", type=Path, required=True)
-    p.add_argument("--data-manifest", type=Path, default=None)
+    p.add_argument("--data-manifest", type=Path, required=True)
     p.add_argument("--gpus", type=int, nargs="+", required=True)
     p.add_argument("--batch", type=int, default=2)
     p.add_argument("--chunk", type=int, default=256)
@@ -153,6 +153,12 @@ def main():
     gate = read(a.target_gate / "gate-target.json")
     assert gate["passed"] is True and gate["model_key"] == a.model_key
     src = provenance()
+    assert gate["source"] == src and gate["preflight"] and gate["reload"]["passed"]
+    assert a.gpus == list(range(8)) and a.data_manifest.name == "manifest.json"
+    formal_sizes = verify_stage1(a.data_manifest.parent, a.model_key)
+    manifest = sha(a.data_manifest)
+    peaks = {}
+    result_uuids = []
 
     def smoke(key, stage, end, *extra):
         folder = base / key
@@ -167,6 +173,15 @@ def main():
             ["--stop-after", end, "--quick-val", 16, "--keep-last", 0, *extra],
         )
         outcome = read(folder / "outcome.json")
+        result = read(folder / "exit.json")
+        assert result["rc"] == 0 and result["uuids"][0] == gate["uuid"]
+        assert set(result["uuids"]) == set(result["peak_mib"]) and len(result["peak_mib"]) == 8
+        if not result_uuids:
+            result_uuids.extend(result["uuids"])
+        assert result_uuids == result["uuids"]
+        peaks[key] = max(result["peak_mib"].values())
+        print("peak MiB", key, peaks[key], flush=True)
+        assert min(result["peak_mib"].values()) > 0 and peaks[key] < 72 * 1024, peaks
         assert (
             outcome["smoke"]
             and outcome["step"] == end
@@ -176,12 +191,15 @@ def main():
         return folder / f"step-{end:07d}"
 
     start = smoke("first", 1, 2)
+    check_files(start)
     resumed = smoke("resume", 1, 8, "--resume", start)
+    assert read(resumed.parent / "resume-check.json")["passed"]
     continuous = smoke("continuous", 1, 8)
     digest = compare(resumed, continuous)
     seed = ROOT / "seed-checkpoints" / f"smoke-{a.model_key}-{base.name}"
     backup(resumed, seed)
     warm = smoke("warm", 2, 1, "--init-checkpoint", seed)
+    check_files(warm)
     assert read(warm.parent / "init-check.json")["weight_tensor_sha256"] == digest
     assert hashes(seed) == read(seed.with_suffix(".sha256.json"))
     dest = base / "export"
@@ -195,12 +213,16 @@ def main():
         expected_uuid=gate["uuid"],
     )
     assert weights == hashes(dest)
+    assert sha(a.data_manifest) == manifest and provenance() == src
     report = dict(
         model_key=a.model_key,
         stage=1,
         layout=[len(a.gpus), a.batch, a.chunk],
         source=src,
-        manifest=sha(a.data_manifest) if a.data_manifest else None,
+        manifest=manifest,
+        formal_sizes=formal_sizes,
+        peak_mib=peaks,
+        uuids=result_uuids,
         exact_resume=True,
         warm=True,
         weights=digest,
@@ -210,8 +232,7 @@ def main():
         passed=True,
     )
     save(base / "report.json", report)
-    if a.data_manifest:
-        save(ROOT / f"evidence/formal-gates-{a.model_key}-s1.json", report)
+    save(ROOT / f"evidence/formal-gates-{a.model_key}-s1.json", report)
     print("gate_train PASSED", a.model_key, base, flush=True)
 
 

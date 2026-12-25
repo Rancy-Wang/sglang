@@ -9,7 +9,7 @@ import tempfile
 import time
 from threading import Barrier
 
-from common import DORY_UTILS, OVERRIDES, get_spec, save
+from common import DORY_UTILS, OVERRIDES, get_spec, runtime_target, save
 
 sys.path.insert(0, str(DORY_UTILS))
 sys.path.insert(0, str(DORY_UTILS.parent / "2026-12-13-floodgates-lcsh-matrix"))
@@ -28,7 +28,8 @@ def build_cli(model_key, method, port, max_batch, context, capacity, draft=None)
         "-m",
         "sglang.launch_server",
         "--model-path",
-        str(spec["target"]),
+        str(runtime_target(spec)),
+        "--skip-tokenizer-init",
         "--host",
         "127.0.0.1",
         "--port",
@@ -176,12 +177,33 @@ def server(
                 records = list(pool.map(client, rows))
             guard.ready()
             assert proc.poll() is None
+            for row, prompt in zip(records, rows, strict=True):
+                meta, ids = row["meta"], row["output_ids"]
+                assert meta["prompt_tokens"] == len(prompt)
+                assert not set(stop_ids).intersection(ids[:-1])
+                if meta["finish_reason"]["type"] == "stop":
+                    assert ids[-1] in stop_ids
+                else:
+                    assert len(ids) == limit
             if not measure:
                 return records
             algo = method if draft else "ar"
-            data = bench.http_metrics(
-                records, len(rows), algo, bench.counts(algo, records, ""), stop_ids
-            )
+            if algo == "dflash":
+                counts = []
+                for row in records:
+                    meta = row["meta"]
+                    cycles = meta["spec_verify_ct"]
+                    correct = meta["spec_num_correct_drafts"]
+                    slots = meta["spec_num_proposed_drafts"]
+                    assert cycles > 0 and 0 <= correct <= slots == 15 * cycles
+                    counts.append((cycles, correct, slots))
+                stats = tuple(map(sum, zip(*counts)))
+            else:
+                stats = bench.counts(algo, records, "")
+            data = bench.http_metrics(records, len(rows), algo, stats, stop_ids)
+            if algo == "dflash":
+                data["counter_source"] = "scheduler"
+            bench.validate(data, rows, set(stop_ids), limit)
             data.update(
                 input_ids=rows,
                 sampling_params=opts,

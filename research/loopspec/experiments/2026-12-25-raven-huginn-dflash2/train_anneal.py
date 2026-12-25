@@ -47,7 +47,7 @@ def windows(size, world, batch, accumulation):
 
 
 def cpu_contract():
-    for n in (1, 100, 1000, 100000, 893469):
+    for n in (1, 100, 1000, 100000, 881041, 881458):
         for world, batch, acc in ((8, 2, 4), (8, 1, 8)):
             order = list(range(n))
             random.Random(42).shuffle(order)
@@ -61,7 +61,8 @@ def cpu_contract():
             ]
             assert seen == order and sorted(seen) == list(range(n))
     assert len(windows(100000, 8, 2, 4)) == 1563
-    assert len(windows(893469, 8, 2, 4)) == 13961
+    assert len(windows(881041, 8, 2, 4)) == 13767
+    assert len(windows(881458, 8, 1, 8)) == 13773
     print("Raven/Huginn schedule contracts passed (GBS=64).")
 
 
@@ -180,6 +181,11 @@ def main():
             and gates["passed"] is True
         )
         assert gates["manifest"] == sha(a.data / "manifest.json")
+        if stage == 1:
+            assert gates["exact_resume"] and gates["warm"]
+            assert set(gates["peak_mib"]) == {"first", "resume", "continuous", "warm"}
+            assert all(0 < peak < 72 * 1024 for peak in gates["peak_mib"].values())
+            assert os.environ["CUDA_VISIBLE_DEVICES"].split(",") == gates["uuids"]
         if stage == 2:
             assert gates["legacy"] == sha(a.legacy_val / "manifest.json")
             if a.init_checkpoint:
@@ -215,8 +221,7 @@ def main():
     capture_gpu = visible[local]
 
     assert world * a.batch_size * a.accumulation == 64
-    if not a.stop_after:
-        assert set(hosts).issubset({"a10", "a11", "a12", "a13"}), hosts
+    assert set(hosts) == {"a10" if a.model_key == "raven" else "a11"}, hosts
 
     train, val = TokenCache(a.data, "train"), TokenCache(a.data, "val")
     legacy_val = (
@@ -549,11 +554,13 @@ def main():
             report = {}
             for key, value in sorted(totals.items()):
                 dist.all_reduce(value)
+                assert torch.isfinite(value).all(), key
                 report[key] = dict(
                     numerator=value[0].cpu().tolist(),
                     denominator=value[1].cpu().tolist(),
                     value=(value[0] / value[1].clamp_min(1)).cpu().tolist(),
                 )
+            assert report["loss"]["denominator"] > 0
             if rank == 0:
                 validation = dict(
                     step=step, full=count == len(dataset), samples=count, metrics=report

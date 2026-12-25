@@ -3,7 +3,7 @@
 from contextlib import ExitStack
 from pathlib import Path
 import numpy as np
-from common import TokenCache, hashes, read, save, sha
+from common import SOURCE_ROWS, SOURCE_SHA, TokenCache, get_spec, hashes, read, save, sha
 
 
 class Writer:
@@ -58,6 +58,10 @@ class Writer:
 def verify(path):
     path = Path(path)
     manifest = read(path / "manifest.json")
+    assert manifest["complete"] and set(manifest["files"]) == {
+        f"{split}.{part}" for split in ("train", "val")
+        for part in ("index.npy", "tokens.bin", "mask.bin")
+    }
     vocab_size = int(manifest["vocab_size"])
     max_length = int(manifest["max_length"])
     mask_id = int(manifest["mask_token_id"])
@@ -90,4 +94,21 @@ def verify(path):
             longest=int(length.max()),
             mask_conflicts=0,
         )
+    return sizes
+
+
+def verify_stage1(path, model_key):
+    spec = get_spec(model_key)
+    manifest = read(Path(path) / "manifest.json")
+    meta = manifest["metadata"]
+    assert meta["shared_users"] == 0 and meta["model_key"] == model_key
+    assert meta["source_rows"] == SOURCE_ROWS and meta["source_sha256"] == SOURCE_SHA
+    assert manifest["tokenizer"] == sha(spec["target"] / "tokenizer.json")
+    assert all(manifest[k] == spec[k] for k in ("vocab_size", "mask_token_id", "max_length"))
+    sizes = verify(path)
+    assert all(sizes[s]["rows"] == meta["counts"][s] for s in sizes)
+    assert sizes["train"]["longest"] == spec["max_length"]
+    assert (sizes["train"]["rows"], sizes["val"]["rows"]) == {
+        "raven": (881041, 878), "huginn": (881458, 876)
+    }[model_key]
     return sizes

@@ -58,3 +58,21 @@
 - 假设：将 `emb_ref`/`head_ref` 转为 `torch.bfloat16` 后，`head` 与 `scale==1.0` 的 Raven `embed` 可通过逐位 `torch.equal`，Huginn `embed_scale=72.6636` 经 BF16 舍入差异在 `rtol=0.01, atol=0.0625, rel_l2 < 0.005` 内，从而通过双模型 Phase 0 门禁；同时 `env.sh` 按 `$HOST_TAG` 隔离 `PYTHONPYCACHEPREFIX` 与 `WANDB_*` 目录，避免 A10/A11 双机并行争用 NFS 缓存/SQLite。
 - 范围：`capture_worker.py`、`env.sh` 与 `record.md`。
 - 移交：按用户 `2026-12-25 10:06 +08` 指令，本轮同步至 A10（`/homes/ruoxi07/repo/sglang-20261225-raven-huginn-d2`）与 A11（`/homes/ruoxi07/repo/sglang-20261225-huginn-a11`）独立检出后，移交 Codex `01a28e82` 审核并执行 A10+A11 双机并行训练，Antigravity 每 30 分钟独立交叉巡检正确性。
+
+### 4/10 · 交接独立复核
+
+- 双机独立工作树均为 `e137e5867a`，SpecForge `test@cc387c98feab6bc7a8b06d48213d519be604d528`。通过本会话 X5 主连接访问 A10 和 A11。A10 GPU 1 一度有其他任务，未干预。A11 `sha256sum -c "$E/protected.sha256"` 返回 0，10 项通过。A11 `rh-d2-data-huginn` 仅用 CPU 写入 `$R/datasets/huginn-stage1-4096-r4`，作为待分组的原材料。
+- 复核了 SpecForge resolve、target、codec、features、两份 preset、绑定测试及本目录数据、capture、service、门禁、训练、W&B、导出。R32 的 200 / 132 个逻辑层、五处 tap、H1 40Q/8KV d128、K16、4096 上限与缩放契约一致。Huginn 原始 FP32 embedding 先缩放再转 BF16 与运行时先舍入再缩放需比较相对 L2，不能放宽 head 和 Raven embedding 逐位门禁。未改 SpecForge。
+- A10 `audit-r4` 按源行回查两份 index 的 NFKC 用户提示，rc=0，Raven 验证集 878 条中有 246 条与训练共享提示。原来以完整对话做划分不足以隔离用户。Raven 两份模型配置都误填 EOS 65505，SGLang 会把 generation_config 的 EOS 与 hf_config 取并集。正式准入也没有强制峰值门限。第 4 轮未进正式训练。
+
+### 5/10 · 计划
+
+1. 目的为消除跨集合提示重叠、误停和证据不完整时误开训的风险。
+2. 按共享用户提示成组划分全量已过滤样本，校验缓存摘要与行数。用任务内独立 Raven 配置修正特殊 ID，复用同一物理卡的准入与重载检查。绑定训练门禁、验证指标和导出证据。
+3. 范围限本目录数据脚本、common / service / capture_worker、gate_target / gate_train、launch / train_anneal、export_model、CPU 测试和记录，不改运行时内核和模型源文件。
+4. 保持全量样本和验证配额，跨集合用户交集为零，mask 冲突为零。两机各须六例真实重载、selector 图捕获、八卡最大长度峰值严格低于 72 GiB、逐位 2→8 和 weights-only 热启动通过。
+5. 重分组改变验证组成。共享盘空间有限，不能覆盖旧产物。两机独立冻结源码，避免把记录提交拉入在跑的检出。H1 若超过门限或 OOM，按用户要求改 chunk=128 后完整复验。
+6. 先跑 CPU 合约、全量用户与文件审计，再在 A10 Raven / A11 Huginn 分别运行 gate_target.py 和 gate_train.py。仅通过后 launch.py --stage 1 --keep-last 2 --wandb-mode online，检查 step 0、前五步、GPU 与 W&B 远端进度。
+
+- `rh-d2-data-huginn` 原始过滤缓存完成（rc=0）。训练 881,458 条、512,010,047 tokens、最大 4,096，验证 876 条、566,388 tokens，mask 冲突均为 0，评测命中剔除 13,737 条。分组后保持 13,773 步。
+- 第 5 轮将原缓存做只读输入，只交换混合关联组中的验证行与独立训练样本，保留纯验证组。Raven 两份运行时配置独立生成，权重同文件检查，真实模型校验 BOS、合并后 EOS。v1 DFlash 与 DFlash2 分别核对每次验证 15 与 7 个候选。Mac 本地 `/opt/anaconda3/bin/python3 -B -m pytest -p no:cacheprovider --noconftest -q test_contract.py` 4 passed (2.07s)，`ruff check --no-cache --select F,E9 *.py`、`git diff --check` 均 rc=0。

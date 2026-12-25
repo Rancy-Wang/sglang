@@ -13,12 +13,13 @@ import hashlib
 import json
 import multiprocessing as mp
 import os
+import random
 from pathlib import Path
 import re
 import unicodedata
 
 import numpy as np
-from cache import Writer
+from cache import Writer, verify
 from common import (
     DEMO_PATH,
     EVAL_DATASETS,
@@ -28,8 +29,9 @@ from common import (
     SOURCE_ROWS,
     SOURCE_SHA,
     SPECS,
+    TokenCache,
     get_spec,
-    save,
+    read,
     serialize_conversation,
     sha,
     tokenizer,
@@ -156,19 +158,93 @@ def _encode_row(item):
     return line_index, split, np.asarray(ids, dtype=np.uint32), np.asarray(mask, dtype=np.uint8), key
 
 
+def grouped_validation(rows, original):
+    """Retain pure validation groups. Replace mixed rows with isolated singletons."""
+    parent, owner = {}, {}
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, keys in rows:
+        assert i not in parent and keys
+        parent[i] = i
+        for key in keys:
+            parent[root(i)] = root(owner.setdefault(key, i))
+    sizes = Counter(root(i) for i in parent)
+    held = Counter(root(i) for i in original)
+    keep = {i for i in original if held[root(i)] == sizes[root(i)]}
+    candidates = [i for i in parent if i not in original and sizes[root(i)] == 1]
+    random.Random(42).shuffle(candidates)
+    keep.update(candidates[:len(original) - len(keep)])
+    assert len(keep) == len(original)
+    assert {root(i) for i in keep}.isdisjoint(root(i) for i in parent if i not in keep)
+    return keep
+
+
+def regroup(model_key, raw, output):
+    spec = get_spec(model_key)
+    src = read(raw / "manifest.json")
+    meta = src["metadata"]
+    assert src["complete"] and meta["model_key"] == model_key
+    assert meta["source_sha256"] == SOURCE_SHA == sha(SOURCE_JSONL_PATH)
+    assert meta["source_rows"] == sum(meta["counts"].values()) == SOURCE_ROWS
+    assert set(meta["eval_counts"]) == set(EVAL_DATASETS)
+    assert src["tokenizer"] == sha(spec["target"] / "tokenizer.json")
+    fields = {k: spec[k] for k in ("max_length", "mask_token_id", "vocab_size")}
+    assert all(src[k] == v for k, v in fields.items())
+    before = verify(raw)
+    parts = {s: TokenCache(raw, s) for s in ("train", "val")}
+    rows = {int(i): (s, j) for s, c in parts.items() for j, i in enumerate(c.index[:, 2])}
+    assert len(rows) == sum(map(len, parts.values()))
+    old = set(map(int, parts["val"].index[:, 2]))
+
+    def users():
+        with SOURCE_JSONL_PATH.open() as f:
+            for i, line in enumerate(f):
+                if i in rows:
+                    msgs = messages(json.loads(line))
+                    yield i, [hashlib.sha256(normalized(m["content"]).casefold().encode()).digest()
+                              for m in msgs if m["role"] == "user"]
+
+    links = dict(users())
+    assert links.keys() == rows.keys()
+    val = grouped_validation(links.items(), old)
+    val_users = {key for i in val for key in links[i]}
+    assert val_users and all(val_users.isdisjoint(keys) for i, keys in links.items() if i not in val)
+    del links
+    writer = Writer(output, tokenizer_sha=src["tokenizer"], **fields)
+    for i in sorted(rows):
+        s, j = rows[i]
+        cache = parts[s]
+        start, length, row = cache.index[j]
+        sl = slice(start, start + length)
+        writer.add("val" if i in val else "train", int(row),
+                   cache.tokens[sl].tolist(), cache.mask[sl].tolist())
+    meta.update(validation_split="NFKC casefold user components, isolated replacement seed 42",
+                exchanged=len(old - val), shared_users=0, raw_manifest_sha256=sha(raw / "manifest.json"))
+    after = writer.publish(**meta)
+    assert all(before[s]["rows"] == after[s]["rows"] == meta["counts"][s] for s in parts)
+    assert sum(v["tokens"] for v in after.values()) == sum(v["tokens"] for v in before.values())
+    print(json.dumps(dict(sizes=after, exchanged=meta["exchanged"], shared_users=0)), flush=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model-key", choices=["raven", "huginn"], required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--workers", type=int, default=24)
-    p.add_argument("--max-length", type=int, default=None)
+    p.add_argument("--regroup", type=Path, help="Reuse a verified, filtered raw cache")
     a = p.parse_args()
     spec = get_spec(a.model_key)
-    max_len = a.max_length or spec["max_length"]
-    if a.model_key == "huginn" and max_len > 4096:
-        raise ValueError("Huginn max_length cannot exceed 4096")
+    max_len = spec["max_length"]
     if a.output.exists():
         raise FileExistsError(a.output)
+    if a.regroup:
+        return regroup(a.model_key, a.regroup, a.output)
+    raw = a.output.with_name(a.output.name + "-raw")
 
     source_hash = sha(SOURCE_JSONL_PATH)
     assert source_hash == SOURCE_SHA, (source_hash, SOURCE_SHA)
@@ -222,15 +298,13 @@ def main():
     )
     tok_sha = sha(spec["target"] / "tokenizer.json")
     writer = Writer(
-        a.output,
+        raw,
         vocab_size=spec["vocab_size"],
         max_length=max_len,
         mask_token_id=spec["mask_token_id"],
         tokenizer_sha=tok_sha,
     )
     counts = Counter()
-    val_users = set()
-    train_user_rows = []
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     _STATE["settings"] = settings
     _STATE["tok"] = tokenizer(a.model_key)
@@ -259,6 +333,7 @@ def main():
         validation_split="normalized full conversation SHA256 first64bits % 1024 == 0",
     )
     print(json.dumps({"complete": True, "sizes": sizes, "counts": dict(counts)}), flush=True)
+    regroup(a.model_key, raw, a.output)
 
 
 if __name__ == "__main__":
