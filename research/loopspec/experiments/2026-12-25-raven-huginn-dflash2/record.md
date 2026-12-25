@@ -128,3 +128,8 @@
 - A11 协作方收尾任务未开训。11:06:02 +08 GPU 0 发现 PID 1637421，`$C/smoke-huginn-s1/reload/exit.json` rc=-15，`$L/train-huginn-s1.rc` 为 1。另发现该收尾脚本尝试读取未存储的 manifest.sizes，不复用该脚本。未写入或伪造准入证据。
 - 11:07:06 +08 在 A11 持久 `rh-d2-smoke-huginn` 以 pidwait 监听已有 LoopCache 控制器与子任务退出，不占 GPU，不在 shell 中轮询。等待结束后复核源码提交、分支、证据、输出路径与设备。按原参数完整重跑 gate_train.py 至 `$C/smoke-huginn-s1-retry`，日志 `$L/{admission-huginn-r6b,smoke-huginn-r6b}.{log,rc}`，不改本轮候选。仅 rc=0 且独立核对 formal-gates-huginn-s1、报告、SHA、游标、八卡峰值和六例真实重载通过，才由 `rh-d2-train-huginn-s1` 执行 launch.py 至 `$C/huginn-stage1-e1`，日志 `$L/train-huginn-s1-r6.{log,rc}`。GBS=64、micro=1、accum=8、chunk=256、keep-last=2、W&B online huginn-3.5b-dflash2 / huginn-3.5b-dflash2-stage1-e1。已确认等待进程处于 ep_poll。不可并发另起，不删除现有未验完的烟测文件。
 - Codex 本会话设每小时条件巡检，按日志补记每个跨越的 500 步和异常，独立于 Antigravity。尚未验证自动巡检的首次执行结果。
+
+### 6/10 · 11:12 +08，W&B 历史与资源复核
+
+- `$L/history-raven-s1a.log` / `.rc` 只读核验通过（rc=0）。本地 129/13,767 步，8,256 条，平均 20.94 样本/秒。loss 7.381454、CE 6.010057、acc 0.122242、accepted_draft_tokens 0.366449、grad_norm 5.435274、lr 9.447674e-5，均为训练指标。前 129 步样本游标、有限性和 688 步预热曲线正确。W&B API 状态 running，逐项对比 1–120 步的 train/loss、train/lr、train/grad_norm 与本地一致。尚无正式断点。
+- 11:12:45 +08，A11 八卡均在外部任务中，控制器 PID 1633908；本任务等待进程 1647343，未占卡，当前没有 Huginn 正式训练或在线 run。未修改或停止其他任务。共享盘剩余 1.1T。
