@@ -18,7 +18,7 @@ from common import (
     provenance,
     read,
     require_environment,
-    runtime_target,
+    check_stops,
     save,
 )
 
@@ -31,7 +31,7 @@ def load(spec, max_length, port):
     opts = prepare_server_args(
         [
             "--model-path",
-            str(runtime_target(spec)),
+            str(spec["target"]),
             "--port",
             str(port),
             "--json-model-override-args",
@@ -79,10 +79,15 @@ def load(spec, max_length, port):
         ),
     )
     b._init_process_global_configs()
-    bench, _ = b.load_model(opts, ports, 0, 0)
+    from sglang.srt.utils.hf_transformers.recurrent import patch_recurrent_tokenizer
+    from transformers import PreTrainedTokenizerFast
+
+    bench, tok = b.load_model(opts, ports, 0, 0)
+    assert isinstance(tok, PreTrainedTokenizerFast)
+    # one_batch bypasses Scheduler.init_tokenizer and the TP worker.
     effective = bench.torch_runner.model_config
-    assert set(effective.hf_eos_token_id) == set(spec["stops"]), effective.hf_eos_token_id
-    assert effective.hf_config.bos_token_id == spec["bos_token_id"]
+    patch_recurrent_tokenizer(effective, tok)
+    check_stops(spec, effective)
     model = bench.torch_runner.model
     assert model.config.mean_recurrence == 32
     assert model.config.post_kv_repeats == 1
@@ -186,7 +191,7 @@ def diagnose(bench, model, spec, folder, inputs):
         model_key=spec["model_key"],
         taps=taps,
         embed_scale=scale,
-        stops=sorted(bench.torch_runner.model_config.hf_eos_token_id),
+        stops=check_stops(spec, bench.torch_runner.model_config),
         embed_exact_match=emb_exact,
         embed_rel_l2=emb_rel_l2,
         head_exact_match=True,

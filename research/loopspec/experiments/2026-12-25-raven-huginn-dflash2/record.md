@@ -76,3 +76,21 @@
 
 - `rh-d2-data-huginn` 原始过滤缓存完成（rc=0）。训练 881,458 条、512,010,047 tokens、最大 4,096，验证 876 条、566,388 tokens，mask 冲突均为 0，评测命中剔除 13,737 条。分组后保持 13,773 步。
 - 第 5 轮将原缓存做只读输入，只交换混合关联组中的验证行与独立训练样本，保留纯验证组。Raven 两份运行时配置独立生成，权重同文件检查，真实模型校验 BOS、合并后 EOS。v1 DFlash 与 DFlash2 分别核对每次验证 15 与 7 个候选。Mac 本地 `/opt/anaconda3/bin/python3 -B -m pytest -p no:cacheprovider --noconftest -q test_contract.py` 4 passed (2.07s)，`ruff check --no-cache --select F,E9 *.py`、`git diff --check` 均 rc=0。
+
+### 5/10 · 结果
+
+- 本地提交并推送 `41c5e951bfe1086f1e205b1be385dbef58b30739`，A10 与 A11 分别 `git pull --ff-only origin loopspec-test` rc=0。两机各 `$P -B -m pytest --noconftest -p no:cacheprovider -q "$T/test_contract.py"` 4 passed。首次 W&B 只读探针把 User 当字典访问出错，改用 viewer.username，`auth-{raven,huginn}-r5` rc=0，账号 529513043。
+- 两机 `prepare_data.py --model-key "$k" --regroup "$A-r4" --output "$A"` 均 rc=0。独立 `verify-data-$k-r5` 同样 rc=0。按行比对全量 tokens 和 mask，另各重编码随机 256 条及 train、val 最长样本，结果均一致。均交换 246 条，训练与验证无共享用户、无 mask 冲突。证据 `$R/evidence/audit-s1-{raven,huginn}-r5.json`。
+- Raven 训练 881,041 条 / 483,841,437 tokens，验证 878 条 / 576,118 tokens，用户提示数 1,115,641 / 1,483。Huginn 训练 881,458 条 / 511,956,659 tokens，验证 876 条 / 619,776 tokens，用户提示数 1,116,009 / 1,523。
+- `gate_target.py --model-key "$k" --gpu 0 --dest "$G"` 两机 rc=1。A10 预检通过，可训参数 401,842,816，三例捕获 logits 和重复结果逐位一致，embedding、head 均一致。服务重载因本轮误加 `--skip-tokenizer-init` 触发原生 `patch_recurrent_tokenizer` 的必需 tokenizer 检查。A11 H1 预检通过，可训参数 1,379,681,152，GPU 0 在准入时已有 PID 1525270，被安全拦截。两机都有外部 LoopCache 作业，不干预。未开训。
+- 双机 CPU 检查 `get_tokenizer` 均为 PreTrainedTokenizerFast 实例，与直接加载的 vocab 完全相同。原生 SGLang 在 scheduler、TP worker、tokenizer manager 通过 `patch_recurrent_tokenizer` 重置错误 EOS。实测 Raven 128000 / {128001}，Huginn 65504 / {65505}，请求再显式添加 128009 / 65508。
+
+### 6/10 · 计划
+
+1. 目的为恢复原生 tokenizer 初始化，同时保持实际停止集合准确。
+2. 删除不需要的 Raven 配置视图与 skip 参数；capture 复用原生修正，检查 fast tokenizer、BOS、EOS 与请求 stop 的并集，核验服务端路径、端口和并发上限。
+3. 范围仅本目录 common.py、capture_worker.py、preflight.py、service.py、test_contract.py 和 record.md。
+4. 通过 CPU 回归、两机三种长度和两种采样模式的真实重载，再以相同 SHA 通过八卡逐位恢复、显存与热启动门禁。
+5. 其他任务随时可占 GPU，准入或独占检查失败须停本任务并保留证据，不改变门槛。两次重载都须使用同一物理卡。
+6. 运行 pytest、gate_target.py、gate_train.py，命令同第 5 轮计划。正式训练仅在本机门禁齐全后启动，核对 step 0 与前五步。
+- 第 6 轮本地 CPU 回归 4 passed (1.98s)，新增拒绝混入其他模型 EOS 的负例。ruff F/E9、diff --check 均为 0。

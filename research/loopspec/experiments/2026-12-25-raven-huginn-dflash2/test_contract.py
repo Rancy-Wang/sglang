@@ -47,19 +47,16 @@ def test_user_components():
     assert grouped_validation(rows, {1, 2, 3, 4}) == {3, 4, 6, 7}
 
 
-def test_isolated_raven_config(tmp_path, monkeypatch):
-    monkeypatch.setattr(common, "ROOT", tmp_path)
-    source = tmp_path / "input"
-    source.mkdir()
-    names = ("config.json", "generation_config.json")
-    for name in names:
-        common.save(source / name, dict(eos_token_id=65505))
-    (source / "weights").touch()
-    before = common.hashes(source)
-    spec = dict(common.SPECS["raven"], target=source)
-    view = common.runtime_target(spec, prepare=True)
-    assert common.runtime_target(spec) == view
-    assert (view / "weights").samefile(source / "weights")
-    for name in names:
-        assert common.read(view / name)["eos_token_id"] == [128001, 128009]
-    assert common.hashes(source) == before
+def test_native_stops():
+    from types import SimpleNamespace
+    import pytest
+
+    for spec in common.SPECS.values():
+        config = SimpleNamespace(
+            hf_config=SimpleNamespace(bos_token_id=spec["bos_token_id"]),
+            hf_eos_token_id={spec["stops"][0]},
+        )
+        assert common.check_stops(spec, config) == spec["stops"]
+        config.hf_eos_token_id.add(65505 if spec["model_key"] == "raven" else 128001)
+        with pytest.raises(AssertionError):
+            common.check_stops(spec, config)

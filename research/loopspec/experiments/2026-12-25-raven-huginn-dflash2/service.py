@@ -9,7 +9,7 @@ import tempfile
 import time
 from threading import Barrier
 
-from common import DORY_UTILS, OVERRIDES, get_spec, runtime_target, save
+from common import DORY_UTILS, OVERRIDES, get_spec, save
 
 sys.path.insert(0, str(DORY_UTILS))
 sys.path.insert(0, str(DORY_UTILS.parent / "2026-12-13-floodgates-lcsh-matrix"))
@@ -28,8 +28,7 @@ def build_cli(model_key, method, port, max_batch, context, capacity, draft=None)
         "-m",
         "sglang.launch_server",
         "--model-path",
-        str(runtime_target(spec)),
-        "--skip-tokenizer-init",
+        str(spec["target"]),
         "--host",
         "127.0.0.1",
         "--port",
@@ -137,6 +136,7 @@ def server(
         owner = bench.listener(proc, port)
         with bench.http(url, "/get_server_info", timeout=30) as resp:
             info = json.load(resp)
+        bench.verify_info(info, cmd)
         assert info.get("speculative_algorithm") == ("DFLASH" if draft else None)
         if mode == "graph":
             markers = (

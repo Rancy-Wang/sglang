@@ -16,7 +16,6 @@ from common import (
     make_draft,
     provenance,
     read,
-    runtime_target,
     save,
     serialize_prompt,
     sha,
@@ -133,7 +132,6 @@ def prepare(model_key, dest):
     info = provenance()
     assert info["specforge_sha"] == SPEC_SHA
     print("preflight", model_key, info, flush=True)
-    runtime = runtime_target(spec, prepare=True)
 
     preset_path = Path(os.environ["D2_SPEC"]) / "specforge/config/draft/presets" / spec["preset_yaml"]
     assert yaml.safe_load(preset_path.read_text()) == read(HERE / spec["config_file"])
@@ -188,7 +186,6 @@ def prepare(model_key, dest):
         source=info,
         overrides=OVERRIDES,
         target=str(spec["target"]),
-        runtime_target=str(runtime),
         stops=spec["stops"],
         freqs_cis=[1, 4096, 1, 48, 2] if model_key == "huginn" else None,
         taps=spec["taps"],
