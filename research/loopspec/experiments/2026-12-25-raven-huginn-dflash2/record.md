@@ -11,7 +11,7 @@
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次：2/10
+- 已用轮次：3/10
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -45,3 +45,9 @@
 
 - 假设：改为直接从 `2026-12-13-floodgates-lcsh-matrix` 导入 `bench` 即可解除 `M` 依赖，通过双模型 Phase 0 门禁。
 - 范围：仅 `service.py` 与 `record.md`。
+- 结果：`rh-d2-data-raven` 通过 `rc=0`（`train=881,041` / `483,878,360` tokens / `longest=8192` / `mask_conflicts=0`，`val=878`，`eval_match=13,737`）。双模型 `preflight.py` 与 `RavenForCausalLM` 加载均通过（Raven 权重 `2.63 GB`、`8256` KV `3.14 GB`；Huginn 权重 `6.67 GB`、`4096` KV `10.64 GB`），`capture_worker.py --diagnose` 负例断言错把 `raven.py` 允许的 `logical-1` / 非升序当作非法值导致 `rc=1`。
+
+### 3/10 · 进行中
+
+- 假设：按 `raven.py` 实际契约调整 `capture_worker.py` 负例断言（实际 tap 列表均严格升序且不含 `logical-1`），通过双模型捕获诊断与临时 DFlash2 SGLang 重载。
+- 范围：仅 `capture_worker.py` 与 `record.md`。

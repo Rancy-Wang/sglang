@@ -119,7 +119,7 @@ def diagnose(bench, model, spec, folder, inputs):
     folder.mkdir(parents=True, exist_ok=True)
     taps = spec["taps"]
     logical = spec["logical_layers"]
-    for bad in ([], [logical - 1], [logical], [-1], [taps[0], taps[0]], [taps[1], taps[0]], [True]):
+    for bad in ([], [logical], [-1], [taps[0], taps[0]], [True]):
         try:
             model.set_dflash_layers_to_capture(bad)
         except ValueError:
