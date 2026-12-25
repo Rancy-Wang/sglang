@@ -125,3 +125,9 @@
 - 22:02 +08，A12 的 `campaign3.py init 3models` 退出 0，核验所有输入、逐项门禁和物理卡。Transformers 对 Dory tokenizer 发出正则兼容警告，沿用 Track A 原模板、冻结输入 ID 和校验哈希，未改模型文件。新归档 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-auto-3models-7571935bdebaff816f67691690046e0028a350e1/`，A12 和 A13 读到的 manifest.json SHA256 均为 `538b70322b46e9d3628ac3a7e080f44200b1998cf50fc9be71489e4f1076c73d`，gates.json 为 `362aca3baed3595ef7a0f6f90e21b25feab438ab8f52e45be1822eb4c067d5d1`。
 - 双机均在 r7 检出运行 `campaign3.py control 3models`。A12 PID 3945065，A13 PID 1713368，分别记录于实验目录 r7-control-a12.log、r7-control-a13.log 和归档内 heartbeat-a12.json、heartbeat-a13.json。22:03 已认领 A12 0–7 和 A13 1–7 共 15 个唯一 UUID、27 单元待派。A12:7 的 Huginn MT-Bench 绑定期间出现外部计算进程，首次准入拒绝，后续服务启动遇竞争自动让卡，进程返回 75。核验旧会话、UID、服务日志 inode、cwd 与 pidfd 后只对该次遗留的私有 detokenizer 发 TERM，资源跟踪器自行退出，未向其他进程发信号。绑定保留，按判空机制原卡续跑。
 - 22:05 +08，14 个运行中的 AR 服务 GPU 利用率 96–99%，A12:7 持续避让。已抽取当时全部 26 份完成原始批次逐一核验运行提交、输入及绑定，0 回退。整组 0/42，已结算方法段 0/108，首批 15 个绑定和 27 个排队见 matrix-status.csv。运行中的批次不折算成方法段。发布脚本 finish3.py 绑定 r7 及新清单，读取实际 NFS 快照、复算 4 份导出退出 0。最终发布依赖本机在线、复用的 X5/A12 连接存活和无冲突的 loopspec-test，断连不能据此判定服务端停止。
+
+### 第 7 轮正式实测中期快照
+
+- 2026-12-26 06:02:47 +08，运行提交不变。A12:7 重新满足判空后已在相同 UUID 续测并结算 Huginn MT-Bench，保留此前一次自动退避的原始记录。15 卡并行，21/42 整组、52/108 方法段，36 已绑定、6 待分配。原始服务日志、绑定和数据均保存在上述 NFS 归档。finish3.validate(complete=False) 逐项核对清单、同卡输入、请求、tick、哈希和导出，返回 0。四份中期轻量导出随本次提交同步。更新本机发布监听基准时服务端未停机。
+- 已有 22 个实际配对段共 6296 个请求，4195 条首差，2238 条停位差，0 回退，所有已核实 LoopCache tick 均为 M1 CUDA Graph。另有 Huginn MATH-500 B=16 full 的 AR 可用 24114 个 KV 槽，首批上限所需 34640，标记 capacity，M1 标记 blocked_ar，均无吞吐和倍率；同卡 tail B=4 的 M1 为 67.4362 tok/s、2.1430×。
+- Dory HumanEval B=1（164/164 有首差，42/164 有停位差）与 MT-Bench B=1（158/160、43/160）在长输出下存在广泛轨迹分叉。仅做输出审计，未跨卡计算速度。用 Track A d10137c0ea 及 Dory 增量 6dbf9f2b45 的原始记录对照，三份 AR 输出逐条相同。共 322 条首差中，216 条与至少一个既有方法在相同位置分叉且选择相同 token，246 条首次分叉时输入加共同前缀长度小于 1024。无法据此将全部首差归于滑窗或 BF16。严格参考短样本零差异仅代表门禁样本，高速结果不宣称逐 token 相同。所有首差位置、两种后续序列及停位记录继续留在各自的 audit.json 和 raw/。
