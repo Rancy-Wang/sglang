@@ -137,3 +137,27 @@ A10:1 原卡通过准入后，10:57 以相同参数续跑 1/10，PID 3738412 只
 - A12 在 10:58:58 启动 control_auto.py init r4，退出 0。control_auto.py baseline 退出 0。四机均校验正式 manifest SHA256 为 82fcb698378bd14642e92671c5b9e346189607ede094af08dd3e2e1c264dda82。正式归档为 /homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-auto-036086449b4e8cc917f63ec78fc726b1868d28ec/，只使用原 Track A 的六集冻结输入。旧归档和 LoopCache-official 的源码未改。
 - 10:59:28 起按 A10、A11、A12、A13 顺序启动 control_auto.py control，PID 分别为 3745909、1608502、28307、3456955。10:59:54 已绑定 28 个不同 UUID，11:01:47 28 卡 92%–97% 利用率。A10 使用 2–7，当时 1 号卡在补旧版最后一项。A11 的训练计算进程释放后使用 0–2、4–7。A12 使用 0–7、A13 使用 1–7。A10:0、A13:0 始终排除。共 28 个单元，每个 UUID 顺序执行 AR 与 auto，尾段同卡另计。11:02 每单元已有正式 AR 请求返回。尚无完整配对结论。
 - 入口位于独立 driver 下的 research/loopspec/experiments/2026-12-25-loopcache-auto-2k/control_auto.py，cwd 为运行时检出，PYTHONPATH 仅指向其 python/。每机 heartbeat-<host>.json 记录环境、实际 PID 和活跃分配。A10 自动刷新 status.json、matrix-status.csv、RESULTS.md，有完整方法段后开始写 main-summary.csv。原始请求置于 jobs/<单元>/<full 或 tail>/<方法>/raw/，每段 audit.json 保留首差及停位。正式 AR 及 auto 在 /generate SSE 上预热 32 个 token，正式请求最多 2048，自然 EOS [2]。先测完每段的同卡 AR 才能开始该段的 auto。
+### 首批中断记录
+
+11:02:59 A10 六个服务，11:03:09 A11 七个服务同时收到 SIGTERM，两个控制器和相关 worker 均消失，无 exit.json，日志未说明信号来源。A12 和 A13 的 15 个 worker 未受影响。A10 同时段出现新的 Raven 训练，A11 一度空闲。仅核验本任务已消失的控制器、服务与 worker PID、端口、UUID 和共享锁 owner，并成功拿到 dispatch flock 后，将失效的 owner 目录移入 incidents/{a10-3745909,a11-1608502}。无信号、无删除。两机原始 AR 通过守卫的分别为 25 和 14 个批次，每个服务另有 1 个待复核批次，待复核数据绝不计入。首次重开日志因独占模式拒绝已有文件，改用 r6-resume-control-<host>.log。11:05:00 重启 A10 控制器 3777033、A11 控制器 1633908，A10 恢复汇总，A11 原卡原绑定恢复 7 项，A10 训练卡不发任务。28/28 绑定不等于 28/28 结算。
+
+## 7/10 修改前六项计划
+
+1. 处理外部中断后原卡已被训练占用，其他空卡可接续的情况，保留已审核结果。
+2. 对确有终止记录、原卡已出现其他计算进程且整组没有任何封存方法的尝试，确认原 worker、服务与锁均已释放。在每 GPU 调度锁和汇总锁下将未完成 AR 数据、游标及原绑定整体隔离，最后释放旧绑定。原控制器重新领空卡，完整从 AR 开始。
+3. 本目录单独的运维入口和测试，不改线上 driver、运行时、manifest、任何正式完成的 point、服务日志和其他任务。
+4. 仅释放满足全部条件的中断单元。A11 原卡续跑，A12/A13 不中断。原有 6 个 A10 尝试的所有文件可追溯，重派后同卡配对。旧卡的 AR 片段不参与新卡倍率。
+5. 预防 PID 复用、锁竞态、移动运行中目录、NFS 暂时不可见及迁移失败。原卡空闲则保留原绑定。禁止向进程发信号，禁止删除原始文件。
+6. 测试拒绝活跃设备、已有 point、完成标记、锁占用、原卡空闲与迁移回滚。新 Git 检出只执行本次运维，干跑核对后执行，复核归档、动态调度、新旧 UUID 和原控制器心跳。
+### 7/10 离线结论
+
+Ruff 和 compileall 退出 0，unittest 退出 1。macOS 的临时目录经 /var 到 /private/var 的符号链接触发 unsafe move，且本机无 Linux /proc，指定存活 PID 的测试没有按预期拒绝。两项失败，未部署。本轮期间 A11 原卡 7 个服务继续跑，A10 计算进程仍在。无正式封存件被改动。
+
+## 8/10 修改前六项计划
+
+1. 修复迁移验证的跨平台问题，防止缺失进程信息时判断失误。
+2. 将测试临时路径解析为真实路径，引入隔离的 proc 目录 fixture，生产要求 Linux procfs 可读且本进程存在，旧 PID 必须明确不存在。保留路径一致和原有身份检查。
+3. 只改 retire_partial.py、test_retire_partial.py 和记录。
+4. 不放宽 7/10 的任何迁移条件。进程不确定、原卡空闲、他人锁、完成结果一律不迁。
+5. 针对 PID 复用、权限、路径别名与归档中断测试，避免写入任何现有结果。
+6. 同步前执行 Ruff、compileall、unittest、git diff --check。验证 dry-run 精确集合，看过日志后才执行，并复读所有保留的哈希和控制器状态。
