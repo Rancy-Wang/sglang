@@ -215,3 +215,14 @@
 - `$L/raven-source-audit.log` rc=0，6 个 parquet 与 PerfectBlend JSONL 均为 1,420,909 行。验证候选仅从两次 Stage 1 分割及 demo 以外选择，对全部用户键按 NFKC、casefold、空白归一化，只保留孤立会话。Raven tokenizer 无 chat template，独立读回 BOS/EOS 为 128000/128001，assistant header 末四个 ID 为 [128006,78191,128007,271]。
 - 探测与 rollout 同用 T=0.7、top_p=0.9、top_k=-1、上限 1024，满长有效响应与自然停止分别计数，32 token 以下、重复尾部、MASK 和评测命中拒收。按合格自然停止数、合格数、较少循环及较少触顶依次选格式。原始探测不并入正式训练。
 - `ruff check --no-cache --select F,E9 *.py`、`git diff --check`、`python3 -B -m pytest --noconftest -q -p no:cacheprovider test_contract.py test_raven_stage2.py`（12 passed）、`python3 -B train_anneal.py --cpu-contract` 均 rc=0。下一步只同步 A10，实测探测、分片与门禁。
+
+### 8/10 · 23:07–23:10 +08，A10 同步和 Stage 1 历史回查
+
+- 运行提交 `35afccbaa09e71d1cb5ebca715bb4d78219a7877` 已推送。确认导出 rc=0、A10 目录与原始 HEAD 后于 23:07:52 仅在 A10 `git pull --no-stat --ff-only origin loopspec-test`，rc=0，工作区 clean。23:08:02 `rh-d2-probe-raven-s2` 以 `"$P" -u "$T/raven_rollout.py" prepare-probe` 启动。23:08:38 `$L/cpu-raven-s2.rc=0`，原 venv 12 passed、调度检查通过，provenance 指向本检出和 `cc387c98feab6bc7a8b06d48213d519be604d528`。分组后 Stage 1 缓存重新核对 train 483,841,437 tokens、val 576,118 tokens，零 MASK。
+- 回查 Stage 1 训练行与 57 份验证报告 rc=0。13,767 行步号连续，loss 与 grad_norm 全部有限，训练计时 42,253.79 秒，20.8512 样本/秒。末步 train loss 3.274954、grad_norm 0.546221。GPU 0–7 峰值 [26257,26607,26715,26539,26601,26319,27011,26523] MiB。现存断点 13,500 和 13,767。training.jsonl SHA-256 `bc0a491087eccb516f4cfe32698083a965f852c7be70e36a443d5c42739115a7`，末步 complete.json `fe3ac3f0ad1b35c79e32b6371f066454cdd0f5665276d543fb8d7c3ad1d7b2e7`，protected.sha256 清单 `730f74072ca98db38b14fdb651b798f543647ddd911198b3f11810577227a95d`。
+- 只有 step 0 与 13,767 是 878 条全量验证，loss 从 12.921076 降至 3.709956。中途每 250 步抽 128 条。按 500、1000、…、13500 的顺序，事后读回的快验 loss 为 6.114、5.136、4.786、4.618、4.503、4.424、4.347、4.301、4.248、4.221、4.177、4.150、4.125、4.096、4.072、4.053、4.035、4.012、3.998、3.985、3.968、3.955、3.948、3.924、3.916、3.906、3.900。此为回查，之前的定时巡检环境未挂载本地工作区，未将其当作实时检查。
+
+### 8/10 · 23:12:32 +08，分层提示审计
+
+- A10 `rh-d2-audit-pool-raven-s2` 独立只读回查 rc=0。对六个 parquet 全 1,420,909 行按原始索引取回候选，逐条复核 domain、prompt、全会话用户键、Stage 1 分割、去重及七集 NFKC / 8-word / 64-char 筛查。203,401 条全部匹配，涉及 297,559 个互斥用户键。按 math/code/reasoning/chat，训练候选 60,000 / 40,000 / 48,759 / 50,000，独立验证候选 1,536 / 814 / 556 / 1,536，另有每域 50 个探测 prompt。
+- `$R/prompts/raven-r32/manifest.json` SHA-256 `4fec5835b83e3fa8bcfc4ec9d4c7a398a64d916c36fded0a93d67c1e7118aff5`，同目录 probe.json 为 `f00a6a3c7b748773b7ba8abb53415496209e1636f1807cdf2ef9b5ac32dca5e3`。23:10:55 GPU 0 的 R32 AR 成功捕获 decode graph [1,2,4,8,16,24,32,40,48]。正式 rollout 须等待探测完整退出。
