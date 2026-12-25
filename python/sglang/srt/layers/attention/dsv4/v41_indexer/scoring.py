@@ -236,7 +236,7 @@ def dense_prefill_topk(
 def _torch_score_budget_bytes() -> int:
     name = "SGLANG_DSV41_TORCH_SCORE_BUDGET_BYTES"
     try:
-        budget = int(os.environ.get(name, str(512 << 20)))
+        budget = int(os.environ.get(name, str(1 << 30)))
     except ValueError:
         raise ValueError(f"{name} must be a positive integer") from None
     if budget <= 0:

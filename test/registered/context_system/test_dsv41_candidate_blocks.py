@@ -116,7 +116,7 @@ def test_score_budget_env(api, monkeypatch):
     name = "SGLANG_DSV41_TORCH_SCORE_BUDGET_BYTES"
     read = api.scoring._torch_score_budget_bytes
     monkeypatch.delenv(name, raising=False)
-    assert read() == 512 << 20
+    assert read() == 1 << 30
     monkeypatch.setenv(name, "65536")
     assert read() == 65536
     for invalid in ("0", "-1", "", "1.5", "128MiB"):
