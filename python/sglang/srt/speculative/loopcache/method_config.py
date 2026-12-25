@@ -133,7 +133,10 @@ def resolve_config(
                     raise ValueError(
                         "LoopCache load thresholds must be positive integers"
                     )
-            cutoff = {"huginn": 4, "raven": 2, "dory": 8}[model.family]
+            # TP1 A100 calibration, 2048 generated tokens. Huginn already
+            # amortizes periodic verification at B1. For Raven and Dory no
+            # crossing was observed through B16. Keep the long-prefix rule.
+            cutoff = {"huginn": 1, "raven": 17, "dory": 17}[model.family]
             loaded = batch >= (min_batch or cutoff) and kv_tokens >= (
                 min_kv_tokens or 0
             )

@@ -93,11 +93,13 @@ def cases(model, b, grid):
     raw = inputs(model, "MATH-500")
     bank = [x["input_ids"] for x in raw]
     if grid == "audit":
+        continued = bank[:1]
         bank.sort(key=len)
         long_ids = [token for sample in bank[-10:] for token in sample][:1280]
         require(len(long_ids) == 1280, "long context")
         return {
             "short": [bank[99]],
+            "continued": continued,
             "long": [long_ids],
             "paired": bank[110 : 110 + min(b, 4)],
         }

@@ -150,6 +150,8 @@ def serve(path, model, gpu, b, method, sha, ds, longest, strict=False):
         )
         if "--triton-attention-num-kv-splits" not in cmd:
             cmd += ["--triton-attention-num-kv-splits", "8"]
+        cmd[cmd.index("--max-running-requests") + 1] = str(b)
+        cmd += ["--bf16-gemm-backend", "torch"]
         i = cmd.index("-m")
         cmd[i : i + 2] = [
             str(HERE.parent / "2026-12-25-loopcache-auto-2k/reference_service.py")
@@ -231,12 +233,13 @@ def serve(path, model, gpu, b, method, sha, ds, longest, strict=False):
 
 def main(a):
     sha = workspace()
+    require(a.grid in ("speed", "audit", "capacity"), "grid")
     model = MODELS[a.model]
     gpu = card(a.index)
     folder = LOG / a.tag / f"{a.model}-{a.b}"
     all_ids = cases(model, a.b, a.grid)
     if a.grid == "speed" and model != m.DORY_NAME:
-        ref = LOG / "ref2048" / folder.name
+        ref = LOG / a.ref / folder.name
         require(
             read(ref / "pass.json") == gpu
             and read(ref / "spec.json")["ids"] == all_ids[f"b{a.b}"],
@@ -264,7 +267,9 @@ def main(a):
                     result = run(
                         ids,
                         a.tokens,
-                        set(m.STOPS[model]) if a.grid == "audit" else set(),
+                        set(m.STOPS[model])
+                        if a.grid == "audit" and key != "continued"
+                        else set(),
                     )
                     out = target / (key + ".json")
                     result.update(
@@ -289,7 +294,7 @@ def main(a):
                             sum(e["stop_diff"] for e in errors),
                             flush=True,
                         )
-                    if a.grid == "speed" and label != "ar":
+                    if a.grid in ("speed", "capacity") and label != "ar":
                         require(
                             result["output_tokens"] == a.tokens * a.b
                             and result["decode_peak_running"] == a.b
@@ -300,7 +305,7 @@ def main(a):
                         label,
                         key,
                         result["output_tokens"],
-                        round(result["whole_decode_tok_s"], 3),
+                        result["whole_decode_tok_s"],
                         result["num_retractions"],
                         flush=True,
                     )
@@ -312,5 +317,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     for arg in ("tag", "index", "model", "b", "grid", "tokens", "methods"):
         p.add_argument(arg, type=int if arg in ("index", "b", "tokens") else str)
+    p.add_argument("--ref", default="ref2048")
     p.add_argument("--strict", action="store_true")
     main(p.parse_args())

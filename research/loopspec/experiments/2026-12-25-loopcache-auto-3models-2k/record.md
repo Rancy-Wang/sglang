@@ -17,3 +17,19 @@
 ## 现场核验
 
 20:56 +08，经 X5 核对 A12 0–7 显存 0 MiB、A13 1–7 为 9–13 MiB，全部 0% 且无 compute app，pmon 空。两机同一 NFS s1-ib:/data_raid5/NFS/home，Track A 清单 d10137c0ea0ea5743f51e4e85d2ecda45e2b0571 可读。正式派工前需重新核实。实验日志 /homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-3models-2k/。
+
+### 1/10 验证与裁决
+
+- 基准驱动 c284ea36df，运行时 a3bac41235。两机分别核对干净的 sglang-01a26ffa-lc3-rref 和 sglang-01a26ffa-lc3-r1、git HEAD 与 sglang.__file__。共用 /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python，CUDA 13 依赖及兼容库来自 tp2-20261106/environment。仅 A12、A13 合规卡，在官方加载前核对跟踪文件与版本。官方以位置索引 FP32 state_bank，SGLang 复用本机 AR 的 position 初始化（种子、位置及 token 键控，同一请求跨批一致）。二者随机流不同。官方基准验证速度和调度轨迹，逐词一致性以同卡 SGLang AR 为准。
+- 本地 uvx --offline ruff check 及 python -m compileall -q（本任务目录、变更模块）退出 0。test_injected.py 三项 CPU，Ouro test_auto.py 六项 CPU，原 M1 轨道六项单测均通过，退出 0。A13:5 kernels.py r1-k 5 复跑含 GPU，Ouro 7/7，新 4/4，退出 0，含 D=256、16:4、乱序物理槽、前缀 1022/1350、全注意力和 1024 窗口的 SDPA 对照。额外执行旧 Ouro 目录 unittest discover，22 项中 20 成功、1 GPU 跳过、1 个交接工具 fixture 缺少 incidents 父目录而报 FileNotFoundError（退出 1）。在未改的 dadee94fb2 git archive 复现同一错误，仅为本地临时 fixture 建立父目录后两个交接用例均通过，未修改旧任务。
+- baseline.py ref2048 INDEX MODEL B 2048 在 A12:0–3（Huginn 1/2/4/8）、4–7（Raven 1/2/4/8）、A13:1（Raven 16）共 9 次均退出 0。原生 gate.py r1-perf INDEX MODEL B speed 2048 1,2（部分逆序），另有 r1-more、r1-margin。Raven B=1 的 M1/M2 对官方为 201.27/124.76 和 91.41/47.38 tok/s，B=16 为 890.89/365.93 和 673.44/485.47。Huginn B=1 为 38.29/32.10 和 66.09/31.40。Dory B=1 M1/M2 为 72.44/48.23。A12:7 在第二个服务启动时侦测到外部 PID 3580807，守卫退出 1，本服务退出 -15，不使用中断点。改在 A12:5 先独立重跑 refB，不跨卡配对。其他既发任务保留原始证据。
+- gate.py r1-strict INDEX MODEL 2 audit 64 ar,1,2,auto --strict。Huginn M1 短、长和双行均零差，M2 双行出现首差。Dory M1/M2 长输入第 48 个输出首差，M2 双行亦有首差。Raven 短题首个 token 128001 停止，吞吐为 null 的打印异常导致该驱动退出 1。严格门禁未通过，本轮不启动正式表。
+
+## 2/10 六项计划
+
+1. 目的　保留所有第一轮失败证据，修正严格参考形状、零解码统计、auto 标定及完整门禁。
+2. 步骤　参考模式下限定 packed GEMM 的 M 为同卡 AR 请求数，统一静态分片，检查长输入与自然停止。对 M1 多 tick 输出逐位置记账，停止后不计入接受数。用同卡重配 Raven B8，Dory 增测 margin，按每模型实测选 M1/M2。补正式驱动和封板核验。
+3. 范围　仅 loopcache 模块和本任务目录，不修改旧测试、其他算法或历史数据。
+4. 标准　沿用 1/10 所有成功标准。首 token EOS 保留空速率。严格参考数值设置不得进入优化模式或正式表。
+5. 风险　控制图内存、切换后未发布 KV、B=16 容量、额外训练任务竞争、跨卡错配。
+6. 验证　ruff、compileall、CPU/CUDA 回归，独立 SHA 检出后逐模型运行 gate.py 的严格与普通 audit、满载 speed、同卡 M1/M2 表。双机 UUID 锁和核验通过后方可派发正式单元。

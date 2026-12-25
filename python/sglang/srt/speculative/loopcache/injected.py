@@ -6,10 +6,12 @@ window of logical slots slides with the recurrent state across publications.
 """
 
 import os
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import torch
 from sglang.srt.model_executor.runner_utils.capture_mode import model_capture_mode
+from torch.utils._python_dispatch import TorchDispatchMode
 
 from .dynamic import DynamicState, readout_indices, update_dynamic
 from .injected_attention import Pages
@@ -90,13 +92,12 @@ def dynamic(worker, pages, remaining, tensors):
     injected, anchor = tensors[-2:]
     widths = torch.full_like(remaining, len(lanes))
     count = torch.zeros_like(remaining)
-    zero = torch.zeros_like(count)
-    tested = zero
-    accepted = zero
-    ticks = zero
+    ticks = torch.zeros_like(count)
     output = torch.zeros(
         (len(count), worker.poll), device=count.device, dtype=count.dtype
     )
+    tested = torch.zeros_like(output, dtype=torch.bool)
+    accepted = torch.zeros_like(tested)
     for _ in range(worker.poll):
         left = remaining - count
         ticks = ticks + (left > 0)
@@ -149,8 +150,10 @@ def dynamic(worker, pages, remaining, tensors):
         )
         injected, anchor = carry
         check = final & old.valid[:, 1]
-        tested = tested + check
-        accepted = accepted + (check & (old.tokens[:, 1] == pred))
+        tested.scatter_(1, count[:, None], check[:, None])
+        accepted.scatter_(
+            1, count[:, None], (check & (old.tokens[:, 1] == pred))[:, None]
+        )
         output.scatter_(1, count[:, None], pred[:, None])
         count = count + final
     return (
@@ -221,8 +224,8 @@ def periodic(worker, pages, remaining, tensors):
         (*vars(updated).values(), injected, initial),
         pred,
         commits,
-        tested.sum(1),
-        correct.sum(1),
+        tested,
+        correct,
         torch.full_like(commits, depth),
     )
 
@@ -232,6 +235,30 @@ def execute(worker, method, params, slots, tensors):
     pages = Pages(worker, rows, base, slots)
     fn = dynamic if method == 1 else periodic
     return fn(worker, pages, remaining, tensors)
+
+
+class ReferenceRows(TorchDispatchMode):
+    """Only for strict comparisons. Keep the same GEMM row count as AR.
+
+    SGLang may dispatch the BF16 kernel as a custom op or directly via
+    aten. Keep the real backend in both cases, including its return dtype.
+    """
+
+    def __init__(self, batch):
+        super().__init__()
+        self.batch = batch
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        kwargs = kwargs or {}
+        if func is torch.ops.aten.mm.default or func._schema.name.endswith(
+            "::bf16_gemm_dispatch"
+        ):
+            x = args[0]
+            if x.ndim == 2 and len(x) > self.batch and len(x) % self.batch == 0:
+                return torch.cat(
+                    [func(part, *args[1:], **kwargs) for part in x.split(self.batch)]
+                )
+        return func(*args, **kwargs)
 
 
 class InjectedGraph:
@@ -244,7 +271,8 @@ class InjectedGraph:
         stream = torch.cuda.Stream(device=worker.device)
         stream.wait_stream(torch.cuda.current_stream())
         args = (worker, method, self.params, self.slots, self.inputs)
-        with torch.cuda.stream(stream), model_capture_mode():
+        mode = ReferenceRows(n) if worker.strict else nullcontext()
+        with torch.cuda.stream(stream), model_capture_mode(), mode:
             execute(*args)
             execute(*args)
         stream.synchronize()
@@ -252,6 +280,7 @@ class InjectedGraph:
         with (
             model_capture_mode(),
             torch.cuda.graph(self.graph, stream=stream, pool=pool),
+            mode,
         ):
             self.outputs = execute(*args)
         torch.cuda.current_stream().wait_stream(stream)
@@ -306,8 +335,9 @@ def step(worker, pairs, method, on_publish):
     carry = tuple(x.clone() for x in carry)
     pred = pred.clone()
     limit = worker._truncate_at_eos(pred, count, contexts)
+    published = worker.lanes[: pred.shape[1]] < limit[:, None]
     counts = torch.stack(
-        (limit, torch.minimum(limit, tested), torch.minimum(limit, correct), ticks), 1
+        (limit, (published & tested).sum(1), (published & correct).sum(1), ticks), 1
     )
     out = []
     for i, ((view, c), values) in enumerate(zip(pairs, counts.tolist(), strict=True)):
