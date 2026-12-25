@@ -94,3 +94,9 @@
 5. 其他任务随时可占 GPU，准入或独占检查失败须停本任务并保留证据，不改变门槛。两次重载都须使用同一物理卡。
 6. 运行 pytest、gate_target.py、gate_train.py，命令同第 5 轮计划。正式训练仅在本机门禁齐全后启动，核对 step 0 与前五步。
 - 第 6 轮本地 CPU 回归 4 passed (1.98s)，新增拒绝混入其他模型 EOS 的负例。ruff F/E9、diff --check 均为 0。
+
+### 6/10 · A10 目标门禁通过，A11 因竞争重试
+
+- 双机空闲检出都已 `pull --ff-only` 到 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`，SpecForge 固定 `cc387c98feab6bc7a8b06d48213d519be604d528`。本轮远端 CPU 合约测试 A10 4 passed (3.70s)，A11 4 passed (3.64s)，W&B viewer 均通过。后续记录提交不拉入这两份检出。
+- A10 `rh-d2-gate-raven` 执行 `$P -u "$T/gate_target.py" --model-key raven --gpu 0 --dest "$E/gate-target-raven"`，`gate-raven-r6.rc=0`。物理卡 `GPU-28724466-676c-013c-747a-ae88ed3f11ec`，embed/head 均逐位准确，embedding rel L2=0，short / 1,025 / 2,049 各自 logits 不变，R32 结果和五处特征确定。target、draft verify CUDA graph 捕获及 selector decode folded (sampling_enabled=True) 已核实，按长度与 greedy / sampling 顺序的 spec_verify_ct 为 23、23、23、19、23、23。临时导出用于链路验证，不能代表训练后的接受率。
+- A11 `gate-huginn-r6.rc=1`。预检完成且入场时 GPU 0 空闲，随后检测到 PID 1557081，保护机制终止自身服务，`$E/failed-gate-huginn-r6/diagnose/exit.json` 显示 rc=-15。重新核查 GPU 0 无进程后 10:31:52 +08 使用相同命令、提交与参数重试，证据 `gate-huginn-r6b.*`。无候选修改。A10 暂有外部进程，未占用任何八卡训练资源。
