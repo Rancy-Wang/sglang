@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -112,13 +113,30 @@ def run_kernels(folder, card):
 
 def counters(rows, text, expected):
     found = {}
+    detail = {
+        rid: (int(one), int(three))
+        for rid, one, three in re.findall(
+            r"LoopCache rid=(\S+) [^\n]*? m1_steps=(\d+) m3_steps=(\d+)", text
+        )
+    }
     for rid, method, steps, n, accepted, verified, graph, peak in old.LOG.findall(text):
         require(
             rid not in found
             and (method == expected or (expected == "auto" and method in ("1", "3"))),
             "method/duplicate",
         )
+        if expected == "auto" and rid not in detail:
+            raise LookupError("missing method split")
+        one, three = detail.get(
+            rid,
+            (int(steps) if method == "1" else 0, int(steps) if method == "3" else 0),
+        )
+        require(method == "2" or one + three == int(steps), "tick split")
         found[rid] = {
+            "m1_steps": one,
+            "m3_steps": three,
+            "gamma_per_tick": int(n) / int(steps) if int(steps) else None,
+            "depth_equivalent_gamma": 4 * int(n) / int(steps) if int(steps) else None,
             "method": method,
             "steps": int(steps),
             "emitted": int(n),
@@ -142,16 +160,67 @@ def counters(rows, text, expected):
     )
 
 
-def batch(proc, guard, logs, url, ids, limit, method, stops):
-    if method == "ar":
+def reference_batch(url, ids, params):
+    # One SSE batch preserves the prefill cohort and row order across all
+    # reference services. Never used to measure optimized throughput.
+    if len(ids) == 1:
+        return [BENCH.stream(url, ids[0], params)]
+    sent = time.perf_counter()
+    rows = [{"sent": sent, "output_ids": [], "events": []} for _ in ids]
+    with BENCH.http(
+        url, "/generate", {"input_ids": ids, "stream": True, "sampling_params": params}
+    ) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                break
+            msg = json.loads(data)
+            require("error" not in msg, msg.get("error"))
+            row = rows[msg["index"]]
+            meta = msg["meta_info"]
+            require(row.get("rid", meta["id"]) == meta["id"], "changed request")
+            n = meta["completion_tokens"]
+            tokens = msg.get("output_ids") or []
+            row["output_ids"] = (
+                tokens if len(tokens) == n else row["output_ids"] + tokens
+            )
+            require(len(row["output_ids"]) == n, "SSE count")
+            row.update(meta=meta, rid=meta["id"])
+            if n:
+                row["events"].append((time.perf_counter(), n))
+    for row in rows:
+        require(
+            row["events"]
+            and row["meta"]["finish_reason"]["type"] in ("length", "stop")
+            and row["meta"]["num_retractions"] == 0,
+            "finish reason",
+        )
+    require(len({r["rid"] for r in rows}) == len(rows), "duplicate request")
+    return rows
+
+
+def batch(proc, guard, logs, url, ids, limit, method, stops, *, reference=False):
+    if method == "ar" and not reference:
         return old.old.run_batch(
             proc, guard, logs, url, ids, method, False, limit, stops
         )
     params = BENCH.params(False, limit, stops)
     guard.ready()
-    with old.ThreadPoolExecutor(max_workers=len(ids)) as pool:
-        rows = list(pool.map(lambda x: BENCH.stream(url, x, params), ids))
+    if reference:
+        rows = reference_batch(url, ids, params)
+    else:
+        with old.ThreadPoolExecutor(max_workers=len(ids)) as pool:
+            rows = list(pool.map(lambda x: BENCH.stream(url, x, params), ids))
     guard.ready()
+    if method == "ar":
+        result = BENCH.http_metrics(
+            rows, len(ids), "ar", BENCH.counts("ar", rows, ""), stops
+        )
+        BENCH.validate(result, ids, stops, limit)
+        result.update(num_retractions=0, sampling_params=params, input_ids=ids)
+        return result
     text = logs.read()
     for attempt in range(101):
         try:
@@ -167,6 +236,7 @@ def batch(proc, guard, logs, url, ids, limit, method, stops):
     result.update(
         num_retractions=sum(r["meta"]["num_retractions"] for r in rows),
         peak=max(r["loopcache"]["peak_batch"] for r in rows),
+        decode_peak_running=max(r["loopcache"]["peak_batch"] for r in rows),
         methods=[r["loopcache"]["method"] for r in rows],
         graph_steps=stats[0],
         sampling_params=params,
@@ -249,6 +319,7 @@ def native(args, folder, model, card, inputs):
                         count,
                         method,
                         {2} if rep >= 0 and args.natural else set(),
+                        reference=profile == "hf" and args.grid == "audit",
                     )
                     result.update(
                         input_hash=case["input_hash"], case=case["case"], rep=rep

@@ -4,6 +4,7 @@ import copy
 import logging
 import os
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
 
 import torch
@@ -27,7 +28,13 @@ from .attention import CyclicAttention, CyclicMetadata
 from .config import CYCLIC_WIDTH, method_config
 from .dynamic import DynamicState, update_dynamic
 from .info import LoopCacheInput
-from .pipeline import CyclicState, plan_cyclic, slide_cyclic, update_cyclic
+from .pipeline import (
+    CyclicState,
+    ReferenceProjections,
+    plan_cyclic,
+    slide_cyclic,
+    update_cyclic,
+)
 from .routing import RoutedKV
 
 logger = logging.getLogger(__name__)
@@ -154,6 +161,9 @@ class LoopCacheWorker(BaseSpecWorker):
                 self.options[3],
             )
 
+    def _projections(self, batch):
+        return nullcontext() if self.optimized else ReferenceProjections(batch)
+
     @torch.no_grad()
     def init_cuda_graphs(self):
         from sglang.srt.model_executor.cuda_graph_config import check_cuda_graph_backend
@@ -172,19 +182,18 @@ class LoopCacheWorker(BaseSpecWorker):
             | {max_requests}
         )
         self.executor.graph_pool = torch.cuda.graph_pool_handle()
-        widths = set()
-        if self.method in ("1", "auto"):
-            widths.add(self.width)
-            for size in sizes:
-                rows = size * self.width
-                self.executor.graphs[rows] = RecurrentCoreGraph(self.executor, rows)
-        if self.method != "1":
-            for size in sizes:
-                self.cyclic_graphs[size] = CyclicCoreGraph(self.executor, size, self)
-        for rows in sorted({size * width for size in sizes for width in widths}):
-            self.executor.finish_graphs[rows] = RecurrentCoreGraph(
-                self.executor, rows, role="finish"
-            )
+        for size in sizes:
+            with self._projections(size):
+                if self.method in ("1", "auto"):
+                    rows = size * self.width
+                    self.executor.graphs[rows] = RecurrentCoreGraph(self.executor, rows)
+                    self.executor.finish_graphs[rows] = RecurrentCoreGraph(
+                        self.executor, rows, role="finish"
+                    )
+                if self.method != "1":
+                    self.cyclic_graphs[size] = CyclicCoreGraph(
+                        self.executor, size, self
+                    )
         self._additional_graph_memory_usage["draft_decode"] = (
             torch.cuda.memory_allocated() - allocated
         ) / 2**30
@@ -422,7 +431,8 @@ class LoopCacheWorker(BaseSpecWorker):
                 return graph.replay_cyclic(state, descriptors, slots), True
         if os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1":
             raise RuntimeError("Required LoopCache cyclic CUDA Graph is missing")
-        return self._cycle(state, descriptors, slots), False
+        with self._projections(len(slots)):
+            return self._cycle(state, descriptors, slots), False
 
     def _truncate_at_eos(self, predictions, commits, contexts):
         stops = [ctx.stop_tokens for ctx in contexts]
@@ -559,13 +569,17 @@ class LoopCacheWorker(BaseSpecWorker):
         initial = self.executor.prepare(batch).hidden.reshape_as(state.hidden)
         hidden = torch.where((state.depths == 0)[..., None], initial, state.hidden)
         depths = torch.where(state.valid, state.depths, 0).flatten()
-        advanced, used_graph = self.executor.execute_core(
-            batch,
-            RecurrentState(hidden.flatten(0, 1)),
-            depths,
+        eager = not self.optimized and not any(
+            n >= batch.batch_size for n in self.executor.graphs
         )
-        recurrent = advanced.hidden.reshape_as(hidden).clone()
-        logits = self.executor.finish(batch, advanced, depths).next_token_logits
+        with self._projections(len(contexts)) if eager else nullcontext():
+            advanced, used_graph = self.executor.execute_core(
+                batch,
+                RecurrentState(hidden.flatten(0, 1)),
+                depths,
+            )
+            recurrent = advanced.hidden.reshape_as(hidden).clone()
+            logits = self.executor.finish(batch, advanced, depths).next_token_logits
         updated, predictions, final = update_dynamic(
             state,
             recurrent,

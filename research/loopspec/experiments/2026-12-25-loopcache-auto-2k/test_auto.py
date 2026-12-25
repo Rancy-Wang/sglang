@@ -40,6 +40,26 @@ class Cohort(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         auto_method(name, 1, **{key: bad})
 
+    def test_calibration(self):
+        for model in ("ouro-2.6b", "ouro-1.4b"):
+            self.assertEqual(auto_method(model, 100, 2, 1024), 1)
+            self.assertEqual(auto_method(model, 2048, 2, 4096), 3)
+            self.assertEqual(auto_method(model, 128, 8, 1024), 3)
+        self.assertEqual(auto_method("ouro-2.6b", 128, 4, 512), 1)
+        self.assertEqual(auto_method("ouro-2.6b", 512, 4, 2048), 3)
+        self.assertEqual(auto_method("ouro-1.4b", 128, 4, 512), 3)
+
+    def test_reference_shapes(self):
+        from loopcache.pipeline import ReferenceProjections
+
+        x = torch.randn(40, 32)
+        w = torch.randn(12, 32)
+        target = torch.cat([torch.nn.functional.linear(row, w) for row in x.split(4)])
+        with ReferenceProjections(4):
+            y = torch.nn.functional.linear(x, w)
+        self.assertTrue(torch.equal(target, y))
+        self.assertEqual(y.shape, (40, 12))
+
     def test_route_gate(self):
         self.assertEqual(routed_depths((0, 1), 0, 4), ())
         self.assertEqual(routed_depths((0, 2), 3, 4), (0, 1))

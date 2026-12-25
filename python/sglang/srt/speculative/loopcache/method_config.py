@@ -37,7 +37,15 @@ def auto_method(name, prompt_tokens, batch=1, kv_tokens=0, *,
         min_tokens = 16384 if name.startswith("ouro-1.4b") else 8192
     if prompt_tokens >= min_tokens:
         return 3
-    if batch > 1 and batch >= (min_batch or 8) and kv_tokens >= (min_kv_tokens or 1):
+    if batch <= 1:
+        return 1
+    if min_batch is not None or min_kv_tokens is not None:
+        return 3 if batch >= (min_batch or 2) and kv_tokens >= (min_kv_tokens or 1) else 1
+    # A100 TP=1 paired crossover (128/512/2048 prompt tokens). At two
+    # requests only long prefixes amortize the periodic verification work.
+    if batch >= 8 or kv_tokens >= 4096:
+        return 3
+    if batch >= 4 and (name.startswith("ouro-1.4b") or kv_tokens >= 2048):
         return 3
     return 1
 

@@ -5,6 +5,32 @@ from dataclasses import dataclass, fields
 import torch
 
 
+class ReferenceProjections(torch.overrides.TorchFunctionMode):
+    """Reproduce AR's M dimension for strict reference checks only.
+
+    cuBLAS can change the BF16 reduction tree between M=B and M=5B/10B.
+    Partition only the local packed projections. No extra rows, model hooks,
+    global precision overrides or changes to prefill and optimized execution.
+    """
+
+    def __init__(self, batch):
+        self.batch = batch
+
+    def __torch_function__(self, func, types, args=(), kwargs=None):
+        kwargs = kwargs or {}
+        if (
+            func in (torch.nn.functional.linear, torch.mm, torch.matmul)
+            and len(args) >= 2
+            and "out" not in kwargs
+            and args[0].ndim == args[1].ndim == 2
+            and args[0].shape[0] in (self.batch * 5, self.batch * 10)
+        ):
+            return torch.cat(
+                [func(x, *args[1:], **kwargs) for x in args[0].split(self.batch)], dim=0
+            )
+        return func(*args, **kwargs)
+
+
 @dataclass
 class CyclicState:
     tokens: torch.Tensor
@@ -26,7 +52,9 @@ class CyclicState:
         )
 
     def at(self, index):
-        return type(self)(*(getattr(self, field.name)[index].clone() for field in fields(self)))
+        return type(self)(
+            *(getattr(self, field.name)[index].clone() for field in fields(self))
+        )
 
 
 @dataclass
@@ -69,7 +97,9 @@ def plan_cyclic(state, base, lanes, phase, depth):
     return CyclicPlan(positions, trusted, spec, merged, spec_ends, mask, count)
 
 
-def update_cyclic(state, plan, recurrent, logits, lanes, remaining, phase, depth, options):
+def update_cyclic(
+    state, plan, recurrent, logits, lanes, remaining, phase, depth, options
+):
     """Apply official candidate replacement and exact verification to one cohort.
 
     The caller owns output limits and slot publication. Positions and hidden
@@ -77,7 +107,9 @@ def update_cyclic(state, plan, recurrent, logits, lanes, remaining, phase, depth
     """
     width = state.tokens.shape[1]
     valid = state.valid
-    spec_depth = torch.where(plan.merged, phase + 1, state.spec_depth + plan.spec.long())
+    spec_depth = torch.where(
+        plan.merged, phase + 1, state.spec_depth + plan.spec.long()
+    )
     readout = (phase + 1) % options["readout_interval"] == 0 or phase + 1 == depth
     trusted_due = plan.trusted & (phase + 1 >= options["draft_depth"]) & readout
     spec_due = plan.spec & (spec_depth >= options["draft_depth"]) & readout
@@ -127,8 +159,11 @@ def update_cyclic(state, plan, recurrent, logits, lanes, remaining, phase, depth
     final = plan.trusted & (phase + 1 == depth)
     chosen = torch.where(final, trusted_prediction, chosen)
     event = (
-        valid & observed & (~child_valid | (chosen != child) & (permit | final))
-        & (lanes < width - 1) & (lanes < remaining[:, None])
+        valid
+        & observed
+        & (~child_valid | (chosen != child) & (permit | final))
+        & (lanes < width - 1)
+        & (lanes < remaining[:, None])
     )
     cut = torch.where(event, lanes, width).min(1).values
     create = (lanes == cut[:, None] + 1) & (cut[:, None] < width)
@@ -168,6 +203,10 @@ def slide_cyclic(state, lanes, predictions, commits):
         spec_depth=torch.where(root, 0, state.spec_depth.gather(1, gather)),
         trusted_active=torch.zeros_like(valid),
         merged=state.merged.gather(1, gather) & inrange & ~root,
-        trusted_hidden=torch.where(root[..., None], 0, state.trusted_hidden.gather(1, hidden_indices)),
-        spec_hidden=torch.where(root[..., None], 0, state.spec_hidden.gather(1, hidden_indices)),
+        trusted_hidden=torch.where(
+            root[..., None], 0, state.trusted_hidden.gather(1, hidden_indices)
+        ),
+        spec_hidden=torch.where(
+            root[..., None], 0, state.spec_hidden.gather(1, hidden_indices)
+        ),
     )
