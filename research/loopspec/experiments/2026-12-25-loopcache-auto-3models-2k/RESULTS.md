@@ -1,11 +1,17 @@
 # LoopCache auto · Greedy 2048
 
-运行提交 `7571935bdebaff816f67691690046e0028a350e1`，21/42 单元，52/108 方法段，含 1 个 AR 容量不足段。
+运行提交 `7571935bdebaff816f67691690046e0028a350e1`，36/42 单元，98/108 方法段，含 2 个 AR 容量不足段。
 
 六集均按 prompt 长度小于 8192 选用 M1，无批量切换。Huginn 和 Raven 使用官方 tuned M1 参数。Dory 为 SGLang 原生扩展，官方未支持。整批 tok/s 采用总 decode token 与总秒数的商。尾批独立，倍率仅用同 UUID 同输入 AR。
 
 |单元|段|方法|状态|GPU|tok/s|倍率|M|γ/tick|深度等效 γ|首差|停止差|
 |---|---|---|---|---|---:|---:|---|---:|---:|---:|---:|
+|huginn-greedy-AIME25-b1|full|ar|complete|a13/5|13.0504|1.0000|—|—|—|0|0|
+|huginn-greedy-AIME25-b1|full|loopcache|complete|a13/5|30.8410|2.3632|1|0.2131|6.8179|18|16|
+|raven-greedy-AIME25-b1|full|ar|complete|a13/3|35.4973|1.0000|—|—|—|0|0|
+|raven-greedy-AIME25-b1|full|loopcache|complete|a13/3|161.9900|4.5634|1|0.7561|24.1938|22|16|
+|dory-greedy-AIME25-b1|full|ar|complete|a13/6|32.7539|1.0000|—|—|—|0|0|
+|dory-greedy-AIME25-b1|full|loopcache|complete|a13/6|62.2501|1.9005|1|0.8820|3.5282|30|1|
 |huginn-greedy-MT-Bench-b1|full|ar|complete|a12/7|13.0054|1.0000|—|—|—|0|0|
 |huginn-greedy-MT-Bench-b1|full|loopcache|complete|a12/7|28.9909|2.2291|1|0.2007|6.4223|79|67|
 |raven-greedy-MT-Bench-b1|full|ar|complete|a13/7|34.1566|1.0000|—|—|—|0|0|
@@ -26,8 +32,34 @@
 |dory-greedy-HumanEval-b2|full|loopcache|complete|a13/5|108.8632|1.8476|1|0.9137|3.6546|163|38|
 |huginn-greedy-HumanEval-b4|full|ar|complete|a13/5|17.4645|1.0000|—|—|—|0|0|
 |huginn-greedy-HumanEval-b4|full|loopcache|complete|a13/5|42.2064|2.4167|1|0.2203|7.0496|34|23|
+|raven-greedy-HumanEval-b4|full|ar|complete|a13/1|101.7531|1.0000|—|—|—|0|0|
+|raven-greedy-HumanEval-b4|full|loopcache|complete|a13/1|310.9192|3.0556|1|0.8721|27.9077|102|43|
 |dory-greedy-HumanEval-b4|full|ar|complete|a13/2|111.8278|1.0000|—|—|—|0|0|
 |dory-greedy-HumanEval-b4|full|loopcache|complete|a13/2|180.6618|1.6155|1|0.9150|3.6602|164|41|
+|huginn-greedy-HumanEval-b8|full|ar|complete|a13/7|22.5982|1.0000|—|—|—|0|0|
+|huginn-greedy-HumanEval-b8|full|loopcache|complete|a13/7|53.4337|2.3645|1|0.2197|7.0291|39|23|
+|huginn-greedy-HumanEval-b8|tail|ar|complete|a13/7|33.0557|1.0000|—|—|—|0|0|
+|huginn-greedy-HumanEval-b8|tail|loopcache|complete|a13/7|69.7306|2.1095|1|0.2053|6.5694|3|3|
+|raven-greedy-HumanEval-b8|full|ar|complete|a12/0|196.8634|1.0000|—|—|—|0|0|
+|raven-greedy-HumanEval-b8|full|loopcache|complete|a12/0|400.9794|2.0368|1|0.8677|27.7654|93|29|
+|raven-greedy-HumanEval-b8|tail|ar|complete|a12/0|81.4860|1.0000|—|—|—|0|0|
+|raven-greedy-HumanEval-b8|tail|loopcache|complete|a12/0|287.3811|3.5268|1|0.8267|26.4558|2|1|
+|dory-greedy-HumanEval-b8|full|ar|complete|a13/4|215.9067|1.0000|—|—|—|0|0|
+|dory-greedy-HumanEval-b8|full|loopcache|complete|a13/4|289.1378|1.3392|1|0.9133|3.6530|160|41|
+|dory-greedy-HumanEval-b8|tail|ar|complete|a13/4|114.5847|1.0000|—|—|—|0|0|
+|dory-greedy-HumanEval-b8|tail|loopcache|complete|a13/4|188.7727|1.6475|1|0.8948|3.5791|4|1|
+|huginn-greedy-HumanEval-b16|full|ar|capacity|a13/3|—|—|—|—|—|—|—|
+|huginn-greedy-HumanEval-b16|full|loopcache|blocked_ar|a13/3|—|—|—|—|—|—|—|
+|huginn-greedy-HumanEval-b16|tail|ar|complete|a13/3|33.0977|1.0000|—|—|—|0|0|
+|huginn-greedy-HumanEval-b16|tail|loopcache|complete|a13/3|68.9457|2.0831|1|0.2031|6.4986|3|3|
+|raven-greedy-HumanEval-b16|full|ar|complete|a13/3|354.8006|1.0000|—|—|—|0|0|
+|raven-greedy-HumanEval-b16|full|loopcache|complete|a13/3|480.9457|1.3555|1|0.8728|27.9303|91|35|
+|raven-greedy-HumanEval-b16|tail|ar|complete|a13/3|81.4816|1.0000|—|—|—|0|0|
+|raven-greedy-HumanEval-b16|tail|loopcache|complete|a13/3|306.5243|3.7619|1|0.8367|26.7732|3|2|
+|dory-greedy-HumanEval-b16|full|ar|complete|a13/6|401.5354|1.0000|—|—|—|0|0|
+|dory-greedy-HumanEval-b16|full|loopcache|complete|a13/6|389.6467|0.9704|1|0.9145|3.6578|160|46|
+|dory-greedy-HumanEval-b16|tail|ar|complete|a13/6|120.0584|1.0000|—|—|—|0|0|
+|dory-greedy-HumanEval-b16|tail|loopcache|complete|a13/6|190.2272|1.5845|1|0.8948|3.5791|4|1|
 |huginn-greedy-MATH-500-b1|full|ar|complete|a12/6|13.0611|1.0000|—|—|—|0|0|
 |raven-greedy-MATH-500-b1|full|ar|complete|a13/1|35.6628|1.0000|—|—|—|0|0|
 |raven-greedy-MATH-500-b1|full|loopcache|complete|a13/1|170.9904|4.7946|1|0.7996|25.5881|283|213|
@@ -39,11 +71,16 @@
 |dory-greedy-MATH-500-b2|full|ar|complete|a13/3|55.2807|1.0000|—|—|—|0|0|
 |dory-greedy-MATH-500-b2|full|loopcache|complete|a13/3|102.2045|1.8488|1|0.9089|3.6357|496|217|
 |huginn-greedy-MATH-500-b4|full|ar|complete|a12/3|24.5190|1.0000|—|—|—|0|0|
+|huginn-greedy-MATH-500-b4|full|loopcache|complete|a12/3|53.8437|2.1960|1|0.2175|6.9605|245|192|
 |raven-greedy-MATH-500-b4|full|ar|complete|a13/6|65.4800|1.0000|—|—|—|0|0|
 |raven-greedy-MATH-500-b4|full|loopcache|complete|a13/6|252.6193|3.8580|1|0.7920|25.3446|286|214|
 |dory-greedy-MATH-500-b4|full|ar|complete|a12/7|103.0825|1.0000|—|—|—|0|0|
 |dory-greedy-MATH-500-b4|full|loopcache|complete|a12/7|168.7565|1.6371|1|0.9100|3.6399|494|225|
+|huginn-greedy-MATH-500-b8|full|ar|complete|a12/7|36.6152|1.0000|—|—|—|0|0|
 |raven-greedy-MATH-500-b8|full|ar|complete|a13/3|103.4589|1.0000|—|—|—|0|0|
+|raven-greedy-MATH-500-b8|full|loopcache|complete|a13/3|327.1924|3.1625|1|0.7935|25.3911|282|212|
+|raven-greedy-MATH-500-b8|tail|ar|complete|a13/3|60.3222|1.0000|—|—|—|0|0|
+|raven-greedy-MATH-500-b8|tail|loopcache|complete|a13/3|211.0515|3.4987|1|0.6962|22.2789|2|2|
 |dory-greedy-MATH-500-b8|full|ar|complete|a13/7|198.8576|1.0000|—|—|—|0|0|
 |dory-greedy-MATH-500-b8|full|loopcache|complete|a13/7|269.8151|1.3568|1|0.9086|3.6346|490|216|
 |dory-greedy-MATH-500-b8|tail|ar|complete|a13/7|108.4422|1.0000|—|—|—|0|0|
@@ -52,9 +89,18 @@
 |huginn-greedy-MATH-500-b16|full|loopcache|blocked_ar|a13/5|—|—|—|—|—|—|—|
 |huginn-greedy-MATH-500-b16|tail|ar|complete|a13/5|31.4674|1.0000|—|—|—|0|0|
 |huginn-greedy-MATH-500-b16|tail|loopcache|complete|a13/5|67.4362|2.1430|1|0.2230|7.1362|3|2|
+|raven-greedy-MATH-500-b16|full|ar|complete|a12/3|193.4944|1.0000|—|—|—|0|0|
+|raven-greedy-MATH-500-b16|full|loopcache|complete|a12/3|402.7326|2.0814|1|0.7914|25.3246|283|214|
+|raven-greedy-MATH-500-b16|tail|ar|complete|a12/3|60.4728|1.0000|—|—|—|0|0|
+|raven-greedy-MATH-500-b16|tail|loopcache|complete|a12/3|212.7188|3.5176|1|0.6962|22.2789|2|2|
+|dory-greedy-MATH-500-b16|full|ar|complete|a13/2|372.2431|1.0000|—|—|—|0|0|
+|dory-greedy-MATH-500-b16|full|loopcache|complete|a13/2|374.0516|1.0049|1|0.9090|3.6359|488|220|
+|dory-greedy-MATH-500-b16|tail|ar|complete|a13/2|109.0112|1.0000|—|—|—|0|0|
+|dory-greedy-MATH-500-b16|tail|loopcache|complete|a13/2|173.4517|1.5911|1|0.9022|3.6090|4|1|
 |huginn-greedy-MBPP-b1|full|ar|complete|a12/3|13.2149|1.0000|—|—|—|0|0|
 |huginn-greedy-MBPP-b1|full|loopcache|complete|a12/3|29.4704|2.2301|1|0.1973|6.3125|132|113|
 |raven-greedy-MBPP-b1|full|ar|complete|a13/2|35.4897|1.0000|—|—|—|0|0|
 |raven-greedy-MBPP-b1|full|loopcache|complete|a13/2|168.8644|4.7581|1|0.7998|25.5944|389|222|
 |dory-greedy-MBPP-b1|full|ar|complete|a12/4|32.7969|1.0000|—|—|—|0|0|
 |huginn-greedy-GSM8K-b1|full|ar|complete|a12/0|13.2930|1.0000|—|—|—|0|0|
+|huginn-greedy-GSM8K-b1|full|loopcache|complete|a12/0|27.9563|2.1031|1|0.1842|5.8937|493|444|
