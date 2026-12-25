@@ -247,3 +247,11 @@
 
 - `ruff check --select F,E9 --no-cache *.py`、`git diff --check`、`python3 -B -m pytest --noconftest -q -p no:cacheprovider test_contract.py test_raven_stage2.py test_raven_eval.py` rc=0，16 passed。每方法每模式 B=1 共 56 批，其余各 8 批；MT-Bench 仅抽第一轮。除主计时外，每方法另取 4 个固定输入各 256 次双 token 短采样，记录与 AR 的经验总变差距离及整批置换检验，作为分布诊断，不作为同分布证明。
 - R8 正式生成首段，A10 八卡全 ready。23:19:56 每卡利用率 97%，显存依次 49446/49470/49468/49434/49460/49472/49428/49468 MiB。23:20:08 只读复核 287 条，260 合格、22 评测命中、4 循环、1 过短。八个分片卡号一致、原始行号无重复，合格段均满足掩码与停止条件。23:21:10 已达验证 math 256 条配额。尚未启动训练。
+
+### 9/10 · 23:21–23:26 +08，A10 评测环境与独立验证集复核
+
+- 驱动提交 `fd2767483f2fcaf0c9c4b3d2b94af25b247ccb3d`，raven_eval.py SHA-256 `fc0d5733450af4979af1253a294724341c210f365005782fd3a19f8595d34742`。A10 独立 Git sparse clone `/homes/ruoxi07/repo/sglang-20261225-raven-eval-r9`，仅取 loopspec-test。没有向运行中的检出 pull。
+- `$L/plan-raven-s2.rc=1`，初次稀疏检出缺少原有设备检查依赖，14 passed、2 failed（ModuleNotFoundError: devices）。单文件模式尝试 rc=1（cone 模式仅接受目录）。在评测检出用 `git sparse-checkout add research/loopspec/experiments/2026-12-19-dory-loop4` rc=0，cmp 确认 devices.py 与 R8 版本一致。未改任何源文件、参数、门禁或测试。原样重跑 `$L/plan-raven-s2b.rc=0`，16 passed，`"$P" -P -B -u "$U/raven_eval.py" --plan-only` 真实 tokenizer 用例通过。U 为上述评测检出同名实验目录，PYTHONPATH 首项为 R8 的 T。运行时锁定 `35afccbaa0`，SpecForge `cc387c98fe`。
+- 23:23:22 `rh-d2-wait-eval-raven-s2` 通过 tmux wait-for 等待主流程退出，无 GPU 占用。只在总 rc、正式导出 rc 均为 0、报告完整、两个检出及脚本摘要正确后执行 `"$P" -P -B -u "$U/raven_eval.py"`。须再次独占 GPU 0 原物理 UUID。日志 `$L/eval-raven-s2.{log,rc}`，预期产物 `$R/results/raven-paired-2k`。尚无评测结果。
+- 23:25:56 `$L/audit-val-raven-s2.rc=0`。验证候选实际生成 1,192 条，剔除评测命中 96、循环 65、过短 7，保留四域各 256 条，其中 581 自然停止，443 达到长度上限。逐条复核原始 ID、来源域、与 Stage 1 train/val 隔离、独立用户、分片、GPU UUID、提示重新编码、7 集泄漏、生成段掩码和停止条件；合格行按 (id, sha256(原始行含换行)) 排序后 json.dumps 摘要 `0df9b7bddebe1fb73b851b065bdec73a1cc3c4a788ace160bdab9ef67b3a7054`。最终缓存发布时仍须再次全量比对。
+- 23:26:15 八卡每卡 128 条合格验证，已进入训练轨迹生成。八个 GPU PID 均是本次 rollout 的子进程，无共享。按 GPU 0–7 已收 143/326/284/147/327/306/229/349 条训练轨迹，合计 2,111/100,000，剔除 17 循环、14 评测命中。各卡最近 15 个图回放日志速率中位数 959/967/921/974/879/960/908/865 tok/s，当前为数学域，不能直接外推其余三域。NFS /homes 余约 1.1T。独立 A10 定时巡检已登记，首次预定 23:40，尚未验证其环境可用性。下一节点为 100k 数量与全量缓存验收，八卡门禁未运行，正式训练、W&B、第二阶段导出和配对评测均待执行。
