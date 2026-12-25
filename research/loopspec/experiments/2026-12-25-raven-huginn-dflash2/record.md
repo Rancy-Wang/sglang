@@ -7,7 +7,7 @@
   1. **Huginn 草稿采用瘦身 H1**：`H=5280`, `40Q/8KV, head_dim=128`, `FFN=10240`, `K=16`, `max_position_embeddings=4096`（实测可训练参数 1,379,681,152，规避 `d=96` 内核坑并节省 80% 草稿 KV）。
   2. **执行方式与机器分配（`10:06 +08` 更新）**：由 Codex（`01a28e82-7e24-7d01-90ae-0e499bbb9d46`）负责执行训练，Antigravity 与 Codex 双方持续交叉检查正确性；**在 A10 与 A11 上双机并行一起训练**（**A10 8×A100：`Raven-Llama-3.2`**，**A11 8×A100：`Huginn-3.5B` H1**；A10 完成 Raven 后可协助 Huginn Stage 2 rollout/评测）。**严禁触碰 A12/A13**（保留给 `01a26ffa` 的 `LoopCache auto` 任务）。
   3. **训练预算**：两模型均**完全对齐 Ouro**（Stage 1 全量去泄露 Open-PerfectBlend 1 epoch，`GBS=64, lr=5e-4 constant + 5% warmup, anchors=512, gamma=7.0`；Stage 2 `100k` on-policy 轨迹 × 3 epochs，`lr=3e-4 -> 0 cosine`）。
-- 当前阶段为双机 Stage 1 准入，详情见末尾带时间的记录。
+- 当前阶段为 Raven Stage 1 在线训练，Huginn H1 因资源竞争等待整机重新准入。
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
@@ -120,3 +120,11 @@
 - A10 `smoke-raven-r6b.rc=0`，独立 SGLang 重载六例 spec_verify_ct 均为 23，目标和草稿图、selector 日志存在。`formal-gates-raven-s1.json` SHA-256 为 `43f8bda364b02bdd249708f6aade14e6f07f73c2fd3d96b1428354559d038056`，额外核对与 report、缓存审计和物理卡相符。清理过期烟测大张量 35,363,946,949 字节，保留 JSON、日志、resume canonical 和重载导出，见 `$E/pruned-smoke-raven-r6.json`。再验 `sha256sum -c "$E/protected.sha256"` rc=0，10 项通过。
 - A11 的四个训练子任务通过后，导出已生成。重载时 GPU 0 有其他任务 PID 1611676（71,968 MiB），准入拒绝，`smoke-huginn-r6.rc=1`。无正式准入文件。未操作其他任务。原训练门禁证据保留在 `$C/smoke-huginn-s1`。
 - 11:03:07 / 11:03:18 +08 在两台机器上发现协作方已启动对应的 train 会话，未重复提交。在 A10 `rh-d2-train-raven-s1` 实际执行 `launch.py --model-key raven --stage 1 --output "$C/raven-stage1-e1" --data "$A" --gpus 0 1 2 3 4 5 6 7 --batch 2 --chunk 256 --formal-gates "$E/formal-gates-raven-s1.json" --wandb-mode online --wandb-project raven-llama-3.2-dflash2 --wandb-name raven-llama-3.2-dflash2-stage1-e1 --keep-last 2`。已确认 recipe 与 8 个 capture rank 关联，13,767 步，GBS 64，accumulation 4。在线 [Raven c9426b56](https://forge.coreweave.com/wandb/529513043-tsinghua-university/raven-llama-3.2-dflash2/runs/c9426b56)。A11 仍在复验 gate_train 尾段，会话名不代表开训。
+
+### 6/10 · 11:09 +08，Raven 首段核验，Huginn 排队
+
+- A10 全量 step 0 的 878 条验证 loss 12.92107582、CE 12.92053986、acc 4.960244e-7、accepted_draft_tokens 0。前 5 步分别消费 64、128、192、256、320 条，loss 13.11050、12.95994、12.66833、12.24415、11.88618，grad_norm 117.45788、114.99527、109.60908、103.63689、109.26234，日志 lr 从 1.453488e-6 增至 4.360465e-6。SG、SpecForge、训练脚本摘要、manifest、实际 UUID 和八份 R32 capture 来源均匹配。
+- 首三次 W&B 只读探针因服务端 lastHistoryStep=3 尚未更新而 rc=1。随后 public history 已到 step 28，摘要报 23。独立 `$L/join-raven-r6d.log` rc=0，scan_history 对齐前 5 步 train/loss、train/grad_norm、train/lr。11:09:24 +08 本地 step 70/13,767，4,480 条，loss 8.085507、grad_norm 4.610148、lr 5.159884e-5、平均 20.20 samples/s，粗略剩余 12.05 h，尚未进入首次定期验证与保存。八卡活跃，/homes 余约 1.1T。
+- A11 协作方收尾任务未开训。11:06:02 +08 GPU 0 发现 PID 1637421，`$C/smoke-huginn-s1/reload/exit.json` rc=-15，`$L/train-huginn-s1.rc` 为 1。另发现该收尾脚本尝试读取未存储的 manifest.sizes，不复用该脚本。未写入或伪造准入证据。
+- 11:07:06 +08 在 A11 持久 `rh-d2-smoke-huginn` 以 pidwait 监听已有 LoopCache 控制器与子任务退出，不占 GPU，不在 shell 中轮询。等待结束后复核源码提交、分支、证据、输出路径与设备。按原参数完整重跑 gate_train.py 至 `$C/smoke-huginn-s1-retry`，日志 `$L/{admission-huginn-r6b,smoke-huginn-r6b}.{log,rc}`，不改本轮候选。仅 rc=0 且独立核对 formal-gates-huginn-s1、报告、SHA、游标、八卡峰值和六例真实重载通过，才由 `rh-d2-train-huginn-s1` 执行 launch.py 至 `$C/huginn-stage1-e1`，日志 `$L/train-huginn-s1-r6.{log,rc}`。GBS=64、micro=1、accum=8、chunk=256、keep-last=2、W&B online huginn-3.5b-dflash2 / huginn-3.5b-dflash2-stage1-e1。已确认等待进程处于 ep_poll。不可并发另起，不删除现有未验完的烟测文件。
+- Codex 本会话设每小时条件巡检，按日志补记每个跨越的 500 步和异常，独立于 Antigravity。尚未验证自动巡检的首次执行结果。
