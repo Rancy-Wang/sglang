@@ -100,3 +100,9 @@
 - 双机空闲检出都已 `pull --ff-only` 到 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`，SpecForge 固定 `cc387c98feab6bc7a8b06d48213d519be604d528`。本轮远端 CPU 合约测试 A10 4 passed (3.70s)，A11 4 passed (3.64s)，W&B viewer 均通过。后续记录提交不拉入这两份检出。
 - A10 `rh-d2-gate-raven` 执行 `$P -u "$T/gate_target.py" --model-key raven --gpu 0 --dest "$E/gate-target-raven"`，`gate-raven-r6.rc=0`。物理卡 `GPU-28724466-676c-013c-747a-ae88ed3f11ec`，embed/head 均逐位准确，embedding rel L2=0，short / 1,025 / 2,049 各自 logits 不变，R32 结果和五处特征确定。target、draft verify CUDA graph 捕获及 selector decode folded (sampling_enabled=True) 已核实，按长度与 greedy / sampling 顺序的 spec_verify_ct 为 23、23、23、19、23、23。临时导出用于链路验证，不能代表训练后的接受率。
 - A11 `gate-huginn-r6.rc=1`。预检完成且入场时 GPU 0 空闲，随后检测到 PID 1557081，保护机制终止自身服务，`$E/failed-gate-huginn-r6/diagnose/exit.json` 显示 rc=-15。重新核查 GPU 0 无进程后 10:31:52 +08 使用相同命令、提交与参数重试，证据 `gate-huginn-r6b.*`。无候选修改。A10 暂有外部进程，未占用任何八卡训练资源。
+
+### 6/10 · 双机目标门禁完成，训练门禁分机执行
+
+- A11 `$P -B -m pytest --noconftest -q -p no:cacheprovider "$D2_SPEC/tests/test_raven_target_binding.py"` 11 passed in 41.50s（rc=0），含双进程 CPU DTensor 行、列切分和复制。H1 `gate-huginn-r6b.rc=0`。物理卡 `GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de`。wte == lm_head，head 逐位相同，embed_scale=72.6636084983398，embedding 非逐位相同，rel L2=0.0028487833873390117 < 0.005。freqs_cis 为 FP32 (1,4096,1,48,2)，实际 KV 4,096。short / 1,025 / 2,049 logits 不变且 R32 可重复。H1 40Q / 8KV d128 K16 临时重载，target / draft verify 图与 selector folded 均有日志，六例 spec_verify_ct 为 8、4、1、1、10、13。
+- 10:37:11 +08 显存、利用率、计算进程、pmon 均空闲，主机内存可用 1,932 / 1,779 GiB，共享 NFS 剩余 1.2T。10:37:17 +08 两机执行 `$P -u "$T/gate_train.py" --model-key "$k" --target-gate "$G" --dest "$C/smoke-$k-s1" --data-manifest "$A/manifest.json" --gpus 0 1 2 3 4 5 6 7 --batch "$b" --chunk 256`，A10 b=2，A11 b=1。
+- A10 `smoke-raven-r6.rc=1`，GPU 1 准入发现新出现的 LoopCache PID 3679796（72,790 MiB），未启动 torchrun，保留失败证据。后续增加进程列表中未初始化 CUDA 的待加载服务及 diagnose.py 驱动检查。A11 已独立通过八卡准入并启动 first，尚未进入正式训练。
