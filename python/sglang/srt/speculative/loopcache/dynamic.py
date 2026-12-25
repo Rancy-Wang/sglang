@@ -1,4 +1,4 @@
-"""Ouro Method 1 state transitions from LoopCache batching/dynamic.py (MIT)."""
+"""Method 1 state transitions from LoopCache batching/dynamic.py (MIT)."""
 
 from dataclasses import dataclass, fields
 
@@ -24,21 +24,58 @@ class DynamicState:
         )
 
     def at(self, index):
-        return type(self)(*(getattr(self, field.name)[index].clone() for field in fields(self)))
+        return type(self)(
+            *(getattr(self, field.name)[index].clone() for field in fields(self))
+        )
 
 
-def update_dynamic(state, recurrent, logits, lanes, remaining, widths, depth, options):
+def readout_indices(recurrent, anchor, due, next_depth, have_child, depth, options):
+    """Upstream selective readout. First, terminal and childless lanes are mandatory."""
+    mandatory = due & (
+        (next_depth == options["draft_depth"]) | (next_depth == depth) | ~have_child
+    )
+    delta = (recurrent.float() - anchor.float()).square().sum(-1)
+    motion = delta / anchor.float().square().sum(-1).clamp_min(1e-12)
+    scores = torch.where(mandatory, torch.inf, torch.where(due, motion, -torch.inf))
+    return (
+        scores.topk(options["readout_width"], dim=-1, sorted=False)
+        .indices.sort(-1)
+        .values
+    )
+
+
+def update_dynamic(
+    state,
+    recurrent,
+    logits,
+    lanes,
+    remaining,
+    widths,
+    depth,
+    options,
+    *,
+    indices=None,
+    carry=None,
+):
     valid = state.valid
     next_depth = state.depths + valid.long()
     child = state.tokens.roll(-1, 1)
     have_child = valid.roll(-1, 1) & (lanes < widths[:, None] - 1)
     observed = valid & (next_depth >= options["draft_depth"])
-    # Upstream Ouro reads all due lanes. Selective readout_width is a Raven option.
+    targets = child if indices is None else child.gather(1, indices)
     proposal = logits.argmax(-1)
     advantage = (
         logits.gather(-1, proposal[..., None]).squeeze(-1).float()
-        - logits.gather(-1, child[..., None]).squeeze(-1).float()
+        - logits.gather(-1, targets[..., None]).squeeze(-1).float()
     )
+    if indices is not None:
+        observed = torch.zeros_like(valid).scatter_(
+            1, indices, observed.gather(1, indices)
+        )
+        advantage = torch.zeros_like(child, dtype=torch.float).scatter_(
+            1, indices, advantage
+        )
+        proposal = child.scatter(1, indices, proposal)
     proposals = torch.where(observed, proposal, child)
     gains = torch.where(observed, advantage, 0.0)
     streaks = torch.where(
@@ -76,11 +113,25 @@ def update_dynamic(state, recurrent, logits, lanes, remaining, widths, depth, op
         commit = final[:, None, None] if value.ndim == 3 else final[:, None]
         return torch.where(commit, shifted, value)
 
-    return DynamicState(
-        advance(torch.where(create, token, state.tokens)),
-        advance(keep | create, mask=True),
-        advance(torch.where(create, 0, next_depth)),
-        advance(torch.where(create, -1, torch.where(observed, proposals, state.candidates))),
-        advance(torch.where(create, 0, streaks)),
-        advance(torch.where(create[..., None], 0, recurrent)),
-    ), proposals[:, 0], final
+    if carry is not None:
+        # Both tensors follow the same replacement/slide as the corresponding token.
+        carry[0] = advance(torch.where(create[..., None], 0, carry[0]))
+        if indices is not None:
+            anchor = torch.where(observed[..., None], recurrent, carry[1])
+            carry[1] = advance(torch.where(create[..., None], 0, anchor))
+    return (
+        DynamicState(
+            advance(torch.where(create, token, state.tokens)),
+            advance(keep | create, mask=True),
+            advance(torch.where(create, 0, next_depth)),
+            advance(
+                torch.where(
+                    create, -1, torch.where(observed, proposals, state.candidates)
+                )
+            ),
+            advance(torch.where(create, 0, streaks)),
+            advance(torch.where(create[..., None], 0, recurrent)),
+        ),
+        proposals[:, 0],
+        final,
+    )

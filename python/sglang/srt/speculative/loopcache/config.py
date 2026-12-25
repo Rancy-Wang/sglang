@@ -1,4 +1,4 @@
-"""Native launch and request validation for Ouro LoopCache."""
+"""Native launch and request validation for LoopCache."""
 
 from .method_config import resolve_config
 
@@ -13,16 +13,54 @@ def thresholds(config):
     }
 
 
+def checkpoint(model):
+    arch = model.architectures
+    if (
+        arch == ["OuroForCausalLM"]
+        and model.total_ut_steps == 4
+        and model.num_hidden_layers in (24, 48)
+    ):
+        return {24: "ouro-1.4b", 48: "ouro-2.6b"}[model.num_hidden_layers]
+    if arch == ["DoryForCausalLM"]:
+        if (
+            model.total_ut_steps,
+            model.recurrent_kv_cache_mode,
+            model.post_kv_repeats,
+        ) == (4, "per_loop", 1):
+            return "dory-4b"
+        raise ValueError(
+            "Dory LoopCache requires four loops, per_loop and compact target coda"
+        )
+    if arch == ["RavenForCausalLM"]:
+        if (
+            model.mean_recurrence,
+            model.recurrent_init_mode,
+            model.post_kv_repeats,
+        ) != (32, "position", 1):
+            raise ValueError(
+                "R32 LoopCache requires 32 loops, position initialization and one post plane"
+            )
+        layout = (model.n_embd, model.n_layers_in_recurrent_block)
+        if layout in ((5280, 4), (2048, 6)):
+            return "huginn-3.5b" if layout[0] == 5280 else "raven-llama-3.2"
+    raise ValueError("Unsupported LoopCache checkpoint")
+
+
 def method_config(model, config, method, length=1, *, batch=1, kv_tokens=0):
     # Thinking and base Ouro checkpoints share their upstream tuning.
-    name = {24: "ouro-1.4b", 48: "ouro-2.6b"}[model.num_hidden_layers]
+    name = checkpoint(model)
     shallow = str(method) == "3"
     return resolve_config(
-        name, method, length, config.loopcache_profile,
+        name,
+        method,
+        length,
+        config.loopcache_profile,
         confidence_margin=config.loopcache_confidence_margin,
         shallow_layers=config.loopcache_shallow_layers if shallow else None,
         loop_gap=config.loopcache_loop_gap if shallow else None,
-        batch=batch, kv_tokens=kv_tokens, **thresholds(config),
+        batch=batch,
+        kv_tokens=kv_tokens,
+        **thresholds(config),
     )
 
 
@@ -39,7 +77,9 @@ def configure_recurrent_defaults(server_args):
             or cfg.loopcache_shallow_layers is not None
             or cfg.loopcache_loop_gap is not None
         ):
-            raise ValueError("LoopCache options require --speculative-algorithm LOOPCACHE")
+            raise ValueError(
+                "LoopCache options require --speculative-algorithm LOOPCACHE"
+            )
         return
     declare_resolution(
         server_args,
@@ -48,7 +88,9 @@ def configure_recurrent_defaults(server_args):
         page_size=cfg.page_size if cfg.page_size is not None else 1,
         disable_radix_cache=True,
         disable_overlap_schedule=True,
-        max_running_requests=8 if cfg.max_running_requests is None else cfg.max_running_requests,
+        max_running_requests=8
+        if cfg.max_running_requests is None
+        else cfg.max_running_requests,
     )
 
 
@@ -64,12 +106,11 @@ def handle_server_args(server_args):
 
     cfg = resolving_view(server_args)
     model = model_config_of(server_args).hf_config
-    if (
-        model.architectures != ["OuroForCausalLM"]
-        or model.total_ut_steps != 4
-        or model.num_hidden_layers not in (24, 48)
+    name = checkpoint(model)
+    if not name.startswith("ouro") and (
+        str(cfg.loopcache_method) == "3" or cfg.loopcache_profile != "tuned"
     ):
-        raise ValueError("LoopCache requires a supported four-loop Ouro checkpoint")
+        raise ValueError("R32 and Dory support tuned LoopCache methods 1, 2 and auto")
     if cfg.tp_size != 1 or cfg.dcp_size != 1:
         raise ValueError("LoopCache requires TP=1 and DCP=1")
     if not recurrent_execution_compatible(server_args):
@@ -89,12 +130,18 @@ def handle_server_args(server_args):
         or cfg.dtype not in ("auto", "bfloat16")
         or cfg.kv_cache_dtype not in ("auto", "bfloat16", "bf16")
     ):
-        raise ValueError("LoopCache requires native Ouro with BF16 weights and KV")
+        raise ValueError(
+            "LoopCache requires native recurrent execution with BF16 weights and KV"
+        )
     if cfg.loopcache_method != "3" and (
         cfg.loopcache_shallow_layers is not None or cfg.loopcache_loop_gap is not None
     ):
-        raise ValueError("LoopCache shallow layer overrides require --loopcache-method 3")
-    if cfg.loopcache_method != "auto" and any(t is not None for t in thresholds(cfg).values()):
+        raise ValueError(
+            "LoopCache shallow layer overrides require --loopcache-method 3"
+        )
+    if cfg.loopcache_method != "auto" and any(
+        t is not None for t in thresholds(cfg).values()
+    ):
         raise ValueError("LoopCache cyclic thresholds require --loopcache-method auto")
     method_config(model, cfg, cfg.loopcache_method)
     if cfg.loopcache_method != "1" and cfg.max_running_requests > MAX_CYCLIC_REQUESTS:
@@ -106,7 +153,9 @@ def handle_server_args(server_args):
         "loopcache",
         speculative_num_steps=1,
         speculative_eagle_topk=1,
-        speculative_num_draft_tokens=CYCLIC_WIDTH,
+        speculative_num_draft_tokens={"raven-llama-3.2": 33, "huginn-3.5b": 16}.get(
+            name, CYCLIC_WIDTH
+        ),
     )
 
 
