@@ -64,13 +64,13 @@ def fixture():
                             same_gpu_speedup=1,
                         )
                         if method == "loopcache":
-                            i = 2 if j["model"] == m.HUG else 1
+                            i = 1
                             x.update(
                                 steps=req,
                                 graph_steps=req,
                                 active_row_cycles=req,
-                                m1_steps=req if i == 1 else 0,
-                                m2_steps=req if i == 2 else 0,
+                                m1_steps=req,
+                                m2_steps=0,
                                 m3_steps=0,
                                 loopcache_method=str(i),
                                 emitted=req,
@@ -135,6 +135,8 @@ class Finish(unittest.TestCase):
             ("uuid", "GPU-B"),
             ("input_hash", "d" * 64),
             ("graph_steps", 0),
+            ("loopcache_method", "2"),
+            ("m2_steps", 1),
         ):
             x = json.loads(self.data[name])
             x[field] = value

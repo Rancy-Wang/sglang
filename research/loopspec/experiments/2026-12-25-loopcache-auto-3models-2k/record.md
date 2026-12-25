@@ -98,3 +98,21 @@
 
 - 已核实停止旧版发布程序、两机旧控制器及 15 个本任务服务。13:52 UTC 旧目录服务 exit.json 共 15 份，无旧控制器或 worker。保留未结算 AR 和全部历史文件，旧 5a2d539543 的 M2 相关数据禁止入新表。A12 0–7 为 0 MiB，A13 1–7 为 9–13 MiB。
 - 本地核对 git diff 036086449b 的 loopcache_attention.py、attention.py、routing.py、pipeline.py 为空，method_config.py 仅增 Dory 与非 Ouro 长度分支 1/2。Ruff 全路径退出 1，恢复的 method_config.py 及原 036086449b 两者各有相同 4 条 C408 和 1 条 SIM102，保留封板原文。其余文件 Ruff 退出 0，compileall 退出 0。test_injected.py 4/4，旧 test_auto.py 6/6 加一个待 GPU 项，旧 M1 单测 6/6，test_contract.py 5/5，replay.py 对官方 M1 各 512 步一致，均退出 0。仅严格审计使用实验目录 reference_service.py 对齐投影行数，普通运行不用该启动器。
+
+### 6/10 实机验证
+
+- 运行时 5c155d8bf70493282451e8aee18f3f3e18fcc1f9，python/sglang 树 2f8b5b0e560775e3628fdf7c12fd29d136a64c80。推送、X5 跳转 Git 同步、双机核对干净 /homes/ruoxi07/repo/sglang-01a26ffa-lc3-r6 与 sglang.__file__ 均退出 0。日志在本任务远端目录 r6-*。A13:5 kernels.py r6-k 5，旧 Ouro test_auto 7/7 与新测试 4/4，exit.json 均为 0。
+- gate.py r6-speed INDEX MODEL 1 speed 2048 auto，同卡同输入 ref2048 的 M1。A12:0 Huginn 31.5944 tok/s，对官方 32.10 约 0.984×，9202 对 8636 tick。A12:4 Raven 141.6707 对 124.7560 约 1.136×，3101 对 3040 tick。每请求 2047 个 decode token，均 100% graph。官方原生计时与服务 HTTP 整批计时分别报告。两者随机初值与停止轮询不同，不能由步数估计逐 token 等价性。
+- A12:1/2/3 分别执行 Huginn/Raven/Dory 的 gate.py r6-strict INDEX MODEL 2 audit 64 ar,auto --strict。A13:2/6/4 对应 r6-fast 常规模式。高速首差 1/2/1，停位差均 0，另用原卡 margins.py r6-margins INDEX MODEL 2 r6-fast 复核。A12:5/6、A13:1/7 的 r6-load 为 2048 强制长度满载。实测结束时补记完整结果。只有 M1，未运行 M2/M3。
+- 补写实验侧记录式 KV 测试时，ruff 报 B023（循环体内部函数捕获变量）。下一轮只修测试及落盘核验，不再动模型接线、调度、算法或 kernel。
+
+## 7/10 实验工具六项计划
+
+1. 目的　核验现有 M1 的预处理、核心及后处理槽位在拒绝时的所有权；仅接受新提交的门禁、M1 请求和完整同卡主表。
+2. 步骤　独立每模型测试夹具，强制两次末圈纠错，标记两个请求中所有写槽和深度；只认 5c155d8bf7 的 gate 及相同 python/sglang 树，更新发布校验和历史标识。
+3. 范围　仅本任务目录 test_pages、certify3、campaign3、baseline、finish3、test_finish3、记录与导出，绝不改变运行时。
+4. 标准　三模型 KV 测试、参考长短输入、负载、官方速度、首差复核通过。零跨 SHA、跨卡、跨方法串行统计。所有有效步均为 M1 graph 回放。
+5. 风险　注入生命周期、负缓存、外部竞争、发布旧归档。保留原始证据，版本目录隔离，冲突或权限不匹配即停止该写入。
+6. 验证　ruff、compileall、unittest、同卡服务日志与逐行原始 JSON 复验。A12 原生包环境 CPU 执行 test_pages.py，核验后才运行 campaign3.py init、control 3models，最后同步轻量快照。
+
+- 7/10 本地 uvx --offline ruff check、compileall、test_injected.py、test_finish3.py、test_contract.py、git diff --check 均退出 0，三套本任务离线测试合计 12 项。test_pages 需要完整 SGLang 依赖，在 A12 的已核验环境运行。旧报告移至 historical-5a2d539543/，历史与最新口径分开。

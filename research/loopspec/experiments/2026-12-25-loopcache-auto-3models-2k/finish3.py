@@ -122,16 +122,16 @@ def check_pair(job, seg, ar, lc):
         "AR pairing",
     )
     depth = 4 if job["model"] == m.DORY_NAME else 32
-    method = 2 if job["model"] == m.HUG else 1
+    method = 1
     require(
         lc["steps"]
         == lc["graph_steps"]
         == lc["active_row_cycles"]
-        == lc["m1_steps"] + lc["m2_steps"]
+        == lc["m1_steps"]
         > 0
         and lc["steps"] == lc[f"m{method}_steps"]
         and lc["loopcache_method"] == str(method)
-        and lc["m3_steps"] == 0
+        and lc["m2_steps"] == lc["m3_steps"] == 0
         and lc["emitted"] == lc["decode_tokens"]
         and 0
         <= lc["accepted"]

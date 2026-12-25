@@ -97,7 +97,10 @@ def initialize(track):
             "tokenizer drift",
         )
         for ds in DATA:
-            inputs(model, ds)
+            require(
+                all(0 < len(item["input_ids"]) < 8192 for item in inputs(model, ds)),
+                "prompt length outside M1",
+            )
         for f in ["template.json", *(ds + ".json" for ds in DATA)]:
             src = path / f
             dst = root / "inputs" / name / f
@@ -151,10 +154,10 @@ def counters(result, raw):
                 require(len(entry["output_ids"]) == 1, "missing telemetry")
                 continue
             require(
-                s["steps"] == s["graph_steps"] == s["m1_steps"] + s["m2_steps"]
-                and s["m3_steps"] == 0
+                s["steps"] == s["graph_steps"] == s["m1_steps"]
+                and s["m2_steps"] == s["m3_steps"] == 0
                 and s["emitted"] == len(entry["output_ids"]) - 1
-                and s["method"] in (1, 2),
+                and s["method"] == 1,
                 "bad counters",
             )
             values.append(s)
@@ -180,7 +183,7 @@ def counters(result, raw):
     )
     out.update(
         peak_batch=max(x["peak_batch"] for x in values),
-        loopcache_method="+".join(str(i) for i in (1, 2) if out[f"m{i}_steps"]),
+        loopcache_method="1",
         gamma_per_tick=out["emitted"] / out["steps"],
         depth_equivalent_gamma=depth * out["emitted"] / out["steps"],
         prefill_only=result["requests"] - sum(x["steps"] > 0 for x in values),
@@ -262,6 +265,10 @@ def run_point(root, job, src, segment, method):
                 TRACK.promote(guard, pending, raw)
                 rows = TRACK.batch_rows(seg, src, job, i, t, b, method == "ar")
                 ids = [r["input_ids"] for r in rows]
+                require(
+                    all(0 < len(tokens) < 8192 for tokens in ids),
+                    "unexpected long history",
+                )
                 result = run(
                     ids, m.budget(model, ds, t, len(ids[0])), set(m.STOPS[model])
                 )
@@ -478,7 +485,7 @@ def export(root, data):
         "",
         f"运行提交 `{data['runtime_sha']}`，{len(sealed)}/{len(jobs)} 单元，{len(rows)}/{stats['expected']} 方法段，含 {stats['capacity']} 个 AR 容量不足段。",
         "",
-        "Huginn 和 Raven 对齐官方 tuned M1/M2。Dory 为 SGLang 原生扩展，官方未支持。整批 tok/s 采用总 decode token 与总秒数的商。尾批独立，倍率仅用同 UUID 同输入 AR。",
+        "六集均按 prompt 长度小于 8192 选用 M1，无批量切换。Huginn 和 Raven 使用官方 tuned M1 参数。Dory 为 SGLang 原生扩展，官方未支持。整批 tok/s 采用总 decode token 与总秒数的商。尾批独立，倍率仅用同 UUID 同输入 AR。",
         "",
         "|单元|段|方法|状态|GPU|tok/s|倍率|M|γ/tick|深度等效 γ|首差|停止差|",
         "|---|---|---|---|---|---:|---:|---|---:|---:|---:|---:|",

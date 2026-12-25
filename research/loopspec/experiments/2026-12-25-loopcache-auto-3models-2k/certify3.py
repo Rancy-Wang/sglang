@@ -15,9 +15,9 @@ from protocol3 import (
 )
 from replay import replay
 
-TREE = "32e539173fd9186bab84faf017bc49e1cf51e1da"
-R2 = "6673c27d2870cae87cf1312d29af45374fdc78d4"
-R3 = "0aae226628a043af855d43ca5b7931bee5baf061"
+TREE = "2f8b5b0e560775e3628fdf7c12fd29d136a64c80"
+GATE_SHA = "5c155d8bf70493282451e8aee18f3f3e18fcc1f9"
+TAG = "r6"
 
 
 def load_gate(folder, method, case, strict=False):
@@ -25,7 +25,7 @@ def load_gate(folder, method, case, strict=False):
     gpu = read(folder / "card.json")
     revision = gpu["sha"]
     require(
-        revision in (R2, R3)
+        revision == GATE_SHA
         and gpu["index"] in CARDS.get(gpu["host"], ())
         and done["strict"] == strict
         and done["index"] == gpu["index"]
@@ -49,14 +49,10 @@ def load_gate(folder, method, case, strict=False):
         require(
             env["SPECVQ_REQUIRE_CUDA_GRAPH"] == "1"
             and cmd[cmd.index("--speculative-algorithm") + 1] == "LOOPCACHE"
-            and cmd[cmd.index("--loopcache-method") + 1]
-            == ("1" if method == "margin" else method),
+            and cmd[cmd.index("--loopcache-method") + 1] == method == "auto"
+            and "--loopcache-confidence-margin" not in cmd,
             "not LoopCache",
         )
-        if method == "margin":
-            require(
-                cmd[cmd.index("--loopcache-confidence-margin") + 1] == "0.125", "margin"
-            )
     else:
         require("--speculative-algorithm" not in cmd, "AR")
     f = path / (case + ".json")
@@ -83,11 +79,7 @@ def load_gate(folder, method, case, strict=False):
     actual = method
     ticks = []
     if method != "ar":
-        expect = (
-            (2 if done["model"] == "huginn" else 1)
-            if method == "auto"
-            else (1 if method == "margin" else int(method))
-        )
+        expect = 1
         actual = expect
         for row in result["raw"]:
             s = row.get("loopcache")
@@ -96,7 +88,7 @@ def load_gate(folder, method, case, strict=False):
             require(
                 s
                 and s["method"] == expect
-                and s["m3_steps"] == 0
+                and s["m2_steps"] == s["m3_steps"] == 0
                 and s["steps"] == s["graph_steps"] == s[f"m{expect}_steps"]
                 and s["emitted"] == len(row["output_ids"]) - 1
                 and 0 <= s["accepted"] <= s["verified"] <= s["emitted"],
@@ -147,14 +139,9 @@ def load_gate(folder, method, case, strict=False):
 
 def check_speed(model, b):
     key = f"{model}-{b}"
-    if model == "dory":
-        folder = LOG / "r3-dory" / key
-        return [
-            load_gate(folder, method, f"b{b}")[1] for method in ("1", "2", "margin")
-        ]
-    moved = key == "raven-8"
-    folder = LOG / ("r2-speed" if moved else "r2-cal") / key
-    ref = LOG / ("refB" if moved else "ref2048") / key
+    require(model in ("huginn", "raven") and b == 1, "M1 single-request comparator")
+    folder = LOG / (TAG + "-speed") / key
+    ref = LOG / "ref2048" / key
     spec = read(ref / "spec.json")
     gpu = read(ref / "pass.json")
     require(
@@ -165,8 +152,8 @@ def check_speed(model, b):
         "upstream",
     )
     out = []
-    for method in ("1", "2"):
-        x, summary = load_gate(folder, method, f"b{b}")
+    for method in ("1",):
+        x, summary = load_gate(folder, "auto", f"b{b}")
         file = ref / f"m{method}-2048.json"
         r = read(file)
         require(
@@ -194,14 +181,14 @@ def check_speed(model, b):
 
 
 def audit(name, strict):
-    tag = ("r3" if name == "raven" else "r2") + ("-strict" if strict else "-fast")
+    tag = TAG + ("-strict" if strict else "-fast")
     key = name + "-2"
     folder = LOG / tag / key
     result = []
     gaps = []
     for case in ("short", "continued", "long", "paired"):
         ref, _ = load_gate(folder, "ar", case, strict)
-        for method in ("1", "2", "auto"):
+        for method in ("auto",):
             value, row = load_gate(folder, method, case, strict)
             errors = TRACK.compare(ref, value)
             require(errors == read(folder / method / f"{case}-diffs.json"), "AR audit")
@@ -221,9 +208,10 @@ def audit(name, strict):
             result.append(row)
     scores = []
     if gaps:
-        evidence = read(LOG / "r4-margins" / key / "done.json")
+        evidence = read(LOG / (TAG + "-margins") / key / "done.json")
         require(
             evidence["source"] == tag
+            and evidence["sha"] == GATE_SHA
             and all(result[0][k] == v for k, v in evidence["gpu"].items()),
             "score replay card",
         )
@@ -250,11 +238,13 @@ def certify(names):
     )
     tests = {}
     for test in ("test_auto", "test_injected"):
-        folder = LOG / "r2-k" / test
+        folder = LOG / (TAG + "-k") / test
         status = read(folder / "exit.json")
         pre = read(folder / "preflight.json")
         require(
-            status["rc"] == 0 and not status["contested"] and pre["revision"] == R2,
+            status["rc"] == 0
+            and not status["contested"]
+            and pre["revision"] == GATE_SHA,
             "kernels",
         )
         tests[test] = m.sha(folder / "service.log")
@@ -268,10 +258,10 @@ def certify(names):
             rows, scores = audit(name, strict)
             diffs.extend(rows)
             margins.extend(scores)
-        for b in (1, 2, 4, 8) if name == "huginn" else (1, 2, 4, 8, 16):
-            speed.extend(check_speed(name, b))
+        if name != "dory":
+            speed.extend(check_speed(name, 1))
         for b in (4, 8) if name == "huginn" else (16,):
-            _, row = load_gate(LOG / "r2-speed" / f"{name}-{b}", "auto", f"b{b}")
+            _, row = load_gate(LOG / (TAG + "-load") / f"{name}-{b}", "auto", f"b{b}")
             saturation.append(row)
     return {
         "runtime_tree": TREE,

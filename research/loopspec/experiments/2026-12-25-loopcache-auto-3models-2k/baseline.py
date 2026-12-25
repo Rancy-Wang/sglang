@@ -1,4 +1,4 @@
-"""Pinned official M1/M2 at the same physical card and input as the service gate."""
+"""Pinned official M1 at the same physical card and input as the service gate."""
 
 import argparse
 import sys

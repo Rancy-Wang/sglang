@@ -1,8 +1,3 @@
-# LoopCache auto · Greedy 2048
+# 三模型 LoopCache auto 补测
 
-运行提交 `5a2d5395436db342ae17e18a168513fe2c9125c4`，0/42 单元，0/108 方法段，含 0 个 AR 容量不足段。
-
-Huginn 和 Raven 对齐官方 tuned M1/M2。Dory 为 SGLang 原生扩展，官方未支持。整批 tok/s 采用总 decode token 与总秒数的商。尾批独立，倍率仅用同 UUID 同输入 AR。
-
-|单元|段|方法|状态|GPU|tok/s|倍率|M|γ/tick|深度等效 γ|首差|停止差|
-|---|---|---|---|---|---:|---:|---|---:|---:|---:|---:|
+已停止旧调度，仅保留现有 M1。旧快照见 [历史记录](historical-5a2d539543/RESULTS.md)。新批次在独立归档中执行，启动前逐项核验。
