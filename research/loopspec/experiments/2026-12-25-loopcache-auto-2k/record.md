@@ -73,3 +73,17 @@ a6d24102af1c40b23d68a1185080582fdecfd76f。uvx --offline ruff check、python3 -m
 ### 4/10 运行时标定
 
 r3-load26 与 r3-load14，A11:3/4，128 个输出，两次实测。B2、输入 512 时 M3 比 M1 慢，输入 2048 时两模型均反超。2.6B 在 B4、Lin 128 的 M1/M3 为 301.74/289.42，Lin 512 为 279.44/287.97。1.4B B4、Lin 128 为 414.30/438.67。B8 和 B16 在两种短输入均选 M3。因此单请求先按官方长度，B≥2 且累计 KV≥4096、B≥4 且 1.4B 或累计 KV≥2048、B≥8 均可整批晋级。用户提供阈值时按其并发与 KV 两个条件共同判断。一次提交确立的 M3 不降挡，记录晋级前后消耗的真实 tick。运行时先独立提交用于门禁，驱动随后独立提交并校验所用模型代码相同。
+### 4/10 执行
+
+运行时 036086449b4e8cc917f63ec78fc726b1868d28ec。diagnose.py r4-26hf/14hf 与 r4-26opt/14opt，各用 hf 或 opt 的 ar 1 2 3 auto，--grid audit --tokens 64 --natural --repeats 1，在 A10:3、4、5、6 上分别完成。每档每模型 31 个请求，hf_reference 248 对首差 0、停差 0。optimized 的 2.6B 依序首差 3/3/3/3，1.4B 为 2/3/2/4，均无停差。r4-kernel A10:7 退出 0，7 项通过。r4-switch26/14 在 A11:2/3 上 18 项符合预期。r4-stress26 在 A11:0 遇到竞争，guard 隔离，服务 -15，未使用此数据。r4-stress26-retry 与 r4-stress14 分别在 A11:4/1 满载成功，B16 各生成 32768、437.123 与 658.525 tok/s。三次取中位的同卡速度对照见后续门禁表。
+
+驱动候选 compileall 和 git diff --check 退出 0，Ruff 检出 ISC004、C408，退出 1。本地 unittest discover -s 本目录 -p 'test*.py' 退出 1，12 项中 9 通过、1 GPU 跳过、2 错误。绑定与报告使用了 diagnose 未导出的 BASE_SHA，未发正式任务。
+
+## 5/10 修改前六项计划
+
+1. 修复基线提交号引用与导出，保留已测试运行时。
+2. 从冻结协议直接取 BASE_SHA，修复格式问题，校验旧版同卡表和门禁细节，提交独立 driver。
+3. 仅本目录 paper.py、control_auto.py、certify.py、test_paper.py 与记录，不修改运行时代码。
+4. 本地测试全部通过，远端导入、绑定、哈希一致，正确区分 14 个速度设置及旧版同卡基线。门禁通过才投产 28 单元。
+5. 严防新旧时钟、SHA、UUID 混淆，保留让卡日志和原始证据。严禁提交任何模型或原始请求。
+6. Ruff、compileall、unittest、git diff --check，独立 checkout 确认 python/sglang 整树一致，核对各主机、按优先级启动，通过 heartbeat、GPU、service 和状态审计复核。
