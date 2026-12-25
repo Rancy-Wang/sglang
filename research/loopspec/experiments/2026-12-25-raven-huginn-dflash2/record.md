@@ -208,3 +208,10 @@
 4. 验收要求 200 对真实生成、stops=[128001,128009]，零 MASK、零跨 Stage 2 分割用户组与旧验证用户重叠，七集审计，标签只覆盖生成段。正式训练必须有新版本目标门禁、真实 seed warm start、2→8 逐位恢复、峰值 <72 GiB 和重载证据，100k×3、GBS 64、4689 步、3e-4 cosine 至 0、W&B online。
 5. 风险包括无原生模板、EOS 错配、退化续写、NFS 空间、其他进程和检出版本漂移。保留所有原始响应及拒收原因。GPU 仅用 A10 空闲物理卡，7 忙则生成排除，八卡准入不足时停止，绝不干预他人进程。
 6. 验证采用本地 pytest、ruff、git diff --check，推送 loopspec-test 后只同步已完成导出的 A10。source env.sh 后用 tmux 跑生成与门禁，逐项核验 JSON、UUID、SHA、准确恢复、显存及 W&B。验证和评测前禁止把单次生成吞吐当作配对加速比。
+
+### 8/10 · 23:07 +08，本地 CPU 与 A10 只读数据预查
+
+- 独立归档提交 `084adacb22baffc9e7d3c9623d5e5983af9747db` 已推送。23:01:31 A10 0–6 卡空闲，卡 7 有新的外部负载（PID 839121，约 53.5k MiB），未干预。原 PID 828810 未在列表中。
+- `$L/raven-source-audit.log` rc=0，6 个 parquet 与 PerfectBlend JSONL 均为 1,420,909 行。验证候选仅从两次 Stage 1 分割及 demo 以外选择，对全部用户键按 NFKC、casefold、空白归一化，只保留孤立会话。Raven tokenizer 无 chat template，独立读回 BOS/EOS 为 128000/128001，assistant header 末四个 ID 为 [128006,78191,128007,271]。
+- 探测与 rollout 同用 T=0.7、top_p=0.9、top_k=-1、上限 1024，满长有效响应与自然停止分别计数，32 token 以下、重复尾部、MASK 和评测命中拒收。按合格自然停止数、合格数、较少循环及较少触顶依次选格式。原始探测不并入正式训练。
+- `ruff check --no-cache --select F,E9 *.py`、`git diff --check`、`python3 -B -m pytest --noconftest -q -p no:cacheprovider test_contract.py test_raven_stage2.py`（12 passed）、`python3 -B train_anneal.py --cpu-contract` 均 rc=0。下一步只同步 A10，实测探测、分片与门禁。

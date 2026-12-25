@@ -21,7 +21,7 @@ def build_cli(model_key, method, port, max_batch, context, capacity, draft=None)
     spec = get_spec(model_key)
     if model_key == "huginn" and context > 4096:
         raise ValueError("Huginn context cannot exceed 4096")
-    sizes = [str(bs) for bs in (1, 2, 4, 8, 16) if bs <= max_batch]
+    sizes = [str(bs) for bs in (1, 2, 4, 8, 16, 24, 32, 40, 48) if bs <= max_batch]
     args = [
         sys.executable,
         "-u",
