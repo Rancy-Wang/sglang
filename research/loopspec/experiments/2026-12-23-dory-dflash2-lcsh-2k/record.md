@@ -215,3 +215,7 @@
 - 本轮修改文件的 Ruff、格式、compileall、git diff --check 均退出 0。两次运行分目录 unittest discover（本地和 A12），各 29 项通过，其中 9 项覆盖本轨，含完成后无新派发、历史 BBH 干扰及准入期间刚完成的竞态。
 - Dory manifest 仍为 `cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03`。本轨 32 个 BBH 分片全部标记 excluded，其中 9 片已历史结算。23:44 账本为 26/28，106/108 方法段，29,336 个已汇总请求，逐方法段同主机、UUID、输入哈希、AR 分母与零回退核验通过。原始数据及正式表仍位于 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/dory-dflash2-lcsh-6dbf9f2b457d942716edd130acd6fb00b0c493fc/`。
 - 两个 GSM8K B=1 的 LCSH 方法进行中。A12:1 `GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c` 原 PID 3924173，Greedy 1,123/1,319。A12:5 `GPU-77884f42-7b1e-cd9f-5040-d63776da5190` 原 PID 4046810，Sampling 610/1,319。23:44 快照按 runner.check 逐请求验证，对照各自原卡 AR 的 binding、input_hash、input_ids、sampling_params 均一致。详见主表证据目录中的 `a12-progress-gsm8k-1798127055824220226.json`、`a12-verified-export-1798127029930180707.json` 和[汇总](RESULTS.md)。未完成的方法未计入正式速度或倍率。
+
+### 2026-12-25 六集最终同步 · 8/10 后续核验
+
+A12 控制器 3267050 于 02:57:21 UTC+8 最终导出 28/28、108/108，active 和 pending 均为空。仅同步证据，未变更运行配置。经 X5 复用 A12 会话，用原 driver de5d92867a 的 runner.check 逐条检查两组 GSM8K 各 1,319 个 LCSH 请求，核验同卡 AR、原始哈希、输入、停止、采样、服务 preflight 和请求 ID，退出 0。原 106 行全部相同，全表 31,974 请求零回退，108 段同 UUID、输入及倍率复算通过。Greedy 96.274 tok/s，接受长度 4.893，1,257 条首差和 912 条停止差异，保留审计边界。Sampling 82.074 tok/s，接受长度 4.276。BBH 未重新纳入。main-summary.csv 与 matrix-status.csv 的 SHA-256 分别为 939c6ee6fab9dde033e216e328e40c0eb40597aa4f6d9c7e872dded1d3a18bf1 和 8b3155e7e58255b4a678ebbfcc25a803993f8c3d462859a9ef7bd0c4df87f5b6，与 NFS 一致。
