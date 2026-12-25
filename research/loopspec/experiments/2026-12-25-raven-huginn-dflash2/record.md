@@ -1,0 +1,41 @@
+# 2026-12-25 Raven-Llama-3.2 & Huginn-3.5B DFlash2（block_size=8，对齐 Ouro 策略）
+
+## 身份与预算
+
+- 任务 ID / 用户请求：`2026-12-25-raven-huginn-dflash2` — 在 A10 8×A100 上以与 Ouro 几乎相同的策略训练 `Raven-Llama-3.2` 和 `Huginn-3.5B` 的 DFlash2（`block_size=8`）模型。
+- 用户明确拍板（`2026-12-25 09:45 +08`）：
+  1. **Huginn 草稿采用瘦身 H1**：`H=5280`, `40Q/8KV, head_dim=128`, `FFN=10240`, `K=16`, `max_position_embeddings=4096`（约 1.31B，规避 `d=96` 内核坑并节省 80% 草稿 KV）。
+  2. **执行顺序**：先完整跑完 **`Raven-Llama-3.2`**（Stage 1 + Stage 2 + 评测），再跑 **`Huginn-3.5B`**。
+  3. **训练预算**：两模型均**完全对齐 Ouro**（Stage 1 全量去泄露 Open-PerfectBlend 1 epoch，`GBS=64, lr=5e-4 constant + 5% warmup, anchors=512, gamma=7.0`；Stage 2 `100k` on-policy 轨迹 × 3 epochs，`lr=3e-4 -> 0 cosine`）。
+- 状态：进行中（1/10：SpecForge 补丁与实验管线建立 → Phase 0 门禁 → Raven 数据构建与 Stage 1 启动）
+- 代码基线：
+  - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
+  - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
+- 已用轮次：1/10
+- 受保护分支与模型（严禁触碰）：
+  - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
+  - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
+- 目标导出目录：
+  - `/homes/ruoxi07/models/Raven-Llama-3.2-DFlash2`、`.../Raven-Llama-3.2-DFlash2-onpolicy100k`
+  - `/homes/ruoxi07/models/Huginn-3.5B-DFlash2`、`.../Huginn-3.5B-DFlash2-onpolicy100k`
+
+## 修改前计划（六项）
+
+1. **修改目的**：补齐 `SpecForge` 对 `huginn_raven` 架构（`Raven-Llama-3.2` 与 `Huginn-3.5B`）的目标权重绑定、缩放与展开层校验；在 A10 8×A100 上按 Ouro 对齐的两阶段配方训练、监控、导出并同卡配对评测两模型的 DFlash2（`block_size=8`）。
+2. **修改步骤**：
+   - Phase 0：在 `SpecForge` `test` 分支最小支持 `huginn_raven` + 两份 YAML preset + 单测；在 `sglang` `loopspec-test` 新建本目录；在 A10 对 Raven 与 Huginn 均完成 CPU `preflight`、原生 5-tap 捕获数值门禁、临时 DFlash2 导出与 SGLang 真实重载门禁。
+   - Phase 1（`Raven-Llama-3.2`）：构建严格去泄露 PerfectBlend 缓存（`max_length=8192`）→ 8 卡 `8192` 显存/exact-resume 烟测 → 启动 Stage 1 1 epoch（W&B `raven-llama-3.2-dflash2`）→ fail-closed 导出并保留种子 → Stage 2 `100k` on-policy 轨迹与 3 epochs cosine 退火 → 导出 → 同卡配对评测。
+   - Phase 2（`Huginn-3.5B`）：同上流水线（`max_length=4096`，W&B `huginn-3.5b-dflash2`）。
+3. **修改范围**：
+   - `SpecForge` `test`：`specforge/checkpoint/{resolve.py,target.py}`、`specforge/config/draft/{codec/target.py,architecture/features.py}`、两份 preset、`tests/test_raven_target_binding.py`。
+   - `sglang` `loopspec-test`：仅新建 `research/loopspec/experiments/2026-12-25-raven-huginn-dflash2/`。核心 `python/sglang/` 预计 0 修改。
+4. **预期效果与成功标准**：两模型 Phase 0 门禁退出码 `0`、8 卡 `2->8` 精确断点恢复逐位一致；Stage 1/2 训练完成计划步数、W&B 服务端 `finished`、独立目录重载推理通过、受保护模型 SHA-256 不变；同卡配对评测 `B=1` 吞吐与接受长度显著优于 AR 及 v1 DFlash。
+5. **风险**：Huginn `R=32` 55-KV 显存紧凑与耗时较长（`B=16 @ L=2048` 预期仍受 80GB 限制）；Raven 为非指令基座模型（`config.json` 含错误 Huginn special IDs，已强制使用 `PreTrainedTokenizerFast` 与正确 Llama-3 IDs `128000/128001/128002/128009`）；`/homes` 空间需持续监控并保留最新中间断点。
+6. **验证计划**：本地编译/YAML/diff 检查；A10 独立 `D2_VENV` 运行 `pytest`、`preflight`、`capture_worker --diagnose`、临时 SGLang 重载、8 卡 `gate_train`、正式训练 W&B 在线与 `export_model` fail-closed 核验。
+
+## 候选记录
+
+### 1/10 · 进行中
+
+- 假设：`SpecForge` `huginn_raven` 补丁 + 既有 SGLang `RavenForCausalLM` / `DFlash2DraftModel` 无需改 SGLang 内核即可通过全部 Phase 0 门禁并启动 `Raven-Llama-3.2` Stage 1 训练。
+- `SpecForge` `test` 已提交并推送 **`cc387c98feab6bc7a8b06d48213d519be604d528`**（本地 `myenv` 缺兼容 `transformers`，将在 A10 `D2_VENV` 跑完整 `pytest`）。
