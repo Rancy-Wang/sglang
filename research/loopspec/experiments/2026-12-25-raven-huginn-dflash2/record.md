@@ -174,3 +174,21 @@
 - `reload/reload.json` passed=true，short / 1025 / 2049 按 greedy、sampling 排列的 spec_verify_ct 为 8、4、1、1、10、13，六例均由原生 65508 停止。`$E/formal-gates-huginn-s1.json` 与 `$C/smoke-huginn-s1/report.json` SHA-256 均为 `9af9460b8cf16356f3462d5fe6c995782c2dd19a8b8f2e8e62597931d34f351a`，exact_resume、warm 为真。最高 38,967 MiB，采用原 chunk 256。
 - 11:37:20 +08 同一 `rh-d2-train-huginn-s1` 进入原检出 `launch.py`，PID 1859185，torchrun PID 1859711，正式输出 `$C/huginn-stage1-e1`。11:38:35 核实 recipe 为 881,458 / 876，1 epoch、13,773 步、GBS 64、8×1×8、chunk 256、warmup 5%、constant 5e-4、anchors 512、gamma 7、selector 1.0、smoke=false。command.json 核实 keep-last 2、W&B online，客户端 [Huginn cdd16601](https://forge.coreweave.com/wandb/529513043-tsinghua-university/huginn-3.5b-dflash2/runs/cdd16601) 首次 online，尚未写入首步。
 - 11:38:52 +08 用 `nvidia-smi --query-compute-apps`、psutil 进程树、八份 preflight 和 command.json 对照正式 gates，两机均为 8/8 GPU、全部计算进程归属各自唯一 torchrun，rc=0。两机运行 SHA 仍为 `c46973a247`。H1 正在加载 R32 捕获进程，下一步复核 step 0、首五步和 W&B 服务端。
+
+### 7/10 · 11:42 +08，双机首段和在线指标复核
+
+- 11:40:47 A11 `validation-step-0.json` 为全量 876 条，loss 11.34210873、CE 11.34127998、acc 1.385778e-5、accepted_draft_tokens 9.924409e-6。8 份捕获记录的运行来源、R32、taps [1,33,65,97,129]、最大长度 4096 均匹配。正式首五步逐项读取 `training.jsonl` 如下。累计速率包含启动开销，前几步 ETA 波动较大。
+
+| Huginn step | 样本 | loss | grad_norm | lr | 样本/秒 | ETA 小时 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 64 | 11.323208 | 18.376984 | 1.453488e-6 | 3.061 | 79.99 |
+| 2 | 128 | 11.314682 | 19.058359 | 2.180233e-6 | 4.399 | 55.66 |
+| 3 | 192 | 11.205415 | 18.943478 | 2.906977e-6 | 5.075 | 48.24 |
+| 4 | 256 | 11.147182 | 19.560835 | 3.633721e-6 | 5.714 | 42.84 |
+| 5 | 320 | 10.997210 | 19.837049 | 4.360465e-6 | 5.940 | 41.20 |
+
+- A10 `$L/raven-warmup-688.log` rc=0，累计核验 [Raven c9426b56](https://forge.coreweave.com/wandb/529513043-tsinghua-university/raven-llama-3.2-dflash2/runs/c9426b56) 第 1–694 步 loss、lr、grad_norm。第 686 步日志 lr 为 4.992733e-4，第 687、688、689 步均为 5e-4，符合 688 步预热后的日志口径。第 702 步本地 44,928 条，loss 5.233237、grad_norm 1.196424，平均 20.797 样本/秒。
+- 在两机各自的 `D2_REPO` 和 env 下用只读进程树检查，门禁、正式准入和 command.json 的 UUID 相同，全部 16 张卡每卡 1 个训练 rank 加 1 个对应捕获进程，无外部进程。A10 与 A11 物理卡 0–7 显存快照分别为 [25529,25845,25745,26065,25867,25893,25525,25753] 和 [38397,39475,38861,39129,39553,38689,38653,38645] MiB，利用率分别为 [100,100,100,53,98,99,100,100]% 和 [100,100,100,100,40,85,55,100]%。
+- A11 `$L/join-huginn-r7{,b,c}.log` 的首次查询因 W&B 服务端还在 step 4 而 rc=1。11:43:18 的 `join-huginn-r7d.log` rc=0，[Huginn cdd16601](https://forge.coreweave.com/wandb/529513043-tsinghua-university/huginn-3.5b-dflash2/runs/cdd16601) 为 running，服务端第 15 步，前 5 步的 loss、grad_norm、lr 和第 0 步全量验证全部与本地一致。两机未重启、未重复开训。
+- 清理先做只读预览，再逐文件核验路径、非符号链接、链接数、角色、所属任务和尺寸。H1 首五步在线确认后，仅移除烟测四个训练子目录中 39 个大张量及旧 r2/r5/r6 临时门禁的 6 个大张量，rc=0。保留完整的 H1 烟测种子（约 21 GiB）、resume canonical、实际重载导出、通过的目标门禁、日志、JSON 及全部正式产物。清单 `$E/pruned-smoke-huginn-r7.json` done=true，SHA-256 `f7e14c4ea73017cc29d01ffa73c82f29e40f93f8ee75189895352541b48052b5`。合计 102,097,828,644 字节，`/homes` 从 1.1T 升至 1.2T，仍为 99%。门禁和报告 SHA 复查未变。
+- 11:44:23 +08 两机 `$L/latest-{raven,huginn}-1144.log` 均 rc=0。运行检出仍 clean 且固定 `c46973a247`。A10 本地 754/13,767 步，48,256 条，loss 4.803591、grad_norm 0.976079、lr 5e-4、20.781 样本/秒，ETA 11.13 小时，W&B 客户端 753、服务端已核对至 748。第 750 步本地 128 条快速验证 loss 5.560088、CE 4.533462、acc 0.251508、accepted_draft_tokens 1.217754。A11 本地 28/13,773 步，1,792 条，loss 7.701507、grad_norm 4.702565、lr 2.107558e-5、8.266 样本/秒，初期 ETA 29.56 小时，W&B 客户端 27、服务端已核对至 23。下一次检查 A10 第 1,000 步断点、A11 第 250 步快速验证和第 500 步断点。
