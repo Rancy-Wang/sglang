@@ -146,3 +146,9 @@
 6. 验证　本地 ruff、compileall 和 unittest，Git 同步后复核运行树。仅在 A13 的原卡 1/5/6/7 判空后运行 score_first.py r8-scores INDEX MODEL 1 DATASET。结果写入实验日志目录，复核服务退出、请求哈希、分数记录数与状态分布。
 
 - 8/10 本地 uvx --offline ruff check、compileall、unittest discover -p test_scores.py（2/2）以及 git diff --check 返回 0。直接核对工作区 python/sglang 时有 4 份无关的多模态技能文档差异，未暂存、未修改。核对 7571935bde 到当前 HEAD 的 python/sglang 已提交树返回 0，无差异。
+
+### 8/10 验证与第 7 轮正式进度
+
+- 诊断提交 4c8d2c8942a01967c0ee78092ba0c685902b58e9。Git 推送和双机核验退出 0，路径 /homes/ruoxi07/repo/sglang-01a26ffa-lc3-r8，sglang.__file__ 与 python/sglang 树符合预期。A13:1/5/6/7 各自校验原卡和封存哈希，通过共享锁与空闲守卫后执行上述 score_first.py 命令。四服务 exit.json 均为 0，未出现竞争，完成后显存分别回到 10/13/11/12 MiB，利用率为 0%。不触及 0 号卡。
+- 原始审计在 /homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-3models-2k/r8-scores/。核对四组 449 条首差索引、前缀、重放胜者、输入哈希、设备和分数，均有两候选分数，0 回退。69 条同分，311 条非零且不超过 1 ULP，60 条在 (1, 2]，9 条超过 2 ULP。最大 6.759 ULP。详见 [GATES.md](GATES.md) 与 [first-diffs-audit.csv](first-diffs-audit.csv)，CSV SHA256 为 c33b2e42c7fe6962215fc458198969ccf826e2b169edad6f95727338d79485a5。仅审计所列四组，不把比例推断到其他数据集。
+- 07:59:09 +08 再次执行 finish3.validate(complete=False) 返回 0，37/42，102/108 方法段。已有 11193 条实测配对，6983 条首差、3986 条停位差。剩余 5 个单元已在 A12 原卡上运行。封存运行时仍为 7571935bde。
