@@ -157,22 +157,33 @@ def diagnose(bench, model, spec, folder, inputs):
 
     # Compare against SpecForge TargetWeights embed_tokens & lm_head on GPU tensor copy.
     from specforge.checkpoint.target import TargetWeights
+
     table = TargetWeights(spec["target"])
-    emb_ref = table.resolve("embed_tokens").read((slice(0, 64), slice(None)))
+    scale = float(model.get_dflash_noise_embedding_scale())
+    emb_ref = table.resolve("embed_tokens").read((slice(0, 64), slice(None))).to(torch.bfloat16)
     emb_actual = (
-        model.embed_tokens.weight[:64].detach().cpu().float()
-        * float(model.get_dflash_noise_embedding_scale())
+        model.embed_tokens.weight[:64].detach().cpu().float() * scale
     ).to(torch.bfloat16)
-    head_ref = table.resolve("lm_head").read((slice(0, 64), slice(None)))
+    head_ref = table.resolve("lm_head").read((slice(0, 64), slice(None))).to(torch.bfloat16)
     head_actual = model.lm_head.weight[:64].detach().cpu().to(torch.bfloat16)
-    assert torch.equal(emb_ref, emb_actual), "embed_tokens mismatch vs SpecForge"
     assert torch.equal(head_ref, head_actual), "lm_head mismatch vs SpecForge"
+    emb_exact = bool(torch.equal(emb_ref, emb_actual))
+    emb_rel_l2 = float(
+        (emb_ref.float() - emb_actual.float()).norm().item()
+        / max(emb_ref.float().norm().item(), 1e-12)
+    )
+    if scale == 1.0:
+        assert emb_exact, f"embed_tokens mismatch vs SpecForge (rel_l2={emb_rel_l2})"
+    else:
+        torch.testing.assert_close(emb_ref, emb_actual, rtol=0.01, atol=0.0625)
+        assert emb_rel_l2 < 0.005, f"scaled embed_tokens rel_l2 too high: {emb_rel_l2}"
 
     report = dict(
         model_key=spec["model_key"],
         taps=taps,
-        embed_scale=float(model.get_dflash_noise_embedding_scale()),
-        embed_exact_match=True,
+        embed_scale=scale,
+        embed_exact_match=emb_exact,
+        embed_rel_l2=emb_rel_l2,
         head_exact_match=True,
         cases=results,
         passed=True,

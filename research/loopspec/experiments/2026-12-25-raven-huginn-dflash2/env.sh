@@ -18,7 +18,7 @@ export XDG_CACHE_HOME="$D2_ROOT/xdg"
 export CUDA_CACHE_PATH="$D2_ROOT/cuda-cache/$HOST_TAG"
 export SGLANG_CACHE_DIR="$D2_ROOT/sglang-cache/$HOST_TAG"
 export PIP_CACHE_DIR="$D2_ROOT/pip"
-export PYTHONPYCACHEPREFIX="$D2_ROOT/pycache"
+export PYTHONPYCACHEPREFIX="$D2_ROOT/pycache/$HOST_TAG"
 export PYTHONDONTWRITEBYTECODE=1
 export TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
 export CUDA_HOME=/homes/ruoxi07/experiments/loopspec/tp2-20261106/environment/cuda13/nvidia/cu13
@@ -30,16 +30,16 @@ unset PYTORCH_NO_CUDA_MEMORY_CACHING
 mkdir -p \
   "$TMPDIR" "$TORCHINDUCTOR_CACHE_DIR" "$TRITON_CACHE_DIR" "$HF_HOME" \
   "$HF_DATASETS_CACHE" "$XDG_CACHE_HOME" "$CUDA_CACHE_PATH" "$SGLANG_CACHE_DIR" \
-  "$PIP_CACHE_DIR" "$D2_ROOT/logs" "$D2_ROOT/prompts" "$D2_ROOT/datasets" \
+  "$PIP_CACHE_DIR" "$PYTHONPYCACHEPREFIX" "$D2_ROOT/logs" "$D2_ROOT/prompts" "$D2_ROOT/datasets" \
   "$D2_ROOT/seed-checkpoints" "$D2_ROOT/checkpoints" "$D2_ROOT/evidence" \
   "$D2_ROOT/results" "$D2_ROOT/locks"
 export NETRC=/homes/ruoxi07/.netrc
 export WANDB_BASE_URL=https://api.wandb.ai
-export WANDB_DIR="$D2_ROOT/wandb/runs"
-export WANDB_CACHE_DIR="$D2_ROOT/wandb/cache"
-export WANDB_DATA_DIR="$D2_ROOT/wandb/data"
-export WANDB_ARTIFACT_DIR="$D2_ROOT/wandb/artifacts"
-export WANDB_CONFIG_DIR="$D2_ROOT/wandb/config"
+export WANDB_DIR="$D2_ROOT/wandb/$HOST_TAG/runs"
+export WANDB_CACHE_DIR="$D2_ROOT/wandb/$HOST_TAG/cache"
+export WANDB_DATA_DIR="$D2_ROOT/wandb/$HOST_TAG/data"
+export WANDB_ARTIFACT_DIR="$D2_ROOT/wandb/$HOST_TAG/artifacts"
+export WANDB_CONFIG_DIR="$D2_ROOT/wandb/$HOST_TAG/config"
 export WANDB_SILENT=true WANDB_DISABLE_CODE=true
 mkdir -p "$WANDB_DIR" "$WANDB_CACHE_DIR" "$WANDB_DATA_DIR" "$WANDB_ARTIFACT_DIR" "$WANDB_CONFIG_DIR"
 export REPO="$D2_REPO" ROOT="$D2_ROOT" PAPER="$D2_ROOT"

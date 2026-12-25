@@ -3,15 +3,15 @@
 ## 身份与预算
 
 - 任务 ID / 用户请求：`2026-12-25-raven-huginn-dflash2` — 在 A10 8×A100 上以与 Ouro 几乎相同的策略训练 `Raven-Llama-3.2` 和 `Huginn-3.5B` 的 DFlash2（`block_size=8`）模型。
-- 用户明确拍板（`2026-12-25 09:45 +08`）：
+- 用户明确拍板（`2026-12-25 09:45 +08` / `10:06 +08` 补充指令）：
   1. **Huginn 草稿采用瘦身 H1**：`H=5280`, `40Q/8KV, head_dim=128`, `FFN=10240`, `K=16`, `max_position_embeddings=4096`（约 1.31B，规避 `d=96` 内核坑并节省 80% 草稿 KV）。
-  2. **执行顺序**：先完整跑完 **`Raven-Llama-3.2`**（Stage 1 + Stage 2 + 评测），再跑 **`Huginn-3.5B`**。
+  2. **执行方式与机器分配（`10:06 +08` 更新）**：由 Codex（`01a28e82-7e24-7d01-90ae-0e499bbb9d46`）负责执行训练，Antigravity 与 Codex 双方持续交叉检查正确性；**在 A10 与 A11 上双机并行一起训练**（**A10 8×A100：`Raven-Llama-3.2`**，**A11 8×A100：`Huginn-3.5B` H1**；A10 完成 Raven 后可协助 Huginn Stage 2 rollout/评测）。**严禁触碰 A12/A13**（保留给 `01a26ffa` 的 `LoopCache auto` 任务）。
   3. **训练预算**：两模型均**完全对齐 Ouro**（Stage 1 全量去泄露 Open-PerfectBlend 1 epoch，`GBS=64, lr=5e-4 constant + 5% warmup, anchors=512, gamma=7.0`；Stage 2 `100k` on-policy 轨迹 × 3 epochs，`lr=3e-4 -> 0 cosine`）。
 - 状态：进行中（1/10：SpecForge 补丁与实验管线建立 → Phase 0 门禁 → Raven 数据构建与 Stage 1 启动）
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次：3/10
+- 已用轮次：4/10
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -47,7 +47,14 @@
 - 范围：仅 `service.py` 与 `record.md`。
 - 结果：`rh-d2-data-raven` 通过 `rc=0`（`train=881,041` / `483,878,360` tokens / `longest=8192` / `mask_conflicts=0`，`val=878`，`eval_match=13,737`）。双模型 `preflight.py` 与 `RavenForCausalLM` 加载均通过（Raven 权重 `2.63 GB`、`8256` KV `3.14 GB`；Huginn 权重 `6.67 GB`、`4096` KV `10.64 GB`），`capture_worker.py --diagnose` 负例断言错把 `raven.py` 允许的 `logical-1` / 非升序当作非法值导致 `rc=1`。
 
-### 3/10 · 进行中
+### 3/10 · 已替代
 
 - 假设：按 `raven.py` 实际契约调整 `capture_worker.py` 负例断言（实际 tap 列表均严格升序且不含 `logical-1`），通过双模型捕获诊断与临时 DFlash2 SGLang 重载。
 - 范围：仅 `capture_worker.py` 与 `record.md`。
+- 说明：提交 `e3cd0c061b` 在 A10 执行前经代码复核发现 `capture_worker.py` 将 SpecForge 读取的 FP32 参考权重直接与 BF16 张量做 `torch.equal`，故直接由 `4/10` 替代后再运行双模型门禁。
+
+### 4/10 · 进行中
+
+- 假设：将 `emb_ref`/`head_ref` 转为 `torch.bfloat16` 后，`head` 与 `scale==1.0` 的 Raven `embed` 可通过逐位 `torch.equal`，Huginn `embed_scale=72.6636` 经 BF16 舍入差异在 `rtol=0.01, atol=0.0625, rel_l2 < 0.005` 内，从而通过双模型 Phase 0 门禁；同时 `env.sh` 按 `$HOST_TAG` 隔离 `PYTHONPYCACHEPREFIX` 与 `WANDB_*` 目录，避免 A10/A11 双机并行争用 NFS 缓存/SQLite。
+- 范围：`capture_worker.py`、`env.sh` 与 `record.md`。
+- 移交：按用户 `2026-12-25 10:06 +08` 指令，本轮同步至 A10（`/homes/ruoxi07/repo/sglang-20261225-raven-huginn-d2`）与 A11（`/homes/ruoxi07/repo/sglang-20261225-huginn-a11`）独立检出后，移交 Codex `01a28e82` 审核并执行 A10+A11 双机并行训练，Antigravity 每 30 分钟独立交叉巡检正确性。
