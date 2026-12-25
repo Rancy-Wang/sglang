@@ -11,7 +11,7 @@
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次为 **7/10**，剩余 3 轮。远端两个训练检出均固定在 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
+- 已用轮次为 **8/10**，剩余 2 轮。Stage 1 运行版本为 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -192,3 +192,19 @@
 - A11 `$L/join-huginn-r7{,b,c}.log` 的首次查询因 W&B 服务端还在 step 4 而 rc=1。11:43:18 的 `join-huginn-r7d.log` rc=0，[Huginn cdd16601](https://forge.coreweave.com/wandb/529513043-tsinghua-university/huginn-3.5b-dflash2/runs/cdd16601) 为 running，服务端第 15 步，前 5 步的 loss、grad_norm、lr 和第 0 步全量验证全部与本地一致。两机未重启、未重复开训。
 - 清理先做只读预览，再逐文件核验路径、非符号链接、链接数、角色、所属任务和尺寸。H1 首五步在线确认后，仅移除烟测四个训练子目录中 39 个大张量及旧 r2/r5/r6 临时门禁的 6 个大张量，rc=0。保留完整的 H1 烟测种子（约 21 GiB）、resume canonical、实际重载导出、通过的目标门禁、日志、JSON 及全部正式产物。清单 `$E/pruned-smoke-huginn-r7.json` done=true，SHA-256 `f7e14c4ea73017cc29d01ffa73c82f29e40f93f8ee75189895352541b48052b5`。合计 102,097,828,644 字节，`/homes` 从 1.1T 升至 1.2T，仍为 99%。门禁和报告 SHA 复查未变。
 - 11:44:23 +08 两机 `$L/latest-{raven,huginn}-1144.log` 均 rc=0。运行检出仍 clean 且固定 `c46973a247`。A10 本地 754/13,767 步，48,256 条，loss 4.803591、grad_norm 0.976079、lr 5e-4、20.781 样本/秒，ETA 11.13 小时，W&B 客户端 753、服务端已核对至 748。第 750 步本地 128 条快速验证 loss 5.560088、CE 4.533462、acc 0.251508、accepted_draft_tokens 1.217754。A11 本地 28/13,773 步，1,792 条，loss 7.701507、grad_norm 4.702565、lr 2.107558e-5、8.266 样本/秒，初期 ETA 29.56 小时，W&B 客户端 27、服务端已核对至 23。下一次检查 A10 第 1,000 步断点、A11 第 250 步快速验证和第 500 步断点。
+
+### 7/10 · 2026-12-25 22:56–23:00 +08，A10 Raven Stage 1 完成及正式导出
+
+- 本次仅操作 A10（经本对话 X5 持久连接），独立检出 `/homes/ruoxi07/repo/sglang-20261225-raven-huginn-d2` clean，直至导出校验结束均保持 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`，SpecForge test `cc387c98feab6bc7a8b06d48213d519be604d528`。22:56:28 复查 GPU 0–7 空闲，未操作外部 PID 828810。下文 R 为 `/homes/ruoxi07/experiments/loopspec/2026-12-25-raven-huginn-dflash2`，E、C、L、T 对应 R 下的 evidence、checkpoints、logs 和检出内本实验目录（T）。
+- `$C/raven-stage1-e1` 正式训练 rc=0，13,767 步覆盖 881,041 条，1 个完整 epoch，无信号中断。末次 878 条全量验证 loss 3.709956、CE 2.895928、acc 0.423729、accepted_draft_tokens 2.464115。[W&B c9426b56](https://forge.coreweave.com/wandb/529513043-tsinghua-university/raven-llama-3.2-dflash2/runs/c9426b56) finished，导出程序逐行检查服务端 1–13,767 步 loss/LR，末步 5e-4。
+- 在检出根 source 本实验 env.sh，`tmux rh-d2-export-raven-s1` 执行 `"$D2_PYTHON" -u "$T/export_model.py" --model-key raven "$C/raven-stage1-e1" "$E/gate-target-raven" 0`。GPU 0 `GPU-28724466-676c-013c-747a-ae88ed3f11ec`，`$E/reload-raven-s1-839526` 服务 rc=0、无竞争，target/draft CUDA Graph 和 selector folded 均命中。short/1025/2049 各 greedy、sampling 的 spec_verify_ct 依次为 6/16、12/7、10/14。23:00:43 `$L/export-raven-s1.rc=0`，含独立校验 `sha256sum -c "$E/protected.sha256"` 全部 10 项 OK、hashes、gate_train.check_files 及种子清单复查。
+- `/homes/ruoxi07/models/Raven-Llama-3.2-DFlash2/model.safetensors` SHA-256 `860cbf942cca1d7e28dc6ddb323be1a65f17244a427b38dcaeeb550b61f7beb2`。`$R/seed-checkpoints/raven-epoch1/model.pt` 为 `9d49dfe79ab19dd58911f918d5c281f10ee561a6b2fcdc24adca23a1fb3d1a2f`，权重张量 `2678d93c0a4d86140cf652a2ceb74b491871fb03dcc7d0ba9d6213b8925df0c1`。种子清单 SHA-256 `30c44b8700909e592c61d03b9fda200fd4cd4202f7849951c706e102deee3b0a`，`$E/raven-stage1-export.json` 为 `60300b6edffac8ca800426d207294ab6f3485ecf6d854a191261e5e0bb93a6e3`。
+
+### 8/10 · A10 Raven Stage 2 修改前计划
+
+1. 把已验证的 Raven Epoch 1 接入 Ouro 风格的 on-policy 退火。上轮 H1 重载恢复已占用第 7 轮，沿用原计数。
+2. 先分层抽同一批 200 个独立 prompt，比对 raw continuation 和手写 Llama chat，依据有效停止、截断、重复率选格式。复用全深 R32 AR，在空闲卡分片，按 math/code/reasoning/chat 配齐 30k/20k/25k/25k，另留每域 256 条。全量审计后使用正式种子做 8 卡恢复与导出重载，再准入训练。
+3. 仅本目录新增 raven_prompts.py、raven_rollout.py、raven_stage2.py 和 CPU 契约测试，按需扩展 service.py 的图批量列表。复用 prepare_data、cache、supervised、gate_target、gate_train、launch、train_anneal、export_model。不改内核、SpecForge 或任何原权重。
+4. 验收要求 200 对真实生成、stops=[128001,128009]，零 MASK、零跨 Stage 2 分割用户组与旧验证用户重叠，七集审计，标签只覆盖生成段。正式训练必须有新版本目标门禁、真实 seed warm start、2→8 逐位恢复、峰值 <72 GiB 和重载证据，100k×3、GBS 64、4689 步、3e-4 cosine 至 0、W&B online。
+5. 风险包括无原生模板、EOS 错配、退化续写、NFS 空间、其他进程和检出版本漂移。保留所有原始响应及拒收原因。GPU 仅用 A10 空闲物理卡，7 忙则生成排除，八卡准入不足时停止，绝不干预他人进程。
+6. 验证采用本地 pytest、ruff、git diff --check，推送 loopspec-test 后只同步已完成导出的 A10。source env.sh 后用 tmux 跑生成与门禁，逐项核验 JSON、UUID、SHA、准确恢复、显存及 W&B。验证和评测前禁止把单次生成吞吐当作配对加速比。
