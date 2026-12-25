@@ -47,3 +47,18 @@
 4. 标准　同 1/10。三模型严格模式零首差和停位差，高速另报，准入按原设备，图回放无缺失，实测对应同一物理卡。Huginn full B16 启动 AR 实测 KV 容量不足才记 capacity，tail 正常执行。
 5. 风险　日志迟到、零分母、重启后错配、竞争数据误入和运行时漂移。仅发布 guard 复核的完整请求，检查实际运行时代码树，归档以完整 SHA 区分。
 6. 验证　ruff、compileall、unittest，NFS 独立 checkout 核实 import 与运行时 tree。controller 启动前核验不可变门禁数据，定期导出点位、状态和真实审计。
+
+### 3/10 验证
+
+- 提交 0aae226628、91c4c4d9e0，均与第二轮相同运行时代码树。ruff、compileall 与 CPU 的 test_injected、Ouro test_auto、旧 M1 和 test_contract（含零步）退出 0。python -B replay.py ../LoopCache-official 在同一隐状态序列下对照 e8bb649c26 上游 DynamicDecoder.cycle 和 CyclicDecoder.tick 逐步轨迹，每模型每方法 512 tick，每次三行。所有字段、提交计数与输出一致。该 CPU 验证不替代真实模型对照。
+- A13:3/6 的 gate.py r3-strict/r3-fast INDEX raven 2 audit 64（严格带 --strict）均退出 0。Raven 首个 token 即 EOS 的样本不计算 gamma。A12:0/2 的 r2-strict、A13:2/4 的 r2-fast 也完成。按 M1、M2、auto 各含 short、continued、long、paired，严格组 36 次共 2691 个输出 token 的首差与停位差均 0。高速组中 Huginn、Raven、Dory 分别 3、6、3 个请求首差，停位差均 0。
+- 91c4c4d9e0 的额外诊断 margins.py r3-margins 复查 A13:6 时，已启动监听后再次调用动态端口选择器，访问错误的空闲端口，退出 1。另本地新增 test_paired_reduction 模拟 SSE 未提供 scheduler 的 prefill 时刻，Track A 校验拒收，退出 1。原始服务门禁数据不受影响。本轮未启动正式任务。
+
+## 4/10 六项计划
+
+1. 目的　补齐常规模式首差分数证据，验证端到端配对导出并上线。
+2. 步骤　由该服务 preflight.json 读取真实端口。模拟请求补完整 scheduler 时间戳，测试拒绝 UUID 错配。独立目录复测首差，同 runtime tree 复核严格与高速数据，核验速度、容量与所有封板条件。
+3. 范围　仅当前目录 margins.py、test_contract.py、certify3.py 和 campaign3.py。继续冻结第二轮运行时。
+4. 标准　沿用第一轮标准。差异逐项记录同卡 AR 共同前缀的 top8 及 BF16 ULP 间距，测速独立。封板必须通过完整性检查。
+5. 风险　防诊断请求污染测速、服务错连及共享分支运行时漂移。仅访问受控服务，不改变历史 JSON。
+6. 验证　ruff、compileall、CPU 轨迹与单测，两机同 SHA，A13:2/4/6 复查，A12 完成 Huginn B1 速度核验。控制器按冻结清单独占 UUID 并核对每个方法和 tail，定期导出。

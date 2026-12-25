@@ -43,7 +43,8 @@ def audit(tag, index, name, b, source):
         legacy.reservation(BASE, gpu),
         serve(path, model, gpu, b, "ar", sha, "MATH-500", longest) as (run, guard),
     ):
-        url = f"http://127.0.0.1:{BENCH.paired_port(index)}"
+        port = read(path / "preflight.json")["port"]
+        url = f"http://127.0.0.1:{port}"
         for key, ids in ids_by_key.items():
             events = [
                 (label, e)
