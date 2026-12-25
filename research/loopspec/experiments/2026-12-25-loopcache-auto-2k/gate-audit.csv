@@ -1,0 +1,17 @@
+profile,model,method,host,index,uuid,requests,graph_steps,first_diffs,stop_diffs,path
+hf,Ouro-2.6B-Thinking,1,a10,3,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,31,2218,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26hf/ouro26/hf-1
+hf,Ouro-2.6B-Thinking,2,a10,3,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,31,3640,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26hf/ouro26/hf-2
+hf,Ouro-2.6B-Thinking,3,a10,3,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,31,3512,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26hf/ouro26/hf-3
+hf,Ouro-2.6B-Thinking,auto,a10,3,GPU-70c9272b-3d2a-e46d-bf9b-411e3f17870c,31,3223,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26hf/ouro26/hf-auto
+opt,Ouro-2.6B-Thinking,1,a10,4,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,31,2214,3,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26opt/ouro26/opt-1
+opt,Ouro-2.6B-Thinking,2,a10,4,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,31,3664,3,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26opt/ouro26/opt-2
+opt,Ouro-2.6B-Thinking,3,a10,4,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,31,3508,3,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26opt/ouro26/opt-3
+opt,Ouro-2.6B-Thinking,auto,a10,4,GPU-575dd5f1-b403-133c-30e6-0b044cde33d7,31,3238,3,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-26opt/ouro26/opt-auto
+hf,Ouro-1.4B-Thinking,1,a10,5,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,31,2440,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14hf/ouro14/hf-1
+hf,Ouro-1.4B-Thinking,2,a10,5,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,31,3984,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14hf/ouro14/hf-2
+hf,Ouro-1.4B-Thinking,3,a10,5,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,31,3568,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14hf/ouro14/hf-3
+hf,Ouro-1.4B-Thinking,auto,a10,5,GPU-82009e07-07c1-3a6c-5613-df2e45f63980,31,3443,0,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14hf/ouro14/hf-auto
+opt,Ouro-1.4B-Thinking,1,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,31,2444,2,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14opt/ouro14/opt-1
+opt,Ouro-1.4B-Thinking,2,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,31,3984,3,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14opt/ouro14/opt-2
+opt,Ouro-1.4B-Thinking,3,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,31,3572,2,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14opt/ouro14/opt-3
+opt,Ouro-1.4B-Thinking,auto,a10,6,GPU-cb6f61c7-9ca8-fe07-b00e-6f4b177a93e6,31,3447,4,0,/homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k/r4-14opt/ouro14/opt-auto
