@@ -12,8 +12,9 @@ from threading import Barrier
 from common import DORY_UTILS, OVERRIDES, get_spec, save
 
 sys.path.insert(0, str(DORY_UTILS))
+sys.path.insert(0, str(DORY_UTILS.parent / "2026-12-13-floodgates-lcsh-matrix"))
 from devices import supervised
-from serve import bench
+import bench
 
 
 def build_cli(model_key, method, port, max_batch, context, capacity, draft=None):

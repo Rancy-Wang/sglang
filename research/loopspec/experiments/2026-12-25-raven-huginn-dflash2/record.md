@@ -11,7 +11,7 @@
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次：1/10
+- 已用轮次：2/10
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -38,4 +38,10 @@
 ### 1/10 · 进行中
 
 - 假设：`SpecForge` `huginn_raven` 补丁 + 既有 SGLang `RavenForCausalLM` / `DFlash2DraftModel` 无需改 SGLang 内核即可通过全部 Phase 0 门禁并启动 `Raven-Llama-3.2` Stage 1 训练。
-- `SpecForge` `test` 已提交并推送 **`cc387c98feab6bc7a8b06d48213d519be604d528`**（本地 `myenv` 缺兼容 `transformers`，将在 A10 `D2_VENV` 跑完整 `pytest`）。
+- `SpecForge` `test` 已提交并推送 **`cc387c98feab6bc7a8b06d48213d519be604d528`**；A10 `D2_VENV` 运行 `test_raven_target_binding.py` + `test_dory_target_binding.py`：**`20 passed in 56.01s`**，`test_contract.py`：**`2 passed`**，W&B 在线鉴权 `529513043` 正常。
+- `rh-d2-sha` 完成 `rc=0`（受保护 SHA 已存入 `$R/evidence/protected.sha256`）。`rh-d2-gate-raven` 与 `rh-d2-gate-huginn` 首次失败 `rc=1`：因 `service.py` 经 `2026-12-19-dory-loop4/serve.py` 间接导入 `bench`，触发未设置环境变量 `M` 的 `KeyError`。
+
+### 2/10 · 进行中
+
+- 假设：改为直接从 `2026-12-13-floodgates-lcsh-matrix` 导入 `bench` 即可解除 `M` 依赖，通过双模型 Phase 0 门禁。
+- 范围：仅 `service.py` 与 `record.md`。
