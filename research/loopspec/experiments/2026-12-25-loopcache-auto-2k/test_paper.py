@@ -55,23 +55,37 @@ class PairTests(unittest.TestCase):
             },
             {4},
         )
+        allowed = dict(CARD, host="a12")
         banned = {"retired": {"dataset": "BBH"}}
-        self.assertIsNone(control.choose(banned, {"retired": CARD}, set(), CARD))
-        self.assertIsNone(control.choose(banned, {}, set(), CARD))
-        for h in ("a10", "a13"):
-            self.assertIsNone(
-                control.choose(self.jobs, {}, set(), dict(CARD, host=h, index=0))
-            )
+        self.assertIsNone(control.choose(banned, {"retired": allowed}, set(), allowed))
+        self.assertIsNone(control.choose(banned, {}, set(), allowed))
+        for host in ("a10", "a11", "a12", "a13"):
+            for i in range(8):
+                card = dict(CARD, host=host, index=i)
+                ok = host == "a12" or (host == "a13" and i > 0)
+                self.assertEqual(
+                    control.choose(self.jobs, {}, set(), card) is not None, ok
+                )
+                if not ok:
+                    with (
+                        patch.object(control, "HOST", host),
+                        patch.object(m.devices, "inventory") as query,
+                    ):
+                        self.assertIsNone(control.observe(i))
+                        with self.assertRaises(ValueError):
+                            control.worker(self.root, i, card["uuid"])
+                        query.assert_not_called()
         self.assertIsNone(
-            control.choose(self.jobs, {}, set(), dict(CARD, uuid=m.RESERVED_UUID))
+            control.choose(self.jobs, {}, set(), dict(allowed, uuid=m.RESERVED_UUID))
         )
         only = {self.case: self.jobs[self.case]}
-        claimed = {self.case: CARD}
+        claimed = {self.case: allowed}
         self.assertIsNone(
-            control.choose(only, claimed, set(), dict(CARD, uuid="GPU-different"))
+            control.choose(only, claimed, set(), dict(allowed, uuid="GPU-different"))
         )
-        self.assertEqual(control.choose(only, claimed, set(), CARD), self.case)
-        self.assertIsNone(control.choose(only, claimed, {self.case}, CARD))
+        self.assertEqual(control.choose(only, claimed, set(), allowed), self.case)
+        self.assertIsNone(control.choose(only, claimed, {self.case}, allowed))
+        self.assertIsNone(control.choose(only, {self.case: CARD}, set(), CARD))
 
     def test_gate_and_binding_hash(self):
         job = paper.binding(self.root, self.jobs[self.case], CARD)

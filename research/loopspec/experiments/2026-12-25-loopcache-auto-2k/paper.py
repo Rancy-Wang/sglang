@@ -18,6 +18,11 @@ METHODS = ("ar", "loopcache")
 DRIVER = d.HERE.parents[3]
 RUNTIME = Path.cwd()
 HOST = m.HOST
+ACTIVE_CARDS = d.ACTIVE_CARDS
+
+
+def dispatchable(card):
+    return card["index"] in ACTIVE_CARDS.get(card["host"], ()) and m.allowed(card)
 
 
 def matrix():
@@ -42,7 +47,7 @@ def workspace():
     import sglang
 
     cmd = m.devices.command
-    require(HOST in m.CARDS and cmd("hostname", "-f") == HOST + ".mit.edu", "host")
+    require(HOST in ACTIVE_CARDS and cmd("hostname", "-f") == HOST + ".mit.edu", "host")
     require(
         os.environ.get("PYTHONPATH") == str(RUNTIME / "python")
         and Path(sglang.__file__).resolve() == RUNTIME / "python/sglang/__init__.py",
@@ -220,6 +225,7 @@ def inputs(root, job):
 @contextmanager
 def service(root, path, job, method, size, longest):
     require(job["dataset"] in DATASETS and method in METHODS, "scope")
+    require(job["host"] == HOST and dispatchable(job), "retired host or excluded GPU")
     owns(job)
     port = bench.paired_port(job["index"])
     context = m.context(job["model"], job["dataset"], longest)

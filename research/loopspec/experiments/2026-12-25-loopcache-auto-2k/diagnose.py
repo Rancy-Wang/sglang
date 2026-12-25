@@ -13,6 +13,9 @@ sys.path.insert(0, str(HERE.parent / "2026-12-21-paper-main-2k-loopcache"))
 import runner as old
 from protocol import BASE, BASE_HASH, MODELS, legacy, m, read, require, verify_model
 
+# Dispatch policy for this experiment only. Archived bindings keep their
+# original device identities for the same-card and manifest checks.
+ACTIVE_CARDS = {"a12": range(8), "a13": range(1, 8)}
 BENCH = old.bench
 OFFICIAL = m.HOME / "repo/LoopCache-official"
 REF_SHA = "e8bb649c260dce7ece85958ce1288b131596c74e"
@@ -368,7 +371,7 @@ def main():
     ap.add_argument("--full-reduction", action="store_true")
     args = ap.parse_args()
     cmd = m.devices.command
-    require(m.HOST in m.CARDS and args.index in m.CARDS[m.HOST], "excluded card")
+    require(args.index in ACTIVE_CARDS.get(m.HOST, ()), "excluded card")
     require(
         cmd("git", "rev-parse", "HEAD") == args.sha
         and cmd("git", "branch", "--show-current") == "loopspec-test"

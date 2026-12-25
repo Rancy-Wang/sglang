@@ -25,7 +25,7 @@ def bindings(root, jobs):
 
 
 def choose(jobs, bound, settled, card):
-    if not m.allowed(card):
+    if not p.dispatchable(card):
         return None
     for k, job in bound.items():
         if (
@@ -46,9 +46,10 @@ def choose(jobs, bound, settled, card):
 
 
 def worker(root, index, uuid):
+    require(index in p.ACTIVE_CARDS.get(HOST, ()), "excluded worker")
     # Never delete a foreign lock, even if the owner's heartbeat expires.
     card = m.devices.inventory(index)
-    require(card["uuid"] == uuid and m.allowed(card), "device changed")
+    require(card["uuid"] == uuid and p.dispatchable(card), "device changed")
     with legacy.reservation(p.d.BASE, card), m.devices.lease(p.shared_path(card)):
         p.owns(card)
         live = m.devices.inventory(index)
@@ -247,6 +248,8 @@ def export(root):
 
 
 def observe(i):
+    if i not in p.ACTIVE_CARDS.get(HOST, ()):
+        return None
     try:
         card = m.devices.inventory(i)
     except BlockingIOError:
@@ -254,10 +257,11 @@ def observe(i):
     except (ValueError, OSError, subprocess.SubprocessError):
         traceback.print_exc()
         return None
-    return card if m.allowed(card) and not p.shared_path(card).exists() else None
+    return card if p.dispatchable(card) and not p.shared_path(card).exists() else None
 
 
 def control(root, identity):
+    require(HOST in p.ACTIVE_CARDS, "excluded controller")
     jobs = p.manifest(root)["jobs"]
     children = {}
     wait_until = {}
@@ -280,7 +284,7 @@ def control(root, identity):
         settled = legacy.names(root / "settled")
         bound = bindings(root, jobs)
         exported = False
-        if HOST == "a10":
+        if HOST == "a12":
             try:
                 with legacy.exclusive(root / "locks/export.lock"):
                     exported = export(root)["settled"] == len(jobs)
@@ -290,7 +294,7 @@ def control(root, identity):
                 # A newly sealed point may become visible before its parent directory on NFS.
                 traceback.print_exc()
         if len(settled) < len(jobs):
-            candidates = set(m.CARDS[HOST]) - children.keys()
+            candidates = set(p.ACTIVE_CARDS[HOST]) - children.keys()
             if len(bound) == len(jobs):
                 candidates &= {
                     x["index"]
@@ -338,7 +342,7 @@ def control(root, identity):
                 "settled": len(settled),
             },
         )
-        if len(settled) == len(jobs) and not children and (HOST != "a10" or exported):
+        if len(settled) == len(jobs) and not children and (HOST != "a12" or exported):
             return
         time.sleep(3 if len(bound) < len(jobs) else 12)
 
@@ -350,6 +354,7 @@ def main():
     )
     ap.add_argument("args", nargs="*")
     opt = ap.parse_args()
+    require(HOST in p.ACTIVE_CARDS, "retired host")
     if opt.action == "worker":
         # A child may not inherit a stale driver's ROOT from an earlier run.
         runtime = m.devices.command("git", "rev-parse", "HEAD")
