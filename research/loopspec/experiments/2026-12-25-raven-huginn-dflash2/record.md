@@ -106,3 +106,10 @@
 - A11 `$P -B -m pytest --noconftest -q -p no:cacheprovider "$D2_SPEC/tests/test_raven_target_binding.py"` 11 passed in 41.50s（rc=0），含双进程 CPU DTensor 行、列切分和复制。H1 `gate-huginn-r6b.rc=0`。物理卡 `GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de`。wte == lm_head，head 逐位相同，embed_scale=72.6636084983398，embedding 非逐位相同，rel L2=0.0028487833873390117 < 0.005。freqs_cis 为 FP32 (1,4096,1,48,2)，实际 KV 4,096。short / 1,025 / 2,049 logits 不变且 R32 可重复。H1 40Q / 8KV d128 K16 临时重载，target / draft verify 图与 selector folded 均有日志，六例 spec_verify_ct 为 8、4、1、1、10、13。
 - 10:37:11 +08 显存、利用率、计算进程、pmon 均空闲，主机内存可用 1,932 / 1,779 GiB，共享 NFS 剩余 1.2T。10:37:17 +08 两机执行 `$P -u "$T/gate_train.py" --model-key "$k" --target-gate "$G" --dest "$C/smoke-$k-s1" --data-manifest "$A/manifest.json" --gpus 0 1 2 3 4 5 6 7 --batch "$b" --chunk 256`，A10 b=2，A11 b=1。
 - A10 `smoke-raven-r6.rc=1`，GPU 1 准入发现新出现的 LoopCache PID 3679796（72,790 MiB），未启动 torchrun，保留失败证据。后续增加进程列表中未初始化 CUDA 的待加载服务及 diagnose.py 驱动检查。A11 已独立通过八卡准入并启动 first，尚未进入正式训练。
+
+### 6/10 · 两机 2 → 8 精确恢复
+
+- 10:43:41 +08 复核 A10 八卡均 0 MiB / 0%，pmon 无进程，LoopCache 驱动与加载进程已退出。将只有 data 和 admit 证据的失败目录保留为 `$C/blocked-raven-r6`。10:43:51 +08 同候选、同命令、同参数重试，日志 `$L/smoke-raven-r6b.log`。A11 为 `$L/smoke-huginn-r6.log`。
+- 两机 first、resume、continuous 子任务均 rc=0，最大长度 8,192 / 4,096，GBS=64，chunk=256。Raven 每阶段峰值依次 25,473、24,283、25,473 MiB，Huginn 为 38,967、38,085、38,967 MiB，均低于 73,728 MiB。
+- 第 2 步 128 条恢复，八卡各 rank 的批次、optimizer、RNG、步骤、学习率、metrics、游标与连续对照一致，第 8 步 512 条，epoch_cursor=1、step_in_epoch=0，两个训练路径的验证 JSON 各自 cmp rc=0。两机均已通过 gate_train.compare 并进入种子备份。
+- Raven 权重张量 SHA-256 step 2 `47f0d89f72bbc293c9afa5b11b116240870891f88b9d49cf26bb6c1da62a712c`，step 8 两路均为 `ff2f775f3425d46d6533ec64e7c67d5bc2a9a48431559b661bafac61ff0c0e3f`。Huginn step 2 `3b15871369c1b9c35ba28d8928a07b0d3c2f66016c69357b37f3137b1ce81743`，step 8 两路均为 `b514c5f21491d7d31fa3317fdfc8d1fbceb5e53d3a7a3b6e1f1bd1f092e90632`。仍需分别完成 weights-only 热启动和独立导出重载。
