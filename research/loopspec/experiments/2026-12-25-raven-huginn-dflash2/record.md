@@ -11,7 +11,7 @@
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次为 **8/10**，剩余 2 轮。Stage 1 运行版本为 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
+- 已用轮次为 **9/10**，剩余 1 轮。Stage 1 运行版本为 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -226,3 +226,24 @@
 
 - A10 `rh-d2-audit-pool-raven-s2` 独立只读回查 rc=0。对六个 parquet 全 1,420,909 行按原始索引取回候选，逐条复核 domain、prompt、全会话用户键、Stage 1 分割、去重及七集 NFKC / 8-word / 64-char 筛查。203,401 条全部匹配，涉及 297,559 个互斥用户键。按 math/code/reasoning/chat，训练候选 60,000 / 40,000 / 48,759 / 50,000，独立验证候选 1,536 / 814 / 556 / 1,536，另有每域 50 个探测 prompt。
 - `$R/prompts/raven-r32/manifest.json` SHA-256 `4fec5835b83e3fa8bcfc4ec9d4c7a398a64d916c36fded0a93d67c1e7118aff5`，同目录 probe.json 为 `f00a6a3c7b748773b7ba8abb53415496209e1636f1807cdf2ef9b5ac32dca5e3`。23:10:55 GPU 0 的 R32 AR 成功捕获 decode graph [1,2,4,8,16,24,32,40,48]。正式 rollout 须等待探测完整退出。
+
+### 8/10 · 23:16:48–23:17:56 +08，探测通过并启动 A10 八卡正式生成
+
+- `$L/probe-raven-s2.rc=0`，同一 GPU 0 真实执行 200 对，服务 exit rc=0、无竞争。原始响应 `$R/trajectories/raven-r32/probe-1798211361843073245/responses.jsonl` SHA-256 `4b4d9f69c979f1d3f3eba21fc4cac0d0c660cf84ed2ce67c44a51d9fd151e301`，汇总 `$R/trajectories/raven-r32/probe.json` 为 `ef3d70e946481716d37dc2b90d3dcf274190279658539b9e154fbb9e488358e0`。
+- 选择 raw（BOS + 可选 system 与用户文本，双换行衔接，不添加 assistant 标签）。raw 合格 184/200，自然停止 91/200，其中合格 90，109 条达到 1024，拒收重复 12 和泄漏 4。chat 合格 179/200，自然停止 52/200，其中合格 50，148 条达到 1024，拒收短答 2、重复 16、泄漏 3。全部停止为 128001，未出现 128009 或错误的 65505。raw 合格数据平均生成 712.97 tokens，仍有 94 条有效满长样本，按 Ouro 规则保留实际生成部分，不补 EOS。以上不代表胜任度或测试集正确率。
+- 23:16:49 八卡 0 MiB/0%，compute apps 为空。没有向任何外部进程发送信号。23:16:56 启动 `rh-d2-rollout-raven-s2`，复查 protected 10/10 成功。23:17:18 `"$P" -u "$T/raven_rollout.py" rollout`，锁定 R32、raw、A10 卡 0–7，分片 contract.json 为 `e24940294830e8fc63f3a6b910dffe2f0224bce58493575b99d197f7b7b51680`。
+- `$L/pipeline-raven-s2.log` 顺序管理 rollout 和 `"$P" -u "$T/raven_stage2.py" build|gate|train|publish` 各阶段。每段单独执行，tmux 名依次为 `rh-d2-{rollout,cache,smoke,train,export}-raven-s2`，日志与退出码 `$L/{rollout,cache,smoke,train,export}-raven-s2.{log,rc}`。每段检查 HEAD 与 clean，失败即退出。八卡准入有外部进程将停止，不自动重试。此时仅启动生成，后续阶段待实测。
+
+### 9/10 · 仅评测驱动，修改前计划
+
+1. 给完成两阶段导出的 Raven 增加 A10 单 UUID 四路同口径验收。
+2. 按 AR → v1 DFlash → Epoch 1 → Stage 2 顺序，在相同输入、停止条件和每批预热后执行；先校验导出报告、种子、运行版本和物理卡，再计时和逐行对照。
+3. 仅本目录新增 `raven_eval.py`、`test_raven_eval.py` 和记录。驱动单独从 Git 同步，`-P` 复用 R8 的 common、service、raven_prompts 和训练运行时，禁止向活跃检出拉取。
+4. L=2K 解释为每请求最多生成 2,048 tokens，自然停止。B=1/2/4/8/16，两种模式均覆盖。沿用 Ouro 的采样 T=1、top_p=0.7、top_k=-1。按批配对，输出 decode/e2e、接受长度/率、实际图回放、零回撤、greedy 完整 token/终止差异和配对 95% bootstrap 区间。
+5. 旧版块宽 16，新版 8，分别按 15/7 候选校验。防止短输出掩盖并发、不同卡或模板漂移。原始差异不得过滤成通过，采样不以相同随机种子对齐 token。
+6. 本地与 A10 CPU pytest、ruff、git diff --check、真实 tokenizer 冻结用例。仅当主流程、导出及重载全部成功且 GPU 0 空闲时运行 GPU 评测，保留所有输出和日志。
+
+### 9/10 · 23:20–23:21 +08，本地评测契约与正式分片首段
+
+- `ruff check --select F,E9 --no-cache *.py`、`git diff --check`、`python3 -B -m pytest --noconftest -q -p no:cacheprovider test_contract.py test_raven_stage2.py test_raven_eval.py` rc=0，16 passed。每方法每模式 B=1 共 56 批，其余各 8 批；MT-Bench 仅抽第一轮。除主计时外，每方法另取 4 个固定输入各 256 次双 token 短采样，记录与 AR 的经验总变差距离及整批置换检验，作为分布诊断，不作为同分布证明。
+- R8 正式生成首段，A10 八卡全 ready。23:19:56 每卡利用率 97%，显存依次 49446/49470/49468/49434/49460/49472/49428/49468 MiB。23:20:08 只读复核 287 条，260 合格、22 评测命中、4 循环、1 过短。八个分片卡号一致、原始行号无重复，合格段均满足掩码与停止条件。23:21:10 已达验证 math 256 条配额。尚未启动训练。
