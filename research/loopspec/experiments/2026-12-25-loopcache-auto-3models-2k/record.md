@@ -72,3 +72,17 @@
 - 21:34 +08，campaign3.py init 3models 初次因 A12 的 NFS 负缓存尚未看到 A13 最新诊断文件而返回 1。双机核对三个 done.json 的 SHA256 完全相同后原提交重试返回 0。Transformers 对 Dory tokenizer 打印 regex 兼容提示，保留 Track A 原 tokenizer 与 chat template、输入 IDs 和哈希，不改变预处理。清单 `35407b227b09ae8f8f755316640c5c435d0296de48f3a5fdf2a0fc9bf86e8186`，gates.json `7c0b4c7b7fe65408220ce171b7a28a3e819edd53a8b74ad7417ea6c92a9c34f2`。
 - 21:35 +08，A12、A13 在以上 r4 检出执行 `campaign3.py control 3models`，PID 3758144、1585486，日志在实验目录 r4-control-a12.log 与 r4-control-a13.log。共享 Track A 的 UUID dispatch 锁和设备锁，守卫检出外部竞争立即退避。A12 的 0、6 首次队列锁竞争返回 75，自动重试正常。A12:7 外部任务释放后经准入重新加入。21:36 双机已绑定 15/42 个不同单元和 15 个不同 UUID，27 待派。A12 仅 0–7，A13 仅 1–7。无 BBH，无 Sampling。
 - 归档根目录 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-auto-3models-5a2d5395436db342ae17e18a168513fe2c9125c4/`。正式汇总由 A12 按 42 个单元、54 个独立分段、108 个方法段滚动导出。Huginn B16 full 须经 AR 实测 KV 不足才计 capacity 和 blocked_ar，禁止补写吞吐。全量完成前所有进度均为快照。门禁成绩不填正式主表。
+
+## 5/10 六项计划（仅本地收尾）
+
+1. 目的　长时间服务运行期间监测结算，在所有正式结果完整后校验并同步，避免误发布空表或中间点。
+2. 步骤　借鉴旧任务 finish.py 的只读 ControlMaster 通道和逐项封存验证。固定第四轮根目录，按 manifest、binding、point、seal、CSV 交叉检查。仅在 42/42 和 108 个方法段完整时提交结果。
+3. 范围　新任务的 finish3.py、test_finish3.py 及记录。只在本地运行，不改动正在使用的 checkout、模型、调度器或旧任务。
+4. 标准　只接受 54 对同一 GPU 与输入的结果，正常段零回退且回放完整。仅允许 Huginn B16 full 发生 AR 容量不足，不能填入伪造速度，须保留两种方法的 B4 tail。可读未完成快照，但未完成不发布。
+5. 风险　长连接失效、NFS 发布期间并发更新、另一窗口在同一分支写入。没有存活的 X5 和 A12 master 时禁止新登录，归档或目标文件冲突时停止发布；不动他人文件。
+6. 验证　本地 ruff、compileall、unittest，包括模拟完整封存、损坏哈希、配对错误及未完成拒绝。经现存 X5 和 A12 master 读取正式快照，持续跟进直至全部结算。
+
+### 5/10 检查与接续
+
+- 21:41 +08，15 个 UUID 均已有正式 AR 请求返回，progress.json 累计 119 批次，未见竞争退避，仍为 15 绑定、27 待派、0/42 整组。该数字是批次级快照，不作方法段统计。
+- 本地 uvx --offline ruff check、compileall、test_finish3.py（3/3）、test_contract.py（5/5）、git diff --check 均为 0。只读 `finish3.py "$HOME/.ssh/ls-01a26ffa-lc3"` 对实际 NFS 快照与四份导出重新计算核对返回 0。该程序不启动 GPU，`--watch` 通过已存活的 X5、A12 master 每 300 秒读取状态，完成后复核清单哈希、设备绑定、输入、全部封存、回放和导出，限定 Git 路径与目标分支。若连接失效或检测到分支/文件冲突，保留服务端数据并停止本地发布。重启前先检查现有 watcher，勿重复。
