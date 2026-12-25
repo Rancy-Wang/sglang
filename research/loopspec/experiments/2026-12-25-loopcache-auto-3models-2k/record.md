@@ -116,3 +116,12 @@
 6. 验证　ruff、compileall、unittest、同卡服务日志与逐行原始 JSON 复验。A12 原生包环境 CPU 执行 test_pages.py，核验后才运行 campaign3.py init、control 3models，最后同步轻量快照。
 
 - 7/10 本地 uvx --offline ruff check、compileall、test_injected.py、test_finish3.py、test_contract.py、git diff --check 均退出 0，三套本任务离线测试合计 12 项。test_pages 需要完整 SGLang 依赖，在 A12 的已核验环境运行。旧报告移至 historical-5a2d539543/，历史与最新口径分开。
+
+### 6/10 尾项与 7/10 上线
+
+- r6 的 6 对同卡服务审计完成。严格参考 15 条 897 个输出 token，首差和停位差均 0，包括三模型各一条 1280 token 输入。常规高速同为 15 条 897 token，4 处首差，0 停位差。三个 margins.py 原卡复核完成，Huginn 为同分，Raven 一处同分及一处 1 ULP，Dory 长题零起第 47 个位置为 1.13106 ULP。重放时 AR 胜者均相同。结果见 [GATES.md](GATES.md) 和 gate-*.csv，保留完整差异，不改精度。r6-load 四项输出 8192、16384、32768、32768，峰值分别 4、8、16、16，共 185426 请求 tick，全部图回放，0 回退。所有 r6 审计、吞吐和容量的服务 exit.json 均为 0，无外部争用。
+- 旧 Ouro 的 22 个用例中，测试工具 test_handover.py 的原始临时目录缺少 incidents 父目录，见第 1 轮记录。仅在本地临时测试夹具补建该空目录，保留原断言，21 项 CPU 通过、1 项 GPU 由 r6-k 单独实机通过。未改封板目录。另一个旧 M1 轨道 6/6 通过。
+- 7/10 驱动提交 `7571935bdebaff816f67691690046e0028a350e1`。双机 Git 拉取、工作树及包路径验证均退出 0，运行树和 6/10 完全一致。A12 的 sglang-01a26ffa-lc3-r7 中执行 CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 的 test_pages.py -v 退出 0，真实 _dynamic_step 调用记录式执行器，三种模型的双行错根替换、全部深度、pre/post 映射及 pad 零槽断言通过。数值与模型行为由同卡服务审计覆盖。
+- 22:02 +08，A12 的 `campaign3.py init 3models` 退出 0，核验所有输入、逐项门禁和物理卡。Transformers 对 Dory tokenizer 发出正则兼容警告，沿用 Track A 原模板、冻结输入 ID 和校验哈希，未改模型文件。新归档 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-auto-3models-7571935bdebaff816f67691690046e0028a350e1/`，A12 和 A13 读到的 manifest.json SHA256 均为 `538b70322b46e9d3628ac3a7e080f44200b1998cf50fc9be71489e4f1076c73d`，gates.json 为 `362aca3baed3595ef7a0f6f90e21b25feab438ab8f52e45be1822eb4c067d5d1`。
+- 双机均在 r7 检出运行 `campaign3.py control 3models`。A12 PID 3945065，A13 PID 1713368，分别记录于实验目录 r7-control-a12.log、r7-control-a13.log 和归档内 heartbeat-a12.json、heartbeat-a13.json。22:03 已认领 A12 0–7 和 A13 1–7 共 15 个唯一 UUID、27 单元待派。A12:7 的 Huginn MT-Bench 绑定期间出现外部计算进程，首次准入拒绝，后续服务启动遇竞争自动让卡，进程返回 75。核验旧会话、UID、服务日志 inode、cwd 与 pidfd 后只对该次遗留的私有 detokenizer 发 TERM，资源跟踪器自行退出，未向其他进程发信号。绑定保留，按判空机制原卡续跑。
+- 22:05 +08，14 个运行中的 AR 服务 GPU 利用率 96–99%，A12:7 持续避让。已抽取当时全部 26 份完成原始批次逐一核验运行提交、输入及绑定，0 回退。整组 0/42，已结算方法段 0/108，首批 15 个绑定和 27 个排队见 matrix-status.csv。运行中的批次不折算成方法段。发布脚本 finish3.py 绑定 r7 及新清单，读取实际 NFS 快照、复算 4 份导出退出 0。最终发布依赖本机在线、复用的 X5/A12 连接存活和无冲突的 loopspec-test，断连不能据此判定服务端停止。

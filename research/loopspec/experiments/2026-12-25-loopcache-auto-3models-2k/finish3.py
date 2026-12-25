@@ -16,8 +16,8 @@ from pathlib import Path
 from campaign3 import METHODS, export
 from protocol3 import CARDS, HERE, m, matrix, read, require
 
-REV = "5a2d5395436db342ae17e18a168513fe2c9125c4"
-MANIFEST = "35407b227b09ae8f8f755316640c5c435d0296de48f3a5fdf2a0fc9bf86e8186"
+REV = "7571935bdebaff816f67691690046e0028a350e1"
+MANIFEST = "538b70322b46e9d3628ac3a7e080f44200b1998cf50fc9be71489e4f1076c73d"
 ROOT = f"/homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-auto-3models-{REV}"
 BRANCH = "refs/heads/loopspec-test"
 ORIGIN = "git@github.com:Rancy-Wang/sglang.git"
