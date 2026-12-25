@@ -35,10 +35,19 @@ def stats(rows, text, method, depth):
         )
     }
     found = {}
+    expected = {r["rid"] for r in rows}
     for rid, *values in d.old.LOG.findall(text):
         if rid not in extra:
             raise LookupError(rid)
         which, steps, n, accepted, verified, replay, peak = map(int, values)
+        if not steps:
+            require(
+                n == verified == accepted == peak == replay == 0
+                and not any(extra[rid]),
+                "invalid prefill-only counts",
+            )
+            if rid not in expected:
+                continue
         one, three, two = extra[rid]
         require(
             which in (1, 2)
@@ -63,8 +72,8 @@ def stats(rows, text, method, depth):
             "m1_steps": one,
             "m2_steps": two,
             "m3_steps": three,
-            "gamma_per_tick": n / steps,
-            "depth_equivalent_gamma": depth * n / steps,
+            "gamma_per_tick": n / steps if steps else None,
+            "depth_equivalent_gamma": depth * n / steps if steps else None,
         }
     for row in rows:
         if row["rid"] not in found:
