@@ -3,7 +3,8 @@
 import torch
 import triton
 import triton.language as tl
-from triton.language.extra import libdevice
+
+from sglang.kernels.ops.attention.ouro_attention import _ouro_attention
 
 
 @triton.jit
@@ -293,114 +294,94 @@ def _exact_trusted(
     Q,
     K,
     V,
+    KC,
+    VC,
     OUT,
     REQ_MAP,
     ROWS,
-    BASE,
-    PLANE,
-    SLOTS,
-    VALID,
+    PAIRS,
+    QP,
     STRIDE: tl.constexpr,
-    QB: tl.constexpr,
-    QN: tl.constexpr,
-    QH: tl.constexpr,
-    KV: tl.constexpr,
-    KH: tl.constexpr,
     WIDTH: tl.constexpr,
-    HEADS: tl.constexpr,
+    QB: tl.constexpr,
+    QS: tl.constexpr,
+    QH: tl.constexpr,
+    KB: tl.constexpr,
+    KS: tl.constexpr,
+    KH: tl.constexpr,
+    VB: tl.constexpr,
+    VS: tl.constexpr,
+    VH: tl.constexpr,
+    CS: tl.constexpr,
+    CH: tl.constexpr,
+    OS: tl.constexpr,
+    OH: tl.constexpr,
     GROUP: tl.constexpr,
-    SCALE: tl.constexpr,
     D: tl.constexpr,
-    N: tl.constexpr,
+    SCALE: tl.constexpr,
 ):
-    # Match ouro_attention's tile order and normalized BF16 probabilities
-    # without materializing a flattened index buffer for the maximum context.
-    b, head = tl.program_id(0), tl.program_id(1)
-    row = tl.load(ROWS + b)
-    prefix = tl.load(BASE + b)
-    i = tl.arange(0, 16)
-    d = tl.arange(0, D)
-    active = tl.load(VALID + b * WIDTH + i, i < WIDTH, other=False)
-    q = tl.load(
-        Q + b * QB + i[:, None] * QN + head * QH + d[None, :], active[:, None], other=0
-    )
-    maximum = tl.full((16,), -float("inf"), tl.float32)
-    denominator = tl.zeros((16,), tl.float32)
-    result = tl.zeros((16, D), tl.float32)
-    for stage in tl.static_range(2):
-        for start in range(0, prefix + WIDTH, N):
-            cols = start + tl.arange(0, N)
-            old = tl.load(REQ_MAP + row * STRIDE + cols, cols < prefix, other=0)
-            new = tl.load(
-                SLOTS + b * WIDTH + cols - prefix,
-                (cols >= prefix) & (cols < prefix + WIDTH),
-                other=0,
-            )
-            logical = tl.where(cols < prefix, old, new)
-            physical = tl.load(PLANE + logical)
-            # Inactive slots may belong to a rejected branch and contain NaNs.
-            present = (cols < prefix) | tl.load(
-                VALID + b * WIDTH + cols - prefix,
-                (cols >= prefix) & (cols < prefix + WIDTH),
-                other=False,
-            )
-            offsets = physical * KV + (head // GROUP) * KH
-            k = tl.load(K + offsets[None, :] + d[:, None], present[None, :], other=0)
-            scores = tl.dot(q, k).to(q.dtype).to(tl.float32)
-            scores = (scores * SCALE).to(q.dtype).to(tl.float32)
-            scores = tl.where(
-                (cols[None, :] <= prefix + i[:, None]) & present[None, :],
-                scores,
-                -float("inf"),
-            )
-            if stage == 0:
-                nxt = tl.maximum(maximum, tl.max(scores, 1))
-                denominator = denominator * libdevice.exp(maximum - nxt) + tl.sum(
-                    libdevice.exp(scores - nxt[:, None]), 1
-                )
-                maximum = nxt
-            else:
-                probs = tl.div_rn(
-                    libdevice.exp(scores - maximum[:, None]), denominator[:, None]
-                ).to(q.dtype)
-                v = tl.load(
-                    V + offsets[:, None] + d[None, :], present[:, None], other=0
-                )
-                result += tl.dot(probs, v)
-    out = ((b * WIDTH + i) * HEADS + head) * D
-    tl.store(
-        OUT + out[:, None] + d[None, :],
-        tl.where(active[:, None], result, 0.0),
-        i[:, None] < WIDTH,
+    # FixedDepthSlots has one contiguous physical plane per depth. KC/VC
+    # already point at that plane. The parent's row lookup at PAIRS+b+b
+    # reads [0, prefix] for this request. QP addresses the compact output,
+    # so skip the draft half in each of the three strided input views.
+    b = tl.program_id(0)
+    req = tl.load(ROWS + b)
+    _ouro_attention(
+        Q + b * (QB - WIDTH * QS),
+        K + b * (KB - WIDTH * KS),
+        V + b * (VB - WIDTH * VS),
+        KC,
+        VC,
+        OUT,
+        PAIRS + b,
+        REQ_MAP + req * STRIDE,
+        QP,
+        QS,
+        QH,
+        KS,
+        KH,
+        VS,
+        VH,
+        CS,
+        CH,
+        CS,
+        CH,
+        OS,
+        OH,
+        GROUP,
+        D,
+        SCALE,
+        False,
+        16,
+        32,
     )
 
 
-def exact_trusted(q, key, value, request_map, rows, base, plane, slots, valid, scale):
-    b, h, n, d = q.shape
-    out = q.new_empty((b, n, h, d))
-    _exact_trusted[b, h](
+def exact_trusted(q, k, v, key, value, request_map, rows, pairs, qptr, scale):
+    b, n, h, d = q.shape
+    out = q.new_empty(q.shape)
+    _exact_trusted[b, h, 1](
         q,
+        k,
+        v,
         key,
         value,
         out,
         request_map,
         rows,
-        base,
-        plane,
-        slots,
-        valid,
+        pairs,
+        qptr,
         request_map.stride(0),
-        q.stride(0),
-        q.stride(2),
-        q.stride(1),
-        key.stride(0),
-        key.stride(1),
         n,
-        h,
+        *q.stride()[:3],
+        *k.stride()[:3],
+        *v.stride()[:3],
+        *key.stride()[:2],
+        out.stride(1),
+        out.stride(2),
         h // key.shape[1],
-        scale,
         d,
-        32,
+        scale,
         num_warps=4,
         enable_fp_fusion=False,
     )

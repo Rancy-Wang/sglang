@@ -72,6 +72,14 @@ class CyclicAttention:
             self.mask = torch.cat((torch.zeros_like(m.mask), m.mask), 1)
         else:
             self.ends, self.mask = m.ends, m.mask
+            # Pairs of [0, prefix] let each CTA consume the original row of
+            # the request map. The graph never allocates packed KV indices.
+            self.kv_pairs = torch.stack((torch.zeros_like(m.base), m.base), 1).int()
+            self.qptr = (
+                torch.arange(self.size + 1, device=m.base.device, dtype=torch.int32)
+                * self.width
+            )
+            self.shift = m.phase * (self.planes.size(1) - 1)
 
     def attend_spec(self, query, cache_k, cache_v, ends, k, v, mask, plane):
         return loopcache_shared_prefix(
@@ -137,15 +145,15 @@ class CyclicAttention:
             exact = exact.transpose(1, 2)
         else:
             exact = exact_trusted(
-                q[:, :, :width],
-                cache_k,
-                cache_v,
+                q[:, :, :width].transpose(1, 2),
+                k[:, 0],
+                v[:, 0],
+                cache_k[self.shift :],
+                cache_v[self.shift :],
                 self.request_map,
                 m.request_rows,
-                m.base,
-                self.plane,
-                m.slots,
-                m.trusted,
+                self.kv_pairs,
+                self.qptr,
                 layer.scaling,
             )
             approx = shared

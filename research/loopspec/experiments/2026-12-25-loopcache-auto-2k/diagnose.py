@@ -191,6 +191,9 @@ def native(args, folder, model, card, inputs):
     if profile == "hf":
         cmd[cmd.index("--ouro-decode-profile") + 1] = "hf_reference"
         cmd.remove("--ouro-fused-sandwich")
+    if args.full_reduction:
+        require(profile == "hf" and args.grid == "audit", "reference audit only")
+        cmd[1:3] = [str(HERE / "reference_service.py")]
     url = f"http://127.0.0.1:{port}"
     env = {
         "SGLANG_CACHE_DIR": str(args.output / "cache" / card["uuid"]),
@@ -291,6 +294,7 @@ def main():
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--grid", default="all")
     ap.add_argument("--natural", action="store_true")
+    ap.add_argument("--full-reduction", action="store_true")
     args = ap.parse_args()
     cmd = m.devices.command
     require(m.HOST in m.CARDS and args.index in m.CARDS[m.HOST], "excluded card")
