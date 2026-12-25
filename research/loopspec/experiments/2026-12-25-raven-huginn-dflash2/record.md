@@ -2,16 +2,16 @@
 
 ## 身份与预算
 
-- 任务 ID / 用户请求：`2026-12-25-raven-huginn-dflash2` — 在 A10 8×A100 上以与 Ouro 几乎相同的策略训练 `Raven-Llama-3.2` 和 `Huginn-3.5B` 的 DFlash2（`block_size=8`）模型。
+- 任务 ID / 用户请求：`2026-12-25-raven-huginn-dflash2` — 在 A10 和 A11 各用 8×A100，按 Ouro 配方分别训练 `Raven-Llama-3.2` 和 `Huginn-3.5B` 的 DFlash2（`block_size=8`）模型。
 - 用户明确拍板（`2026-12-25 09:45 +08` / `10:06 +08` 补充指令）：
-  1. **Huginn 草稿采用瘦身 H1**：`H=5280`, `40Q/8KV, head_dim=128`, `FFN=10240`, `K=16`, `max_position_embeddings=4096`（约 1.31B，规避 `d=96` 内核坑并节省 80% 草稿 KV）。
+  1. **Huginn 草稿采用瘦身 H1**：`H=5280`, `40Q/8KV, head_dim=128`, `FFN=10240`, `K=16`, `max_position_embeddings=4096`（实测可训练参数 1,379,681,152，规避 `d=96` 内核坑并节省 80% 草稿 KV）。
   2. **执行方式与机器分配（`10:06 +08` 更新）**：由 Codex（`01a28e82-7e24-7d01-90ae-0e499bbb9d46`）负责执行训练，Antigravity 与 Codex 双方持续交叉检查正确性；**在 A10 与 A11 上双机并行一起训练**（**A10 8×A100：`Raven-Llama-3.2`**，**A11 8×A100：`Huginn-3.5B` H1**；A10 完成 Raven 后可协助 Huginn Stage 2 rollout/评测）。**严禁触碰 A12/A13**（保留给 `01a26ffa` 的 `LoopCache auto` 任务）。
   3. **训练预算**：两模型均**完全对齐 Ouro**（Stage 1 全量去泄露 Open-PerfectBlend 1 epoch，`GBS=64, lr=5e-4 constant + 5% warmup, anchors=512, gamma=7.0`；Stage 2 `100k` on-policy 轨迹 × 3 epochs，`lr=3e-4 -> 0 cosine`）。
-- 状态：进行中（1/10：SpecForge 补丁与实验管线建立 → Phase 0 门禁 → Raven 数据构建与 Stage 1 启动）
+- 当前阶段为双机 Stage 1 准入，详情见末尾带时间的记录。
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次：4/10
+- 已用轮次为 **6/10**，剩余 4 轮。远端独立检出均固定在 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -113,3 +113,10 @@
 - 两机 first、resume、continuous 子任务均 rc=0，最大长度 8,192 / 4,096，GBS=64，chunk=256。Raven 每阶段峰值依次 25,473、24,283、25,473 MiB，Huginn 为 38,967、38,085、38,967 MiB，均低于 73,728 MiB。
 - 第 2 步 128 条恢复，八卡各 rank 的批次、optimizer、RNG、步骤、学习率、metrics、游标与连续对照一致，第 8 步 512 条，epoch_cursor=1、step_in_epoch=0，两个训练路径的验证 JSON 各自 cmp rc=0。两机均已通过 gate_train.compare 并进入种子备份。
 - Raven 权重张量 SHA-256 step 2 `47f0d89f72bbc293c9afa5b11b116240870891f88b9d49cf26bb6c1da62a712c`，step 8 两路均为 `ff2f775f3425d46d6533ec64e7c67d5bc2a9a48431559b661bafac61ff0c0e3f`。Huginn step 2 `3b15871369c1b9c35ba28d8928a07b0d3c2f66016c69357b37f3137b1ce81743`，step 8 两路均为 `b514c5f21491d7d31fa3317fdfc8d1fbceb5e53d3a7a3b6e1f1bd1f092e90632`。仍需分别完成 weights-only 热启动和独立导出重载。
+
+### 6/10 · 11:05 +08，Raven 正式启动，Huginn 补验重载
+
+- 两机 smoke warm 均 rc=0，种子 step 8 权重张量摘要匹配，重新从 step 1 / 64 条计数。Raven warm 25,473 MiB，Huginn warm 38,007 MiB。两者最坏峰值 24.88 / 38.05 GiB，保留 chunk 256。
+- A10 `smoke-raven-r6b.rc=0`，独立 SGLang 重载六例 spec_verify_ct 均为 23，目标和草稿图、selector 日志存在。`formal-gates-raven-s1.json` SHA-256 为 `43f8bda364b02bdd249708f6aade14e6f07f73c2fd3d96b1428354559d038056`，额外核对与 report、缓存审计和物理卡相符。清理过期烟测大张量 35,363,946,949 字节，保留 JSON、日志、resume canonical 和重载导出，见 `$E/pruned-smoke-raven-r6.json`。再验 `sha256sum -c "$E/protected.sha256"` rc=0，10 项通过。
+- A11 的四个训练子任务通过后，导出已生成。重载时 GPU 0 有其他任务 PID 1611676（71,968 MiB），准入拒绝，`smoke-huginn-r6.rc=1`。无正式准入文件。未操作其他任务。原训练门禁证据保留在 `$C/smoke-huginn-s1`。
+- 11:03:07 / 11:03:18 +08 在两台机器上发现协作方已启动对应的 train 会话，未重复提交。在 A10 `rh-d2-train-raven-s1` 实际执行 `launch.py --model-key raven --stage 1 --output "$C/raven-stage1-e1" --data "$A" --gpus 0 1 2 3 4 5 6 7 --batch 2 --chunk 256 --formal-gates "$E/formal-gates-raven-s1.json" --wandb-mode online --wandb-project raven-llama-3.2-dflash2 --wandb-name raven-llama-3.2-dflash2-stage1-e1 --keep-last 2`。已确认 recipe 与 8 个 capture rank 关联，13,767 步，GBS 64，accumulation 4。在线 [Raven c9426b56](https://forge.coreweave.com/wandb/529513043-tsinghua-university/raven-llama-3.2-dflash2/runs/c9426b56)。A11 仍在复验 gate_train 尾段，会话名不代表开训。
