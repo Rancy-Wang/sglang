@@ -27,6 +27,21 @@ MODELS = {
 }
 
 
+def auto_method(name, prompt_tokens, batch=1, kv_tokens=0, *,
+                min_tokens=None, min_batch=None, min_kv_tokens=None):
+    """The TP=1 upstream prompt rule, plus a cohort-wide load trigger."""
+    for key, value in (("tokens", min_tokens), ("batch", min_batch), ("kv_tokens", min_kv_tokens)):
+        if value is not None and (type(value) is not int or value <= 0):
+            raise ValueError(f"loopcache_cyclic_min_{key} must be a positive integer")
+    if min_tokens is None:
+        min_tokens = 16384 if name.startswith("ouro-1.4b") else 8192
+    if prompt_tokens >= min_tokens:
+        return 3
+    if batch > 1 and batch >= (min_batch or 8) and kv_tokens >= (min_kv_tokens or 1):
+        return 3
+    return 1
+
+
 def resolve_config(
     name,
     method="auto",
@@ -36,6 +51,11 @@ def resolve_config(
     confidence_margin=None,
     shallow_layers=None,
     loop_gap=None,
+    min_tokens=None,
+    min_batch=None,
+    min_kv_tokens=None,
+    batch=1,
+    kv_tokens=0,
 ):
     if name not in MODELS:
         raise ValueError(f"Unknown model {name!r}")
@@ -63,7 +83,11 @@ def resolve_config(
     if loop_gap is not None and (type(loop_gap) is not int or not 1 <= loop_gap < model.depth):
         raise ValueError(f"loop_gap must be an integer from 1 to {model.depth - 1}")
     if method == "auto":
-        method = 1 if length < 8192 else (3 if use_shallow_kv else 2)
+        if ouro:
+            method = auto_method(name, length, batch, kv_tokens, min_tokens=min_tokens,
+                                 min_batch=min_batch, min_kv_tokens=min_kv_tokens)
+        else:
+            method = 1 if length < 8192 else (3 if use_shallow_kv else 2)
     if str(method) not in ("1", "2", "3"):
         raise ValueError("method must be auto, 1, 2 or 3")
     method = int(method)

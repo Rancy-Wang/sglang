@@ -18,7 +18,7 @@ from sglang.srt.model_executor.recurrent_runner import (
     RecurrentRunner,
     RecurrentState,
 )
-from sglang.srt.runtime_context import get_exec, get_spec
+from sglang.srt.runtime_context import get_exec, get_model, get_spec
 from sglang.srt.speculative.base_spec_worker import BaseSpecWorker
 from sglang.srt.speculative.loopspec.utils import split_batch
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
@@ -43,7 +43,7 @@ class RequestContext:
     state: CyclicState | DynamicState
     stop_tokens: torch.Tensor
     slots: torch.Tensor | None = None
-    started: bool = False
+    dynamic_steps: int = 0
     steps: int = 0
     graph_steps: int = 0
     peak_batch: int = 0
@@ -51,25 +51,50 @@ class RequestContext:
     accepted: int = 0
     verified: int = 0
 
-    def tick(self, used_graph: bool, batch_size: int):
+    def tick(self, used_graph: bool, batch_size: int, ticks: int = 1):
         # Per active request, including ticks that produce no committed token.
-        self.steps += 1
-        self.graph_steps += used_graph
+        self.steps += ticks
+        self.graph_steps += ticks if used_graph else 0
+        if self.method == 1:
+            self.dynamic_steps += ticks
         self.peak_batch = max(self.peak_batch, batch_size)
 
 
 class CyclicCoreGraph(RecurrentCoreGraph):
+    """Capture one complete four-phase cycle between scheduler publications.
+
+    Graph output is borrowed until the next replay. Slide creates fresh state
+    and the published token IDs are copied before returning to the scheduler.
+    """
+
     def __init__(self, executor, requests, worker):
         self.worker = worker
-        self.meta = CyclicMetadata.allocate(requests, worker.width, worker.device)
+        device = worker.device
+        self.inputs = CyclicState.stack([worker._make_state(0, 3)] * requests)
+        self.inputs.valid.zero_()
+        self.descriptors = torch.zeros((3, requests), device=device, dtype=torch.long)
+        self.slots = torch.zeros(
+            (requests, worker.width), device=device, dtype=torch.long
+        )
         super().__init__(executor, rows=requests * 2 * worker.width)
 
     def run(self):
-        self.output = self.worker.advance_cyclic(self.batch, self.state, self.meta)
+        self.output = self.worker._cycle(self.inputs, self.descriptors, self.slots)
 
-    def replay_cyclic(self, batch, state, metadata):
-        self.meta.copy_from(metadata)
-        return self.replay(batch, state, torch.zeros_like(batch.req_pool_indices))
+    def replay_cyclic(self, state, descriptors, slots):
+        n = slots.size(0)
+        self.descriptors[:, :n].copy_(descriptors)
+        self.descriptors[:, n:].zero_()
+        self.slots[:n].copy_(slots)
+        self.slots[n:].zero_()
+        for name, dst in vars(self.inputs).items():
+            dst[:n].copy_(getattr(state, name))
+            dst[n:].zero_()
+        self.graph.replay()
+        updated, *results = self.output
+        return CyclicState(*(x[:n] for x in vars(updated).values())), *(
+            x[:n] for x in results
+        )
 
 
 class LoopCacheWorker(BaseSpecWorker):
@@ -83,7 +108,9 @@ class LoopCacheWorker(BaseSpecWorker):
         self.total = self.model.config.total_ut_steps
         config = get_spec()
         selected = method_config(self.model.config, config, config.loopcache_method)
-        self.method = "auto" if config.loopcache_method == "auto" else str(selected["method"])
+        self.method = (
+            "auto" if config.loopcache_method == "auto" else str(selected["method"])
+        )
         self.options = {
             number: method_config(self.model.config, config, number)["options"]
             for number in (1, 2, 3)
@@ -92,7 +119,7 @@ class LoopCacheWorker(BaseSpecWorker):
         self.lanes = torch.arange(self.width, device=self.device)
         self.contexts = {}
         self.cyclic_graphs = {}
-        self.phase = 0
+        self.optimized = get_model().ouro_decode_profile == "optimized"
         self.routing = None
         self.dynamic_map = None
 
@@ -101,7 +128,9 @@ class LoopCacheWorker(BaseSpecWorker):
         return self
 
     def alloc_memory_pool(self, **kwargs):
-        self.req_to_token_pool, self.token_to_kv_pool_allocator = self.target_worker.get_memory_pool()
+        self.req_to_token_pool, self.token_to_kv_pool_allocator = (
+            self.target_worker.get_memory_pool()
+        )
         self.request_map = self.req_to_token_pool.req_to_token
 
     def init_attention_backends(self):
@@ -112,13 +141,17 @@ class LoopCacheWorker(BaseSpecWorker):
             pool = copy.copy(pool)
             self.dynamic_map = pool.req_to_token = torch.zeros_like(self.request_map)
         self.executor = RecurrentRunner(
-            self.model_runner, request_pool=pool,
+            self.model_runner,
+            request_pool=pool,
             max_rows=self.model_runner.max_running_requests * 2 * self.width,
         )
         if self.method in ("3", "auto"):
             self.routing = RoutedKV(
-                self.model_runner.token_to_kv_pool, len(self.request_map),
-                self.model_runner.max_running_requests, self.width, self.options[3],
+                self.model_runner.token_to_kv_pool,
+                len(self.request_map),
+                self.model_runner.max_running_requests,
+                self.width,
+                self.options[3],
             )
 
     @torch.no_grad()
@@ -131,7 +164,11 @@ class LoopCacheWorker(BaseSpecWorker):
         allocated = torch.cuda.memory_allocated()
         max_requests = self.model_runner.max_running_requests
         sizes = sorted(
-            {n for n in get_exec().graph.cuda_graph_config.decode.bs if n <= max_requests}
+            {
+                n
+                for n in get_exec().graph.cuda_graph_config.decode.bs
+                if n <= max_requests
+            }
             | {max_requests}
         )
         self.executor.graph_pool = torch.cuda.graph_pool_handle()
@@ -142,7 +179,6 @@ class LoopCacheWorker(BaseSpecWorker):
                 rows = size * self.width
                 self.executor.graphs[rows] = RecurrentCoreGraph(self.executor, rows)
         if self.method != "1":
-            widths.add(2 * self.width)
             for size in sizes:
                 self.cyclic_graphs[size] = CyclicCoreGraph(self.executor, size, self)
         for rows in sorted({size * width for size in sizes for width in widths}):
@@ -152,7 +188,9 @@ class LoopCacheWorker(BaseSpecWorker):
         self._additional_graph_memory_usage["draft_decode"] = (
             torch.cuda.memory_allocated() - allocated
         ) / 2**30
-        self._additional_graph_time_usage["draft_decode"] = time.perf_counter() - started
+        self._additional_graph_time_usage["draft_decode"] = (
+            time.perf_counter() - started
+        )
 
     def split_recurrent_batch(self, batch):
         return split_batch(batch)
@@ -167,12 +205,22 @@ class LoopCacheWorker(BaseSpecWorker):
         )
         if method == 1:
             return DynamicState(
-                tokens, valid, torch.zeros_like(tokens), torch.full_like(tokens, -1),
-                torch.zeros_like(tokens), hidden,
+                tokens,
+                valid,
+                torch.zeros_like(tokens),
+                torch.full_like(tokens, -1),
+                torch.zeros_like(tokens),
+                hidden,
             )
         return CyclicState(
-            tokens, valid, valid.clone(), torch.zeros_like(tokens), flags, flags.clone(),
-            hidden, torch.zeros_like(hidden),
+            tokens,
+            valid,
+            valid.clone(),
+            torch.zeros_like(tokens),
+            flags,
+            flags.clone(),
+            hidden,
+            torch.zeros_like(hidden),
         )
 
     def _stop_tokens(self, req):
@@ -189,14 +237,18 @@ class LoopCacheWorker(BaseSpecWorker):
     def finish_recurrent_prefill(self, batch, result):
         rows = batch.req_pool_indices.tolist()
         lengths = batch.seq_lens.tolist()
-        for index, (req, row, length) in enumerate(zip(batch.reqs, rows, lengths, strict=True)):
+        for index, (req, row, length) in enumerate(
+            zip(batch.reqs, rows, lengths, strict=True)
+        ):
             remaining = req.sampling_params.max_new_tokens - len(req.output_ids) - 1
             if req is batch.chunked_req or req.finished() or remaining <= 0:
                 continue
             if req.rid in self.contexts:
                 raise RuntimeError("LoopCache request identity reused before release")
             method = (
-                method_config(self.model.config, get_spec(), "auto", len(req.origin_input_ids))["method"]
+                method_config(
+                    self.model.config, get_spec(), "auto", len(req.origin_input_ids)
+                )["method"]
                 if self.method == "auto"
                 else int(self.method)
             )
@@ -205,8 +257,13 @@ class LoopCacheWorker(BaseSpecWorker):
             elif self.routing is not None:
                 self.routing.clear(row)
             self.contexts[req.rid] = RequestContext(
-                req, row, length, remaining, method,
-                self._make_state(result.next_token_ids[index], method), self._stop_tokens(req),
+                req,
+                row,
+                length,
+                remaining,
+                method,
+                self._make_state(result.next_token_ids[index], method),
+                self._stop_tokens(req),
             )
         result.accept_lens = torch.ones_like(batch.seq_lens, dtype=torch.int32)
         result.new_seq_lens = batch.seq_lens
@@ -240,14 +297,15 @@ class LoopCacheWorker(BaseSpecWorker):
 
     def extra_owned_slots(self):
         return [
-            slot for ctx in self.contexts.values() if ctx.slots is not None
+            slot
+            for ctx in self.contexts.values()
+            if ctx.slots is not None
             for slot in ctx.slots.tolist()
         ]
 
     def clear_cache_pool(self):
         for rid in list(self.contexts):
             self.note_request_retracted(rid=rid)
-        self.phase = 0
 
     def note_request_retracted(self, *, rid):
         self._release_context(rid)
@@ -256,8 +314,17 @@ class LoopCacheWorker(BaseSpecWorker):
         ctx = self._release_context(rid)
         if ctx is not None:
             logger.info(
-                "LoopCache rid=%s method=%d steps=%d emitted=%d accepted=%d verified=%d graph_steps=%d peak_batch=%d",
-                rid, ctx.method, ctx.steps, ctx.emitted, ctx.accepted, ctx.verified, ctx.graph_steps, ctx.peak_batch,
+                "LoopCache rid=%s method=%d steps=%d emitted=%d accepted=%d verified=%d graph_steps=%d peak_batch=%d m1_steps=%d m3_steps=%d",
+                rid,
+                ctx.method,
+                ctx.steps,
+                ctx.emitted,
+                ctx.accepted,
+                ctx.verified,
+                ctx.graph_steps,
+                ctx.peak_batch,
+                ctx.dynamic_steps,
+                ctx.steps - ctx.dynamic_steps if ctx.method == 3 else 0,
             )
 
     def _release_context(self, rid):
@@ -274,7 +341,9 @@ class LoopCacheWorker(BaseSpecWorker):
             forward_mode=ForwardMode.DECODE,
             batch_size=tokens.numel(),
             input_ids=tokens.flatten(),
-            positions=positions.flatten().clamp(max=self.model_runner.model_config.context_len - 1),
+            positions=positions.flatten().clamp(
+                max=self.model_runner.model_config.context_len - 1
+            ),
             req_pool_indices=request_rows[:, None].expand_as(tokens).flatten(),
             seq_lens=(positions + 1).to(torch.int32).flatten(),
             seq_lens_sum=None,
@@ -283,35 +352,96 @@ class LoopCacheWorker(BaseSpecWorker):
             spec_algorithm=SpeculativeAlgorithm.NONE,
         )
 
-    def advance_cyclic(self, batch, state, metadata):
-        backend = CyclicAttention(
-            self.model_runner.token_to_kv_pool, self.request_map, metadata,
-            self.options[3 if self.routing is not None else 2], self.routing,
-        )
-        return self.executor.advance_mapped(batch, state, backend)
+    def _cycle(self, state, descriptors, slots):
+        rows, base, remaining = descriptors.unbind(0)
+        method = 3 if self.routing is not None else 2
+        options = self.options[method]
+        joint_slots = torch.cat((slots, slots), 1)
+        for phase in range(self.total):
+            plan = plan_cyclic(state, base, self.lanes, phase, self.total)
+            tokens = torch.cat((state.tokens, state.tokens), 1)
+            batch = self._batch(tokens, plan.positions, rows, joint_slots)
+            # Ouro has no prelude or input injection. Both halves use the
+            # same token embedding, and only fresh draft lanes read it.
+            initial = self.model.get_input_embeddings()(state.tokens.flatten()).view_as(
+                state.spec_hidden
+            )
+            hidden = torch.cat(
+                (
+                    initial if phase == 0 else state.trusted_hidden,
+                    torch.where(state.fresh[..., None], initial, state.spec_hidden),
+                ),
+                1,
+            )
+            meta = CyclicMetadata(
+                rows,
+                base,
+                slots,
+                plan.trusted,
+                plan.ends,
+                plan.mask,
+                phase,
+                state.spec_depth,
+                plan.spec,
+            )
+            backend = CyclicAttention(
+                self.model_runner.token_to_kv_pool,
+                self.request_map,
+                meta,
+                options,
+                self.routing,
+                optimized=self.optimized,
+            )
+            advanced = self.executor.advance_mapped(
+                batch, RecurrentState(hidden.flatten(0, 1)), backend
+            )
+            depths = torch.full_like(batch.req_pool_indices, phase)
+            # Capture the same native readout in this graph, never replay
+            # another graph inside a capture or alias its borrowed output.
+            logits = self.executor._finish(batch, advanced, depths).next_token_logits
+            updated, cut, predictions, commits = update_cyclic(
+                state,
+                plan,
+                advanced.hidden.view_as(hidden),
+                logits.view(len(rows), 2 * self.width, -1),
+                self.lanes,
+                remaining,
+                phase,
+                self.total,
+                options,
+            )
+            if self.routing is not None:
+                self.routing.invalidate(rows, base + cut + 1)
+            if phase == self.total - 1:
+                return updated, predictions, commits, state.valid, state.tokens
+            state = updated
 
-    def _run_cyclic(self, batch, state, metadata):
+    def _run_cyclic(self, state, descriptors, slots):
         for requests, graph in self.cyclic_graphs.items():
-            if requests >= len(metadata.request_rows):
-                return graph.replay_cyclic(batch, state, metadata), True
+            if requests >= len(slots):
+                return graph.replay_cyclic(state, descriptors, slots), True
         if os.environ.get("SPECVQ_REQUIRE_CUDA_GRAPH") == "1":
             raise RuntimeError("Required LoopCache cyclic CUDA Graph is missing")
-        return self.advance_cyclic(batch, state, metadata), False
+        return self._cycle(state, descriptors, slots), False
 
     def _truncate_at_eos(self, predictions, commits, contexts):
         stops = [ctx.stop_tokens for ctx in contexts]
         width = max((len(tokens) for tokens in stops), default=0)
         if not width:
             return commits
-        stop_ids = torch.stack([
-            torch.nn.functional.pad(tokens, (0, width - len(tokens)), value=-1)
-            for tokens in stops
-        ])
+        stop_ids = torch.stack(
+            [
+                torch.nn.functional.pad(tokens, (0, width - len(tokens)), value=-1)
+                for tokens in stops
+            ]
+        )
         stop = (predictions[..., None] == stop_ids[:, None, :]).any(-1)
         first_stop = torch.where(stop, self.lanes + 1, self.width + 1).min(1).values
         return torch.minimum(commits, first_stop)
 
-    def _finish_result(self, batch, ctx, tokens, counts, can_run_graph, on_publish, *, retain_slots):
+    def _finish_result(
+        self, batch, ctx, tokens, counts, can_run_graph, on_publish, *, retain_slots
+    ):
         count, tested, correct = counts
         if not 0 < count <= ctx.remaining or ctx.slots is None:
             raise RuntimeError("LoopCache committed an invalid token span")
@@ -344,60 +474,48 @@ class LoopCacheWorker(BaseSpecWorker):
         return batch, result
 
     def _cyclic_step(self, pairs, on_publish):
-        phase = self.phase
         contexts = [ctx for _, ctx in pairs]
         self._reserve_slots(contexts)
-        for ctx in contexts:
-            ctx.started = True
         state = CyclicState.stack([ctx.state for ctx in contexts])
-        req_rows, base, remaining = torch.tensor(
-            [(ctx.row, ctx.length, ctx.remaining) for ctx in contexts],
-            device=self.device, dtype=torch.long,
-        ).t().contiguous().unbind(0)
-        slot_rows = torch.stack([ctx.slots for ctx in contexts])
-        plan = plan_cyclic(state, base, self.lanes, phase, self.total)
-        tokens = torch.cat((state.tokens, state.tokens), 1)
-        batch = self._batch(tokens, plan.positions, req_rows, torch.cat((slot_rows, slot_rows), 1))
-        initial = self.executor.prepare(batch).hidden.reshape(len(pairs), 2 * self.width, -1)[:, : self.width]
-        hidden = torch.cat((
-            initial if phase == 0 else state.trusted_hidden,
-            torch.where(state.fresh[..., None], initial, state.spec_hidden),
-        ), 1)
-        metadata = CyclicMetadata(
-            req_rows, base, slot_rows, plan.trusted, plan.ends.contiguous(), plan.mask,
-            torch.full((), phase, device=self.device, dtype=torch.long),
-            state.spec_depth, plan.spec,
+        descriptors = (
+            torch.tensor(
+                [(ctx.row, ctx.length, ctx.remaining) for ctx in contexts],
+                device="cpu",
+                dtype=torch.long,
+                pin_memory=True,
+            )
+            .to(self.device, non_blocking=True)
+            .t()
+            .contiguous()
         )
-        advanced, used_graph = self._run_cyclic(batch, RecurrentState(hidden.flatten(0, 1)), metadata)
+        slots = torch.stack([ctx.slots for ctx in contexts])
+        results, used_graph = self._run_cyclic(state, descriptors, slots)
+        updated, predictions, commits, valid, tokens = results
+        predictions = predictions.clone()
         for ctx in contexts:
-            ctx.tick(used_graph, len(pairs))
-        recurrent = advanced.hidden.reshape_as(hidden).clone()
-        depths = torch.full_like(batch.req_pool_indices, phase)
-        logits = self.executor.finish(batch, advanced, depths).next_token_logits
-        logits = logits.reshape(len(pairs), 2 * self.width, -1)
-        updated, cut, predictions, commits = update_cyclic(
-            state, plan, recurrent, logits, self.lanes, remaining,
-            phase, self.total, self.options[contexts[0].method],
-        )
-        if self.routing is not None:
-            self.routing.invalidate(req_rows, base + cut + 1)
-        self.phase = (phase + 1) % self.total
-        if commits is None:
-            for i, ctx in enumerate(contexts):
-                ctx.state = updated.at(i)
-            return []
+            ctx.tick(used_graph, len(pairs), self.total)
         commits = self._truncate_at_eos(predictions, commits, contexts)
-        child_valid = state.valid.roll(-1, 1) & (self.lanes < self.width - 1)
+        child_valid = valid.roll(-1, 1) & (self.lanes < self.width - 1)
         tested = child_valid & (self.lanes < commits[:, None])
-        correct = tested & (state.tokens.roll(-1, 1) == predictions)
+        correct = tested & (tokens.roll(-1, 1) == predictions)
         counts = torch.stack((commits, tested.sum(1), correct.sum(1)), 1)
         updated = slide_cyclic(updated, self.lanes, predictions, commits)
         outputs = []
-        for i, ((view, ctx), result_counts) in enumerate(zip(pairs, counts.tolist(), strict=True)):
+        for i, ((view, ctx), result_counts) in enumerate(
+            zip(pairs, counts.tolist(), strict=True)
+        ):
             ctx.state = updated.at(i)
-            outputs.append(self._finish_result(
-                view, ctx, predictions[i], result_counts, used_graph, on_publish, retain_slots=False,
-            ))
+            outputs.append(
+                self._finish_result(
+                    view,
+                    ctx,
+                    predictions[i],
+                    result_counts,
+                    used_graph,
+                    on_publish,
+                    retain_slots=False,
+                )
+            )
         return outputs
 
     def _dynamic_step(self, pairs, on_publish):
@@ -407,16 +525,34 @@ class LoopCacheWorker(BaseSpecWorker):
             # The mapping is private to Method 1. Expose only through the
             # per-lane causal length and depth supplied to the native runner.
             size = min(self.width, self.dynamic_map.shape[1] - ctx.length)
-            self.dynamic_map[ctx.row, ctx.length : ctx.length + size].copy_(ctx.slots[:size])
+            self.dynamic_map[ctx.row, ctx.length : ctx.length + size].copy_(
+                ctx.slots[:size]
+            )
         state = DynamicState.stack([ctx.state for ctx in contexts])
-        rows, base, remaining, widths = torch.tensor(
-            [(ctx.row, ctx.length, ctx.remaining, min(self.width, max(2, ctx.req.sampling_params.max_new_tokens)))
-             for ctx in contexts], device=self.device, dtype=torch.long,
-        ).t().contiguous().unbind(0)
+        rows, base, remaining, widths = (
+            torch.tensor(
+                [
+                    (
+                        ctx.row,
+                        ctx.length,
+                        ctx.remaining,
+                        min(self.width, max(2, ctx.req.sampling_params.max_new_tokens)),
+                    )
+                    for ctx in contexts
+                ],
+                device=self.device,
+                dtype=torch.long,
+            )
+            .t()
+            .contiguous()
+            .unbind(0)
+        )
         positions = base[:, None] + self.lanes
         slots = torch.stack([ctx.slots for ctx in contexts])
         batch = self._batch(
-            state.tokens, torch.where(state.valid, positions, 0), rows,
+            state.tokens,
+            torch.where(state.valid, positions, 0),
+            rows,
             torch.where(state.valid, slots, 0),
         )
         batch.req_pool_indices = torch.where(state.valid, rows[:, None], 0).flatten()
@@ -424,26 +560,43 @@ class LoopCacheWorker(BaseSpecWorker):
         hidden = torch.where((state.depths == 0)[..., None], initial, state.hidden)
         depths = torch.where(state.valid, state.depths, 0).flatten()
         advanced, used_graph = self.executor.execute_core(
-            batch, RecurrentState(hidden.flatten(0, 1)), depths,
+            batch,
+            RecurrentState(hidden.flatten(0, 1)),
+            depths,
         )
         recurrent = advanced.hidden.reshape_as(hidden).clone()
         logits = self.executor.finish(batch, advanced, depths).next_token_logits
         updated, predictions, final = update_dynamic(
-            state, recurrent, logits.reshape(len(pairs), self.width, -1),
-            self.lanes, remaining, widths, self.total, self.options[1],
+            state,
+            recurrent,
+            logits.reshape(len(pairs), self.width, -1),
+            self.lanes,
+            remaining,
+            widths,
+            self.total,
+            self.options[1],
         )
         tested = final & state.valid[:, 1]
         correct = tested & (state.tokens[:, 1] == predictions)
         counts = torch.stack((final, tested, correct), 1).long()
         outputs = []
-        for i, ((view, ctx), result_counts) in enumerate(zip(pairs, counts.tolist(), strict=True)):
+        for i, ((view, ctx), result_counts) in enumerate(
+            zip(pairs, counts.tolist(), strict=True)
+        ):
             ctx.tick(used_graph, len(pairs))
             ctx.state = updated.at(i)
             if result_counts[0]:
-                outputs.append(self._finish_result(
-                    view, ctx, predictions[i : i + 1], result_counts, used_graph,
-                    on_publish, retain_slots=True,
-                ))
+                outputs.append(
+                    self._finish_result(
+                        view,
+                        ctx,
+                        predictions[i : i + 1],
+                        result_counts,
+                        used_graph,
+                        on_publish,
+                        retain_slots=True,
+                    )
+                )
         return outputs
 
     @torch.no_grad()
@@ -457,17 +610,35 @@ class LoopCacheWorker(BaseSpecWorker):
             if ctx.req is not req:
                 raise RuntimeError("LoopCache request identity mismatch")
             pairs.append((batch, ctx))
-        dynamic = [pair for pair in pairs if pair[1].method == 1]
-        cyclic = [pair for pair in pairs if pair[1].method != 1]
-        outputs = self._dynamic_step(dynamic, on_publish) if dynamic else []
-        if cyclic:
-            if not any(ctx.started for _, ctx in cyclic):
-                self.phase = 0
-            active = [pair for pair in cyclic if self.phase == 0 or pair[1].started]
-            outputs.extend(self._cyclic_step(active, on_publish))
-        else:
-            self.phase = 0
-        return outputs
+        if not pairs:
+            return []
+        if self.method == "auto":
+            # Keep an active cyclic cohort together until completion. If
+            # a larger cohort arrives, restart only the uncommitted M1 work
+            # at the already verified root. Prefix maps remain untouched.
+            contexts = [ctx for _, ctx in pairs]
+            promote = any(ctx.method == 3 for ctx in contexts)
+            if not promote and len(contexts) > 1:
+                promote = (
+                    method_config(
+                        self.model.config,
+                        get_spec(),
+                        "auto",
+                        max(len(ctx.req.origin_input_ids) for ctx in contexts),
+                        batch=len(contexts),
+                        kv_tokens=sum(ctx.length for ctx in contexts),
+                    )["method"]
+                    == 3
+                )
+            if promote:
+                for ctx in contexts:
+                    if ctx.method == 1:
+                        self.routing.clear(ctx.row)
+                        ctx.state = self._make_state(ctx.state.tokens[0], 3)
+                        ctx.method = 3
+        if pairs[0][1].method == 1:
+            return self._dynamic_step(pairs, on_publish)
+        return self._cyclic_step(pairs, on_publish)
 
     def forward_batch_generation(self, batch, on_publish=None, pp_proxy_tensors=None):
         if batch.forward_mode.is_extend():

@@ -36,6 +36,15 @@ class Spec(msgspec.Struct):
         str,
         Arg(help="LoopCache method selection.", choices=["auto", "1", "2", "3"]),
     ] = "auto"
+    loopcache_cyclic_min_tokens: A[
+        Optional[int], "Auto cyclic prompt threshold (8192 on Ouro 2.6B, 16384 on 1.4B)."
+    ] = None
+    loopcache_cyclic_min_batch: A[
+        Optional[int], "Minimum number of active requests for load-based LoopCache auto."
+    ] = None
+    loopcache_cyclic_min_kv_tokens: A[
+        Optional[int], "Minimum total active KV tokens for load-based LoopCache auto."
+    ] = None
     loopcache_profile: A[
         str,
         Arg(help="LoopCache tuning profile.", choices=["tuned", "uniform"]),

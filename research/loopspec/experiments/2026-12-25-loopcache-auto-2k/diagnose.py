@@ -25,6 +25,20 @@ def cases(model, grid):
     path = BASE / "inputs" / m.SHORT[model] / "MATH-500.json"
     require(m.sha(path) == spec["inputs"]["MATH-500"]["sha256"], "data")
     rows = read(path)
+    if grid in ("stress", "audit"):
+        ordered = sorted((r["input_ids"] for r in rows), key=len)
+        sizes = [16] if grid == "stress" else [1, 2, 4, 8, 16]
+        batches = {}
+        for b in sizes:
+            ids = (
+                ordered[-b:]
+                if grid == "stress"
+                else ordered[40 * b // 2 : 40 * b // 2 + b]
+            )
+            batches[f"b{b}-{grid}"] = ids
+        return [
+            {"case": k, "ids": v, "input_hash": m.digest(v)} for k, v in batches.items()
+        ]
     bank = [t for r in rows for t in r["input_ids"]]
     out = []
     for b, length in grid:
@@ -80,6 +94,20 @@ def run_official(args, folder, model, card, inputs):
         for file in folder.glob("m*.json"):
             guard.record(file)
         guard.finish()
+
+
+def run_kernels(folder, card):
+    argv = [sys.executable, "-u", str(HERE / "test_auto.py")]
+    with m.devices.supervised(
+        folder / "server",
+        card["index"],
+        BENCH.paired_port(card["index"]),
+        argv,
+        extra_env={"LOOPCACHE_KERNEL_GATE": "1"},
+    ) as (proc, guard, pre):
+        require(pre["uuid"] == card["uuid"], "uuid")
+        require(proc.wait(timeout=900) == 0, "GPU unit tests failed")
+        guard.ready()
 
 
 def counters(rows, text, expected):
@@ -154,7 +182,7 @@ def batch(proc, guard, logs, url, ids, limit, method, stops):
 def native(args, folder, model, card, inputs):
     profile, method = args.variant.split("-")
     port = BENCH.paired_port(card["index"])
-    limit = max(6144, max(len(c["ids"][0]) for c in inputs) + args.tokens + 64)
+    limit = max(6144, max(max(map(len, c["ids"])) for c in inputs) + args.tokens + 64)
     cmd = BENCH.service_command(
         model, "ar", port, max(len(c["ids"]) for c in inputs), limit
     )
@@ -225,6 +253,20 @@ def native(args, folder, model, card, inputs):
                     out = folder / f"{case['case']}-{rep}.json"
                     m.once(out, result)
                     guard.record(out)
+                    if rep >= 0 and args.grid == "stress":
+                        require(
+                            args.tokens == 2048
+                            and not args.natural
+                            and len(ids) == 16
+                            and result["output_tokens"] == 32768
+                            and result["peak"] == 16
+                            and result["live_B_seconds"] > 0
+                            and all(
+                                r["loopcache"]["peak_batch"] == 16
+                                for r in result["raw"]
+                            ),
+                            "incomplete B16 capacity",
+                        )
                     print(
                         args.variant,
                         model,
@@ -281,9 +323,13 @@ def main():
         flush=True,
     )
     grid = (
-        GRID
-        if args.grid == "all"
-        else [tuple(map(int, x.split("x"))) for x in args.grid.split(",")]
+        args.grid
+        if args.grid in ("stress", "audit")
+        else (
+            GRID
+            if args.grid == "all"
+            else [tuple(map(int, x.split("x"))) for x in args.grid.split(",")]
+        )
     )
     with legacy.reservation(BASE, card), m.devices.lease(BASE / "locks" / card["uuid"]):
         require(m.devices.inventory(args.index)["uuid"] == card["uuid"], "race")
@@ -305,7 +351,9 @@ def main():
                     continue
                 folder.mkdir(parents=True, exist_ok=False)
                 m.once(folder / "inputs.json", inputs)
-                if variant == "official":
+                if variant == "kernel":
+                    run_kernels(folder, card)
+                elif variant == "official":
                     run_official(args, folder, model, card, inputs)
                 else:
                     native(args, folder, model, card, inputs)

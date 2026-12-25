@@ -6,7 +6,14 @@ CYCLIC_WIDTH = 5
 MAX_CYCLIC_REQUESTS = 256 // CYCLIC_WIDTH
 
 
-def method_config(model, config, method, length=1):
+def thresholds(config):
+    return {
+        key: getattr(config, "loopcache_cyclic_" + key, None)
+        for key in ("min_tokens", "min_batch", "min_kv_tokens")
+    }
+
+
+def method_config(model, config, method, length=1, *, batch=1, kv_tokens=0):
     # Thinking and base Ouro checkpoints share their upstream tuning.
     name = {24: "ouro-1.4b", 48: "ouro-2.6b"}[model.num_hidden_layers]
     shallow = str(method) == "3"
@@ -15,6 +22,7 @@ def method_config(model, config, method, length=1):
         confidence_margin=config.loopcache_confidence_margin,
         shallow_layers=config.loopcache_shallow_layers if shallow else None,
         loop_gap=config.loopcache_loop_gap if shallow else None,
+        batch=batch, kv_tokens=kv_tokens, **thresholds(config),
     )
 
 
@@ -25,6 +33,7 @@ def configure_recurrent_defaults(server_args):
     if (cfg.speculative_algorithm or "").upper() != "LOOPCACHE":
         if (
             cfg.loopcache_method != "auto"
+            or any(t is not None for t in thresholds(cfg).values())
             or cfg.loopcache_profile != "tuned"
             or cfg.loopcache_confidence_margin is not None
             or cfg.loopcache_shallow_layers is not None
@@ -49,7 +58,9 @@ def handle_server_args(server_args):
         model_config_of,
         resolving_view,
     )
-    from sglang.srt.model_executor.recurrent_runner import recurrent_execution_compatible
+    from sglang.srt.model_executor.recurrent_runner import (
+        recurrent_execution_compatible,
+    )
 
     cfg = resolving_view(server_args)
     model = model_config_of(server_args).hf_config
@@ -71,9 +82,7 @@ def handle_server_args(server_args):
         or cfg.speculative_adaptive
         or cfg.speculative_use_rejection_sampling
         or cfg.enable_deterministic_inference
-        or (cfg.ouro_decode_profile != "hf_reference" and not (
-            cfg.ouro_decode_profile == "optimized" and cfg.loopcache_method == "1"
-        ))
+        or cfg.ouro_decode_profile not in ("hf_reference", "optimized")
         or cfg.lora_paths
         or cfg.is_embedding
         or cfg.quantization is not None
@@ -85,6 +94,8 @@ def handle_server_args(server_args):
         cfg.loopcache_shallow_layers is not None or cfg.loopcache_loop_gap is not None
     ):
         raise ValueError("LoopCache shallow layer overrides require --loopcache-method 3")
+    if cfg.loopcache_method != "auto" and any(t is not None for t in thresholds(cfg).values()):
+        raise ValueError("LoopCache cyclic thresholds require --loopcache-method auto")
     method_config(model, cfg, cfg.loopcache_method)
     if cfg.loopcache_method != "1" and cfg.max_running_requests > MAX_CYCLIC_REQUESTS:
         raise ValueError(

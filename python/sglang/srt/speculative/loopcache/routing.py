@@ -3,6 +3,16 @@
 import torch
 
 
+def routed_depths(gate, phase, depth):
+    """Static graph-time routing. The tag write still runs at every phase."""
+    ahead, behind = gate
+    return tuple(
+        d
+        for d in range(depth)
+        if (ahead and d - phase >= ahead) or (behind and phase - d >= behind)
+    )
+
+
 class RoutedKV:
     def __init__(self, pool, request_rows, max_requests, width, options):
         self.width = width
@@ -13,9 +23,14 @@ class RoutedKV:
         for layer in range(options["draft_full_layers"]):
             sample = pool.get_key_buffer(layer)
             size = (self.depth + 1) * width
-            keys = sample.new_zeros((request_rows + max_requests, sample.shape[1], size, sample.shape[2]))
+            keys = sample.new_zeros(
+                (request_rows + max_requests, sample.shape[1], size, sample.shape[2])
+            )
             tags = torch.full(
-                (len(keys), size), -1, device=sample.device, dtype=torch.long,
+                (len(keys), size),
+                -1,
+                device=sample.device,
+                dtype=torch.long,
             )
             self.pools.append((keys, torch.zeros_like(keys), tags))
 
@@ -23,7 +38,15 @@ class RoutedKV:
         for _, _, tags in self.pools:
             tags[row].fill_(-1)
 
+    def bank_rows(self, request_rows):
+        # Distinct discard rows prevent index_copy races, including invalidate.
+        padding = self.request_rows + torch.arange(
+            len(request_rows), device=request_rows.device
+        )
+        return torch.where(request_rows != 0, request_rows, padding)
+
     def invalidate(self, rows, cut):
+        rows = self.bank_rows(rows)
         for _, _, bank in self.pools:
             tags = bank[rows]
             tags.masked_fill_(tags >= cut[:, None], -1)
@@ -36,17 +59,14 @@ class RoutedKV:
         width = self.width
         lanes = torch.arange(width, device=query.device)
         positions = meta.base[:, None] + lanes
-        # Reserve distinct rows for padding so index_copy never aliases a
-        # live request or another row in the captured cohort.
-        rows = torch.where(
-            meta.request_rows != 0, meta.request_rows,
-            self.request_rows + torch.arange(len(meta.request_rows), device=query.device),
-        )
+        rows = self.bank_rows(meta.request_rows)
         key_bank, value_bank, tag_bank = self.pools[layer]
         keys, values, tags = key_bank[rows], value_bank[rows], tag_bank[rows]
         ring = positions % width
         index = torch.where(
-            meta.spec, meta.spec_depth * width + ring, self.depth * width + lanes,
+            meta.spec,
+            meta.spec_depth * width + ring,
+            self.depth * width + lanes,
         )
         shape = (len(rows), keys.shape[1], width, keys.shape[-1])
         expanded = index[:, None, :, None].expand(shape)
@@ -59,6 +79,10 @@ class RoutedKV:
         value_bank.index_copy_(0, rows, values)
         tag_bank.index_copy_(0, rows, tags)
 
+        gate = self.gate if isinstance(self.gate[0], int) else self.gate[layer]
+        depths = routed_depths(gate, meta.phase, self.depth)
+        if not depths:
+            return out
         trusted_count = meta.trusted.long().sum(1)
         trusted = positions < (meta.base + trusted_count)[:, None]
         fallback_k = torch.where(trusted[:, None, :, None], tk, sk)
@@ -66,14 +90,8 @@ class RoutedKV:
         common = meta.mask | (
             trusted[:, None, :] & (positions[:, None, :] < positions[:, :, None])
         )
-        ahead, behind = self.gate if isinstance(self.gate[0], int) else self.gate[layer]
-        if not ahead and not behind:
-            return out
-        for depth in range(self.depth):
-            route = ((depth - meta.phase >= ahead) if ahead else False) | (
-                (meta.phase - depth >= behind) if behind else False
-            )
-            selected = meta.spec & (meta.spec_depth == depth) & route
+        for depth in depths:
+            selected = meta.spec & (meta.spec_depth == depth)
             indices = depth * width + ring
             available = tags.gather(1, indices) == positions
             source = indices[:, None, :, None].expand(shape)
@@ -83,9 +101,7 @@ class RoutedKV:
             tail_v = torch.where(
                 available[:, None, :, None], values.gather(2, source), fallback_v
             )
-            boundary = torch.where(
-                depth <= meta.phase, meta.base + trusted_count, meta.base,
-            )
+            boundary = meta.base + trusted_count if depth <= meta.phase else meta.base
             ends = torch.minimum(positions, boundary[:, None]) - 1
             mask = (
                 selected[:, :, None]
@@ -95,8 +111,14 @@ class RoutedKV:
             )
             ends = torch.where(selected, ends, -1)
             own = attention.attend_spec(
-                query, cache_k, cache_v, ends, tail_k, tail_v, mask,
-                torch.full_like(meta.phase, depth * attention.planes.stride(0)),
+                query,
+                cache_k,
+                cache_v,
+                ends,
+                tail_k,
+                tail_v,
+                mask,
+                attention.planes[depth],
             )
             out = torch.where(selected[:, None, :, None], own, out)
         return out

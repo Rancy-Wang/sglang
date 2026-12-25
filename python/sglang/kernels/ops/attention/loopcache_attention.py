@@ -3,6 +3,7 @@
 import torch
 import triton
 import triton.language as tl
+from triton.language.extra import libdevice
 
 
 @triton.jit
@@ -20,7 +21,6 @@ def _partial(
     BASE,
     TRUSTED,
     PLANES,
-    PHASE,
     MAP_STRIDE: tl.constexpr,
     WIDTH: tl.constexpr,
     QB: tl.constexpr,
@@ -55,7 +55,6 @@ def _partial(
     BN: tl.constexpr,
     BD: tl.constexpr,
     S: tl.constexpr,
-    CHUNK: tl.constexpr,
     L: tl.constexpr,
     SCALE: tl.constexpr,
     TWOTERM: tl.constexpr,
@@ -73,7 +72,6 @@ def _partial(
     ENDS += b * EB
     request_row = tl.load(REQUEST_ROWS + b)
     base_pos = tl.load(BASE + b)
-    phase = tl.load(PHASE)
     ds = tl.arange(0, BD)
     ends = tl.load(ENDS + rows * EN, rows < N, other=-1)
     q = tl.load(
@@ -85,8 +83,12 @@ def _partial(
     den = tl.full((BM,), 0.0, tl.float32)
     acc = tl.full((BM, BD), 0.0, tl.float32)
     if sp < S - 1:
-        begin = sp * CHUNK
-        end = tl.minimum(tl.minimum((sp + 1) * CHUNK, tl.max(ends, axis=0) + 1), L)
+        # Static grid and bounded workspace. Distribute only visible tiles
+        # across the prefix CTAs on replay, including partially filled batches.
+        length = tl.minimum(tl.max(ends, axis=0) + 1, L)
+        chunk = tl.cdiv(length, (S - 1) * BN) * BN
+        begin = sp * chunk
+        end = tl.minimum(begin + chunk, length)
         for start in range(begin, end, BN):
             ts = start + tl.arange(0, BN)
             logical = tl.load(
@@ -100,7 +102,7 @@ def _partial(
                 other=0,
             )
             logical = tl.where(ts < base_pos, logical, tentative)
-            slots = tl.load(PLANES + phase + logical, ts < end, other=0)
+            slots = tl.load(PLANES + logical, ts < end, other=0)
             k = tl.load(
                 K + kh * KH + ds[:, None] * KD + slots[None, :] * KT,
                 (ds[:, None] < D) & (ts[None, :] < end),
@@ -191,9 +193,13 @@ def _merge(
     gmax = tl.max(m, axis=0)
     alpha = tl.where(den > 0, tl.exp(m - gmax), 0.0)
     acc = tl.load(
-        TMP + bases[:, None] + ds[None, :], (ss[:, None] < SPLITS) & (ds[None, :] < D), other=0.0
+        TMP + bases[:, None] + ds[None, :],
+        (ss[:, None] < SPLITS) & (ds[None, :] < D),
+        other=0.0,
     )
-    out = tl.sum(acc * alpha[:, None], axis=0) / tl.maximum(tl.sum(den * alpha, axis=0), 1e-30)
+    out = tl.sum(acc * alpha[:, None], axis=0) / tl.maximum(
+        tl.sum(den * alpha, axis=0), 1e-30
+    )
     tl.store(OUT + h * OH + row * ON + ds * OD, out, ds < D)
 
 
@@ -210,16 +216,16 @@ def loopcache_shared_prefix(
     base,
     trusted_slots,
     planes,
-    plane_offset,
-    split_size=1024,
     probability_mode="single",
 ):
     b, h, n, d = q.shape
     t = tail_key.shape[2]
     capacity = request_map.shape[1]
-    splits = triton.cdiv(capacity, split_size) + 1
+    # One extra split for the speculative tail. Do not specialize on
+    # sequence lengths or size the workspace from the context limit.
+    splits = min(16, max(2, triton.cdiv(256, b * h))) + 1
     tmp = torch.empty((b * n, h, splits, d + 2), device=q.device, dtype=torch.float32)
-    out = torch.empty((1, h, b * n, d), device=q.device, dtype=q.dtype)
+    out = torch.empty((b * n, h, d), device=q.device, dtype=q.dtype)
     _partial[triton.cdiv(n, 16), b * h, splits](
         q,
         key,
@@ -234,7 +240,6 @@ def loopcache_shared_prefix(
         base,
         trusted_slots,
         planes,
-        plane_offset,
         request_map.stride(0),
         trusted_slots.shape[1],
         q.stride(0),
@@ -243,8 +248,12 @@ def loopcache_shared_prefix(
         mask.stride(0),
         ends.stride(0),
         *q.stride()[1:],
-        key.stride(1), key.stride(0), key.stride(2),
-        value.stride(1), value.stride(0), value.stride(2),
+        key.stride(1),
+        key.stride(0),
+        key.stride(2),
+        value.stride(1),
+        value.stride(0),
+        value.stride(2),
         *tail_key.stride()[1:],
         *tail_value.stride()[1:],
         *mask.stride()[1:],
@@ -258,7 +267,6 @@ def loopcache_shared_prefix(
         64,
         triton.next_power_of_2(d),
         splits,
-        split_size,
         capacity,
         d ** (-0.5),
         probability_mode == "two_term",
@@ -267,7 +275,9 @@ def loopcache_shared_prefix(
     _merge[b * n, h](
         tmp,
         out,
-        *out.stride()[1:],
+        out.stride(1),
+        out.stride(0),
+        out.stride(2),
         h,
         d,
         triton.next_power_of_2(d),
@@ -275,4 +285,123 @@ def loopcache_shared_prefix(
         triton.next_power_of_2(splits),
         num_warps=4,
     )
-    return out.reshape(h, b, n, d).permute(1, 0, 2, 3)
+    return out.view(b, n, h, d).transpose(1, 2)
+
+
+@triton.jit
+def _exact_trusted(
+    Q,
+    K,
+    V,
+    OUT,
+    REQ_MAP,
+    ROWS,
+    BASE,
+    PLANE,
+    SLOTS,
+    VALID,
+    STRIDE: tl.constexpr,
+    QB: tl.constexpr,
+    QN: tl.constexpr,
+    QH: tl.constexpr,
+    KV: tl.constexpr,
+    KH: tl.constexpr,
+    WIDTH: tl.constexpr,
+    HEADS: tl.constexpr,
+    GROUP: tl.constexpr,
+    SCALE: tl.constexpr,
+    D: tl.constexpr,
+    N: tl.constexpr,
+):
+    # Match ouro_attention's tile order and normalized BF16 probabilities
+    # without materializing a flattened index buffer for the maximum context.
+    b, head = tl.program_id(0), tl.program_id(1)
+    row = tl.load(ROWS + b)
+    prefix = tl.load(BASE + b)
+    i = tl.arange(0, 16)
+    d = tl.arange(0, D)
+    active = tl.load(VALID + b * WIDTH + i, i < WIDTH, other=False)
+    q = tl.load(
+        Q + b * QB + i[:, None] * QN + head * QH + d[None, :], active[:, None], other=0
+    )
+    maximum = tl.full((16,), -float("inf"), tl.float32)
+    denominator = tl.zeros((16,), tl.float32)
+    result = tl.zeros((16, D), tl.float32)
+    for stage in tl.static_range(2):
+        for start in range(0, prefix + WIDTH, N):
+            cols = start + tl.arange(0, N)
+            old = tl.load(REQ_MAP + row * STRIDE + cols, cols < prefix, other=0)
+            new = tl.load(
+                SLOTS + b * WIDTH + cols - prefix,
+                (cols >= prefix) & (cols < prefix + WIDTH),
+                other=0,
+            )
+            logical = tl.where(cols < prefix, old, new)
+            physical = tl.load(PLANE + logical)
+            # Inactive slots may belong to a rejected branch and contain NaNs.
+            present = (cols < prefix) | tl.load(
+                VALID + b * WIDTH + cols - prefix,
+                (cols >= prefix) & (cols < prefix + WIDTH),
+                other=False,
+            )
+            offsets = physical * KV + (head // GROUP) * KH
+            k = tl.load(K + offsets[None, :] + d[:, None], present[None, :], other=0)
+            scores = tl.dot(q, k).to(q.dtype).to(tl.float32)
+            scores = (scores * SCALE).to(q.dtype).to(tl.float32)
+            scores = tl.where(
+                (cols[None, :] <= prefix + i[:, None]) & present[None, :],
+                scores,
+                -float("inf"),
+            )
+            if stage == 0:
+                nxt = tl.maximum(maximum, tl.max(scores, 1))
+                denominator = denominator * libdevice.exp(maximum - nxt) + tl.sum(
+                    libdevice.exp(scores - nxt[:, None]), 1
+                )
+                maximum = nxt
+            else:
+                probs = tl.div_rn(
+                    libdevice.exp(scores - maximum[:, None]), denominator[:, None]
+                ).to(q.dtype)
+                v = tl.load(
+                    V + offsets[:, None] + d[None, :], present[:, None], other=0
+                )
+                result += tl.dot(probs, v)
+    out = ((b * WIDTH + i) * HEADS + head) * D
+    tl.store(
+        OUT + out[:, None] + d[None, :],
+        tl.where(active[:, None], result, 0.0),
+        i[:, None] < WIDTH,
+    )
+
+
+def exact_trusted(q, key, value, request_map, rows, base, plane, slots, valid, scale):
+    b, h, n, d = q.shape
+    out = q.new_empty((b, n, h, d))
+    _exact_trusted[b, h](
+        q,
+        key,
+        value,
+        out,
+        request_map,
+        rows,
+        base,
+        plane,
+        slots,
+        valid,
+        request_map.stride(0),
+        q.stride(0),
+        q.stride(2),
+        q.stride(1),
+        key.stride(0),
+        key.stride(1),
+        n,
+        h,
+        h // key.shape[1],
+        scale,
+        d,
+        32,
+        num_warps=4,
+        enable_fp_fusion=False,
+    )
+    return out

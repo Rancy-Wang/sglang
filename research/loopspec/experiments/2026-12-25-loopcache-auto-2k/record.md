@@ -14,3 +14,16 @@
 ## 现场
 
 X5 ControlMaster 经本对话 01a26ffa-auto-X5 跳转。四机均挂载 s1-ib:/data_raid5/NFS/home，09:57 全部 30 张授权卡通过只读准入。工作目录 /homes/ruoxi07/experiments/loopspec/2026-12-25-loopcache-auto-2k。原生 Python 为 /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python。NFS 官方仓库 /homes/ruoxi07/repo/LoopCache-official 与本地同 SHA，已有未跟踪缓存，禁写 bytecode。Ouro 1.4B 原主表使用 2026-12-13-floodgates-lcsh-matrix/assets/Ouro-1.4B-Thinking，2.6B 为 /homes/ruoxi07/models/Ouro-2.6B-Thinking。
+
+### 1/10 执行
+
+a6d24102af1c40b23d68a1185080582fdecfd76f。uvx --offline ruff check、python3 -m compileall -q、采集字段自检、git diff --cached --check、test_2k.py 14 项均退出 0。A10:1 GPU-148b5edb-ba34-b6a7-fbdd-17480baea43f，独立检出 /homes/ruoxi07/repo/sglang-01a26ffa-loopcache-auto-r1，已校验导入路径。diagnose.py $LOG/round1 $PIN1 1 both official opt-1 hf-3 hf-1，PID 3529323，启动 10:10，结果以原始文件及下文补记为准。不同进程顺序独占同卡，官方使用独立 Transformers 依赖搜索路径。
+
+## 2/10 修改前六项计划
+
+1. 消除按最大容量分配、每层重复读前缀、每步动态路由及四圈之间的 host 开销。
+2. 两个 profile 共用分页寻址。精确模式保留归一化后再舍入，快速模式合并十行查询，按实际长度动态划分固定数量的 split。静态 phase 在同一图中展开四圈，保留原调度器提交。增加长度、并发及 KV 阈值和同批晋级，未验证槽不作前缀。补测环境问题沿用初始口径。
+3. 只改上述原生 LoopCache 核、attention、routing、worker、pipeline、method_config、config，arg_groups/fields/spec.py 及本目录门禁脚本、单测。
+4. 延续 1/10 全部验收目标。支持显式 1/2/3 和 auto，长输入阈值 8192/16384。并发阈值待同卡数据标定。
+5. 保留四圈提交边界。检查图借用输出、非连续 QKV、padding 的独立 tag、分片空区间、切换时尚未提交的槽及共享图池。
+6. 本地 Python CPU、Ruff、compileall 与 git diff --check。全新干净 Git 检出核对运行包。基线和新版本同卡比对，先跑 hf_reference、optimized 短验及分层核测试，再做速度、容量和正式门禁。原始输出按轮次隔离，正式表不得提前启动。
