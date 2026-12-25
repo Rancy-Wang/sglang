@@ -62,3 +62,13 @@
 4. 标准　沿用第一轮标准。差异逐项记录同卡 AR 共同前缀的 top8 及 BF16 ULP 间距，测速独立。封板必须通过完整性检查。
 5. 风险　防诊断请求污染测速、服务错连及共享分支运行时漂移。仅访问受控服务，不改变历史 JSON。
 6. 验证　ruff、compileall、CPU 轨迹与单测，两机同 SHA，A13:2/4/6 复查，A12 完成 Huginn B1 速度核验。控制器按冻结清单独占 UUID 并核对每个方法和 tail，定期导出。
+
+### 4/10 验证与正式启动
+
+- 固定实验 SHA `5a2d5395436db342ae17e18a168513fe2c9125c4`，与 6673c27d28 的 `python/sglang` 树完全相同。双机 git pull 后核实 `/homes/ruoxi07/repo/sglang-01a26ffa-lc3-r4/python/sglang/__init__.py` 和 HEAD、分支、工作树，退出 0。正式服务与已测模型实现保持一致。
+- 本地 uvx --offline ruff check、compileall、test_injected.py、旧 Ouro test_auto.py、M1 单测、test_contract.py 共 20 项 CPU 通过，2 项 GPU 跳过并在同运行时 r2-k 实测通过。新配对测试涵盖零解码请求、错误 GPU UUID 拒绝、断点续跑、六集/尾批、Huginn 历史预算。CPU replay.py 复验退出 0。未改旧 Ouro 目录。
+- A12:0 上 gate.py r2-cal 0 huginn 1 speed 2048 1,2 退出 0，完成全部九组 R32 同机同卡对照。A13:1/2/4/5/7 以相同运行时执行 gate.py r3-dory INDEX dory B speed 2048 1,2,margin，均退出 0。A13:2/4/6 执行 margins.py r4-margins INDEX MODEL 2 SOURCE，均退出 0。分数重放仅用于解释首差，不计入性能。12 项全部复现原 AR 赢家，6 项同分、3 项相差 1 BF16 ULP、3 项约 1.13106 ULP。参考模式 0 首差、0 停位差，高速模式 12/45 请求首差，0 停位差。相同用例跨方法重复，不能把 12/2691 解读为独立 token 错误率。
+- [门禁表](GATES.md) 和四份 gate-*.csv 保留 UUID、路径、数据哈希和对比。Huginn/Raven 的 M1 与 M2 对官方整批吞吐比为 1.195–2.410×。实际模型的最大请求步数与官方整批步数存在区别，例如 Huginn B1 M2 为 8992 与 12672。官方与 SGLang 随机流和停止轮询粒度有别，不能声称实机轨迹完全相同。共同输入状态下逐步一致，逐词正确性由同卡 SGLang AR 验证。Dory 是原生扩展，无官方吞吐分母。正式采用 Huginn M2、Raven 和 Dory M1，均由 auto 选择，所有满载门禁 0 回退、请求 tick 全部回放。
+- 21:34 +08，campaign3.py init 3models 初次因 A12 的 NFS 负缓存尚未看到 A13 最新诊断文件而返回 1。双机核对三个 done.json 的 SHA256 完全相同后原提交重试返回 0。Transformers 对 Dory tokenizer 打印 regex 兼容提示，保留 Track A 原 tokenizer 与 chat template、输入 IDs 和哈希，不改变预处理。清单 `35407b227b09ae8f8f755316640c5c435d0296de48f3a5fdf2a0fc9bf86e8186`，gates.json `7c0b4c7b7fe65408220ce171b7a28a3e819edd53a8b74ad7417ea6c92a9c34f2`。
+- 21:35 +08，A12、A13 在以上 r4 检出执行 `campaign3.py control 3models`，PID 3758144、1585486，日志在实验目录 r4-control-a12.log 与 r4-control-a13.log。共享 Track A 的 UUID dispatch 锁和设备锁，守卫检出外部竞争立即退避。A12 的 0、6 首次队列锁竞争返回 75，自动重试正常。A12:7 外部任务释放后经准入重新加入。21:36 双机已绑定 15/42 个不同单元和 15 个不同 UUID，27 待派。A12 仅 0–7，A13 仅 1–7。无 BBH，无 Sampling。
+- 归档根目录 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/loopcache-auto-3models-5a2d5395436db342ae17e18a168513fe2c9125c4/`。正式汇总由 A12 按 42 个单元、54 个独立分段、108 个方法段滚动导出。Huginn B16 full 须经 AR 实测 KV 不足才计 capacity 和 blocked_ar，禁止补写吞吐。全量完成前所有进度均为快照。门禁成绩不填正式主表。
