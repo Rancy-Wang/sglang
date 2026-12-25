@@ -1,6 +1,6 @@
 key,group,model,dataset,batch,mode,host,index,uuid,runtime_sha,status,complete_points,expected_points,current_segment,current_method
 ouro26-greedy-AIME25-b1,ouro26-greedy-AIME25-b1,Ouro-2.6B-Thinking,AIME25,1,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,2,,
-ouro14-greedy-AIME25-b1,ouro14-greedy-AIME25-b1,Ouro-1.4B-Thinking,AIME25,1,greedy,a11,5,GPU-b05e21bb-50bb-3e8e-e8a5-3dba8e0bd24c,036086449b4e8cc917f63ec78fc726b1868d28ec,settled,2,2,,
+ouro14-greedy-AIME25-b1,ouro14-greedy-AIME25-b1,Ouro-1.4B-Thinking,AIME25,1,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,2,,
 ouro26-greedy-MT-Bench-b1,ouro26-greedy-MT-Bench-b1,Ouro-2.6B-Thinking,MT-Bench,1,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,2,,
 ouro14-greedy-MT-Bench-b1,ouro14-greedy-MT-Bench-b1,Ouro-1.4B-Thinking,MT-Bench,1,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,2,,
 ouro26-greedy-HumanEval-b1,ouro26-greedy-HumanEval-b1,Ouro-2.6B-Thinking,HumanEval,1,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,2,,
@@ -10,9 +10,9 @@ ouro14-greedy-HumanEval-b2,ouro14-greedy-HumanEval-b2,Ouro-1.4B-Thinking,HumanEv
 ouro26-greedy-HumanEval-b4,ouro26-greedy-HumanEval-b4,Ouro-2.6B-Thinking,HumanEval,4,greedy,a13,7,GPU-9fea3133-209f-8ce6-4d9b-b5a323f6318f,036086449b4e8cc917f63ec78fc726b1868d28ec,bound,1,2,full,loopcache
 ouro14-greedy-HumanEval-b4,ouro14-greedy-HumanEval-b4,Ouro-1.4B-Thinking,HumanEval,4,greedy,a13,5,GPU-59f5ff86-90f7-34a8-f400-c047533e8548,036086449b4e8cc917f63ec78fc726b1868d28ec,settled,2,2,,
 ouro26-greedy-HumanEval-b8,ouro26-greedy-HumanEval-b8,Ouro-2.6B-Thinking,HumanEval,8,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,4,,
-ouro14-greedy-HumanEval-b8,ouro14-greedy-HumanEval-b8,Ouro-1.4B-Thinking,HumanEval,8,greedy,a11,7,GPU-9a38aceb-c791-48f7-802f-58e1df195ee3,036086449b4e8cc917f63ec78fc726b1868d28ec,settled,4,4,,
+ouro14-greedy-HumanEval-b8,ouro14-greedy-HumanEval-b8,Ouro-1.4B-Thinking,HumanEval,8,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,4,,
 ouro26-greedy-HumanEval-b16,ouro26-greedy-HumanEval-b16,Ouro-2.6B-Thinking,HumanEval,16,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,4,,
-ouro14-greedy-HumanEval-b16,ouro14-greedy-HumanEval-b16,Ouro-1.4B-Thinking,HumanEval,16,greedy,a11,4,GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41,036086449b4e8cc917f63ec78fc726b1868d28ec,settled,4,4,,
+ouro14-greedy-HumanEval-b16,ouro14-greedy-HumanEval-b16,Ouro-1.4B-Thinking,HumanEval,16,greedy,,,,036086449b4e8cc917f63ec78fc726b1868d28ec,queued,0,4,,
 ouro26-greedy-MATH-500-b1,ouro26-greedy-MATH-500-b1,Ouro-2.6B-Thinking,MATH-500,1,greedy,a12,5,GPU-77884f42-7b1e-cd9f-5040-d63776da5190,036086449b4e8cc917f63ec78fc726b1868d28ec,bound,0,2,full,ar
 ouro14-greedy-MATH-500-b1,ouro14-greedy-MATH-500-b1,Ouro-1.4B-Thinking,MATH-500,1,greedy,a12,4,GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6,036086449b4e8cc917f63ec78fc726b1868d28ec,bound,0,2,full,ar
 ouro26-greedy-MATH-500-b2,ouro26-greedy-MATH-500-b2,Ouro-2.6B-Thinking,MATH-500,2,greedy,a12,6,GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0,036086449b4e8cc917f63ec78fc726b1868d28ec,bound,0,2,full,ar
