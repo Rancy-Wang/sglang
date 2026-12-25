@@ -262,5 +262,9 @@ class DeepseekV41Indexer(nn.Module):
     ) -> torch.Tensor:
         """q [t, H, d], k [n, d], weights [t, H] -> [t, n], summed over all heads."""
         s = torch.einsum("bhd,nd->bhn", q, k)
-        s = (s.relu() * weights.unsqueeze(-1)).sum(dim=1)
-        return s.float()
+        if weights.dtype == s.dtype:
+            s.relu_()
+            s.mul_(weights.unsqueeze(-1))
+            return s.sum(dim=1).float()
+        # Preserve PyTorch's promotion rules for mixed-precision weights.
+        return (s.relu() * weights.unsqueeze(-1)).sum(dim=1).float()

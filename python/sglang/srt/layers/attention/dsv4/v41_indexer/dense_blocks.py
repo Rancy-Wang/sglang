@@ -218,30 +218,27 @@ class DenseBlocksBackend:
         out: Selection,
     ) -> None:
         assert published is not None
+        if not published.blocks.size(1):
+            out.reset()
+            return
+        # Dequantize contiguous keys once per request. Restrict selection to
+        # each row's original candidates, including their order and padding.
         for request, chunks in prefill_requests(
             inputs=inputs,
             out=out,
             token_to_kv_pool=self.token_to_kv_pool,
             req_to_token=self.req_to_token,
-            candidate_blocks=published.blocks,
-            block_size=self.block_size,
         ):
             for chunk in chunks:
-                # Compact scores were causally masked in original coordinates.
-                # Keep the published width, order and padding for identical topk
-                # tie-breaking, then translate back before the normal slot write.
-                cols = chunk.columns
                 idx = topk_among_blocks(
                     chunk.scores,
-                    chunk.lens if cols is None else torch.full_like(chunk.lens, cols.numel()),
-                    published.blocks[chunk.tok] if cols is None else chunk.blocks,
+                    chunk.lens,
+                    published.blocks[chunk.tok],
                     request.k,
                     block_size=self.block_size,
                 )
-                if cols is not None:
-                    idx = torch.where(idx < 0, -1, cols[idx.clamp_min(0)])
                 write_prefill(out, request, chunk, idx.masked_fill(idx < 0, request.lc))
-                del idx, cols, chunk
+                del idx, chunk
 
 
 def _publish_prefill_blocks(

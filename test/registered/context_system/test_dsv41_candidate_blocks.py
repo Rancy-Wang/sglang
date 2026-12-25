@@ -87,7 +87,6 @@ def api():
     scoring = definitions(
         INDEX + "scoring.py",
         "_torch_score_budget_bytes",
-        "_candidate_score_chunks",
         "_score_chunks",
         "prefill_requests",
         "visible_mask",
@@ -117,7 +116,7 @@ def test_score_budget_env(api, monkeypatch):
     name = "SGLANG_DSV41_TORCH_SCORE_BUDGET_BYTES"
     read = api.scoring._torch_score_budget_bytes
     monkeypatch.delenv(name, raising=False)
-    assert read() == 128 << 20
+    assert read() == 512 << 20
     monkeypatch.setenv(name, "65536")
     assert read() == 65536
     for invalid in ("0", "-1", "", "1.5", "128MiB"):
@@ -126,11 +125,35 @@ def test_score_budget_env(api, monkeypatch):
             read()
 
 
+def reference_scores(q, k, weights):
+    scores = torch.einsum("bhd,nd->bhn", q, k)
+    return (scores.relu() * weights.unsqueeze(-1)).sum(dim=1).float()
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("weight_dtype", [torch.bfloat16, torch.float32])
+def test_scores_bitwise(api, dtype, weight_dtype):
+    rng = torch.Generator().manual_seed(47)
+    q = torch.randn(7, 32, 128, generator=rng).to(dtype)
+    k = torch.randn(513, 128, generator=rng).to(dtype)
+    weights = torch.randn(7, 32, generator=rng).to(weight_dtype)
+    expected = reference_scores(q, k, weights)
+    actual = api.score(q, k, weights)
+    assert torch.equal(actual.view(torch.uint8), expected.view(torch.uint8))
+
+
+@pytest.mark.parametrize("layout", ["missing", "interleaved", "stale"])
+def test_request_row_grouping(api, monkeypatch, layout):
+    compare_full(
+        api, monkeypatch, 37, 2, True, lengths=(207, 29), width=6, layout=layout
+    )
+
+
 @pytest.mark.parametrize("akv", [False, True])
 @pytest.mark.parametrize("ratio", [1, 2])
 @pytest.mark.parametrize("seed", [11, 47, 89])
 def test_candidate_consumer_oracle(api, monkeypatch, seed, ratio, akv):
-    # The first request needs multiple sparse chunks. The second fits in the
+    # The first request needs multiple score chunks. The second fits in the
     # published width, but is padded because it shares the first one's batch.
     compare_full(api, monkeypatch, seed, ratio, akv, lengths=(203, 13), width=5)
 
@@ -164,12 +187,11 @@ def test_overlapping_candidates_share_one_dequant(api, monkeypatch):
         candidates=candidates,
     )
     assert len(reads) == 1
-    assert scratch == [(32, (2048 + 31) * 8)]
+    assert scratch == [(4, 262141)] * 8
 
 
 def test_disjoint_candidates_reuse_keys_across_score_chunks(api, monkeypatch):
-    # 15 disjoint rows yield 245760 columns. At 32 heads and 128 MiB,
-    # eight queries fit at once, then seven reuse the same keys.
+    # Exactly four FP32 rows fit the 128 MiB test budget at 262144.
     candidates = torch.arange(15 * 2048).view(15, 2048)
     reads, scratch = compare_full(
         api,
@@ -177,13 +199,13 @@ def test_disjoint_candidates_reuse_keys_across_score_chunks(api, monkeypatch):
         29,
         1,
         True,
-        lengths=(262141,),
+        lengths=(262144,),
         width=2048,
         heads=32,
         candidates=candidates,
     )
     assert len(reads) == 1
-    assert scratch == [(8, 245760), (7, 245760)]
+    assert scratch == [(4, 262144)] * 3 + [(3, 262144)]
 
 
 def compare_full(
@@ -198,6 +220,7 @@ def compare_full(
     bf16=False,
     heads=3,
     candidates=None,
+    layout="contiguous",
 ):
     generator = torch.Generator().manual_seed(seed)
 
@@ -207,13 +230,13 @@ def compare_full(
     block_size = 8
     capacity = max(lengths)
     long = capacity > 16384
-    topk = 2048 if long else 19
+    topk = 512 if long else 19
     budget = (128 << 20) if long else 4096
     monkeypatch.setitem(
         api.scoring.prefill_requests.__globals__, "_TORCH_SCORE_BUDGET_BYTES", budget
     )
     # Scramble physical placement and request order. Multiple rows share a
-    # union but have different causal lengths and different candidate lists.
+    # slot table but have different causal lengths and candidate lists.
     compressed = torch.randperm(2 * capacity, generator=generator).view(2, -1)
     table = (compressed * ratio).repeat_interleave(ratio, dim=1)
     active = torch.tensor([False, True])
@@ -247,6 +270,17 @@ def compare_full(
             part[-1, 2] = 0
             part[-1, 3] = -1
 
+    sizes = [0] + [rows] * len(lengths)
+    if layout == "missing":
+        sizes = None
+    elif layout == "stale":
+        sizes = [len(req)]
+    elif layout == "interleaved":
+        order = torch.arange(len(req)).view(2, rows).flip(1).T.flatten()
+        req, positions, lengths_per_row, blocks = (
+            x[order] for x in (req, positions, lengths_per_row, blocks)
+        )
+
     reads = []
     scratch = []
 
@@ -267,6 +301,8 @@ def compare_full(
     )
     inputs = NS(
         req_rows=req,
+        rows_per_request=sizes,
+        seq_lens_cpu=[capacity * ratio] * len(lengths),  # not tail lengths
         positions=positions,
         layer_id=20,
         compress_ratio=ratio,
@@ -298,7 +334,7 @@ def compare_full(
 
     out.reset = reset
     backend.consume_prefill(inputs, NS(blocks=blocks), out)
-    # Independent dense oracle with the production score and selection ops.
+    # Use the original out-of-place scoring formula as the dense oracle.
     for r, lc in zip((1, 0), lengths):
         tok = torch.where(req == r)[0]
         lens = lengths_per_row[tok]
@@ -307,7 +343,10 @@ def compare_full(
         dense_keys = keys[slots]
         dense_rows = max(1, (8 << 20) // (heads * lc))
         scores = torch.cat(
-            [api.score(q[t], dense_keys, weights[t]) for t in tok.split(dense_rows)]
+            [
+                reference_scores(q[t], dense_keys, weights[t])
+                for t in tok.split(dense_rows)
+            ]
         )
         scores.masked_fill_(torch.arange(lc)[None, :] >= lens[:, None], -torch.inf)
         if akv and active[r]:
@@ -325,18 +364,8 @@ def compare_full(
     if not width:
         assert not reads and not scratch
         return
-    assert all(n * q.size(1) * m * 2 <= budget for n, m in scratch)
-    # Dense fallback reads the short request exactly once. Long requests
-    # dequantize only unique valid candidate slots, never the whole table.
-    if len(lengths) == 2:
-        assert torch.equal(reads.pop(), compressed[0, : lengths[1]])
-    assert reads
-    for read in reads:
-        assert read.numel() <= min(32 * width * block_size, capacity)
-        if long:
-            assert read.numel() < capacity
-        assert read.unique().numel() == read.numel()
-    cols = blocks[:rows].long()[:, :, None] * block_size + torch.arange(block_size)
-    cols = cols[(cols >= 0) & (cols < capacity)]
-    assert torch.equal(torch.cat(reads).unique(), compressed[1, cols].unique())
+    assert all(n * q.size(1) * m * q.element_size() <= budget for n, m in scratch)
+    assert len(reads) == len(lengths)
+    for read, r, lc in zip(reads, (1, 0), lengths):
+        assert torch.equal(read, compressed[r, :lc])
     return reads, scratch
