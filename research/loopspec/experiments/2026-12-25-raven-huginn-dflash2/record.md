@@ -7,7 +7,7 @@
   1. **Huginn 草稿采用瘦身 H1**：`H=5280`, `40Q/8KV, head_dim=128`, `FFN=10240`, `K=16`, `max_position_embeddings=4096`（实测可训练参数 1,379,681,152，规避 `d=96` 内核坑并节省 80% 草稿 KV）。
   2. **执行方式与机器分配（`10:06 +08` 更新）**：由 Codex（`01a28e82-7e24-7d01-90ae-0e499bbb9d46`）负责执行训练，Antigravity 与 Codex 双方持续交叉检查正确性；**在 A10 与 A11 上双机并行一起训练**（**A10 8×A100：`Raven-Llama-3.2`**，**A11 8×A100：`Huginn-3.5B` H1**；A10 完成 Raven 后可协助 Huginn Stage 2 rollout/评测）。**严禁触碰 A12/A13**（保留给 `01a26ffa` 的 `LoopCache auto` 任务）。
   3. **训练预算**：两模型均**完全对齐 Ouro**（Stage 1 全量去泄露 Open-PerfectBlend 1 epoch，`GBS=64, lr=5e-4 constant + 5% warmup, anchors=512, gamma=7.0`；Stage 2 `100k` on-policy 轨迹 × 3 epochs，`lr=3e-4 -> 0 cosine`）。
-- 当前阶段为 Raven Stage 1 在线训练，Huginn H1 因资源竞争等待整机重新准入。
+- A10 Raven 与 A11 Huginn H1 均已进入正式 Stage 1，两个独立在线任务的门禁、服务端同步进度与断点见下文。
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
@@ -158,7 +158,7 @@
 
 - 管理入口提交 `3f8dc149e0acac12b8b98f2bbe0e927eadc6afa9` 已推送。A11 将 `loopspec-test` 单分支稀疏检出到新目录 `$R/tools-r7`，仅使用本实验 `gate_train.py`。运行仓库、包、训练脚本和两机检查点来源仍为 `c46973a247` 与 `cc387c98fe`。两份训练检出没有 pull。
 - 11:25:57–11:28:24 +08，`$L/h1-audit-r7.log` rc=0。A11 从原仓库 source env，`export PYTHONPATH="$T:$PYTHONPATH"`，`CUDA_VISIBLE_DEVICES= "$P" -B -P -u "$R/tools-r7/$x/gate_train.py" --model-key huginn --target-gate "$G" --dest "$C/smoke-huginn-s1" --data-manifest "$A/manifest.json" --gpus 0 1 2 3 4 5 6 7 --batch 1 --chunk 256 --resume-reload 6aa8c3687cbe403a441a3eb3ca527291ffece3b08739be90c8669c5bd0f02fe4 --check-only`。四段原峰值 38,967 / 38,085 / 38,967 / 38,007 MiB。完成全部文件、精确恢复、种子、数据和导出摘要检查。原退出证据仍在，未写 report、正式准入或训练目录。未重跑四段烟测。
-- 11:28:41 +08 建立唯一等待任务 `rh-d2-h1-reload-wait`，`$L/h1-reload-wait-r7.log` 记录 `waiting_for_exclusive_A11`，pidwait 1824821 已确认 ep_poll。等待 LoopCache 控制器和 worker 退出，不占 GPU。确认没有重复任务且八卡均空闲后，才尝试创建唯一的 tmux 会话  `rh-d2-train-huginn-s1`。存在同伴任务、已有产物、任一卡 >4 MiB / 非零利用率或存在计算进程即停止。复核管理入口、运行提交、目标门禁、失败记录 SHA 后执行同一 `--resume-reload` 命令，去掉 CPU 限制和 `--check-only`。原失败重载证据将保留在 `reload-contested-1639234`，六例真实 GPU 重载通过才排他发布报告。
+- 11:28:41 +08 建立唯一等待任务 `rh-d2-h1-reload-wait`，`$L/h1-reload-wait-r7.log` 记录 `waiting_for_exclusive_A11`，pidwait 1824821 已确认 ep_poll。等待 LoopCache 控制器和 worker 退出，不占 GPU。确认没有重复任务且八卡均空闲后，才尝试创建唯一的 tmux 会话 `rh-d2-train-huginn-s1`。存在同伴任务、已有产物、任一卡 >4 MiB / 非零利用率或存在计算进程即停止。复核管理入口、运行提交、目标门禁、失败记录 SHA 后执行同一 `--resume-reload` 命令，去掉 CPU 限制和 `--check-only`。原失败重载证据将保留在 `reload-contested-1639234`，六例真实 GPU 重载通过才排他发布报告。
 - `$L/finish-huginn-r7.log` 和 `.rc` 覆盖补验及首个正式任务，`$L/train-huginn-s1-r7.log` 只在执行 launch.py 时创建。另核对门禁与报告相同、驱动摘要、权重摘要、数据摘要、峰值及六例 spec_verify_ct 均大于零，再次核查八卡。正式命令为 `"$P" -u "$T/launch.py" --model-key huginn --stage 1 --data "$A" --output "$C/huginn-stage1-e1" --gpus 0 1 2 3 4 5 6 7 --batch 1 --chunk 256 --formal-gates "$E/formal-gates-huginn-s1.json" --keep-last 2 --wandb-mode online --wandb-project huginn-3.5b-dflash2 --wandb-name huginn-3.5b-dflash2-stage1-e1`。目前尚未执行。已更新本会话既有巡检规则，禁止并发另起。
 
 ### 7/10 · 11:33 +08，A10 Raven 第 500 步与 A11 独占准入
@@ -167,3 +167,10 @@
 - 11:31:34 后调用锁定版 `gate_train.check_files` 检查 `$C/raven-stage1-e1/step-0000500`，约 6.0 GiB。model.pt、8 个 rank、8 份 profile、canonical 全文件校验通过。epoch_cursor=0，step_in_epoch=500，recipe 来源与数据摘要均与正式门禁一致。complete.json SHA-256 `07182def324a409e9bc49e21c60464d58f1a0c2a4af3dd70bde1e9d176886bad`，model.pt `f5cac43f60701b48c1b5dd0e137b1b3c3bd5f47393280aa464ab66224eacf6d7`，canonical/model.safetensors `29ef19cd7a548806d29368530d8e5c0b15f4b184df0c07fb349780a3a983998c`，元数据记录的权重张量摘要 `f0faddc6cbe420b18f47e6c34557da37cdb146ca1b6c74b862b439ce18348daf`。
 - `$L/{check-raven-500,recheck-raven-500,server-raven-500}.log` 的在线核验因服务端停留在 498 步 rc=1。训练未中断，客户端 events 中 step 500 的训练、验证均存在。11:33:04 `$L/online-raven-500.log` rc=0，[W&B c9426b56](https://forge.coreweave.com/wandb/529513043-tsinghua-university/raven-llama-3.2-dflash2/runs/c9426b56) 为 running，补齐 499–526 步。合计 1–526 步 loss、grad_norm、lr 和验证 0/250/500 全部对齐。下一里程碑为 688 步预热结束及第 1,000 步断点。
 - A11 的 `python -P` 实际导入检查 rc=0，common、cache、preflight、launch、gate_target、service 全部指向 `c46973a247` 原检出。`h1-reload-wait-r7.rc=0`，LoopCache 控制器退出，八卡 0–4 MiB、0% 利用率、无 compute apps。11:32:48 进入唯一会话 `rh-d2-train-huginn-s1`，先运行 `--resume-reload`。此时仍在验证已有产物，不能记作正式启动。
+
+### 7/10 · 11:39 +08，Huginn 重载通过与正式 Stage 1 首次启动
+
+- A11 原物理卡 `GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de`。原导出恢复入口 rc=0，原中断证据保存在 `$C/smoke-huginn-s1/reload-contested-1639234/exit.json`，SHA-256 仍为 `9fc96732f5e73713fd80cc5f75e4baa84bc9881f320a839b0a66a6164dd2e84c`。没有重做烟测、生成数据或导出。11:36:55 从实际日志确认 target verify CUDA graph end 和 DFLASH selector decode folded，11:37:00 确认 draft verify CUDA graph end。
+- `reload/reload.json` passed=true，short / 1025 / 2049 按 greedy、sampling 排列的 spec_verify_ct 为 8、4、1、1、10、13，六例均由原生 65508 停止。`$E/formal-gates-huginn-s1.json` 与 `$C/smoke-huginn-s1/report.json` SHA-256 均为 `9af9460b8cf16356f3462d5fe6c995782c2dd19a8b8f2e8e62597931d34f351a`，exact_resume、warm 为真。最高 38,967 MiB，采用原 chunk 256。
+- 11:37:20 +08 同一 `rh-d2-train-huginn-s1` 进入原检出 `launch.py`，PID 1859185，torchrun PID 1859711，正式输出 `$C/huginn-stage1-e1`。11:38:35 核实 recipe 为 881,458 / 876，1 epoch、13,773 步、GBS 64、8×1×8、chunk 256、warmup 5%、constant 5e-4、anchors 512、gamma 7、selector 1.0、smoke=false。command.json 核实 keep-last 2、W&B online，客户端 [Huginn cdd16601](https://forge.coreweave.com/wandb/529513043-tsinghua-university/huginn-3.5b-dflash2/runs/cdd16601) 首次 online，尚未写入首步。
+- 11:38:52 +08 用 `nvidia-smi --query-compute-apps`、psutil 进程树、八份 preflight 和 command.json 对照正式 gates，两机均为 8/8 GPU、全部计算进程归属各自唯一 torchrun，rc=0。两机运行 SHA 仍为 `c46973a247`。H1 正在加载 R32 捕获进程，下一步复核 step 0、首五步和 W&B 服务端。
