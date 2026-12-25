@@ -205,3 +205,10 @@ Ruff 和 compileall 退出 0，unittest 退出 1。macOS 的临时目录经 /var
 ### 10/10 离线验证
 
 Ruff、compileall、git diff --check 退出 0。本地 unittest discover 退出 1，22 项中 20 项通过、1 项独占 GPU 跳过、1 项错误。test_exact_release 创建的临时根目录缺少 incidents 父目录，handover.transfer 的 inc.mkdir() 在无父目录时抛出 FileNotFoundError。未修改候选或断言。单独按现场条件建立空的测试 incidents 目录后运行原 Handover.test_exact_release 全部断言通过，退出 0。A12 已核实正式 incidents 目录真实存在且非符号链接，包含两次旧中断记录。新双机白名单测试通过，覆盖 32 个卡号并在准入前拒绝 A10、A11 和 A13:0。预算已满，保留上述原始单测失败记录，今后若扩预算应在测试 fixture 显式创建父目录或让迁移入口按需创建它。
+
+### 10/10 A12 现场切换
+
+- 5e191fc745eb470754d1ffcd7d1f8c420a494e7d 已推送。首次 A12 检出的 Git 对象借用链过长，弃用该检出，改用同 SHA 的干净 /homes/ruoxi07/repo/sglang-01a26ffa-loopcache-auto-r10a。运行时仍为 036086449b4e8cc917f63ec78fc726b1868d28ec，两个 python/sglang 树哈希均为 4dd24f91d17e5a78dda9ed39c14e65fe456f92e0，已通过工作区及 sglang.__file__ 核查。
+- 使用 A12 已有 X5 通道，cwd 为 -r4，PYTHONPATH=$PWD/python，CUDA_VISIBLE_DEVICES 为空。handover.py check 与 release 均退出 0。八个退出服务均能对应先前 worker，确认无活动锁，三组已结 A11 单元完全保留。八组未结尝试放入 incidents/a11-1633908/attempts，五个部分方法段放入其同级 interrupted。A13 与 A12 复读核验 235/235 份原尝试 JSON（含 201 批原始结果）以及额外 5/5 个 point 哈希。先前的 2.6B HumanEval B16 整批 359.80 / 444.77 tok/s 属于已隔离的未结尝试，不能拼接其他卡的尾批。所有重领单元都从 AR 开始。manifest.json 仍为 82fcb698378bd14642e92671c5b9e346189607ede094af08dd3e2e1c264dda82。
+- 只剩 A12 PID 28307、A13 PID 3456955 两个调度器，均未重启。A12 的 0–7 和 A13 的 1–7 共 15 个 worker 的 PID 均与各自两份设备锁匹配。旧双机心跳移入对应 incidents。A12 handover.py follow PID 316723 只负责汇总，持有两个已停用主机的调度锁，日志为 $LOG/r10a-export-only-a12.log。归档总目录沿用原任务，exporter-a12.json 与 status.json 已更新。今后禁止在 A10、A11 启动本任务任何进程。
+- 11:39:01+08 快照复核退出 0。4/28 单元已封存，15 组运行，9 组排队，16/72 方法段，6/36 同卡配对段。bad=0，回退 0。522 个配对请求中首差 521，停止差异 274。历史 A11 三组继续计入已结数据。仅本机读取汇总的 finish.py --watch 在本次快照提交后按原规则重开，只经 X5 复用 A12 连接。
