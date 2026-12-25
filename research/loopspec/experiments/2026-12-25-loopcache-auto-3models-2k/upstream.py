@@ -35,7 +35,7 @@ def main(path):
         return Replay()
 
     engine.capture = observe
-    for method in (1, 2):
+    for method in (1,):
         for limit in (32, spec["limit"]):
             counts.clear()
             result = engine.generate_batch(
@@ -53,7 +53,7 @@ def main(path):
                 and result["decode_tokens"] == (limit - 1) * spec["batch"]
             )
             result.update(
-                steps=len(counts) * (32 if method == 2 else 1),
+                steps=len(counts),
                 tok_s=result["decode_tokens"] / result["decode_seconds"],
                 input_hash=spec["input_hash"],
             )

@@ -59,7 +59,6 @@ def _partial(
     L: tl.constexpr,
     SCALE: tl.constexpr,
     TWOTERM: tl.constexpr,
-    WINDOW: tl.constexpr,
 ):
     rows = tl.program_id(0) * BM + tl.arange(0, BM)
     bh = tl.program_id(1)
@@ -84,20 +83,12 @@ def _partial(
     m = tl.full((BM,), float("-inf"), tl.float32)
     den = tl.full((BM,), 0.0, tl.float32)
     acc = tl.full((BM, BD), 0.0, tl.float32)
-    left = tl.full((BM,), 0, tl.int64)
-    if WINDOW > 0:
-        # Both halves are indexed by the same logical token positions. The
-        # end of a speculative prefix is not the position of its query.
-        left = tl.maximum(base_pos + rows % WIDTH + 1 - WINDOW, 0)
     if sp < S - 1:
         # Static grid and bounded workspace. Distribute only visible tiles
         # across the prefix CTAs on replay, including partially filled batches.
         length = tl.minimum(tl.max(ends, axis=0) + 1, L)
-        offset = 0
-        if WINDOW > 0:
-            offset = tl.min(left, 0)
-        chunk = tl.cdiv(tl.maximum(length - offset, 0), (S - 1) * BN) * BN
-        begin = offset + sp * chunk
+        chunk = tl.cdiv(length, (S - 1) * BN) * BN
+        begin = sp * chunk
         end = tl.minimum(begin + chunk, length)
         for start in range(begin, end, BN):
             ts = start + tl.arange(0, BN)
@@ -124,8 +115,6 @@ def _partial(
                 & (ts[None, :] < end)
                 & (ts[None, :] <= ends[:, None])
             )
-            if WINDOW > 0:
-                allow &= ts[None, :] >= left[:, None]
             score = tl.where(allow, score, float("-inf"))
             new_m = tl.maximum(m, tl.max(score, axis=1))
             safe_m = tl.where(new_m == float("-inf"), 0.0, new_m)
@@ -157,8 +146,6 @@ def _partial(
                 other=False,
             )
             score = tl.dot(q, k).to(tl.float32) * SCALE
-            if WINDOW > 0:
-                allowed &= base_pos + (ts[None, :] % WIDTH) >= left[:, None]
             score = tl.where(allowed, score, float("-inf"))
             new_m = tl.maximum(m, tl.max(score, axis=1))
             safe_m = tl.where(new_m == float("-inf"), 0.0, new_m)
@@ -231,8 +218,6 @@ def loopcache_shared_prefix(
     trusted_slots,
     planes,
     probability_mode="single",
-    window_size=0,
-    split_size=None,
 ):
     b, h, n, d = q.shape
     t = tail_key.shape[2]
@@ -240,8 +225,6 @@ def loopcache_shared_prefix(
     # One extra split for the speculative tail. Do not specialize on
     # sequence lengths or size the workspace from the context limit.
     splits = min(16, max(2, triton.cdiv(256, b * h))) + 1
-    if split_size:
-        splits = min(splits, triton.cdiv(capacity, split_size) + 1)
     tmp = torch.empty((b * n, h, splits, d + 2), device=q.device, dtype=torch.float32)
     out = torch.empty((b * n, h, d), device=q.device, dtype=q.dtype)
     _partial[triton.cdiv(n, 16), b * h, splits](
@@ -288,7 +271,6 @@ def loopcache_shared_prefix(
         capacity,
         d ** (-0.5),
         probability_mode == "two_term",
-        max(0, window_size),
         num_warps=4,
     )
     _merge[b * n, h](
@@ -375,30 +357,7 @@ def _exact_trusted(
     )
 
 
-def exact_trusted(
-    q,
-    k,
-    v,
-    key,
-    value,
-    request_map,
-    rows,
-    pairs,
-    qptr,
-    scale,
-    window_size=0,
-    *,
-    indexed=None,
-):
-    """Full Ouro reference or native per-query R32/Dory decode.
-
-    Indexed views include the just-stored tentative trusted slots, and
-    independently crop each query on the left before the native AR kernel.
-    """
-    if indexed is not None:
-        return indexed.decode(q, key, value, window_size, scale).view_as(q)
-    if window_size > 0:
-        raise ValueError("Windowed exact attention requires a paged query view")
+def exact_trusted(q, k, v, key, value, request_map, rows, pairs, qptr, scale):
     b, n, h, d = q.shape
     out = q.new_empty(q.shape)
     _exact_trusted[b, h, 1](
@@ -427,119 +386,3 @@ def exact_trusted(
         enable_fp_fusion=False,
     )
     return out
-
-
-@triton.jit
-def _gather_logical(
-    Map,
-    Rows,
-    Base,
-    Pending,
-    Planes,
-    Depths,
-    End,
-    Ptr,
-    Indices,
-    MAP_STRIDE: tl.constexpr,
-    PLANE_STRIDE: tl.constexpr,
-    WIDTH: tl.constexpr,
-    Q: tl.constexpr,
-    TILE: tl.constexpr,
-):
-    row = tl.program_id(0)
-    b = row // Q
-    start = tl.load(Ptr + row)
-    size = tl.load(Ptr + row + 1) - start
-    tile = tl.program_id(1) * TILE
-    if tile < size:
-        j = tile + tl.arange(0, TILE)
-        end = tl.load(End + row)
-        pos = end + j - size
-        base = tl.load(Base + b)
-        owner = tl.load(Rows + b)
-        plane = tl.load(Depths + row)
-        valid = (j < size) & (pos >= 0)
-        old = tl.load(
-            Map + owner * MAP_STRIDE + pos, valid & (pos < base) & (pos < MAP_STRIDE), 0
-        )
-        new = tl.load(
-            Pending + b * WIDTH + pos - base,
-            valid & (pos >= base) & (pos < base + WIDTH),
-            0,
-        )
-        logical = tl.where(pos < base, old, new)
-        idx = tl.load(Planes + plane * PLANE_STRIDE + logical, valid, 0)
-        tl.store(Indices + start + j, idx, j < size)
-
-
-class IndexedView:
-    """One paged decode metadata build shared by all layers of a section.
-
-    Ends are exclusive. Padding reads only slot zero. Pending slots belong to
-    the request but are not published in the scheduler's request map.
-    """
-
-    def __init__(
-        self, table, rows, base, pending, planes, depths, end, splits, window=0
-    ):
-        self.splits = splits
-        self.views = {}
-        b, n = end.shape
-        end = end.flatten().contiguous()
-        depth = depths.flatten().contiguous()
-        for size in (0, window) if window > 0 else (0,):
-            capacity = size or table.shape[1] + pending.shape[1]
-            lengths = end.clamp(min=1, max=capacity)
-            ptr = end.new_zeros(1 + b * n, dtype=torch.int32)
-            torch.cumsum(lengths, 0, dtype=torch.int32, out=ptr[1:])
-            # Offsets into 32-plane caches can exceed INT_MAX.
-            indices = end.new_empty(b * n * capacity, dtype=torch.int64)
-            _gather_logical[b * n, triton.cdiv(capacity, 256)](
-                table,
-                rows,
-                base,
-                pending,
-                planes,
-                depth,
-                end,
-                ptr,
-                indices,
-                table.stride(0),
-                planes.stride(0),
-                pending.shape[1],
-                n,
-                256,
-            )
-            self.views[size] = ptr, indices
-        self.counts = end.new_full((b * n,), splits, dtype=torch.int32)
-
-    def decode(self, q, key, value, window_size, scale):
-        from sglang.kernels.ops.attention.decode_attention import (
-            decode_attention_fwd_grouped,
-            decode_attention_fwd_normal,
-        )
-
-        h, d = q.shape[-2:]
-        q = q.reshape(-1, h, d)
-        o = torch.empty_like(q, memory_format=torch.contiguous_format)
-        workspace = q.new_empty((len(q), h, self.splits, d), dtype=torch.float32)
-        lse = q.new_empty((len(q), h, self.splits), dtype=torch.float32)
-        op = (
-            decode_attention_fwd_normal
-            if h == key.shape[1]
-            else decode_attention_fwd_grouped
-        )
-        op(
-            q,
-            key,
-            value,
-            o,
-            *self.views[max(0, window_size)],
-            workspace,
-            lse,
-            self.counts,
-            self.splits,
-            scale,
-            1.0,
-        )
-        return o

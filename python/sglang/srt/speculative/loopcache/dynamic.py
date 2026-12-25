@@ -13,19 +13,23 @@ class DynamicState:
     candidates: torch.Tensor
     streaks: torch.Tensor
     hidden: torch.Tensor
+    injected: torch.Tensor | None = None
+    anchor: torch.Tensor | None = None
 
     @classmethod
     def stack(cls, states):
         return cls(
             *(
                 torch.stack([getattr(state, field.name) for state in states])
+                if getattr(states[0], field.name) is not None
+                else None
                 for field in fields(cls)
             )
         )
 
     def at(self, index):
         return type(self)(
-            *(getattr(self, field.name)[index].clone() for field in fields(self))
+            *(x[index].clone() if x is not None else None for x in vars(self).values())
         )
 
 
@@ -55,7 +59,6 @@ def update_dynamic(
     options,
     *,
     indices=None,
-    carry=None,
 ):
     valid = state.valid
     next_depth = state.depths + valid.long()
@@ -113,12 +116,13 @@ def update_dynamic(
         commit = final[:, None, None] if value.ndim == 3 else final[:, None]
         return torch.where(commit, shifted, value)
 
-    if carry is not None:
-        # Both tensors follow the same replacement/slide as the corresponding token.
-        carry[0] = advance(torch.where(create[..., None], 0, carry[0]))
-        if indices is not None:
-            anchor = torch.where(observed[..., None], recurrent, carry[1])
-            carry[1] = advance(torch.where(create[..., None], 0, anchor))
+    # The prelude and the last observed readout move with their lane.
+    injected, anchor = state.injected, state.anchor
+    if injected is not None:
+        injected = advance(torch.where(create[..., None], 0, injected))
+    if indices is not None:
+        anchor = torch.where(observed[..., None], recurrent, anchor)
+        anchor = advance(torch.where(create[..., None], 0, anchor))
     return (
         DynamicState(
             advance(torch.where(create, token, state.tokens)),
@@ -131,6 +135,8 @@ def update_dynamic(
             ),
             advance(torch.where(create, 0, streaks)),
             advance(torch.where(create[..., None], 0, recurrent)),
+            injected,
+            anchor,
         ),
         proposals[:, 0],
         final,

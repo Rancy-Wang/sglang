@@ -31,7 +31,7 @@ def stats(rows, text, method, depth):
     extra = {
         k: tuple(map(int, v))
         for k, *v in re.findall(
-            r"LoopCache rid=(\S+).*?m1_steps=(\d+) m3_steps=(\d+) m2_steps=(\d+)", text
+            r"LoopCache rid=(\S+).*?m1_steps=(\d+) m3_steps=(\d+)", text
         )
     }
     found = {}
@@ -48,17 +48,15 @@ def stats(rows, text, method, depth):
             )
             if rid not in expected:
                 continue
-        one, three, two = extra[rid]
+        one, three = extra[rid]
         require(
-            which in (1, 2)
+            which == 1
             and (method == "auto" or which == int(method))
             and rid not in found,
             "algorithm",
         )
         require(
-            steps == replay == one + two
-            and three == 0
-            and 0 <= accepted <= verified <= n,
+            steps == replay == one and three == 0 and 0 <= accepted <= verified <= n,
             "replay/steps",
         )
         found[rid] = {
@@ -70,7 +68,7 @@ def stats(rows, text, method, depth):
             "graph_steps": replay,
             "peak_batch": peak,
             "m1_steps": one,
-            "m2_steps": two,
+            "m2_steps": 0,
             "m3_steps": three,
             "gamma_per_tick": n / steps if steps else None,
             "depth_equivalent_gamma": depth * n / steps if steps else None,
@@ -162,15 +160,10 @@ def serve(path, model, gpu, b, method, sha, ds, longest, strict=False):
         cmd[cmd.index("--max-running-requests") + 1] = str(b)
         cmd += ["--bf16-gemm-backend", "torch"]
         i = cmd.index("-m")
-        cmd[i : i + 2] = [
-            str(HERE.parent / "2026-12-25-loopcache-auto-2k/reference_service.py")
-        ]
+        cmd[i : i + 2] = [str(HERE / "reference_service.py")]
     if method != "ar":
         cmd += ["--speculative-algorithm", "LOOPCACHE", "--loopcache-method", method]
-        if model == m.DORY_NAME and method == "margin":
-            cmd[-1] = "1"
-            cmd += ["--loopcache-confidence-margin", "0.125"]
-            method = "1"
+        require(method == "auto" and longest < 8192, "only short-input auto M1")
     require(
         cmd[cmd.index("--model-path") + 1] == manifest()["models"][model]["path"],
         "wrong weights",

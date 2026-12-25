@@ -48,7 +48,7 @@ def audit(tag, index, name, b, source):
         for key, ids in ids_by_key.items():
             events = [
                 (label, e)
-                for label in ("1", "2", "auto")
+                for label in ("auto",)
                 for e in read(root / label / (key + "-diffs.json"))
             ]
             if not events:

@@ -50,7 +50,7 @@ def method_config(model, config, method, length=1, *, batch=1, kv_tokens=0):
     # Thinking and base Ouro checkpoints share their upstream tuning.
     name = checkpoint(model)
     shallow = str(method) == "3"
-    return resolve_config(
+    selected = resolve_config(
         name,
         method,
         length,
@@ -62,6 +62,11 @@ def method_config(model, config, method, length=1, *, batch=1, kv_tokens=0):
         kv_tokens=kv_tokens,
         **thresholds(config),
     )
+    if not name.startswith("ouro") and selected["method"] != 1:
+        raise ValueError(
+            f"{name}: LoopCache cyclic M2/M3 is unsupported (auto requires prompt length <8192)"
+        )
+    return selected
 
 
 def configure_recurrent_defaults(server_args):
@@ -108,9 +113,14 @@ def handle_server_args(server_args):
     model = model_config_of(server_args).hf_config
     name = checkpoint(model)
     if not name.startswith("ouro") and (
-        str(cfg.loopcache_method) == "3" or cfg.loopcache_profile != "tuned"
+        str(cfg.loopcache_method) not in ("1", "auto")
+        or cfg.loopcache_profile != "tuned"
+        or cfg.loopcache_confidence_margin is not None
+        or any(t is not None for t in thresholds(cfg).values())
     ):
-        raise ValueError("R32 and Dory support tuned LoopCache methods 1, 2 and auto")
+        raise ValueError(
+            "R32 and Dory require tuned LoopCache M1 or auto without overrides, cyclic M2/M3 unsupported"
+        )
     if cfg.tp_size != 1 or cfg.dcp_size != 1:
         raise ValueError("LoopCache requires TP=1 and DCP=1")
     if not recurrent_execution_compatible(server_args):
@@ -144,7 +154,11 @@ def handle_server_args(server_args):
     ):
         raise ValueError("LoopCache cyclic thresholds require --loopcache-method auto")
     method_config(model, cfg, cfg.loopcache_method)
-    if cfg.loopcache_method != "1" and cfg.max_running_requests > MAX_CYCLIC_REQUESTS:
+    if (
+        name.startswith("ouro")
+        and cfg.loopcache_method != "1"
+        and cfg.max_running_requests > MAX_CYCLIC_REQUESTS
+    ):
         raise ValueError(
             f"LoopCache cyclic methods support at most {MAX_CYCLIC_REQUESTS} running requests"
         )
@@ -153,7 +167,7 @@ def handle_server_args(server_args):
         "loopcache",
         speculative_num_steps=1,
         speculative_eagle_topk=1,
-        speculative_num_draft_tokens={"raven-llama-3.2": 33, "huginn-3.5b": 16}.get(
+        speculative_num_draft_tokens={"raven-llama-3.2": 33, "huginn-3.5b": 9}.get(
             name, CYCLIC_WIDTH
         ),
     )
@@ -187,3 +201,12 @@ def validate_request(params, obj):
         raise ValueError(
             "LoopCache requires greedy requests with unmodified logits and token output"
         )
+
+    # Reject unsupported auto before the scheduler admits the prefill.
+    ids = getattr(obj, "input_ids", None)
+    if ids is not None and len(ids) >= 8192:
+        from sglang.srt.runtime_context import get_spec, process_model_config
+
+        cfg = get_spec()
+        if cfg.loopcache_method == "auto":
+            method_config(process_model_config().hf_config, cfg, "auto", len(ids))

@@ -86,3 +86,15 @@
 
 - 21:41 +08，15 个 UUID 均已有正式 AR 请求返回，progress.json 累计 119 批次，未见竞争退避，仍为 15 绑定、27 待派、0/42 整组。该数字是批次级快照，不作方法段统计。
 - 本地 uvx --offline ruff check、compileall、test_finish3.py（3/3）、test_contract.py（5/5）、git diff --check 均为 0。只读 `finish3.py "$HOME/.ssh/ls-01a26ffa-lc3"` 对实际 NFS 快照与四份导出重新计算核对返回 0。该程序不启动 GPU，`--watch` 通过已存活的 X5、A12 master 每 300 秒读取状态，完成后复核清单哈希、设备绑定、输入、全部封存、回放和导出，限定 Git 路径与目标分支。若连接失效或检测到分支/文件冲突，保留服务端数据并停止本地发布。重启前先检查现有 watcher，勿重复。
+
+## 6/10 用户收缩范围后的六项计划
+
+1. 目的　2026-12-25 21:47 +08 用户要求撤销三模型自定义批量负载阈值与 Cyclic 实现。仅验证既有 LoopCache auto 的短输入 M1，禁止新算法、定制核、批量交叉点搜索、Dory M3 或 margin 消融。保留 1–5/10 证据，原先策略与成绩仅属历史，不混入新结果。旧 Ouro 10/10 任务不修改。
+2. 步骤　先停旧控制器和旧本地发布进程，核实身份后结束旧任务服务，原始 AR 文件完整保留。以 036086449b 原文件恢复 attention kernel 和 Ouro 分支，移除独立 injected graph 与 attention 实现。非 Ouro 按长度小于 8192 选 M1，达到 8192 选 M2 的原版规则，服务对未接入的 M2/M3 明确拒绝。通过原 _dynamic_step 使用原生 RecurrentRunner.prepare、execute_core、finish，仅接线 fresh prelude、injected、原版 Raven top-16 readout、私有槽位和原生图。仅测试本次 auto；两种 R32 与同卡既有官方 M1 对照，不启动新 M2/M3。
+3. 范围　仅 srt/speculative/loopcache/{config,method_config,worker,dynamic}.py 的必要接口与删除本任务自建 injected.py、injected_attention.py，恢复 kernels/ops/attention/loopcache_attention.py，保留 srt/configs/dory.py 的模型放行。适配本任务测试、门禁、报表、收尾脚本。不得改其他模型、原生执行器或算子，不改官方实现及任何历史 NFS 归档。
+4. 标准　恢复文件与 036086449b 逐字节相同，Ouro 回归全过；3 个模型 6 集全 Greedy auto 仅 M1，M2/M3 tick 为零。参考短长及多行匹配同卡 AR，常规模式如实记录，零回退，原生 CUDA Graph 必须回放，报告同卡官方 M1 吞吐比和行为对照。保留 0.90× 目标，若有差距不得以改写算法追速。Huginn B16 仅在原生 AR 实测容量不足时记 capacity，tail 正常跑。
+5. 风险　共享分支、旧控制器再派发、选中行错误、拒绝槽残留、不同提交混用、速度与官方存在差距。NFS 独立归档，以同 SHA、同 GPU 串行 AR + auto 重做。不改旧记录，不以旧版 timing 拼接当前倍率。
+6. 验证　git diff 036086449b 对照、ruff、compileall、CPU 原版逐步状态对照和单测，干净 git push/pull 后 A12 0–7、A13 1–7 的受保护服务同卡短长审计（含 Dory 1280）、满载、图回放与归档核验。只允许前述 42 单元，无 BBH。若门禁失败保留日志，区分接口错误和未达速度目标。
+
+- 已核实停止旧版发布程序、两机旧控制器及 15 个本任务服务。13:52 UTC 旧目录服务 exit.json 共 15 份，无旧控制器或 worker。保留未结算 AR 和全部历史文件，旧 5a2d539543 的 M2 相关数据禁止入新表。A12 0–7 为 0 MiB，A13 1–7 为 9–13 MiB。
+- 本地核对 git diff 036086449b 的 loopcache_attention.py、attention.py、routing.py、pipeline.py 为空，method_config.py 仅增 Dory 与非 Ouro 长度分支 1/2。Ruff 全路径退出 1，恢复的 method_config.py 及原 036086449b 两者各有相同 4 条 C408 和 1 条 SIM102，保留封板原文。其余文件 Ruff 退出 0，compileall 退出 0。test_injected.py 4/4，旧 test_auto.py 6/6 加一个待 GPU 项，旧 M1 单测 6/6，test_contract.py 5/5，replay.py 对官方 M1 各 512 步一致，均退出 0。仅严格审计使用实验目录 reference_service.py 对齐投影行数，普通运行不用该启动器。
