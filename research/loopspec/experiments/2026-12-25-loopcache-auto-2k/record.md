@@ -87,3 +87,17 @@ r3-load26 与 r3-load14，A11:3/4，128 个输出，两次实测。B2、输入 5
 4. 本地测试全部通过，远端导入、绑定、哈希一致，正确区分 14 个速度设置及旧版同卡基线。门禁通过才投产 28 单元。
 5. 严防新旧时钟、SHA、UUID 混淆，保留让卡日志和原始证据。严禁提交任何模型或原始请求。
 6. Ruff、compileall、unittest、git diff --check，独立 checkout 确认 python/sglang 整树一致，核对各主机、按优先级启动，通过 heartbeat、GPU、service 和状态审计复核。
+### 5/10 执行
+
+独立 driver e6b19810d0156f6caaa62c37b4088c014b087c43，运行时沿用 036086449b。Ruff 修复两处 dict 样式，git diff --check 首次发现记录末尾多出空行，格式化后复查、compileall、unittest discover、git diff --check 均退出 0。11 项 CPU 通过，唯一 GPU 项另在 A10:7 实测通过。四机 Git、s1-ib NFS、sglang.__file__、28 单元清单及 python/sglang tree 4dd24f91d17e5a78dda9ed39c14e65fe456f92e0 核对均退出 0。回读 248 严格与 248 高速比较，与 4/10 一致。A11:7 的 1.4B 七项 M3 对官方最低 0.959。
+
+10:43:11+08，A10:2 第三次 B16 时收到 SIGTERM，服务、驱动均退出，未产生退出凭证。A10:1 的旧版两模型官方 M1/M3、原生 optimized M1 和原生 hf_reference M3 都已完成，额外 hf_reference M1 只完成 2.6B。原因未证实。调度进程 3529323、3680653 和服务 PID 均消失，端口空、四项判空、dispatch 排他锁重新取得后只把两个本任务的失效 lease 与未封存的 M3 目录移至 $LOG/retired-round1-3529323 和 retired-r4-speed26-3680653，未删除数据，未发信号。10:44 后 A10/A11 在做其他训练，不能使用在跑卡。未放行主表。
+
+## 6/10 修改前六项计划
+
+1. 确保中断的速度样本不会被用于验收，允许保留原始证据并在另一空卡完整复验。
+2. 以独立目录同卡重跑 2.6B 官方 M1/M3 与原生 optimized M1/M3。只接纳唯一完整的一套，不能按速度挑选，不能使用之前的两次重复或异卡官方结果。旧版表列全所需的四组测量，额外的 hf_reference M1 独立标注。
+3. 本目录 certify.py 与 test_paper.py，必要的调度审计与记录。运行时代码不改。
+4. 仍要求每项 3 次，14 项全部原门槛通过，核查输入、退出凭证、设备、运行时及图回放。严守 28 单元六集白名单。
+5. 再次遇竞争由守卫让卡，监控 GPU 和控制器。旧版额外行不拼接，不影响必选的 M1/M3 对照。
+6. 离线 Ruff、compileall、unittest、Git 校验，远端隔离检出，先复核同卡证据再 init，按实际空卡顺序启动。

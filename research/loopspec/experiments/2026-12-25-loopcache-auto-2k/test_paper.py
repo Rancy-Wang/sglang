@@ -102,6 +102,29 @@ class PairTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paper.certify.trial(self.root, "rev")
 
+    def test_speed_retry_requires_complete_comparators(self):
+        gate = paper.certify
+        original = self.root / "r4-speed26"
+        retry = self.root / "r4-speed26-retry"
+
+        def done(folder, name):
+            m.once(folder / "ouro26" / name / "complete.json", {"done": True})
+
+        with patch.object(gate, "LOG", self.root):
+            done(original, "opt-1")
+            done(self.root / "r3-speed26", "official")
+            done(retry, "opt-3")
+            with self.assertRaises(ValueError):
+                gate.speed_pair("r4", "26", m.O26)
+            done(retry, "opt-1")
+            with self.assertRaises(ValueError):
+                gate.speed_pair("r4", "26", m.O26)
+            done(retry, "official")
+            self.assertEqual(gate.speed_pair("r4", "26", m.O26), (retry, retry))
+            done(original, "opt-3")
+            with self.assertRaises(ValueError):
+                gate.speed_pair("r4", "26", m.O26)
+
     def test_tick_split(self):
         tally = {
             "method": "loopcache",

@@ -244,6 +244,20 @@ def completed(prefix, model, variant):
     return choices[0]
 
 
+def speed_pair(tag, suffix, model):
+    prefix = f"{tag}-speed{suffix}"
+    selected = completed(prefix, model, "opt-3").parents[1]
+    # A fresh retry after an interruption includes every comparator on its
+    # own device. Do not fall back to any observations from the lost lease.
+    upstream = LOG / f"r3-speed{suffix}" if selected.name == prefix else selected
+    for path, variant in ((selected, "opt-1"), (upstream, "official")):
+        require(
+            (path / m.SHORT[model] / variant / "complete.json").is_file(),
+            ("partial pair", path),
+        )
+    return selected, upstream
+
+
 def evidence(runtime, tag):
     kernel = LOG / (tag + "-kernel") / "ouro26/kernel"
     kernel_card = list(trial(kernel, runtime))
@@ -267,11 +281,7 @@ def evidence(runtime, tag):
             result["audits"].extend(
                 audit(LOG / f"{tag}-{suffix}{profile}", runtime, model, profile)
             )
-        result["speed"].extend(
-            speed(
-                LOG / f"{tag}-speed{suffix}", LOG / f"r3-speed{suffix}", runtime, model
-            )
-        )
+        result["speed"].extend(speed(*speed_pair(tag, suffix, model), runtime, model))
         capacity = completed(f"{tag}-stress{suffix}", model, "opt-auto")
         card = native(capacity, runtime, model, "opt-auto")
         x = checked(
@@ -360,7 +370,9 @@ def baseline():
             and spec["repeats"] == 3,
             "baseline reference drift",
         )
-        variants = ("opt-1", "hf-1", "hf-3")
+        variants = ("opt-1", "hf-3")
+        if (path / "hf-1/complete.json").is_file():
+            variants += ("hf-1",)
         for name in variants:
             require(native(path / name, sha, model, name) == device, "original pair")
         for c in grid:
@@ -395,6 +407,7 @@ def baseline():
                     ]
                     for i in range(3)
                 )
+            row.setdefault("native_hf_m1", None)
             row["hf_m3_vs_official"] = row["native_hf_m3"] / row["official_m3"]
             table.append(row)
     return table
