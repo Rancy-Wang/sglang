@@ -1,6 +1,6 @@
 # LoopCache auto · Greedy 2048
 
-运行提交 `7571935bdebaff816f67691690046e0028a350e1`，37/42 单元，102/108 方法段，含 2 个 AR 容量不足段。
+运行提交 `7571935bdebaff816f67691690046e0028a350e1`，41/42 单元，106/108 方法段，含 2 个 AR 容量不足段。
 
 六集均按 prompt 长度小于 8192 选用 M1，无批量切换。Huginn 和 Raven 使用官方 tuned M1 参数。Dory 为 SGLang 原生扩展，官方未支持。整批 tok/s 采用总 decode token 与总秒数的商。尾批独立，倍率仅用同 UUID 同输入 AR。
 
@@ -61,9 +61,11 @@
 |dory-greedy-HumanEval-b16|tail|ar|complete|a13/6|120.0584|1.0000|—|—|—|0|0|
 |dory-greedy-HumanEval-b16|tail|loopcache|complete|a13/6|190.2272|1.5845|1|0.8948|3.5791|4|1|
 |huginn-greedy-MATH-500-b1|full|ar|complete|a12/6|13.0611|1.0000|—|—|—|0|0|
+|huginn-greedy-MATH-500-b1|full|loopcache|complete|a12/6|31.5930|2.4189|1|0.2184|6.9890|233|185|
 |raven-greedy-MATH-500-b1|full|ar|complete|a13/1|35.6628|1.0000|—|—|—|0|0|
 |raven-greedy-MATH-500-b1|full|loopcache|complete|a13/1|170.9904|4.7946|1|0.7996|25.5881|283|213|
 |dory-greedy-MATH-500-b1|full|ar|complete|a12/5|32.8229|1.0000|—|—|—|0|0|
+|dory-greedy-MATH-500-b1|full|loopcache|complete|a12/5|64.4758|1.9643|1|0.9089|3.6354|493|215|
 |huginn-greedy-MATH-500-b2|full|ar|complete|a13/4|17.2116|1.0000|—|—|—|0|0|
 |huginn-greedy-MATH-500-b2|full|loopcache|complete|a13/4|40.5425|2.3555|1|0.2172|6.9488|251|188|
 |raven-greedy-MATH-500-b2|full|ar|complete|a13/6|45.9646|1.0000|—|—|—|0|0|
@@ -105,6 +107,8 @@
 |raven-greedy-MBPP-b1|full|ar|complete|a13/2|35.4897|1.0000|—|—|—|0|0|
 |raven-greedy-MBPP-b1|full|loopcache|complete|a13/2|168.8644|4.7581|1|0.7998|25.5944|389|222|
 |dory-greedy-MBPP-b1|full|ar|complete|a12/4|32.7969|1.0000|—|—|—|0|0|
+|dory-greedy-MBPP-b1|full|loopcache|complete|a12/4|64.5556|1.9683|1|0.9084|3.6335|499|203|
 |huginn-greedy-GSM8K-b1|full|ar|complete|a12/0|13.2930|1.0000|—|—|—|0|0|
 |huginn-greedy-GSM8K-b1|full|loopcache|complete|a12/0|27.9563|2.1031|1|0.1842|5.8937|493|444|
 |raven-greedy-GSM8K-b1|full|ar|complete|a12/2|35.2633|1.0000|—|—|—|0|0|
+|raven-greedy-GSM8K-b1|full|loopcache|complete|a12/2|172.7743|4.8995|1|0.8283|26.5067|772|434|
