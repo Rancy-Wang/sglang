@@ -27,6 +27,8 @@ def load(key, path, port, timing):
         cfg = (dict(n_recurrent_loops=4, recurrent_kv_cache_mode="per_loop", post_kv_repeats=1)
                if key == "dory" else dict(recurrent_init_mode="position"))
         args += ["--json-model-override-args", json.dumps(cfg)]
+    if timing and key == "dory":
+        args += ["--max-total-tokens", "69632"]
     if timing:
         args += ["--triton-attention-num-kv-splits", "8"]
     parser = argparse.ArgumentParser()
