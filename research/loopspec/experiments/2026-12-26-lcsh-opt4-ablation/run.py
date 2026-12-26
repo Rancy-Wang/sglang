@@ -18,8 +18,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 FIG = HERE.parent / "2026-12-26-paper-motivation-figs"
 sys.path.insert(0, str(FIG))
-from collect_d import bench, inputs
 from dispatch import census, HOST
+from collect_d import bench, inputs
 
 ROOT = Path(os.environ["JOB_DIR"])
 INDEX = os.environ["GPU_INDEX"]
