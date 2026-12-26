@@ -104,3 +104,12 @@ A13:3 的 Baseline 首次启动被另一个服务占入，主进程提前退出�
 - 9389e8d401 独立工作树 /homes/ruoxi07/repo/sglang-lcsh-opt4-r7。py_compile、test_opt4.py 5/5、test_queue_opt.py 4/4、git diff --check 均退出 0。A12/A13 共用 r7，控制器起始 PID 3505324、4084723。A13:1 CUDA gate 退出 0，4/7/8 槽索引和发布、两词表 12 组精确还原及 150000 次残差抽样通过。A13:4 AR 退出 0，已并发启动其余短测。r6 仍由原调度器执行，未补写 r6/checked.json。
 - r6 证据留在 [原短测](gates-r6.csv) 和 /homes/ruoxi07/experiments/loopspec/2026-12-26-lcsh-opt4-ablation/r6。先以 report.py r6 summary-r6-wake 验证，再用 5b751bf79b 的 snapshot.py r6 r7 summary-r67 分别调用原 report.build 输出 [综合表](ablation.md)。两个命令退出 0。各自版本内配对，原始分子与分母来自相同 SHA 和 GPU UUID，未跨轮拼接。
 - 42 个有完整计时的方法单元中，22 个通过（18 个 Sampling、4 个 Greedy AR）。Greedy B=2/4/8/16 五个非 AR 方法共 3280 对逐题记录，3214 对首差或停止不一致，其中 1876 对停止位置或原因不同，逐条重算与原 diffs 相符。不能声称 Greedy 无损。Sampling B4 的 V1 为 494.972 tok/s，B8 的 V2 为 763.649，B16 的 V3 为 1067.145。相对 Baseline 依次为 +0.89%、+2.36%、+5.84%，各仅一次整集计时。V2 的大 tile 仅对符合 head dim 的路径生效，不能把 Ouro 的 V1/V2 差别归因于该 tile。
+
+### 第 7 轮计划内的异步汇总细化（仅报告，不修改实验行为）
+
+1. 本机 heartbeat 的 nominal 固定为 13:41:58 +08，last_run 为空，未找到运行记录，重试时刻实际后移。目标是结果交付不依赖该唤醒。
+2. A13 CPU 进程从两个固定 SHA 的门禁和完整退出标记增量生成快照，原子发布压缩小表。Mac 独立进程只用已检查存活的 X5/A13 主连接取回数据。
+3. 范围仅本目录 follow.py、snapshot.py 及五份结果文件，Mac 用任务专属 launchd 单次作业。监视器不申请 GPU、不重跑实验、不终止作业。
+4. 验收包含实测产出、校验、精准提交推送、重复检查不重复提交、20/20 后停止。空缺和失败保持可见。
+5. 风险包括连接失效、Mac 休眠和同仓库并发。拒收少组、变更已完成组、分支不符、目标路径脏、来源 SHA 不符的结果，断连不自行登录，保留日志供恢复。
+6. 先 py_compile 和本地历史快照重读，再用真实双机数据核验。Git 仅 Mac 上的 loopspec-test，显式列出五个路径，远端只读实验和写汇总。
