@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-独立任务，2026-12-26 +08。已用 **7/10**。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
+独立任务，2026-12-26 +08。已用 **9/10**。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
 
 ## 修改前六项计划
 
@@ -71,3 +71,23 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 本目录与新增模型 ruff check、脚本 ruff check --select E9,F,I,B、git diff --check、bash -n env.sh、python -B train_anneal.py --cpu-contract 均退出 0。带两份元数据快照的 pytest -q --tb=short 返回 17 passed in 5.24s，rc=0。包含两个 GBS=64 方案无重漏、1563×3、残批、语义锚点、分层计数、组交集、轨迹过滤、缓存摘要和消息级 assistant mask。
 - 运行代码只引用同一新检出内既有 CPU cache、prepare_data 和 wandb_tracking 助手。Stage 1 实际计数以完整构建结果为准。Stage 2 在每个域内按 3:1:1 分片，验证为 614/205/205，训练来自 Stage 1 训练用户的重生成，验证排除 Stage 1 两个 split，双方用户组及七集交叉过滤。训练随机初始化只绑定目标 embed 和 head，Stage 2 仅加载 Stage 1 草稿权重。
 - 本提交为数据及训练控制部分，capture、server、门禁与验收将在下一轮接入。未运行远端训练流程。
+
+- 7/10 10fe6af4263426f2b5380a72210154bf457bcf23 已推送 loopspec-test，rc=0。
+
+## 8/10 · 修改前
+连接真正的服务、双机捕获、启动/恢复、证据与配对脚本。捕获独立进程使用 SGLang one_batch，单样本无前缀，阶段二分配 R5 容量逐样本运行真实深度。分离用 A10 4×TP2 对 A11 8 rank，同驻用每卡 TP1 W4A16 和 16 rank。用端口与显存准入、内容校验、捕获有无钩子对照、跨节点实传、2→8 及 warm、导出重载、W&B 历史和同卡配对拒绝错误。风险为 A100 内核、服务接口和峰值均不可在本地验证。本轮检验仅离线 CPU，提供可复查的命令，远端不得自动启动。
+
+### 8/10 · 验证
+- 带模板和 header 快照的 python -B -m pytest -q --tb=short 退出 0，23 passed in 5.51s。CPU 回环连接校验正确与损坏的 BF16 数据，检查启动参数、种子选择、导出游标、同卡与统计合约。bash -n、各 CLI --help、train_anneal.py --cpu-contract、git diff --check 退出 0。修改模型局部 score_mod 的 sink 地址，使掩码和地址在标量、GQA 和 prefill 下同形；尚未编译 GPU kernel。
+- 另以独立临时 D2_ROOT 在各既有实验目录运行 python -B -m pytest --noconftest -p no:cacheprovider -q --tb=short test*.py，Ouro 3、Dory 6、Raven/Huginn 25，均 rc=0。只覆盖原有 CPU 契约。
+- ruff check 退出 1，safe_open.keys 被规则误识别为 dict、断点比较使用 rank 闭包和冗余 noqa。--select E9,F,I,B 退出 1，B023。未发布。
+
+## 9/10 · 修改前
+处理闭包、safe_open 遍历和 import 分组，复核两仓导出接口、跨机门禁、身份绑定和实际命令。核验现有用例、样例传输和训练计划。整理运行手册，列明 CPU 检查与真实 GPU 未验项。保留最终预算给不可预见的问题，未释放时不部署 GPU 作业。
+
+### 9/10 · 本地 CPU 与集群脚本里程碑
+- 在实验目录使用 VARLOOP_SF_ROOT、VARLOOP_HEADER_JSON、VARLOOP_TEMPLATE，python -B -m pytest -q --tb=short 退出 0，24 passed in 16.11s。新增的端到端 CPU 用例从微型真实权重生成 draft，开启 loss checkpoint 反向，save_draft 后调用 python -m specforge.cli export --converter sglang --target-model，读回产物并在 CPU 单独执行本分支 dflash_utils.py 的原始解析代码。核验末态、grouped conv 配方、softcap 顺序、SWA 与 selector。未启动 SGLang 服务。
+- SpecForge:test 固定 80b4ffba152e52a64443240e8a666548e28dffb5，四文件 CPU 回归复跑 30 passed, 2 subtests passed in 31.41s，rc=0。全部 SpecForge 修改的 Python 文件 ruff check --select E9,F,I、git diff --check cc387c98 HEAD 退出 0。原有四模型的实验回归结果见 8/10。
+- 本目录 ruff check .、ruff format --check .、ruff check --select E9,F,I,B、bash -n env.sh、data/rollout/capture/probe/pipeline/evaluate 的 --help、train_anneal.py --cpu-contract 均 rc=0。SGLang 的 19 个运行时文件按原分支 E9,F 与 fields/model.py 的存量 F722 例外检查 rc=0，git diff --check 和基线祖先检查 rc=0。另从仓库根对整个实验目录跑 ruff check 返回 1，rollout、train_anneal 及两个 CPU 测试各一处 I001，本地模块分组判断随工作目录改变。从仓库根对新增运行时文件全规则检查返回 1，configs/inkling2.py 的 C408 两项、RUF012 一项。不能声称仓库全规则零告警。
+- 通过本对话保活通道在 A10 仅用 Git 新建 /homes/ruoxi07/repo/SpecForge-varloop-test，git clone --single-branch --no-tags --filter=blob:none -b test，rc=0，HEAD 和 clean 状态已复核。磁盘 /homes 当时仅剩 984G。未接触任何活跃检出或会话。SGLang 同步将采用独立目录。
+- 详见 RUNBOOK.md。当前所有 GPU 数值、专家与 SConv Triton 编译、W4A16 驻留、正确性基准、TP/图重放/缓存、互连、显存、真实数据与训练、W&B、导出重载、配对结果均未完成。脚本不自动拉起服务。保留 1 轮用于硬件实测问题。

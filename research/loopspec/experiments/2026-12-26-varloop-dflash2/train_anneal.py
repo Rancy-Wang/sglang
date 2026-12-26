@@ -23,6 +23,7 @@ from common import (
     SEED,
     SPEC_SHA,
     TokenCache,
+    cluster_digest,
     collate,
     get_spec,
     hashes,
@@ -163,12 +164,23 @@ def main():
         a.scheduler = "constant" if stage == 1 else "cosine"
 
     require_environment()
+    from service import released
+
+    released()
     assert a.output and a.output.resolve().is_relative_to(ROOT / "checkpoints")
     assert a.cluster.resolve().is_relative_to(ROOT / "clusters")
     cluster = read(a.cluster / "ready.json")
     assert (
         cluster["passed"]
-        and cluster["stage"] == stage
+        and (
+            cluster["stage"] == stage
+            or (
+                a.stop_after
+                and stage == 2
+                and a.init_checkpoint
+                and cluster["stage"] == 1
+            )
+        )
         and cluster["transport_check"]
         and cluster["source"] == provenance()
     )
@@ -208,7 +220,7 @@ def main():
         assert gates["exact_resume"] and gates["warm"] and gates["reload"]
         assert set(gates["peak_mib"]) == {"first", "resume", "continuous", "warm"}
         assert all(0 < peak < 72 * 1024 for peak in gates["peak_mib"].values())
-        assert gates["cluster"] == sha(a.cluster / "ready.json")
+        assert gates["cluster"] == cluster_digest(cluster)
         if stage == 2:
             assert gates["legacy"] == sha(a.legacy_val / "manifest.json")
             if a.init_checkpoint:
@@ -219,7 +231,6 @@ def main():
     import numpy as np
     import torch
     import torch.distributed as dist
-    from capture import Capture
     from specforge.checkpoint.draft_dir import save_draft
     from specforge.modeling.draft.layers.kernels import configure_kernels
     from specforge.runtime.contracts import TrainBatch
@@ -232,6 +243,8 @@ def main():
     )
     from specforge.training.program import program_spec
     from specforge.training.runner import DataParallelRunner
+
+    from capture import Capture
 
     local = int(os.environ["LOCAL_RANK"])
     visible = os.environ.get("CUDA_VISIBLE_DEVICES", "0,1,2,3,4,5,6,7").split(",")
@@ -301,7 +314,7 @@ def main():
         ).strip(),
         "training_script_sha256": sha(Path(__file__)),
         "config_sha256": sha(spec_info["config_file"]),
-        "cluster_sha256": sha(a.cluster / "ready.json"),
+        "cluster_sha256": cluster_digest(cluster),
         "reasoning_effort": EFFORT,
         "data_manifest_sha256": sha(a.data / "manifest.json"),
         "rank_hosts": hosts,

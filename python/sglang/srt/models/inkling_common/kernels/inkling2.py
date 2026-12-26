@@ -13,7 +13,9 @@ def inkling2_score(
     # token now has a static zero score, supported by the Triton backend.
     row = Aux0 + q_idx * aux0_stride_t + head * aux0_stride_h
     distance = q_pos - kv_pos
-    sink = tl.load(row + aux0_len - 1, mask=mask, other=0.0)
+    # q_idx/head may be scalar (decode) or [M, 1] (GQA/prefill).
+    # tl.load requires its pointer to have the full mask shape.
+    sink = tl.load(row + aux0_len - 1 + 0 * distance, mask=mask, other=0.0)
     bias = tl.load(
         row + distance,
         mask=mask & (distance >= 0) & (distance < aux0_len - 1),

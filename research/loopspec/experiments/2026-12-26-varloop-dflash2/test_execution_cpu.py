@@ -1,0 +1,275 @@
+"""Test only the CPU portion of the execution boundary."""
+
+import hashlib
+import json
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from multiprocessing.connection import Listener
+
+import pytest
+import torch
+
+import capture
+import common as c
+import evaluate
+import pipeline
+import probe
+import service
+
+
+def test_admission_and_users(monkeypatch):
+    monkeypatch.delenv("VARLOOP_GPU_RELEASED", raising=False)
+    with pytest.raises(PermissionError):
+        service.released()
+    assert capture.layout("split") == [(0, i // 2) for i in range(8)]
+    assert capture.layout("colocated") == [(h, g) for h in range(2) for g in range(8)]
+    with pytest.raises(ValueError):
+        capture.layout("fake")
+    for depth in c.DEPTHS:
+        args = service.cli(
+            33445, depth, 2, "w4a16", 16, c.EXPORT[2], True, True, c.TARGET, 512, True
+        )
+        assert args[args.index("--inkling2-loop-num-passes") + 1] == str(depth)
+        assert (
+            "--inkling2-loop-share-cache" in args
+            and "--disable-radix-cache" not in args
+        )
+        assert args[args.index("--speculative-dflash-block-size") + 1] == "8"
+        assert args[args.index("--tp-size") + 1] == "2"
+    assert "--inkling2-loop-num-passes" not in service.base_args(
+        3, 1, "bf16", service.MINI_TARGET
+    )
+    with pytest.raises(ValueError):
+        service.base_args(6, 1, "bf16")
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_capture_transport(corrupt):
+    ids = [c.BOS, 45, 107]
+    key = secrets.token_bytes()
+    tensor = (
+        torch.arange(len(ids) * capture.WIDTH).bfloat16().view(len(ids), capture.WIDTH)
+    )
+    raw = tensor.view(torch.uint8).numpy().tobytes()
+    with (
+        Listener(("127.0.0.1", 0), authkey=key) as listener,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        client = pool.submit(capture.fetch, listener.address, key, ids, 5)
+        with listener.accept() as conn:
+            request = conn.recv_bytes()
+            assert json.loads(request) == [5, ids]
+            conn.send_bytes(hashlib.sha256(request + raw).digest())
+            conn.send_bytes(raw[::-1] if corrupt else raw)
+        if corrupt:
+            with pytest.raises(AssertionError):
+                client.result()
+        else:
+            assert torch.equal(client.result(), tensor)
+    with pytest.raises(AssertionError):
+        capture.wire(ids + [200058], 5)
+    with pytest.raises(ValueError):
+        capture.wire(ids, 1)
+
+
+def test_commands(tmp_path):
+    for world in (8, 16):
+        for stage in (1, 2):
+            for part in ("first", "resume", "continuous", "warm", "formal"):
+                args = pipeline.job_args(part, tmp_path, stage, tmp_path, world, 64)
+                assert int(args[args.index("--accumulation") + 1]) * world == 64
+                assert ("--stop-after" in args) == (part != "formal")
+                assert ("--wandb-mode" in args) == (part == "formal")
+                assert ("--init-checkpoint" in args) == (
+                    (part == "warm" or stage == 2) and part != "resume"
+                )
+                assert ("--resume" in args) == (part == "resume")
+                assert str(c.MINI) not in args
+                if part == "formal":
+                    assert ("--legacy-val" in args) == (stage == 2)
+                    assert "varloop-dflash2" in args
+    data = {
+        "stage": 1,
+        "mode": "split",
+        "storage": "bf16",
+        "source": {"a": "sha"},
+        "draft": ["one"],
+        "nodes": [{"uuids": ["two"]}],
+    }
+    assert c.cluster_digest(data) == c.cluster_digest(dict(data, endpoints=[1, 2]))
+    assert c.cluster_digest(data) != c.cluster_digest(dict(data, storage="w4a16"))
+
+
+def test_end_cursor():
+    recipe = {
+        "dataset_epochs": 3,
+        "train_rows": 100000,
+        "val_rows": 1024,
+        "steps_per_epoch": 1563,
+        "total_steps": 4689,
+    }
+    run = {
+        "step": 4689,
+        "full_epoch": True,
+        "epochs_completed": 3,
+        "consumed_samples": 300000,
+        "step_in_epoch": 0,
+    }
+    ckpt = dict(run, recipe=recipe, epoch_cursor=3)
+    val = {
+        "samples": 1024,
+        "full": True,
+        "step": 4689,
+        "metrics": {"loss": {"denominator": 3, "value": 1.0}},
+    }
+    pipeline.validate_completion(run, recipe, ckpt, val)
+    with pytest.raises(ValueError):
+        pipeline.validate_completion(
+            dict(run, consumed_samples=299999), recipe, ckpt, val
+        )
+    with pytest.raises(ValueError):
+        pipeline.validate_completion(run, recipe, ckpt, dict(val, full=False))
+
+
+def test_reporting():
+    base = {
+        "prompts": [[1]],
+        "sampling": {},
+        "outputs": [[4, 5, 6]],
+        "stops": ["stop"],
+        "tokens": 200,
+        "decoded": 199,
+        "ttft_s": 0.1,
+        "e2e_s": 2.1,
+        "decode_s": 2.0,
+        "cycles": 0,
+        "accepted": 0,
+    }
+    row = dict(base, e2e_s=1.1, decode_s=1.0, cycles=100, accepted=100)
+    stats = evaluate.summarize([base] * 8, [row] * 8)
+    assert stats["decode_ratio"] == stats["decode_lo"] == stats["decode_hi"] == 2
+    assert stats["accept_rate"] == 1 / 7 and stats["accepted_draft_tokens"] == 1
+    assert evaluate.parity(base, row) == []
+    assert evaluate.parity(base, dict(row, outputs=[[4, 9, 6]])) == [[0, 1, [5], [9]]]
+    assert evaluate.parity(base, dict(row, stops=["length"]))
+    assert evaluate.randomization([[[1, 2]] * 16], [[[3, 4]] * 16])["p"] <= 0.01
+    ref = {
+        "uuid": "u",
+        "source": "s",
+        "cases": {
+            str(r): {"top1": 1, "logits": [2, 4], "sample": [5]} for r in c.DEPTHS
+        },
+        "parameters": 345,
+        "buffers": 200,
+        "peak_reserved": 1000,
+    }
+    assert probe.compare(ref, ref)["exact"]
+    with pytest.raises(AssertionError):
+        probe.compare(ref, dict(ref, uuid="different"))
+
+
+def test_real_cli_to_runtime_parser(tmp_path, monkeypatch):
+    """Export a tiny actual checkpoint. Import the runtime parser without CUDA dependencies."""
+    import ast
+    import os
+    import runpy
+    import subprocess
+    import sys
+    from dataclasses import dataclass
+    from numbers import Integral
+    from pathlib import Path
+
+    if not os.getenv("VARLOOP_SF_ROOT"):
+        pytest.skip("Set VARLOOP_SF_ROOT to the pinned CPU SpecForge checkout")
+    sf = Path(os.environ["VARLOOP_SF_ROOT"]).resolve()
+    assert c.revision(sf) == c.SPEC_SHA
+    monkeypatch.syspath_prepend(str(sf))
+    fixture = runpy.run_path(str(sf / "tests/test_varloop_dflash2.py"))
+    fixture["checkpoint"](tmp_path)
+    target = fixture["TargetWeights"](tmp_path)
+    config = fixture["config"](target.config)
+    model = fixture["initialize_draft"](config, target=target, dtype=torch.float32)
+    objective = fixture["build_objective_model"](
+        model,
+        name="dflash2",
+        options={"num_anchors": 2, "selector_stop_gradient": False},
+        loss={
+            "execution": {"chunk_size": 1, "checkpoint": True},
+            "terms": {"selector": {"coefficient": 1.0}},
+        },
+        weighting={"kind": "exponential", "gamma": 7.0},
+        frozen_modules=(model.embed_tokens, model.lm_head),
+    )
+    batch = {
+        "input_ids": torch.arange(24)[None],
+        "attention_mask": torch.ones(1, 24, dtype=torch.long),
+        "loss_mask": torch.ones(1, 24, dtype=torch.long),
+        "hidden_states": torch.randn(1, 24, 128),
+    }
+    result = objective(batch, step=0, total_steps=100)
+    result.loss.backward()
+    assert (
+        torch.isfinite(result.loss)
+        and torch.isfinite(model.candidate_selector.successor_codebook.grad).all()
+    )
+    fixture["save_draft"](model, tmp_path / "canonical")
+    env = dict(
+        os.environ, PYTHONPATH=str(sf), CUDA_VISIBLE_DEVICES="", HF_HUB_OFFLINE="1"
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "specforge.cli",
+            "export",
+            "--converter",
+            "sglang",
+            "--target-model",
+            str(tmp_path),
+            "--checkpoint",
+            str(tmp_path / "canonical"),
+            "--output-dir",
+            str(tmp_path / "out"),
+        ],
+        cwd=sf,
+        env=env,
+        check=True,
+    )
+    raw = c.read(tmp_path / "out/config.json")
+    source = c.HERE.parents[3] / "python/sglang/srt/speculative/dflash_utils.py"
+    tree = ast.parse(source.read_text())
+    keep = {
+        "build_target_layer_ids",
+        "_cfg_get",
+        "_get_text_config",
+        "_get_dflash_config",
+        "_parse_optional_int",
+        "DFlashDraftConfig",
+        "parse_dflash_draft_config",
+        "is_nemotron_35_draft_config",
+    }
+    tree.body = [node for node in tree.body if getattr(node, "name", None) in keep]
+    context = {
+        "dataclass": dataclass,
+        "Integral": Integral,
+        "DEFAULT_DFLASH_MASK_TOKEN": "<|MASK|>",
+        "__name__": __name__,
+    }
+    program = compile(
+        "from __future__ import annotations\n" + ast.unparse(tree), source, "exec"
+    )
+    exec(program, context)  # noqa: S102 - extract only the parser from this tree
+    cfg = context["parse_dflash_draft_config"](draft_hf_config=raw)
+    assert (
+        cfg.num_target_layers == 48
+        and cfg.final_logit_softcapping == 30
+        and cfg.selector_top_k == 16
+    )
+    assert cfg.resolve_target_layer_ids(target_num_layers=49) == c.taps(3)
+    assert raw["dflash_config"]["selector_softcap_mode"] == "after_correction"
+    assert (
+        raw["dflash_config"]["capture_final_norm"]
+        and raw["dflash_config"]["valid_vocab_size"] == 60
+    )
+    assert raw["is_causal"] is False and raw["sliding_window"] == 2048

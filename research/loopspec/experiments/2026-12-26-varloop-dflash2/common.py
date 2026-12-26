@@ -167,6 +167,15 @@ def save(path, value) -> None:
     tmp.replace(path)
 
 
+def cluster_digest(cluster):
+    """Fresh capture ports and PIDs may change between reload and the formal run."""
+    stable = {
+        key: cluster[key] for key in ("source", "draft", "stage", "storage", "mode")
+    }
+    stable["devices"] = [node["uuids"] for node in cluster["nodes"]]
+    return hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest()
+
+
 def revision(repo):
     return subprocess.check_output(
         ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
