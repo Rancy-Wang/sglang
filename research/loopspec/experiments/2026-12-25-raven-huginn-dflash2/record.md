@@ -11,7 +11,7 @@
 - 代码基线：
   - `SpecForge`（`test` 分支）：`74ba2686` → **`cc387c98feab6bc7a8b06d48213d519be604d528`**
   - `sglang`（`loopspec-test` 分支）：起点 `390b11aaad`
-- 已用轮次为 **9/10**，剩余 1 轮。Stage 1 运行版本为 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
+- 已用轮次为 **10/10**，剩余 0 轮。Stage 1 运行版本为 `c46973a2473202fb8e1f04ab62c0970fae90cf4e`。
 - 受保护分支与模型（严禁触碰）：
   - `Rancy-Wang/sglang:loopspec`、`Rancy-Wang/SpecForge:main`
   - `/homes/ruoxi07/models/{Raven-Llama-3.2,Raven-Llama-3.2-DFlash,Huginn-3.5B,Huginn-3.5B-DFlash}` 及所有 Ouro/Dory 模型
@@ -255,3 +255,20 @@
 - 23:23:22 `rh-d2-wait-eval-raven-s2` 通过 tmux wait-for 等待主流程退出，无 GPU 占用。只在总 rc、正式导出 rc 均为 0、报告完整、两个检出及脚本摘要正确后执行 `"$P" -P -B -u "$U/raven_eval.py"`。须再次独占 GPU 0 原物理 UUID。日志 `$L/eval-raven-s2.{log,rc}`，预期产物 `$R/results/raven-paired-2k`。尚无评测结果。
 - 23:25:56 `$L/audit-val-raven-s2.rc=0`。验证候选实际生成 1,192 条，剔除评测命中 96、循环 65、过短 7，保留四域各 256 条，其中 581 自然停止，443 达到长度上限。逐条复核原始 ID、来源域、与 Stage 1 train/val 隔离、独立用户、分片、GPU UUID、提示重新编码、7 集泄漏、生成段掩码和停止条件；合格行按 (id, sha256(原始行含换行)) 排序后 json.dumps 摘要 `0df9b7bddebe1fb73b851b065bdec73a1cc3c4a788ace160bdab9ef67b3a7054`。最终缓存发布时仍须再次全量比对。
 - 23:26:15 八卡每卡 128 条合格验证，已进入训练轨迹生成。八个 GPU PID 均是本次 rollout 的子进程，无共享。按 GPU 0–7 已收 143/326/284/147/327/306/229/349 条训练轨迹，合计 2,111/100,000，剔除 17 循环、14 评测命中。各卡最近 15 个图回放日志速率中位数 959/967/921/974/879/960/908/865 tok/s，当前为数学域，不能直接外推其余三域。NFS /homes 余约 1.1T。独立 A10 定时巡检已登记，首次预定 23:40，尚未验证其环境可用性。下一节点为 100k 数量与全量缓存验收，八卡门禁未运行，正式训练、W&B、第二阶段导出和配对评测均待执行。
+
+### 10/10 · 2026-12-26 10:37 +08，最后候选实施前计划
+
+1. 用 A10 协助 Huginn Stage 2。A10 原检出 35afccbaa0 继续 Raven 四路评测，A11 原检出 c46973a247 继续 Huginn Stage 1 与导出，均禁止 pull。新代码只部署到共享 /homes/ruoxi07/repo/sglang-20261225-huginn-s2-r10。
+2. A10 空闲卡 1–7 生成，GPU 0 等待原评测退出后按原 UUID 跑 Huginn AR、旧 DFlash 和目标门禁。A11 原训练成功才导出种子。两机预检 IB、2→8 逐位恢复与热启动、正式两机训练、发布与后两路配对。仅 IB 传输预检失败可回退 A11 八卡，重新执行相应门禁。
+3. 仅本目录 huginn_prompts.py、huginn_rollout.py、huginn_stage2.py、huginn_eval.py、test_huginn_stage2.py、launch.py、train_anneal.py 和本记录。SpecForge 固定 cc387c98fe。
+4. 采用本地已有的 ShareGPT 用户提示，排除全量 PerfectBlend 用户键，严守七集过滤、独立验证、原生模板、4096 上限、65516 零冲突。目标 100000+1024。GBS=64，16×1×4，3 epoch、300000 样本、4689 步、3e-4 余弦至零。W&B online、摘要、重载与同机同 UUID 的两阶段评测均须验证。
+5. 风险为候选不足、NFS 重名或延迟、KV 容量、IB 回落 Socket、外来作业。按节点写日志，全局 rank 原子落盘并同步，NCCL 实际 IB 证据、设备独占和依赖校验失败即停止相应路径。禁止第 11 轮。
+6. 本地 ruff check --select F,E9 --no-cache *.py、git diff --check、python3 -B -m pytest --noconftest -q -p no:cacheprovider、train_anneal.py --cpu-contract，远端再核对 SHA、环境、GPU、内存、端口。以真实轨迹、精确断点、节点日志、验证曲线、重载和配对计时作为验收依据。
+- 接管只读核验：Raven Stage 2 已结束，4689 步 / 300000 条，W&B 8686e826 finished，导出记录已存在。A10 GPU 0 仍在评测。A11 10:33 左右 Huginn 约 10838/13773。两机 ibp169s0f1 均在线，mlx5_0 DOWN、mlx5_1 ACTIVE。A10 CPU 日志 h10-source-audit.rc=0，PerfectBlend 排除集合 1348692 个键，ShareGPT 单取 48–4096 字符、未过滤评测时有 107528 个额外唯一用户键。
+
+### 10/10 · 10:49 +08，候选与本地验收
+
+- A10 只读 CPU 审计 h10-audit{2,3,4}.rc 均为 0。ShareGPT 缓存 5ddf3517c76b0b4d33be21363e5aeb2f20f723a69666ee84a38e85ab5e4bbdc0，排除全量 PerfectBlend 提示并过滤七集后为 145511 个初选用户键。按 Huginn Stage 1 train/val 共 882334 行追溯 1117532 个用户键，剔除相交的 16443 个原始会话家族，再逐键排除全量 PerfectBlend。16 字符以上的预估仅 91509 个，其中验证家族约 2110 个。实际数量以原生分词、长度和复核为准。
+- 100k 指训练轨迹数。先遍历不同单轮用户提示，再重采未通过者，缺口以同提示第二条不同的随机回答补足，训练每题最多 2 条，验证严格 1 条。按家族分割，单个用户键只保留一份，全程无旧助手答案。发布时独立重演源数据筛查、逐条重编码、核对生成段 mask 及唯一提示数。原生模板，R32，T=0.7、p=0.9、上限 1024、不补 EOS。208 个 NFS 独占分片，晚到的空卡可加入。
+- 本地基线 e18c5f7aa0。按 5–9 轮的 ruff check --no-cache --select F,E9 *.py、git diff --check、git diff --cached --check 均 rc=0。/opt/anaconda3/bin/python3 -B -m pytest --noconftest -q -p no:cacheprovider 全目录 26 passed (3.41s)，train_anneal.py --cpu-contract rc=0，双机和单机的 100000 样本调度均 1563 步、尾步 32 条。附加默认全规则 ruff check --no-cache huginn_*.py test_huginn_stage2.py launch.py train_anneal.py rc=1，80 项，原两文件已有 17 项。新增为导入顺序、dict 写法、抑制注释、正则标志别名和测试 lambda 风格。未改动候选或跳过计划门禁。
+- 本轮只新增/修改授权 8 个文件，不在运行检出同步。IB 预检须有 Gloo 主机顺序、16 rank NCCL all-reduce=120 和逐进程 IB 日志。16 卡正式运行前独立核实最大长度烟测、真实种子、逐位 2→8、峰值 <72 GiB、重载。配对固定 GPU-28724466-676c-013c-747a-ae88ed3f11ec，B=1/2/4/8/16，greedy 与 T=1,p=.7，L=2048，输入 ≤2032。KV 回撤或满宽图缺失须显式报告对应组不完整，不出该组加速比。

@@ -48,7 +48,7 @@ def windows(size, world, batch, accumulation):
 
 def cpu_contract():
     for n in (1, 100, 1000, 100000, 881041, 881458):
-        for world, batch, acc in ((8, 2, 4), (8, 1, 8)):
+        for world, batch, acc in ((8, 2, 4), (8, 1, 8), (16, 1, 4)):
             order = list(range(n))
             random.Random(42).shuffle(order)
             sched = windows(n, world, batch, acc)
@@ -61,6 +61,7 @@ def cpu_contract():
             ]
             assert seen == order and sorted(seen) == list(range(n))
     assert len(windows(100000, 8, 2, 4)) == 1563
+    assert len(windows(100000, 16, 1, 4)) == 1563
     assert len(windows(881041, 8, 2, 4)) == 13767
     assert len(windows(881458, 8, 1, 8)) == 13773
     print("Raven/Huginn schedule contracts passed (GBS=64).")
@@ -221,7 +222,18 @@ def main():
     capture_gpu = visible[local]
 
     assert world * a.batch_size * a.accumulation == 64
-    assert set(hosts) == {"a10" if a.model_key == "raven" else "a11"}, hosts
+    if world == 16:
+        assert (a.model_key, stage, a.batch_size, a.accumulation) == ("huginn", 2, 1, 4)
+        assert set(hosts) == {"a10", "a11"} and hosts == ["a10"] * 8 + ["a11"] * 8
+        assert rank % 8 == local and len(visible) == 8
+        save(a.output / f"worker-rank{rank}.json",
+             dict(pid=os.getpid(), host=hosts[rank], uuid=capture_gpu))
+    else:
+        assert world == 8 and set(hosts) == {"a10" if a.model_key == "raven" else "a11"}, hosts
+    if not a.stop_after and stage == 2 and a.model_key == "huginn":
+        assert gates["exact_resume"] and gates["warm"] and gates["hosts"] == hosts
+        assert gates["uuids"][rank] == capture_gpu
+        assert world == 8 or gates["ib"]["passed"]
 
     train, val = TokenCache(a.data, "train"), TokenCache(a.data, "val")
     legacy_val = (
@@ -490,7 +502,11 @@ def main():
                 (destination / "profiles").mkdir()
             dist.barrier()
             destination.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(profile, destination / "profiles" / f"rank{rank}.pkl")
+            final_profile = destination / "profiles" / f"rank{rank}.pkl"
+            pending_profile = final_profile.with_suffix(".pkl.partial")
+            shutil.copyfile(profile, pending_profile)
+            pending_profile.replace(final_profile)
+            dist.barrier()
             tmp = destination / f"rank{rank}.pt.partial"
             torch.save({"optimizer": state["optimizer"], "rng": state["rng"]}, tmp)
             tmp.rename(destination / f"rank{rank}.pt")
@@ -517,7 +533,10 @@ def main():
                     epoch_cursor=step // steps_per_epoch,
                     step_in_epoch=step % steps_per_epoch,
                     canonical_sha256=hashes(destination / "canonical"),
-                    profiles=hashes(destination / "profiles"),
+                    profiles={
+                        f"rank{i}.pkl": sha(destination / "profiles" / f"rank{i}.pkl")
+                        for i in range(world)
+                    },
                     ranks_sha256=rank_shas,
                     model_file_sha256=sha(destination / "model.pt"),
                     weight_tensor_sha256=digest,
