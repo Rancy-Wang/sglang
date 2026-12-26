@@ -190,11 +190,7 @@ def phases(base, cycles, profiles, shapes):
     b = base["b"]
     valid = []
     for plays, usage, rows, host in cycles:
-        if (
-            len(rows) != b
-            or host["bs"] != b
-            or not all(row[1] >= 1 and row[5] >= 3 for row in rows)
-        ):
+        if len(rows) != b or host["bs"] != b or not all(row[1] >= 1 for row in rows):
             continue
         if sorted(
             e["phase"]
@@ -219,6 +215,9 @@ def phases(base, cycles, profiles, shapes):
     for (graph, phase), items in blocks.items():
         assert len(items) == len(valid)
         averaged = merge(items)
+        if "model" in averaged:
+            averaged["model_ms"] = averaged.pop("model")
+        assert not set(averaged).intersection(base)
         size = shapes.get((graph, phase, b))
         profiles.append(
             {
@@ -256,6 +255,7 @@ def process(root, out, supplement=None):
         assert read(supplement / "binding.json") == binding
         files.extend(sorted(supplement.glob("*/ok.json")))
     results = []
+    trials = []
     profile = []
     costs = []
     slots = []
@@ -330,6 +330,33 @@ def process(root, out, supplement=None):
                     json.dumps(raw["input_ids"]).encode()
                 ).hexdigest()
                 assert inputs.setdefault((model, b, trial), content) == content
+                trials.append(
+                    {
+                        **base,
+                        **binding,
+                        "sha": SHA,
+                        "attempt": path.name,
+                        "trial": trial,
+                        "input_sha256": content,
+                        "method_sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+                        **{
+                            k: raw[k]
+                            for k in (
+                                "active_row_cycles",
+                                "decode_tokens",
+                                "whole_decode_tokens",
+                                "prefill_s",
+                                "decode_s",
+                                "e2e_s",
+                                "whole_decode_tok_s",
+                                "live_B_tok_s",
+                                "accept_length",
+                                "num_retractions",
+                                "decode_peak_running",
+                            )
+                        },
+                    }
+                )
                 for k in (
                     "prefill_s",
                     "decode_s",
@@ -411,6 +438,7 @@ def process(root, out, supplement=None):
         print("ok", obj.parent.name, flush=True)
     for name, values in (
         ("fixed", results),
+        ("trials", trials),
         ("stages", profile),
         ("costs", costs),
         ("reuse", reuses),
@@ -429,7 +457,8 @@ def process(root, out, supplement=None):
             and len(reuses) == 16 + extra
             and len(files) == 20 + extra
         )
-        assert len(slots) > 100
+        assert len(slots) > 100 and len(results) * 2 == len(trials)
+        assert all(i["model"] in ("dory", "ouro26") for i in [*profile, *costs])
         print("Complete", binding, flush=True)
 
 

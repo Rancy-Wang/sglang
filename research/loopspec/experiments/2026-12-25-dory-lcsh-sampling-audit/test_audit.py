@@ -69,6 +69,33 @@ class TestHooks(unittest.TestCase):
             (third["offered"], third["reached"], third["p0_given_reached"]), (2, 1, 1)
         )
 
+    def test_merge_cycle(self):
+        from summarize import phases
+
+        base = {"model": "dory", "method": "lcs", "b": 1}
+        usage = [
+            {
+                "graph": "R32CycleGraph",
+                "phase": n,
+                "active_rows": 1,
+                "batch": 1,
+                "ms": {"model": 1.5, "replay": 2.0},
+            }
+            for n in range(4)
+        ]
+        cycle = (
+            [],
+            usage,
+            [["rid", 1, None, None, 0, 0, 1, 0, []]],
+            {"bs": 1, "total_ms": 9},
+        )
+        table = []
+        result = phases(base, [cycle], table, {})
+        self.assertEqual(result["model_ms"], 6)
+        self.assertEqual(result["gpu_total"], 8)
+        self.assertEqual(result["steady_cycles"], 1)
+        self.assertTrue(all(row["model"] == "dory" for row in [result, *table]))
+
 
 if __name__ == "__main__":
     unittest.main()
