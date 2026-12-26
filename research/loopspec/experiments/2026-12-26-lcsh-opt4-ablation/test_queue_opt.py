@@ -14,6 +14,24 @@ class QueueTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
+    def test_dory_only_and_other_round_reservation(self):
+        root = self.root / "r7"
+        root.mkdir()
+        deps = q.tasks(root, "abc", ("dory",))
+        self.assertEqual(deps, [q.CUDA, "opt-dory-checkAR-8"])
+        for dep in deps:
+            (root / dep).mkdir()
+            q.save(root / dep / "pass.json", dict(sha="abc"))
+        jobs = q.tasks(root, "abc", ("dory",))
+        self.assertEqual(jobs[2], "opt-dory-checkV3-8")
+        self.assertFalse(any("ouro26" in job for job in jobs))
+        old = self.root / "r6/opt-ouro26-greedy-1"
+        (old / ".active").mkdir(parents=True)
+        q.save(old / "admission.json", dict(uuid="protected"))
+        self.assertEqual(q.reserved(root), {"protected"})
+        (old / ".active").rmdir()
+        self.assertEqual(q.reserved(root), set())
+
     def test_schedule(self):
         jobs = q.tasks(self.root, "abc")
         self.assertEqual(len(jobs), 3)

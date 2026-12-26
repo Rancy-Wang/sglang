@@ -91,7 +91,7 @@ def commit_verified_tail(
 @triton.jit
 def _private_tail_indices(Table, Owners, DepthMap, Depths, Lengths, TailSlots,
                           TailMask, Indptr, Indices, B: tl.constexpr,
-                          ROWS: tl.constexpr, TAIL: tl.constexpr,
+                          ROWS: tl.constexpr, TAIL: tl.constexpr, TAIL_BLOCK: tl.constexpr,
                           TABLE_S: tl.constexpr, MAP_S: tl.constexpr,
                           SPEC_LOOPS: tl.constexpr, BLOCK: tl.constexpr):
     query, tile = tl.program_id(0), tl.program_id(1)
@@ -106,12 +106,12 @@ def _private_tail_indices(Table, Owners, DepthMap, Depths, Lengths, TailSlots,
     physical = tl.load(DepthMap + depth * MAP_S + logical)
     tl.store(Indices + start + offsets, physical, offsets < prefix)
     if tile == 0:
-        tail = tl.arange(0, TAIL)
-        visible = (tl.load(TailMask + query * TAIL + tail) != 0) & (owner != 0)
+        tail = tl.arange(0, TAIL_BLOCK)
+        visible = (tl.load(TailMask + query * TAIL + tail, tail < TAIL, 0) != 0) & (owner != 0)
         compact = tl.cumsum(visible.to(tl.int32)) - 1
-        slots = tl.load(TailSlots + owner_index * TAIL + tail).to(tl.int64)
+        slots = tl.load(TailSlots + owner_index * TAIL + tail, tail < TAIL, 0).to(tl.int64)
         slot_depth = tl.where(tail < (TAIL // 2), depth, depth % SPEC_LOOPS) if MAP_S else 0
-        mapped = tl.load(DepthMap + slot_depth * MAP_S + slots)
+        mapped = tl.load(DepthMap + slot_depth * MAP_S + slots, visible, 0)
         tl.store(Indices + start + prefix + compact, mapped, visible)
         if prefix + tl.sum(visible.to(tl.int32), 0) == 0:
             tl.store(Indices + start, 0)
@@ -121,25 +121,27 @@ def private_tail_indices(table, owners, depth_map, depths, lengths, tail_slots,
                          tail_mask, indptr, indices, spec_loops=4):
     """Build causal views; all tails must be allocator-owned private slots."""
     batch, rows, tail = tail_mask.shape
-    assert tail in (8, 16) and depths.shape == (batch, rows)
+    assert tail in (8, 14, 16) and depths.shape == (batch, rows)
     _private_tail_indices[(batch * rows, triton.cdiv(table.shape[1], 256))](
         table, owners, depth_map, depths, lengths, tail_slots, tail_mask,
-        indptr, indices, batch, rows, tail, table.stride(0),
+        indptr, indices, batch, rows, tail, triton.next_power_of_2(tail), table.stride(0),
         depth_map.stride(0) if depth_map.shape[0] > 1 else 0, spec_loops, 256,
     )
 
 
 @triton.jit
 def _publish_private_tail(Table, Owners, Lengths, Slots, Counts,
-                           WIDTH: tl.constexpr, TABLE_S: tl.constexpr):
+                           WIDTH: tl.constexpr, BLOCK: tl.constexpr,
+                           SLOT_S: tl.constexpr, TABLE_S: tl.constexpr):
     batch = tl.program_id(0)
-    column = tl.arange(0, WIDTH)
+    # Triton vector length is padded; the source row stride need not be.
+    column = tl.arange(0, BLOCK)
     owner = tl.load(Owners + batch).to(tl.int64)
     length = tl.load(Lengths + batch)
     count = tl.load(Counts + batch)
-    logical = tl.load(Slots + batch * WIDTH + column)
+    logical = tl.load(Slots + batch * SLOT_S + column, column < WIDTH, 0)
     tl.store(Table + owner * TABLE_S + length + column, logical,
-             (owner != 0) & (column < count))
+             (owner != 0) & (column < WIDTH) & (column < count))
 
 
 def publish_private_tail(table, owners, lengths, slots, counts):
@@ -148,9 +150,11 @@ def publish_private_tail(table, owners, lengths, slots, counts):
     The caller retains ownership until publication and releases rejected slots
     afterward. No KV copy, host synchronization or allocator mutation occurs.
     """
-    assert slots.shape[1] in (4, 8)
+    width = slots.shape[1]
+    assert width in (4, 7, 8) and slots.stride(1) == 1
     _publish_private_tail[(len(owners),)](
-        table, owners, lengths, slots, counts, slots.shape[1], table.stride(0)
+        table, owners, lengths, slots, counts, width, triton.next_power_of_2(width),
+        slots.stride(0), table.stride(0)
     )
 
 

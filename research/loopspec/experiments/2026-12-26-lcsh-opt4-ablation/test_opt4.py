@@ -58,6 +58,19 @@ def topk_trial(p, k, top_p):
 
 
 class Opt4(unittest.TestCase):
+    def test_private_publication_launch(self):
+        path = S.parents[1] / "kernels/ops/kvcache/recurrent_tail.py"
+        tree = ast.parse(path.read_text())
+        tree.body = [f for f in tree.body if getattr(f, "name", "") == "publish_private_tail"]
+        launches = []
+        ns = dict(triton=SimpleNamespace(next_power_of_2=lambda n: 1 << (n - 1).bit_length()),
+                  _publish_private_tail={(3,): lambda *args: launches.append(args[5:])})
+        exec(compile(tree, str(path), "exec"), ns)
+        for w in (4, 7, 8):
+            src = torch.empty(3, 2 * w)[:, :w]
+            ns["publish_private_tail"](torch.empty(4, 19), range(3), None, src, None)
+            self.assertEqual(launches[-1], (w, 4 if w == 4 else 8, 2 * w, 19))
+
     def test_storage_and_tiles(self):
         bank = RequestBank(4, 12, "cpu", 7, 4, True)
         bank.ensure_sampling()

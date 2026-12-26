@@ -24,7 +24,7 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
-def tasks(root, sha):
+def tasks(root, sha, models=MODELS):
     def passed(task):
         path = root / task / "pass.json"
         if not path.exists():
@@ -33,12 +33,12 @@ def tasks(root, sha):
         return True
 
     jobs = [CUDA]
-    for model in MODELS:
+    for model in models:
         checks = [f"opt-{model}-check{v}-8" for v in VERSIONS]
         jobs.append(checks[0])
         if not (passed(CUDA) and passed(checks[0])):
             continue
-        jobs.extend(checks[1:])
+        jobs.extend([checks[-1], *checks[1:-1]])
         gate = root / f"opt-{model}-gate-8"
         if not (gate / "checked.json").exists():
             verdicts = {}
@@ -63,7 +63,7 @@ def tasks(root, sha):
                     save(gate / "pass.json", dict(sha=sha, checks=[CUDA, *checks]))
     for b in (16, 8, 4, 2, 1):
         for mode in ("sampling", "greedy"):
-            for model in MODELS:
+            for model in models:
                 checked = root / f"opt-{model}-gate-8" / "checked.json"
                 if checked.exists():
                     assert load(checked)["sha"] == sha
@@ -140,7 +140,19 @@ def acquire(root, task, info):
     return folder
 
 
-def main(batch):
+def reserved(root):
+    # r6 may be between server processes during a paired comparison.
+    if root.name != "r7":
+        return set()
+    return {
+        load(claim.parent / "admission.json")["uuid"]
+        for claim in (root.parent / "r6").glob("opt-*/.active")
+    }
+
+
+def main(batch, *models):
+    models = models or MODELS
+    assert set(models) <= set(MODELS)
     assert HOST in ("a12", "a13")
     root = EXP / HERE.name / batch
     root.mkdir(exist_ok=True, parents=True)
@@ -168,10 +180,10 @@ def main(batch):
             live = census()
             live["sha"] = sha
             save(root / (HOST + ".json"), live)
-            jobs = tasks(root, sha)
+            jobs = tasks(root, sha, models)
             if not active and all(status(root / j) in ("done", "failed") for j in jobs):
                 # Re-evaluate dependencies before stopping on a peer's recent pass.
-                if jobs == tasks(root, sha):
+                if jobs == tasks(root, sha, models):
                     print("settled", [(j, status(root / j)) for j in jobs], flush=True)
                     return
             remote = load(peer) if peer.exists() else {}
@@ -179,6 +191,7 @@ def main(batch):
                 for i, u in live["free"].items():
                     if (
                         i in active
+                        or u in reserved(root)
                         or int(live["mem"].splitlines()[1].split()[-1]) < 32000
                     ):
                         continue
@@ -255,4 +268,4 @@ def main(batch):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])
