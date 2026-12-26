@@ -145,3 +145,10 @@ A13 通过 Git 独立检出 a7acc4598e 到 /homes/ruoxi07/repo/sglang-lcsh-opt4-
 4. 验收。A12 先核实旧进程身份，仅交接尚无服务的预检客户端，保证 A13 持续在跑。核对驱动和运行时 SHA、包加载路径、真实服务器环境、同卡六方法、首批 JSON、图回放和回撤。A12 的显存阈值、零进程、pmon 与利用率条件不变。
 5. 风险。不能让隐藏设备的环境传给 GPU 服务，也不能让两套控制器竞领或把 A13 被抢占的未完成片段借到 A12。原始中断记录保留，只有同 UUID 同 SHA 的完整批可复用。A13 的在跑进程与快照服务不重启。
 6. 验证。运行 test_queue_opt、test_follow、test_opt4、py_compile、git diff --check，Git 推送 loopspec-test，远端克隆独立新驱动。X5 会话 32839 至 A12 98700 和 A13 96414。复验原运行时与驱动的 python/sglang 差异为空，并在原 r7 队列观察启动及正式批次。保留所有失败尝试，禁止放宽门禁。
+
+### 完结复核 · 2026-12-27 05:10 +08
+
+- 第 8 轮 1629c9fc3c 仅改 Mac 同步保护，临时仓库六测通过，真实并发提交已多次快进。第 9 轮由并行会话以 49e806b309 交接 A12，原客户端在无服务的预检阶段退出 75 时停止旧控制器，新客户端隐藏 CUDA，服务保留物理 UUID。A12 的 B4 Sampling、B2 Greedy、B2 Sampling 分别在 4、5、6 号卡准入，均为 0 MiB、0%、无计算进程，使用 r7 运行时。A13 未中断。控制日志 r7-a12-driver9.log、r7-a13.log，服务各自的 launch.json 记录 UUID 与 SHA。未进入本任务第 10 轮。
+- 2026-12-26 21:06:18 UTC 最后一组 Dory Sampling B2 退出 0。两个调度器已自然结束。两个模型各 5 个 Sampling 组退出 0，5 个 Greedy 组退出 2。全部 20 组有 164 题 × 6 方法，120 个方法单元中 70 个通过，50 个有差异。采齐与通过分别计数。详见 [版本选择和限制](RESULTS.md) 与 [全表](ablation.md)。
+- A13 CPU 汇总 21:06:47 UTC 生成 20/20 的 paired-r67.json.gz。Mac 在 21:07:59 UTC 核实 d895087944dd9d6b080548a95a50e604d5da0955 已在 loopspec-test，独立同步作业退出 0。主工作区已快进。原对话 heartbeat 在执行前反复推迟，没有运行记录。交付后本机该任务的 TOML 设为 PAUSED，未改应用数据库。交付靠独立检查完成。
+- 共享实验根目录下用 snapshot.py r6 r7 verify-final-UUaYnj4X 独立复算，再运行 follow.py validate，退出 0。ablation.csv、ablation.md、gates.csv、gate_diffs.json、greedy_pairs.csv 五份 SHA-256 与本地 Git 表格完全一致。核对 60 个 r6 服务、42 个 A13 r7 服务、18 个 A12 r7 服务的记录，组内没有跨 UUID、模型或运行时拼接。核验 8,200 对首差与停止、所有比值、120 行零回缩与回放率、摘要 10 行的舍入结果。未推送正式分支，未改默认优化。
