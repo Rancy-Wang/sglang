@@ -40,4 +40,4 @@ raven-greedy-MBPP-b1,settled,a13,2,GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978,2,2,
 dory-greedy-MBPP-b1,settled,a12,4,GPU-25a02b46-4353-43fa-acf3-62bedbd98cb6,2,2,7571935bdebaff816f67691690046e0028a350e1
 huginn-greedy-GSM8K-b1,settled,a12,0,GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e,2,2,7571935bdebaff816f67691690046e0028a350e1
 raven-greedy-GSM8K-b1,settled,a12,2,GPU-70859fd0-1839-71a2-2ad4-76f495f0d055,2,2,7571935bdebaff816f67691690046e0028a350e1
-dory-greedy-GSM8K-b1,bound,a12,1,GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c,0,2,7571935bdebaff816f67691690046e0028a350e1
+dory-greedy-GSM8K-b1,settled,a12,1,GPU-c078abcf-b59b-9999-9e5f-1c89b8ae654c,2,2,7571935bdebaff816f67691690046e0028a350e1

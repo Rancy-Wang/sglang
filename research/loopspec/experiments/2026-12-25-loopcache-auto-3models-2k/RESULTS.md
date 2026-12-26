@@ -1,6 +1,6 @@
 # LoopCache auto · Greedy 2048
 
-运行提交 `7571935bdebaff816f67691690046e0028a350e1`，41/42 单元，106/108 方法段，含 2 个 AR 容量不足段。
+运行提交 `7571935bdebaff816f67691690046e0028a350e1`，42/42 单元，108/108 方法段，含 2 个 AR 容量不足段。
 
 六集均按 prompt 长度小于 8192 选用 M1，无批量切换。Huginn 和 Raven 使用官方 tuned M1 参数。Dory 为 SGLang 原生扩展，官方未支持。整批 tok/s 采用总 decode token 与总秒数的商。尾批独立，倍率仅用同 UUID 同输入 AR。
 
@@ -112,3 +112,5 @@
 |huginn-greedy-GSM8K-b1|full|loopcache|complete|a12/0|27.9563|2.1031|1|0.1842|5.8937|493|444|
 |raven-greedy-GSM8K-b1|full|ar|complete|a12/2|35.2633|1.0000|—|—|—|0|0|
 |raven-greedy-GSM8K-b1|full|loopcache|complete|a12/2|172.7743|4.8995|1|0.8283|26.5067|772|434|
+|dory-greedy-GSM8K-b1|full|ar|complete|a12/1|32.9501|1.0000|—|—|—|0|0|
+|dory-greedy-GSM8K-b1|full|loopcache|complete|a12/1|64.8162|1.9671|1|0.9123|3.6492|1261|922|
