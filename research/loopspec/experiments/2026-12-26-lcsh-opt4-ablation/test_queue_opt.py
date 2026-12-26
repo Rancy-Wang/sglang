@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import queue_opt as q
 import report
@@ -13,6 +14,24 @@ class QueueTest(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+
+    def test_only_server_and_cuda_gate_see_the_admitted_uuid(self):
+        uuid = "GPU-70859fd0-1839-71a2-2ad4-76f495f0d055"
+        with patch.dict(q.os.environ, CUDA_VISIBLE_DEVICES="0,1", PYTHONPATH="/pinned"):
+            client = q.client_env("2", uuid)
+            self.assertEqual(client["CUDA_VISIBLE_DEVICES"], "")
+            self.assertEqual(client["OPT4_GPU_UUID"], uuid)
+            self.assertEqual(client["GPU_INDEX"], "2")
+            with patch.dict(q.os.environ, client, clear=True):
+                for flags in ({}, {"SGLANG_LCSH_P0_PIVOT": "1"}):
+                    server = q.gpu_env(uuid, **flags)
+                    self.assertEqual(server["CUDA_VISIBLE_DEVICES"], uuid)
+                    self.assertEqual(server["PYTHONPATH"], "/pinned")
+                    self.assertEqual({k: server[k] for k in flags}, flags)
+                self.assertEqual(q.os.environ["CUDA_VISIBLE_DEVICES"], "")
+                for bad in ("", "0", uuid + ",1"):
+                    with self.assertRaises(ValueError):
+                        q.gpu_env(bad)
 
     def test_dory_only_and_other_round_reservation(self):
         root = self.root / "r7"

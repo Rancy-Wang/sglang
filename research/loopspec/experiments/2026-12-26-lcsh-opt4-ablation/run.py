@@ -15,16 +15,15 @@ from contextlib import contextmanager
 import psutil
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[3]
 FIG = HERE.parent / "2026-12-26-paper-motivation-figs"
 sys.path.insert(0, str(FIG))
-from queue_opt import VERSIONS, RETRY
+from queue_opt import REPO, VERSIONS, RETRY, gpu_env
 from dispatch import census, HOST
 from collect_d import bench, inputs
 
 ROOT = Path(os.environ["JOB_DIR"])
 INDEX = os.environ["GPU_INDEX"]
-GPU = os.environ["CUDA_VISIBLE_DEVICES"]
+GPU = os.environ.get("OPT4_GPU_UUID") or os.environ["CUDA_VISIBLE_DEVICES"]
 SAVE = bench.save
 
 
@@ -145,6 +144,7 @@ def service(key, meta, version, b, port, mode, folder, gate):
             cmd=cmd,
             env=flags,
             sha=os.environ["EXPECTED_SHA"],
+            driver_sha=os.environ.get("OPT4_DRIVER_SHA", os.environ["EXPECTED_SHA"]),
             model=key,
             version=version,
             mode=mode,
@@ -161,7 +161,7 @@ def service(key, meta, version, b, port, mode, folder, gate):
     with log.open("w") as out:
         proc = subprocess.Popen(
             cmd,
-            env=dict(os.environ, **flags),
+            env=gpu_env(GPU, **flags),
             stdout=out,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -370,7 +370,9 @@ def main(key, mode, b, port):
     if mode == "cuda":
         admit(port, ROOT)
         proc = subprocess.Popen(
-            [sys.executable, "-u", str(HERE / "cuda_gate.py")], start_new_session=True
+            [sys.executable, "-u", str(HERE / "cuda_gate.py")],
+            env=gpu_env(GPU),
+            start_new_session=True,
         )
         try:
             while proc.poll() is None:

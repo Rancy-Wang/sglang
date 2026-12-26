@@ -10,7 +10,8 @@ import time
 import traceback
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[3]
+DRIVER = HERE.parents[3]
+REPO = Path(os.environ.get("OPT4_RUNTIME_REPO", DRIVER)).resolve()
 sys.path.insert(0, str(HERE.parent / "2026-12-26-paper-motivation-figs"))
 from dispatch import census, EXP, HOST, run, save
 
@@ -18,6 +19,18 @@ MODELS = ("ouro26", "dory")
 VERSIONS = ("AR", "LCS", "Baseline", "V1", "V2", "V3")
 CUDA = "opt-both-cuda-1"
 RETRY = 75
+
+
+def client_env(index, uuid):
+    # The HTTP client checks the import path before the second admission.
+    # A CUDA import here can itself reserve 4 MiB on an otherwise empty A100.
+    return dict(os.environ, CUDA_VISIBLE_DEVICES="", GPU_INDEX=index, OPT4_GPU_UUID=uuid)
+
+
+def gpu_env(uuid, **overrides):
+    if not uuid.startswith("GPU-") or "," in uuid:
+        raise ValueError("Expected a single physical GPU UUID")
+    return dict(os.environ, **overrides, CUDA_VISIBLE_DEVICES=uuid)
 
 
 def load(path):
@@ -158,6 +171,11 @@ def main(batch, *models):
     root.mkdir(exist_ok=True, parents=True)
     sha = run("git", "-C", str(REPO), "rev-parse", "HEAD").strip()
     assert sha == os.environ["EXPECTED_SHA"]
+    driver_sha = run("git", "-C", str(DRIVER), "rev-parse", "HEAD").strip()
+    if REPO != DRIVER:
+        assert driver_sha == os.environ["OPT4_DRIVER_SHA"]
+        assert not run("git", "-C", str(DRIVER), "status", "--porcelain", "--untracked-files=no")
+        assert not run("git", "-C", str(DRIVER), "diff", "--name-only", sha, driver_sha, "--", "python/sglang")
     assert not run(
         "git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"
     )
@@ -165,7 +183,7 @@ def main(batch, *models):
     other = "a13" if HOST == "a12" else "a12"
     peer = root / (other + ".json")
     active = {}
-    print(HOST, os.getpid(), sha, time.ctime(), flush=True)
+    print(HOST, os.getpid(), sha, "driver", driver_sha, time.ctime(), flush=True)
     while True:
         for i, (proc, folder) in list(active.items()):
             if proc.poll() is not None:
@@ -231,6 +249,7 @@ def main(batch, *models):
                             uuid=u,
                             index=i,
                             sha=sha,
+                            driver_sha=driver_sha,
                             local=live,
                             peer=remote,
                             command=argv,
@@ -240,10 +259,9 @@ def main(batch, *models):
                         if folder is None:
                             continue
                         env = dict(
-                            os.environ,
-                            CUDA_VISIBLE_DEVICES=u,
+                            client_env(i, u),
+                            OPT4_DRIVER_SHA=driver_sha,
                             JOB_DIR=str(folder),
-                            GPU_INDEX=i,
                             SGLANG_CACHE_DIR=str(root / "cache" / u),
                             SGLANG_DISABLE_LEAN_ATTENTION="1",
                             SGLANG_TRITON_DECODE_ATTN_STATIC_KV_SPLITS="1",
