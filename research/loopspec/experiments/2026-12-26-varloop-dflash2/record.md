@@ -1,0 +1,31 @@
+# 2026-12-26-varloop-dflash2 · Mini / VarLoop 与单草稿多深度
+
+## 身份与预算
+
+独立任务，2026-12-26 +08。已用 **1/10**。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
+
+## 修改前六项计划
+
+1. 在现有运行时提供通用服务能力，让同一个 block_size=8 的草稿在 R=3/4/5 读取同义的四路状态，训练与验证对齐原始目标。Mini DFlash2 仅作评测对照，第一阶段随机初始化。
+2. 先比对配置、捕获编号、词表和 selector 变换，再移植循环、注意力、卷积、AttnRes、MoE、加载与解析器，适配 SpecForge 的表绑定、损失、导出与 preset。最后接去泄漏数据、生成、捕获、训练、发布及配对验收。
+3. 范围为 sglang/python/sglang 内的 Inkling2 模型及配置、参数、HF 注册、解析、缓存、DFlash 接口与相应测试，SpecForge 的 checkpoint、config、draft、objective 及测试，本目录的实验入口与记录。不改其他任务、原始模型或用户已有改动，不升级运行时基线。
+4. R=3/4/5 分别取 [5,23,41,48]、[5,29,53,60]、[5,35,65,72]，末项是 final norm 之后。有效 200058，存储 201024。CE 使用一次 cap=30，Markov 在纠正后 softcap。先完成 CPU 契约，GPU 释放后验收目标全深度 AR、缓存与回滚、同卡 greedy 100% 和 sampling，独立报告速度与容量。Stage 1 全量去泄漏 Open-PerfectBlend 一轮 R3，Stage 2 100000×3，R 60/20/20，4689 步，W&B 在线，双导出和种子必须校验重载。
+5. 重点风险是 SM80 无法使用上游 FA4 和 NVFP4 重排，重复核心的 KV 所有权、SConv 快照、投机拒绝、TP 末片和隐藏的 padding，以及混合深度 capture 的显存。优先原生 Triton 接口、BF16 和隔离的量化加载。不得用近似算法掩饰不一致，若需公共内核或 API 的重大取舍先报告。
+6. 各里程碑本地执行 python -B -m pytest、ruff check、git diff --check 和以真实模型配置为依据的 CPU 差分。只同步两个测试分支。Huginn 释放前不启动任何 GPU 进程，不访问活跃检出和 tmux。后续 A10、A11 经 X5，仅使用 /homes/ruoxi07/repo/sglang-20261226-varloop-d2 与 /homes/ruoxi07/repo/SpecForge-varloop-test。GPU 门禁依次复核显存、精确恢复、种子、W&B、摘要和重载。配对记录硬件 UUID、输入、停止、首分歧、吞吐与置信区间。
+
+## 1/10 · 修改前调研
+
+- git fetch --no-tags --filter=blob:none upstream refs/heads/main:refs/remotes/upstream/main 退出 0。部分克隆单独按对象补取报 bad revision，改用相同 upstream/main 的 git archive 成功，只读提取到本地临时目录。未 merge 或 rebase。
+- X5 → A10 持久终端 49829 → 12024。只在 /homes/ruoxi07/models 下读取配置与官方补丁，不执行补丁。Mini、VarLoop、Mini DFlash2 配置 SHA-256 分别为 a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2、32a0abdfa3deb7bf6da7f411570cb7828dca4db569205d6ec04e52ce97fd9c9f、d094e435eb939e01fca6297f637c5af35e3da4b552f8e1ab0a181cd278a1cefa。sglang_inkling_dflash2.py 为 14223ae2f3aa1d661da67cf0143ec33070d952a6e28a119e6cec64fcc0bebe50。
+- 上游模型在进入对应 visit 前读取 partial，最后追加 final norm。KV 共享是 VarLoop 显式变量，卷积仍分 visit。原始补丁仅处理 TP1，须扩展到 TP 分片。第一候选先打通配置、解析和 DFlash 双端契约。
+
+### 1/10 · SpecForge 验证未过
+旧 /tmp CPU 环境缺 pytest，使用 uv venv /tmp/varloop-d2-01a28e82-venv，安装 torch 2.14.1、transformers 5.19.0 等 CPU 依赖，退出 0。python -B -m pytest -q tests/test_varloop_dflash2.py tests/test_dory_target_binding.py tests/test_raven_target_binding.py tests/test_modeling/test_canonical_dflash2.py 退出 2，registry 拒绝带默认值的结构字段，收集失败。ruff check 首检退出 1，新增测试 C408 与既有风格问题。git diff --check 退出 0。未发布失败候选。
+
+## 2/10 · 修改前
+保持原 schema 禁止结构默认值的规则和旧草稿格式，将有效词表与纠正顺序作为新 softcap 变换的显式结构。使用原有 CPU 用例检验预折叠、两种分片、梯度、导出和旧架构回归，保留旧仓库无关行。
+
+### 2/10 · SpecForge CPU 里程碑
+- test 80b4ffba152e52a64443240e8a666548e28dffb5，git push origin HEAD:refs/heads/test 退出 0。未同步到旧远端目录。新变换在 target_logit_transform 中显式保留 selector_softcap_mode、softcap、valid_vocab_size，导出迁入 dflash_config。全行预折叠后才切列，teacher 和 CE 使用截断词表的一次 cap，selector 在原始 top-k 加纠正之后做一次 cap。
+- 同上四个 pytest 文件退出 0，30 passed, 2 subtests passed in 54.67s，包括两进程 Gloo 的 Shard(0)、Shard(1)、Replicate，微型 CPU 随机初始化、真实反向和 canonical 重载、SGLang 转换配置检查。meta state_dict 494983424，与原始 Mini 草稿 safetensors 文件头计数相符。原始目标文件头输入输出均 BF16 [201024,2304]，归一化向量 BF16 [2304]。未读取远端张量内容。
+- ruff check --select E9,F,I（全部修改 Python）、ruff check（新增 Python）、git diff --check 均退出 0。存量文件的既有非阻断风格告警未大范围更改。未运行 GPU 或真实权重训练，官方 checkpoint 仅作结构对照。下一步移植运行时。
