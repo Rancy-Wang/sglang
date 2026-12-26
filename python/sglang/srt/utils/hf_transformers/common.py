@@ -20,7 +20,6 @@ from typing import Any, Dict, Optional, Type, Union
 
 import torch
 from huggingface_hub import snapshot_download
-
 from sglang.srt.configs import (
     AfmoeConfig,
     BailingHybridConfig,
@@ -96,6 +95,11 @@ from sglang.srt.configs import (
 from sglang.srt.configs.deepseek_ocr import DeepseekVLV2Config
 from sglang.srt.configs.deepseek_v41 import DEEPSEEK_V41_CONFIG_CLASSES
 from sglang.srt.configs.dory import DoryConfig
+from sglang.srt.configs.inkling2 import (
+    Inkling2LoopMMConfig,
+    Inkling2MMConfig,
+    Inkling2ModelConfig,
+)
 from sglang.srt.configs.internvl import InternVLChatConfig
 from sglang.srt.configs.ouro import OuroConfig
 from sglang.srt.configs.raven import RavenConfig
@@ -186,6 +190,9 @@ _CONFIG_REGISTRY: Dict[str, Type[PretrainedConfig]] = {
         InklingAudioConfig,
         InklingVisionConfig,
         InklingMMConfig,
+        Inkling2ModelConfig,
+        Inkling2MMConfig,
+        Inkling2LoopMMConfig,
         MiniMaxM3VLConfig,
         XllmConfig,
     ]

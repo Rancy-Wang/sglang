@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 @_register_for(
     "InklingForConditionalGeneration",
     "InklingForConditionalGenerationMTP",
+    "Inkling2ForConditionalGeneration",
+    "Inkling2LoopForConditionalGeneration",
 )
 def _inkling_overrides(server_args: Any, hf_config: Any) -> dict:
     """Inkling architecture defaults: SWA / mamba KV-pool ratios tuned for the
@@ -38,6 +40,12 @@ def _inkling_overrides(server_args: Any, hf_config: Any) -> dict:
     # cuda_graph_backend_prefill declared here lands too late (the breakable
     # default would already have been auto-disabled for this multimodal arch).
     # It is set inline before _handle_cuda_graph_config instead.
+    inkling2 = hf_config.model_type in ("inkling2", "inkling2_loop")
+    if inkling2:
+        if cfg.reasoning_parser is None:
+            overrides["reasoning_parser"] = "inkling"
+        if cfg.tool_call_parser is None:
+            overrides["tool_call_parser"] = "inkling2"
     if cfg.swa_full_tokens_ratio is None:
         overrides["swa_full_tokens_ratio"] = 0.1
     if cfg.mamba_full_memory_ratio is None:
@@ -66,7 +74,7 @@ def _inkling_overrides(server_args: Any, hf_config: Any) -> dict:
     # (mirrors the MiniMax-M3 SM100 fa4-default above); an explicit
     # --attention-backend / --prefill/decode-attention-backend still wins.
     if is_attention_backend_not_set(cfg):
-        if get_platform().is_sm90 or get_platform().is_sm100:
+        if not inkling2 and (get_platform().is_sm90 or get_platform().is_sm100):
             inkling_attn_backend = "fa4"
         else:
             inkling_attn_backend = "triton"

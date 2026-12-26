@@ -5,9 +5,6 @@ from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import torch
 import torch.distributed as dist
-
-from sglang.srt.utils.recurrent_trace import batch_metadata, span
-
 from sglang.kernels.ops.speculative.cache_locs import (
     assign_extend_cache_locs_func,
     rebuild_compact_draft_req_to_token_func,
@@ -16,6 +13,8 @@ from sglang.kernels.ops.speculative.dflash import (
     _compute_dflash_accept_bonus_triton_unchecked,
     _prepare_dflash_draft_block_unchecked,
 )
+from sglang.srt.utils.recurrent_trace import batch_metadata, span
+
 # Decorator is an identity unless diagnostic tracing is enabled.
 _prepare_dflash_draft_block_unchecked = span("dflash.prepare_block")(
     _prepare_dflash_draft_block_unchecked
@@ -440,6 +439,12 @@ class DFlashWorkerV2(BaseSpecWorker):
         self._draft_sampler = None
         self.draft_model = bundle.draft_model
         self.selector = self.draft_model.candidate_selector
+        vocab_resolver = getattr(target_worker.model_runner.model, "get_dflash_valid_vocab_size", None)
+        if self.selector is not None and callable(vocab_resolver):
+            valid = vocab_resolver()
+            if getattr(self.draft_model, "valid_vocab_size", None) not in (None, valid):
+                raise ValueError("DFlash2 effective vocabulary differs from target")
+            self.draft_model.valid_vocab_size = valid
         # Ascend keeps selector proposal aligned with its greedy-only verify path.
         self._selector_sampling_enabled = not _is_npu
         self.lilicorr = self.draft_model.lilicorr

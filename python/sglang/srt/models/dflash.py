@@ -9,8 +9,6 @@ from typing import Iterable, Optional, Tuple
 
 import torch
 import torch.nn.functional as F
-from torch import nn
-
 from sglang.kernels.ops.speculative.dflash import selector_walk_triton
 from sglang.kernels.ops.speculative.lilicorr import lilicorr_topk_lse
 from sglang.srt.configs.laguna import normalize_gating
@@ -49,6 +47,7 @@ from sglang.srt.speculative.dflash_utils import (
 from sglang.srt.utils import is_npu, set_weight_attrs
 from sglang.srt.utils.common import get_compiler_backend
 from sglang.srt.utils.hf_transformers_utils import get_rope_config
+from torch import nn
 
 _is_npu = is_npu()
 if _is_npu:
@@ -108,6 +107,7 @@ def candidate_topk(
     k: int,
     *,
     with_partition: bool = False,
+    valid_vocab_size: Optional[int] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
     """Global top-k candidates from the target head: hidden [N, H] -> ids / vals [N, K].
 
@@ -131,9 +131,16 @@ def candidate_topk(
         if tp
         else int(lm_head.shard_indices.num_org_elements)
     )
+    if valid_vocab_size is not None:
+        if not k <= valid_vocab_size <= lm_head.org_vocab_size:
+            raise ValueError("Invalid DFlash2 effective vocabulary")
+        start = 0 if tp else int(lm_head.shard_indices.org_vocab_start_index)
+        num_org = min(num_org, max(0, valid_vocab_size - start))
     logits = _project_candidate_logits(
         hidden, lm_head, num_org=num_org, use_quant_head=use_quant_head
     )
+    if logits.shape[-1] < k:
+        logits = F.pad(logits, (0, k - logits.shape[-1]), value=float("-inf"))
     lse = None
     if with_partition:
         vals, ids, lse = lilicorr_topk_lse(logits, k)
@@ -694,8 +701,16 @@ class DFlashDraftModel(nn.Module):
             target_num_layers = max(draft_config.target_layer_ids) + 1
         else:
             target_num_layers = num_layers
+        # The terminal norm is a feature, not another decoder layer. The
+        # target adapter checks visit IDs against its active pass count.
+        terminal = getattr(config, "dflash_config", {}) or {}
+        post_norm = terminal.get("capture_final_norm", False) or (
+            terminal.get("selector_softcap_mode") == "after_correction"
+            and draft_config.target_layer_ids
+            and draft_config.target_layer_ids[-1] == target_num_layers
+        )
         target_layer_ids = draft_config.resolve_target_layer_ids(
-            target_num_layers=target_num_layers, draft_num_layers=num_layers
+            target_num_layers=target_num_layers + int(bool(post_norm)), draft_num_layers=num_layers
         )
         num_context_features = len(target_layer_ids)
 
@@ -1130,7 +1145,7 @@ class CandidateSelector(nn.Module):
         for tensor in (candidate_ids, unary_logits, hidden):
             torch._dynamo.mark_static(tensor, 1)
             torch._dynamo.mark_static(tensor, 2)
-        return _score_edges(
+        scores = _score_edges(
             predecessor_table=self.predecessor_codebook,
             successor_table=self.successor_codebook,
             candidate_ids=candidate_ids,
@@ -1139,6 +1154,8 @@ class CandidateSelector(nn.Module):
             anchor_token_ids=anchor_token_ids,
             top_k=self.top_k,
         )
+        cap = getattr(self, "post_softcap", None)
+        return scores if cap is None else cap * torch.tanh(scores.float() / cap)
 
     def sample_path(
         self,
@@ -1218,6 +1235,15 @@ class DFlash2DraftModel(DFlashDraftModel):
             state_rank=draft_config.selector_rank,
             top_k=draft_config.selector_top_k,
         )
+        options = config.dflash_config
+        self.valid_vocab_size = options.get("valid_vocab_size")
+        self.selector_softcap_mode = options.get("selector_softcap_mode", "before_correction")
+        if self.selector_softcap_mode not in ("before_correction", "after_correction"):
+            raise ValueError(f"Unknown selector_softcap_mode: {self.selector_softcap_mode}")
+        if self.selector_softcap_mode == "after_correction":
+            if not draft_config.final_logit_softcapping:
+                raise ValueError("after_correction requires final_logit_softcapping")
+            self.candidate_selector.post_softcap = draft_config.final_logit_softcapping
         # The draft has no head of its own; the worker points this at the target's
         # before capture.
         self.lm_head: Optional[nn.Module] = None
@@ -1227,7 +1253,7 @@ class DFlash2DraftModel(DFlashDraftModel):
         if self.draft_config.output_multiplier != 1.0:
             logits.mul_(self.draft_config.output_multiplier)
         softcap = self.draft_config.final_logit_softcapping
-        if softcap is not None:
+        if softcap is not None and self.selector_softcap_mode == "before_correction":
             logits.div_(softcap).tanh_().mul_(softcap)
         return logits
 
@@ -1238,7 +1264,7 @@ class DFlash2DraftModel(DFlashDraftModel):
         candidate_ids / unary_logits [N, K]."""
         assert self.lm_head is not None, "draft_model.lm_head unset before capture"
         ids, vals, _ = candidate_topk(
-            hidden, self.lm_head, self.candidate_selector.top_k
+            hidden, self.lm_head, self.candidate_selector.top_k, valid_vocab_size=self.valid_vocab_size
         )
         return ids, self._transform_unary_logits(vals)
 

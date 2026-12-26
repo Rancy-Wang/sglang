@@ -23,12 +23,10 @@ from pathlib import Path
 from typing import Any, Callable, List, Optional, Set, Union
 
 import torch
-from transformers import PretrainedConfig
-from transformers.utils import cached_file
-
 from sglang.srt.arg_groups.overrides import resolving_view
 from sglang.srt.configs.bailing_hybrid import is_bailing_multi_gate_enabled
 from sglang.srt.configs.embedding_model_spec import resolve_embedding_model_spec
+from sglang.srt.configs.inkling2 import INKLING2_ARCHS
 from sglang.srt.configs.linear_attn_model_registry import get_linear_attn_config
 from sglang.srt.environ import envs
 from sglang.srt.layers.quantization import QUANTIZATION_METHODS
@@ -44,6 +42,8 @@ from sglang.srt.utils.hf_transformers_utils import (
 )
 from sglang.srt.utils.runai_utils import ObjectStorageModel, is_runai_obj_uri
 from sglang.utils import is_in_ci
+from transformers import PretrainedConfig
+from transformers.utils import cached_file
 
 logger = logging.getLogger(__name__)
 
@@ -510,6 +510,8 @@ class ModelConfig:
         model_config_parser: str = "auto",
         speculative_algorithm: Optional[str] = None,
         is_draft_quantization_explicit: bool = False,
+        inkling2_loop_num_passes: Optional[int] = None,
+        inkling2_loop_share_cache: bool = False,
     ) -> None:
         # Parse args
         self.model_path = model_path
@@ -553,6 +555,10 @@ class ModelConfig:
                 self.speculative_algorithm, self.model_override_args
             )
         self.hf_text_config = get_hf_text_config(self.hf_config)
+        if not is_draft_model and (inkling2_loop_num_passes is not None or inkling2_loop_share_cache):
+            if self.hf_config.model_type != "inkling2_loop":
+                raise ValueError("Inkling2 loop options require an inkling2_loop target")
+            self.hf_config.configure_loop(num_passes=inkling2_loop_num_passes, share_cache=inkling2_loop_share_cache)
         self.decision_config = None
         if self.hf_config.architectures == ["Qwen3_5Model"]:
             self.decision_config = load_decision_config(self.model_path, revision)
@@ -608,6 +614,7 @@ class ModelConfig:
                 "Llama4ForConditionalGeneration",
                 "Step3VLForConditionalGeneration",
                 "InklingForConditionalGeneration",
+                *INKLING2_ARCHS,
             ]
             if (
                 self.hf_config.architectures[0] in mm_disabled_models
@@ -892,6 +899,8 @@ class ModelConfig:
             disable_hybrid_swa_memory=cfg.disable_hybrid_swa_memory,
             model_config_parser=cfg.model_config_parser,
             speculative_algorithm=cfg.speculative_algorithm,
+            inkling2_loop_num_passes=cfg.inkling2_loop_num_passes,
+            inkling2_loop_share_cache=cfg.inkling2_loop_share_cache,
             **kwargs,
         )
 
@@ -1153,6 +1162,7 @@ class ModelConfig:
             "EmbeddingGemma2Model",
             "InklingForConditionalGeneration",
             "InklingForConditionalGenerationMTP",
+            *INKLING2_ARCHS,
             "Gemma4UnifiedForConditionalGeneration",
             "DiffusionGemmaForBlockDiffusion",
         ]
@@ -1482,6 +1492,8 @@ class ModelConfig:
             )
         self.num_hidden_layers = self.hf_text_config.num_hidden_layers
         self.num_attention_layers = self.num_hidden_layers
+        if self.hf_config.architectures[0] in INKLING2_ARCHS:
+            self.num_attention_layers = self.hf_text_config.num_attention_layers
         if self.hf_config.architectures[0] in ("RavenForCausalLM", "DoryForCausalLM"):
             self.num_attention_layers = self.hf_text_config.logical_attention_layers
         if "OuroForCausalLM" in self.hf_config.architectures:
@@ -1631,6 +1643,10 @@ class ModelConfig:
 
     # adapted from https://github.com/vllm-project/vllm/blob/v0.6.4.post1/vllm/config.py
     def _parse_quant_hf_config(self):
+        # This mixed per-tensor checkpoint has its own loader. The ModelOpt
+        # placeholder in config.json is not a global quantization recipe.
+        if self.hf_config.model_type in ("inkling2_loop", "inkling2"):
+            return None
         quant_cfg = _quant_config_to_dict(
             getattr(self.hf_config, "quantization_config", None)
         )
@@ -2600,6 +2616,8 @@ def get_hybrid_layer_ids(
     hf_text_config: PretrainedConfig,
 ):
     num_hidden_layers = hf_text_config.num_hidden_layers
+    if any(arch in INKLING2_ARCHS for arch in model_architectures):
+        num_hidden_layers = hf_text_config.num_attention_layers
     if "DoryForCausalLM" in model_architectures:
         return (
             hf_text_config.layer_ids("sliding_attention"),

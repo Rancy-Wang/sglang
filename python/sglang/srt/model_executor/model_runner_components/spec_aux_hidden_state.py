@@ -4,7 +4,6 @@ import logging
 from typing import TYPE_CHECKING, Any, Optional
 
 import msgspec
-
 from sglang.srt.configs.model_config import ModelConfig
 from sglang.srt.runtime_context import (
     get_model,
@@ -177,7 +176,10 @@ def _resolve_dflash_aux_hidden_state(
             )
         target_num_layers = int(target_num_layers)
         target_config = model_config.hf_text_config
-        if getattr(target_config, "model_type", None) == "huginn_raven":
+        capture_resolver = getattr(target_config, "resolve_dflash_capture_layers", None)
+        if callable(capture_resolver):
+            target_num_layers = target_config.num_layer_visits
+        elif getattr(target_config, "model_type", None) == "huginn_raven":
             # Raven captures full-depth block outputs, including prelude/coda;
             # num_hidden_layers describes physical shared weights, not visits.
             target_num_layers = (
@@ -203,10 +205,17 @@ def _resolve_dflash_aux_hidden_state(
                 target_num_layers,
             )
 
-        target_layer_ids = dflash_draft_config.resolve_target_layer_ids(
-            target_num_layers=int(target_num_layers),
-            draft_num_layers=int(draft_num_layers),
-        )
+        if callable(capture_resolver) and spec_algorithm.is_dflash():
+            target_layer_ids = capture_resolver(dflash_draft_config.target_layer_ids)
+        elif callable(capture_resolver) and spec_algorithm.is_dspark():
+            if trained_target_layers not in (None, target_num_layers):
+                raise ValueError("DSpark requires the trained Inkling2 depth")
+            target_layer_ids = dflash_draft_config.target_layer_ids
+        else:
+            target_layer_ids = dflash_draft_config.resolve_target_layer_ids(
+                target_num_layers=int(target_num_layers),
+                draft_num_layers=int(draft_num_layers),
+            )
 
         # These Muse drafts use HF layer-output ids, while the Muse target captures
         # before each layer. Legacy Muse drafts already store layer-input ids.

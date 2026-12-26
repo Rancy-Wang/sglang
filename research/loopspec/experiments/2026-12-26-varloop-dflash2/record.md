@@ -29,3 +29,18 @@
 - test 80b4ffba152e52a64443240e8a666548e28dffb5，git push origin HEAD:refs/heads/test 退出 0。未同步到旧远端目录。新变换在 target_logit_transform 中显式保留 selector_softcap_mode、softcap、valid_vocab_size，导出迁入 dflash_config。全行预折叠后才切列，teacher 和 CE 使用截断词表的一次 cap，selector 在原始 top-k 加纠正之后做一次 cap。
 - 同上四个 pytest 文件退出 0，30 passed, 2 subtests passed in 54.67s，包括两进程 Gloo 的 Shard(0)、Shard(1)、Replicate，微型 CPU 随机初始化、真实反向和 canonical 重载、SGLang 转换配置检查。meta state_dict 494983424，与原始 Mini 草稿 safetensors 文件头计数相符。原始目标文件头输入输出均 BF16 [201024,2304]，归一化向量 BF16 [2304]。未读取远端张量内容。
 - ruff check --select E9,F,I（全部修改 Python）、ruff check（新增 Python）、git diff --check 均退出 0。存量文件的既有非阻断风格告警未大范围更改。未运行 GPU 或真实权重训练，官方 checkpoint 仅作结构对照。下一步移植运行时。
+
+- 2/10 最终提交复跑同一组 30 passed + 2 subtests（30.32s，rc=0），记录 98740c94ef92cef36d66204925217c9eebc60655 已推送 loopspec-test，rc=0。
+
+## 3/10 · 修改前
+在 5c7b970 的配置和解析器基础上接入本分支 ServerArgs、ModelConfig、SWA/KV 与 DFLASH。只在目标处理 loop 参数，R3 原始锚点按有效深度解析，普通目标保留原校验。对比真实几何配置、分片截断词表和纠正顺序。检验固定 Mini、变深度和 share_cache 的异同，后续独立检查具体计算后端。
+
+### 3/10 · 验证
+python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transformers 真实配置类，隔离 CUDA 依赖，抽取实际 SGLang 张量函数执行，覆盖 R3/R4/R5、SWA 与 per-visit SConv、末分片少于 k、纠正后 cap。git diff --check 退出 0。ruff check --select E9,F,I 退出 1，arg_groups/fields/model.py 的 A[bool, "help"] 被识别为无效前向引用，包括新 share_cache 帮助文字和存量 31 项。不发布该状态。
+
+## 4/10 · 修改前
+将新增参数帮助改为显式 Arg，保留现有 CLI 和其他模型行为。按存量基准比对 lint，复跑 CPU；随后实现原生计算及加载路径。
+
+### 4/10 · SGLang 配置、解析器、DFlash 接口
+- 本目录 python -B -m pytest -q --tb=short 退出 0，9 passed in 4.67s。ruff check --select E9,F,I --per-file-ignores 'python/sglang/srt/arg_groups/fields/model.py:F722' 及 git diff --check 退出 0，单独比对该文件 F722 基线与当前均 31。未运行 GPU。
+- 以原生 Inkling 配置缓存形状和 tool detector 为基类，移入上游 5c7b970 的文本和复合配置、工具选择策略、循环开关及 visit 布局。默认独立 KV，显式共享时仍按 visit 存卷积。先限制 4-tap 草稿深度，AR 保留 VarLoop 可变深度。官方 48 是最后归一化状态。启用分片词表裁剪和纠正后 cap。此提交只含运行时接口，尚需计算后端。

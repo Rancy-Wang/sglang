@@ -11,7 +11,6 @@ from typing import (
 )
 
 import msgspec
-
 from sglang.srt.arg_groups.arg_utils import (
     A,
     Arg,
@@ -49,6 +48,19 @@ class Model(msgspec.Struct):
             aliases=["--model"],
         ),
     ]
+    inkling2_loop_num_passes: A[
+        Optional[int],
+        Arg(
+            help=(
+                "Number of loop passes for an inkling2_loop checkpoint with "
+                "loop_config.is_varloop=true. Default: the checkpoint's num_passes."
+            ),
+        ),
+    ] = None
+    inkling2_loop_share_cache: A[
+        bool,
+        Arg(help="Share core KV across passes of a VarLoop checkpoint. Convolutions remain per visit."),
+    ] = False
     load_format: A[
         str,
         Arg(
