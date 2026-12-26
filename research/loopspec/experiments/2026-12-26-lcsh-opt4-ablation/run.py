@@ -130,7 +130,10 @@ def service(key, meta, version, b, port, mode, folder, gate):
         SGLANG_LCSH_COUNTERS="1",
         SGLANG_LCS_PRECAPTURE_SAMPLING=str(int(mode == "sampling")),
         SGLANG_LCS_CYCLE_PROFILE="0",
-        SGLANG_LCS_TRACE_LOGITS="0",
+        SGLANG_LCS_TRACE_LOGITS=str(int(gate and version != "AR")),
+        SGLANG_LOOPSPEC_AR_AUDIT=str(folder / "ar-top.jsonl")
+        if gate and version == "AR"
+        else "",
         SGLANG_DFLASH_EAGER_DRAFT_SAMPLER="0",
         SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE="1",
         SGLANG_LCS_VALIDATE_AR="1" if gate else "0",
@@ -154,6 +157,7 @@ def service(key, meta, version, b, port, mode, folder, gate):
     )
     log = folder / "server.log"
     url = f"http://127.0.0.1:{port}"
+    born = time.time()
     with log.open("w") as out:
         proc = subprocess.Popen(
             cmd,
@@ -179,25 +183,59 @@ def service(key, meta, version, b, port, mode, folder, gate):
             print(time.ctime(), version, "ready", flush=True)
             yield proc, url, log
         finally:
+            # During startup the launcher can exit before its spawned scheduler.
+            # All signals are scoped to this Popen's new, private session.
             if proc.poll() is None:
                 proc.terminate()
                 try:
-                    proc.wait(timeout=40)
+                    proc.wait(timeout=3 if sys.exc_info()[0] else 25)
                 except subprocess.TimeoutExpired:
-                    # Only the process group founded by our living child.
                     if proc.poll() is None and os.getsid(proc.pid) == proc.pid:
                         os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait(timeout=10)
-            SAVE(folder / "server_exit.json", dict(returncode=proc.returncode))
+                    proc.wait(timeout=15)
+            reaped = []
+            for child in psutil.process_iter(["uids", "status"]):
+                try:
+                    if (
+                        child.info["uids"].real != os.getuid()
+                        or child.info["status"] == "zombie"
+                    ):
+                        continue
+                    if (
+                        os.getsid(child.pid) == proc.pid
+                        and child.create_time() >= born - 1
+                    ):
+                        child.terminate()
+                        reaped.append(child)
+                except (OSError, psutil.Error):
+                    continue
+            _, alive = psutil.wait_procs(reaped, timeout=3)
+            for child in alive:
+                try:
+                    if child.is_running() and os.getsid(child.pid) == proc.pid:
+                        child.kill()
+                except (OSError, psutil.Error):
+                    continue
+            SAVE(
+                folder / "server_exit.json",
+                dict(
+                    returncode=proc.returncode,
+                    session=proc.pid,
+                    reaped=[p.pid for p in reaped],
+                ),
+            )
 
 
-def measure(server, ids, stops, version, sampling, limit, audit=False):
+def measure(server, ids, stops, version, sampling, limit, audit=False, trace=False):
     proc, url, log = server
     exclusive(proc)
     opts = bench.params(sampling, limit, stops)
     offset = log.stat().st_size
     with ThreadPoolExecutor(max_workers=len(ids)) as pool:
-        futures = [pool.submit(bench.stream, url, x, opts, nucleus=audit) for x in ids]
+        futures = [
+            pool.submit(bench.stream, url, x, opts, nucleus=audit, audit=trace)
+            for x in ids
+        ]
         try:
             while wait(futures, timeout=2, return_when=FIRST_EXCEPTION).not_done:
                 exclusive(proc)
@@ -225,6 +263,8 @@ def measure(server, ids, stops, version, sampling, limit, audit=False):
     row = bench.http_metrics(rows, len(ids), method, stats, stops)
     bench.validate(row, ids, stops, limit)
     row.pop("raw")
+    if trace:
+        row["rids"] = [r["rid"] for r in rows]
     row.update(
         num_retractions=sum(r["meta"]["num_retractions"] for r in rows),
         ids=ids,
@@ -278,6 +318,46 @@ def diffs(ar, row):
     return mismatches
 
 
+def witness(reference, greedy, reference_dir, folder, differences):
+    """Only compare logits at the first diverging position, with equal prefix."""
+    for err in differences:
+        lane, k = err["lane"], err["first"]
+        assert reference["output_ids"][lane][:k] == greedy["output_ids"][lane][:k]
+        rid = reference["rids"][lane]
+        ar = []
+        for line in (reference_dir / "AR/ar-top.jsonl").read_text().splitlines():
+            ids, winners, tops, values = json.loads(line)
+            if rid in ids:
+                i = ids.index(rid)
+                ar.append((winners[i], list(zip(tops[i], values[i], strict=True))))
+        tokens = reference["output_ids"][lane]
+        if [t for t, _ in ar] == tokens:
+            offset = 0
+        elif [t for t, _ in ar] == tokens[1:]:
+            offset = 1
+        else:
+            offset = None
+        if offset is not None and offset <= k < len(tokens):
+            err["ar_top"] = ar[k - offset][1]
+        if folder.name == "AR":
+            continue
+        for line in (folder / "server.log").read_text(errors="ignore").splitlines():
+            if "LCS_TARGET {" not in line:
+                continue
+            t = json.loads(line.split("LCS_TARGET ", 1)[1])
+            if t["rid"] != greedy["rids"][lane]:
+                continue
+            idx = k - 1 - t["generated"]
+            if 0 <= idx < t["count"]:
+                err["target_top"] = list(
+                    zip(t["top_ids"][idx], t["top_values"][idx], strict=True)
+                )
+                err["cycle_offset"] = idx
+                err["position"] = t["position"]
+                break
+    return differences
+
+
 def main(key, mode, b, port):
     import sglang
 
@@ -328,9 +408,12 @@ def main(key, mode, b, port):
     else:
         versions = VERSIONS
         passed = json.loads(
-            (ROOT.parent / f"opt-{key}-gate-8" / "pass.json").read_bytes()
+            (ROOT.parent / f"opt-{key}-gate-8" / "checked.json").read_bytes()
         )
         assert passed["sha"] == os.environ["EXPECTED_SHA"]
+        assert all(passed["verdicts"][v]["sampling"] == "passed" for v in VERSIONS)
+        if mode == "greedy":
+            print("Full token and stop diagnostics", passed["verdicts"], flush=True)
     for version in versions:
         folder = ROOT / version
         if not gate and all(
@@ -340,18 +423,32 @@ def main(key, mode, b, port):
             continue
         with service(key, meta, version, b, port, mode, folder, gate) as server:
             if gate:
-                greedy = measure(server, ids[:b], stops, version, False, 32)
+                greedy = measure(server, ids[:b], stops, version, False, 32, trace=True)
                 SAVE(folder / "greedy.json", greedy)
                 if version == "AR":
-                    reference = measure(server, ids[:b], stops, version, False, 32)
+                    reference = measure(
+                        server, ids[:b], stops, version, False, 32, trace=True
+                    )
                 else:
                     reference = json.loads(
                         (reference_dir / "AR/greedy.json").read_bytes()
                     )
                 err = diffs(reference, greedy)
-                SAVE(folder / "diff.json", err)
+                SAVE(
+                    folder / "diff.json",
+                    witness(reference, greedy, reference_dir, folder, err),
+                )
                 sampling = measure(
                     server, ids[:1], stops, version, True, 64, audit=True
+                )
+                events = [
+                    json.loads(line)
+                    for line in (folder / "nucleus.jsonl").read_text().splitlines()
+                ]
+                assert len(events) == sampling["decode_tokens"] > 0
+                assert all(
+                    r["support"] >= 1 and r["rid"].startswith("nucleus-")
+                    for r in events
                 )
                 SAVE(folder / "sampling.json", sampling)
                 print(
@@ -385,13 +482,29 @@ def main(key, mode, b, port):
                     len(row.get("diffs", [])),
                     flush=True,
                 )
+    result = dict(sha=os.environ["EXPECTED_SHA"], uuid=GPU, mode=mode)
     if gate:
-        failures = {
-            v: json.loads((ROOT / v / "diff.json").read_bytes()) for v in versions
-        }
-        if any(failures.values()):
-            raise ValueError(("Greedy gate mismatch", failures))
-    SAVE(ROOT / "pass.json", dict(sha=os.environ["EXPECTED_SHA"], uuid=GPU, mode=mode))
+        if err:
+            if version == "AR":
+                raise ValueError(("AR repeatability mismatch", err))
+            assert sampling["nucleus_exact"] == sampling["decode_tokens"] > 0
+            SAVE(
+                ROOT / "different.json",
+                dict(
+                    **result,
+                    nucleus_exact=sampling["nucleus_exact"],
+                    greedy_differences=err,
+                ),
+            )
+            raise SystemExit(2)
+    elif mode == "greedy":
+        if any(passed["verdicts"][v]["greedy"] != "passed" for v in VERSIONS) or any(
+            json.loads(p.read_bytes()).get("diffs")
+            for p in ROOT.glob("*/batch-???.json")
+        ):
+            SAVE(ROOT / "different.json", result)
+            raise SystemExit(2)
+    SAVE(ROOT / "pass.json", result)
 
 
 if __name__ == "__main__":

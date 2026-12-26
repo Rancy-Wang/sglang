@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import queue_opt as q
+import report
 
 
 class QueueTest(unittest.TestCase):
@@ -28,6 +29,22 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(len(set(jobs)), 33)
         with self.assertRaises(AssertionError):
             q.tasks(self.root, "wrong")
+
+    def test_do_not_promote_a_greedy_difference(self):
+        for task in [q.CUDA, *[f"opt-ouro26-check{v}-8" for v in q.VERSIONS]]:
+            folder = self.root / task
+            folder.mkdir()
+            if "checkLCS" in task:
+                q.save(folder / "different.json", dict(sha="abc", nucleus_exact=63))
+                q.save(folder / "exit.json", dict(returncode=2))
+            else:
+                q.save(folder / "pass.json", dict(sha="abc"))
+        jobs = q.tasks(self.root, "abc")
+        self.assertFalse((self.root / "opt-ouro26-gate-8" / "pass.json").exists())
+        self.assertEqual(report.gate(self.root, "ouro26", "greedy", "LCS"), "different")
+        self.assertEqual(report.gate(self.root, "ouro26", "sampling", "LCS"), "passed")
+        self.assertIn("opt-ouro26-greedy-16", jobs)
+        self.assertNotIn("opt-dory-sampling-16", jobs)
 
     def test_lease_and_resume(self):
         job = "opt-dory-sampling-16"

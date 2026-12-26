@@ -22,8 +22,14 @@ def read(p):
     return json.loads(p.read_bytes())
 
 
-def gate(root, key):
+def gate(root, key, mode=None, v=None):
     path = root / f"opt-{key}-gate-8"
+    if mode and (path / "checked.json").exists():
+        verdicts = read(path / "checked.json")["verdicts"]
+        if v:
+            return verdicts[v][mode]
+        failed = [ver for ver in VERSIONS if verdicts[ver][mode] != "passed"]
+        return "passed" if not failed else "different (" + ", ".join(failed) + ")"
     if (path / "pass.json").exists():
         return "passed"
     checks = list(root.glob(f"opt-{key}-check*-8")) + [root / "opt-both-cuda-1"]
@@ -43,7 +49,7 @@ def gate(root, key):
 def metric(root, model, mode, b, v):
     folder = root / f"opt-{model}-{mode}-{b}"
     path = folder / v
-    status = gate(root, model)
+    status = gate(root, model, mode, v)
     row = dict(
         model=model,
         mode=mode,
@@ -65,20 +71,37 @@ def metric(root, model, mode, b, v):
     )
     files = sorted(path.glob("batch-???.json"))
     row["prompts"] = sum(min(b, 164 - int(x.stem.split("-")[1])) for x in files)
-    if (folder / "exit.json").exists() and read(folder / "exit.json")["returncode"]:
+    marker = "different.json" if (folder / "different.json").exists() else "pass.json"
+    if (
+        (folder / "exit.json").exists()
+        and read(folder / "exit.json")["returncode"]
+        and not (
+            marker == "different.json"
+            and mode == "greedy"
+            and read(folder / "exit.json")["returncode"] == 2
+        )
+    ):
         row["state"] = (
             "interrupted"
             if read(folder / "exit.json")["returncode"] == 75
             else "aborted"
         )
         return row
-    if status != "passed" or not (path / "launch.json").exists():
+    if status not in ("passed", "different") or not (path / "launch.json").exists():
         return row
-    if not (folder / "pass.json").exists():
+    if not (folder / marker).exists():
         row["state"] = "collecting" if row["prompts"] < 164 else "awaiting pair"
         return row
-    assert read(folder / "pass.json")["sha"] == binding["sha"]
-    assert read(root / f"opt-{model}-gate-8/pass.json")["sha"] == binding["sha"]
+    group = read(folder / marker)
+    assert group["sha"] == binding["sha"] and group["uuid"] == binding["uuid"]
+    summary = root / f"opt-{model}-gate-8"
+    assert (
+        read(
+            summary
+            / ("checked.json" if (summary / "checked.json").exists() else "pass.json")
+        )["sha"]
+        == binding["sha"]
+    )
     launch = read(path / "launch.json")
     assert all(
         row[k] == launch[k] for k in ["uuid", "sha", "host", "version", "mode", "model"]
@@ -129,7 +152,7 @@ def metric(root, model, mode, b, v):
     rate = total("whole_decode_tokens") / total("decode_s")
     samples = total("graph_total")
     row.update(
-        state="different" if wrong else "complete",
+        state="different" if wrong or status != "passed" else "complete",
         num_retractions=total("num_retractions"),
         decode_tok_s=rate,
         accept_length=total("decode_tokens") / cycles,
@@ -175,6 +198,66 @@ def build(root, dest):
                         )
             records.append(r)
     dest.mkdir(parents=True, exist_ok=True)
+    with (dest / "gates.csv").open("w") as out:
+        w = csv.writer(out, lineterminator="\n")
+        w.writerow(
+            [
+                "model",
+                "version",
+                "host",
+                "gpu",
+                "sha",
+                "exit",
+                "greedy_diffs",
+                "first_diff",
+                "sampling_decode",
+                "nucleus_exact",
+                "num_retractions",
+                "graph_hits",
+                "graph_total",
+                "cycles",
+                "p1_resets",
+                "widths",
+                "audit_rows",
+            ]
+        )
+        for model, v in product(MODELS, VERSIONS):
+            f = root / f"opt-{model}-check{v}-8"
+            if not (f / "admission.json").exists():
+                continue
+            admitted = read(f / "admission.json")
+
+            def get(name, default=None):
+                return read(f / name) if (f / name).exists() else default
+
+            err = get(v + "/diff.json")
+            sample = get(v + "/sampling.json", {})
+            greedy = get(v + "/greedy.json", {})
+            audit = f / v / "nucleus.jsonl"
+            n = len(audit.read_text().splitlines()) if audit.exists() else None
+            w.writerow(
+                [
+                    model,
+                    v,
+                    admitted["host"],
+                    admitted["index"],
+                    admitted["sha"],
+                    get("exit.json", {}).get("returncode"),
+                    len(err) if err is not None else None,
+                    json.dumps(err[0], ensure_ascii=False) if err else None,
+                    sample.get("decode_tokens"),
+                    sample.get("nucleus_exact"),
+                    sample.get("num_retractions", 0) + greedy.get("num_retractions", 0)
+                    if sample and greedy
+                    else None,
+                    sample.get("graph_hits"),
+                    sample.get("graph_total"),
+                    sample.get("active_row_cycles"),
+                    sample.get("p1_resets"),
+                    sample.get("widths"),
+                    n,
+                ]
+            )
     with (dest / "ablation.csv").open("w") as out:
         w = csv.DictWriter(out, fieldnames=FIELDS, lineterminator="\n")
         w.writeheader()
@@ -185,11 +268,11 @@ def build(root, dest):
         "",
         f"本次目录 `{root.name}`。120 个方法单元中 {n} 个通过全量核对。V4 因 4b 的 FP32 反例未入队。",
         "",
-        "每个配对组均需同卡完成 164 题。完整 greedy 有差异时标为 different，保留诊断数值，不给加速结论。未完成组的破折号表示无合格结果。",
+        "每个配对组均需同卡完成 164 题。短测或全量 Greedy 有差异时标为 different，保留诊断数值，不给加速结论。未完成组的破折号表示无合格结果。",
         "",
         "decode_tok_s 为每批最后首 token 到最后输出期间的总 token 增量除以总时间。AL 为扣除 prefill 的输出 token 数除以活跃请求验证次数。ms/cycle 为逐请求首末事件间隔之和除以活跃行周期数。AR 回放率来自 decode 日志样本，LCS/LCSH 来自验证行。",
         "",
-        "批量最后一组保留实际余数。详见 [CSV](ablation.csv)，含 SHA、GPU UUID、预填充、解码、端到端、样本数和停止位置差异。",
+        "批量最后一组保留实际余数。详见 [短测与门禁](gates.csv) 和 [CSV](ablation.csv)，含 SHA、GPU UUID、预填充、解码、端到端、样本数和停止位置差异。",
     ]
 
     def show(x):
@@ -198,7 +281,7 @@ def build(root, dest):
     for model, mode in product(MODELS, MODES):
         md += [
             "",
-            f"## {model} · {mode} · 门禁 {gate(root, model)}",
+            f"## {model} · {mode} · 门禁 {gate(root, model, mode)}",
             "",
             "| B | 版本 | 状态 | 题数 | tok/s | ×AR | ×LCS | AL | ms/cycle | P1 reset | next width 1/2/3/4 | 回放率 | 回撤 |",
             "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|",

@@ -40,14 +40,33 @@ def tasks(root, sha):
             continue
         jobs.extend(checks[1:])
         gate = root / f"opt-{model}-gate-8"
-        if all(passed(job) for job in checks):
-            if not (gate / "pass.json").exists():
+        if not (gate / "checked.json").exists():
+            verdicts = {}
+            for v, job in zip(VERSIONS, checks, strict=True):
+                if passed(job):
+                    verdicts[v] = {"greedy": "passed", "sampling": "passed"}
+                elif (root / job / "different.json").exists():
+                    result = load(root / job / "different.json")
+                    assert (
+                        v != "AR"
+                        and result["sha"] == sha
+                        and result["nucleus_exact"] > 0
+                    )
+                    verdicts[v] = {"greedy": "different", "sampling": "passed"}
+            if len(verdicts) == len(checks):
                 gate.mkdir(exist_ok=True)
-                save(gate / "pass.json", dict(sha=sha, checks=[CUDA, *checks]))
+                save(
+                    gate / "checked.json",
+                    dict(sha=sha, checks=[CUDA, *checks], verdicts=verdicts),
+                )
+                if all(r["greedy"] == "passed" for r in verdicts.values()):
+                    save(gate / "pass.json", dict(sha=sha, checks=[CUDA, *checks]))
     for b in (16, 8, 4, 2, 1):
         for mode in ("sampling", "greedy"):
             for model in MODELS:
-                if passed(f"opt-{model}-gate-8"):
+                checked = root / f"opt-{model}-gate-8" / "checked.json"
+                if checked.exists():
+                    assert load(checked)["sha"] == sha
                     jobs.append(f"opt-{model}-{mode}-{b}")
     return jobs
 
@@ -163,11 +182,15 @@ def main(batch):
                         or int(live["mem"].splitlines()[1].split()[-1]) < 32000
                     ):
                         continue
-                    port = 26800 + int(i) * 100
-                    try:
-                        with socket.socket() as sock:
-                            sock.bind(("127.0.0.1", port))
-                    except OSError:
+                    # TIME_WAIT on one old server must not strand an empty card.
+                    for port in range(26800 + int(i) * 100, 26810 + int(i) * 100):
+                        try:
+                            with socket.socket() as sock:
+                                sock.bind(("127.0.0.1", port))
+                            break
+                        except OSError:
+                            continue
+                    else:
                         continue
                     for task in ordered(root, jobs, u):
                         if (
