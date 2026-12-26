@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-独立任务，2026-12-26 +08。已用 **9/10**。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
+独立任务，2026-12-26 +08。已用 **10/10**。代码预算耗尽。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
 
 ## 修改前六项计划
 
@@ -125,3 +125,37 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - python -B -m pytest -q -p no:cacheprovider --tb=short 返回 30 passed in 15.89s。train_anneal.py --cpu-contract、实验目录 ruff check .、ruff check --select E9,F,I,B .、ruff format --check .、bash -n env.sh 和 git diff --check 退出 0。
 - 两个运行时文件的 ruff check 全规则退出 1，serving.py 36 项、cuda_graph_hook.py 2 项。--select E9,F,I,B 为 55 项和 0 项，包含原 Annotated 描述的 54 个 F722。按整行比较的首次检查将两个字段的外层注解变化也算入，退出 1。逐一比对 45c03edcf0 与本候选的规则、消息、实际告警文本和重复次数，两套检查均新增 0、消失 0，差分脚本 rc=0。运行时 ruff check --select E9,F --ignore F722 退出 0。
 - 下一步为唯一候选推送后在空闲 A11 固定该版本，重新建立证据。分离式 BF16 为拟选布局。未启动训练或正式 W&B run。
+
+### 10/10 · A11 固定版本实测（2026-12-27，UTC+8）
+
+- 最后代码候选 651bf015cf4d68300c3fda8d65abe38c0a04f3b9，父提交 45c03edcf0，git push origin HEAD:refs/heads/loopspec-test 和远端回读 rc=0。05:00:24 在没有活动 VarLoop 作业时，对唯一独立 SGLang 检出 git pull --ff-only origin 651bf015cf4d68300c3fda8d65abe38c0a04f3b9，rc=0。两仓 clean，SpecForge 固定 80b4ffba152e52a64443240e8a666548e28dffb5，SGLang 仍基于 v0.5.22。后续均使用这组代码，记录归档不更新运行检出。
+- 任务前缀仍为 $R/logs/vl-d2-a11-。pre10 运行 train_anneal.py --cpu-contract 和 rollout.verify_data(1)，rc=0。prepare-r10 运行 capture.py create "$R/clusters/s1-smoke" --stage 1 --mode split --storage bf16 和 pipeline.py prepare --base "$R/checkpoints/varloop-s1" --cluster "$R/clusters/s1-smoke" --chunk 64，rc=0。仅生成配置与烟测数据。
+- probe-r10 在 GPU 0（GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de）执行 probe.py "$R/evidence/residency-r10" --gpu 0，BF16 子进程成功。第二次准入显存 4 MiB、无计算进程、利用率仍报 100%，父进程 rc=1。现场恢复 0 MiB、0%、无客户端后，probe-w4-r10 重新通过 service.admit，用原 probe.py --worker w4a16 和 probe.compare 执行余下步骤，05:04:46 退出 0。同一 UUID 和 source，完整结果在 evidence/residency-r10/{bf16,w4a16,comparison}.json，exact=false。
+- 8192 token 下，BF16 和 W4A16 的参数及 buffer 分别为 52141259520 和 26660862720 字节，含 KV 已分配 50.87 和 27.14 GiB，峰值 allocated 54.71 和 30.98 GiB，峰值 reserved 56.07 和 32.34 GiB。R3/R4/R5 的 logits 相对 L2 为 0.019981、0.021613、0.021062，末 token 四路特征相对 L2 为 0.021274、0.029378、0.032619。R3 的 BF16 首两位 11606 与 8178 分别为 29.142204、29.127996，W4A16 同为 29.156183，argmax 改选 8178。R4 和 R5 两端均为 8191。排除 W4A16 同驻，选分离式 BF16。
+- zero-r10 在 GPU 7（GPU-9a38aceb-c791-48f7-802f-58e1df195ee3）调用 evaluate.reload_model，R3 原始 Mini 草稿作为零样本，rc=0。evidence/zero-r10/reload.json 的 passed=true，31/1025/2049 × greedy/sampling 均返回 32 token，spec_verify_ct 依次为 6/15/17/27/14/29，目标和草稿 verify 图、选择器折叠均已核实。service.py 在最后的 HTTP 200 后向自身服务进程组发 SIGTERM。日志中 scheduler 返回 -15、SGLang 父进程自清理，r3/exit.json 为 -9。此处单列请求与子进程状态，未将子进程记为正常退出。
+
+### 10/10 · 原生服务门禁失败
+
+- A11 执行 evaluate.py native <目标目录> --gpus <物理编号> --storage <格式>。日志名为 native-{bf16,w4a16}-{tp1,tp2}-r10，BF16 的 GPU 1 与 2/3 对应 checkpoints/varloop-s1/native 和 native-tp2，W4A16 的 GPU 4 与 5/6 对应 evidence/native-r10-w4a16-tp1 和 tp2。05:09:45 至 05:10:02，四组均 rc=1。
+- 同一组中 R3 独立 KV 的 eager、graph 各自完成 6 个生成用例和 6 对重复请求，greedy ID/停止一致，graph 模式第二次有缓存命中。八份 check.json 均为 same_greedy=true，工具调用返回 weather。各组 graph 与 share 有目标 decode 图完成标记。十二个服务进程在结束请求后均为 -9，SIGTERM 前无 Python traceback。门禁失败来自父脚本比较结果。
+- 四路都在 R3 share 首对重复请求触发 evaluate.py:188 的输出 ID 不等。日志中先计算 511、命中 512，再计算 63、命中 960，两者均为 1023 token 输入。各组只生成 2/11 份 check.json，均未产生 report.json。后续 R4/R5 与 Mini 的原生全套门禁未运行。pipeline.py:740 要求同源且通过的 native/report.json。严禁补造报告或跳过 share，训练阻断。
+- ar-zero-r10 使用固定版本的 evaluate.server 与 evaluate.probe 复核 GPU 7，evidence/ar-zero-r10/cases.json 和零样本重载使用相同 UUID、BF16、R3、相同输入。三组 greedy 的 token 及停止条件 3/3 一致，rc=0。该诊断不代表完整原生门禁或配对评测通过。
+
+### 10/10 · 同版差分取证
+
+- 以下为通过原始 evaluate.server、probe、fixture、post 和 http 读取同一候选的额外响应。无修改、无替代报告。replay-share-tp1-r10 与 replay-share-tp2-r10 分别在原 BF16 的 GPU 1、2/3 复现 share 命令、六次 probe 与首对重复请求。两次取证调用均 rc=0，等值比较仍失败。原始响应分别在 evidence/replay-share-tp{1,2}-r10/1023-{0,1}.json。命中 512→960，两次均返回 length=16，TP1 第 13 个 token 143→121，TP2 第 16 个 231→230。
+- 本分支 python/sglang/srt/configs/inkling2.py:218–229 在 share 时每个物理层只分配一套 KV，卷积按 visit 保留。models/inkling2.py:115–127、176、363–366 逐圈对同一块 token 写同一个 attention 层。上游 5c7b970 的 arg_groups/fields/model.py:215–221 说明每圈均写共享 KV。前缀命中位置改变时，先前块读到末圈 KV，当前块内前序位置可读到本圈 KV，导致有效上下文随切块而变。这是代码支持的优先假设，尚未做逐层张量定位。若有新预算，优先使前缀恢复点、卷积状态和共享 KV 的执行分块保持一致，再跑原生全部断言。
+- GPU 0 独立 KV 的 ar-swa-r10 和 zero-swa-r10 分别于 05:10:58 后与 05:13:48 后退出 0。同一 UUID、R3、BF16、TP1、确定性 Triton、chunk=512、graph 启用，1023/1024/1025/2047/2048/2049 各两次、每次 16 token。两路内部各 6/6 对重复一致，第二次命中 960/960/1024/1984/1984/2048，retractions=0。逐对比较 AR 与 Mini 草稿零样本只通过 6/12，停止位置 12/12 一致。1023 与 1024 两组分别在第 14 与第 13 个输出由 116 变为 230，2049 在第 2 个输出由 5054 变为 5794。三组均重复出现。1023/1024 组每次 15 次 verify、0 个草稿获接受。2049 在首次 verify 就有差异，仅靠此现象不能断言是多次回滚污染。此口径不同于 GPU 7 的 chunk=4096、32-token 重载探针，不能用后者代替前者。
+
+- R3 share 阻断后的补充诊断仍用同一 651bf015cf，BF16 独立 KV、TP1/TP2、chunk=512，分别调用 Mini 和 VarLoop R4/R5 的 server、probe 与六组重复 post。mini-tp1、mini-tp2、graph-r4、graph-r4-tp2、graph-r5、graph-r5-tp2（任务后缀均为 -r10）六路取证 rc=0，均有 decode 图标记，合计 36 次 greedy/sampling 探测、36 对边界重复生成，各对 ID 与停止位置一致，第二次命中 960/960/1024/1984/1984/2048，重排 0。每个服务结束后子进程 -9。没有据此推断全模式通过，也没有创建任何 report.json。
+
+- 同一卡、同一输入顺序开启 return_logprob 和 top_logprobs_num=5，tops-ar-r10、tops-zero-r10 均 rc=0，各自 12/12 复现未取 logprob 时的 ID。服务子进程仍为 -9。首歧位置及前两名的返回值如下，括号中为 logprob。完整响应位于 evidence/tops-{ar,zero}-r10/，相同前缀重新预填充的记录为 prefix-<长度>.json。
+
+| 输入 token 数 | 输出序号（从 1 开始） | AR | DFLASH | 重新输入首歧前共同前缀后 AR / DFLASH |
+| --- | --- | --- | --- | --- |
+| 1023 | 14 | 116 (-1.4984), 230 (-1.7648) | 230 (-1.5638), 116 (-1.6522) | 116 / 116，命中 1024，再算 12 |
+| 1024 | 13 | 116 (-1.4751), 230 (-1.7999) | 230 (-1.5638), 116 (-1.6522) | 116 / 116，命中 1024，再算 12 |
+| 2049 | 2 | 5054 (-2.7644), 5794 (-2.9289) | 5794 (-2.7143), 5054 (-2.7686) | 5054 / 5794，命中 2048，再算 2 |
+
+- 原目标配置 sliding_window_size=1024、sconv_kernel_size=4。以上首歧均无同分。重算有前缀复用，不能据此定位为纯数值舍入、KV 或 SConv 故障。尚缺可独立复核的官方全深度参考输出，现有模型目录的评测摘要与移植实现自身的不同模式均不能代替。若追加预算，建议先核对无缓存全前缀与恢复前缀，再逐层比较 Triton decode 和统一 extend/verify 的窗口起点、SConv 恢复状态及提交位置（triton_backend.py:2134、2309，inkling2_sconv.py:97–126，dflash_worker_v2.py:2914–2926）。共享 KV 的重复性与独立 KV 的推测一致性均须通过。
+- 05:19:52 复核 A11 GPU 0–7 全部 0–4 MiB、利用率 0、无计算客户端，VarLoop 诊断 tmux 均已退出。/homes 可用约 2.8 TiB，/dev/shm 可用约 850 GiB。独立检出仍为 651bf015cf 和 80b4ffba15，均 clean。未访问 A10 或受限资源。没有跨机 ready、烟测、正式门禁、训练、W&B run、导出或最终配对结果。10/10 用尽，保留全部失败证据。后续仅提交本记录，不同步至运行检出。
