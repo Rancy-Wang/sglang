@@ -13,3 +13,6 @@
 4. 四模型 4/4/32/32 loops，逐层 cosine、相对 L2 与热图，Top-1/5 与重叠质量。B1 固定 2048，B2 固定 B16，分别标注理论读量倍数、实测占比。D 用 Ouro Thinking onpolicy100k、宽 8，HumanEval，greedy 与 T=1,p=.7。交付实测 CSV、PNG、PDF、脚本。
 5. 规避不同轨迹、遗漏 coda、计时同步开销、stop 截断和均值反推分布。模型间只比较相同定义。
 6. py_compile 和单测，远端验证导入、冻结模板与 token，核对 full-depth AR、相似度对角线、完整深度命中、CUDA Event 时间闭合及直方图总周期。图表从 CSV 重建。
+
+- D 初始服务运行于独立 /homes/ruoxi07/repo/sglang-motivation-d26 @10fe6af426，A13:5 Pure (2285358, port 24766) 与 A13:1 LCSH (2290293, port 24767)。两卡在 04:04:28、04:05:10 UTC 通过三检，记录见各机 .gpu。服务客户端 f9fb95c676，python collect_d.py DFLASH 24766 和 LCSH 24767，全部 164 题，逐请求真实 stops，B16 末组 4，512 上限，记录 SSE、原生 histogram 和 LCS_TARGET。py_compile=0，已见首批 trace 与 cycles 一致。
+- 同一轮 A/C 与 B 独立采集入口为 native.py，未改 D 或模型。A/C 使用 MT-Bench 80 道首轮生成至多 16 个位置，统一 causal replay、零前缀，各层按位置求值，单次 prefill 的中间 coda 不延续缓存，最终 coda 全量覆盖。B 测带 KV 写入的 RadixAttention，CUDA Graph 内 external event，5 次预热后 30 次，单步 replay 对照原生 logits。命令 python native.py AC 或 B、模型短名、端口。
