@@ -2,7 +2,7 @@
 
 ## 身份与预算
 
-独立任务，2026-12-26 +08。已用 **1/10**。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
+独立任务，2026-12-26 +08。已用 **7/10**。只在 Rancy-Wang/sglang 的 loopspec-test（起点 6e8463f52f203a3d0e881a73fe9cf1c3b45cd7ee，已核验 v0.5.22 baa9befa381511cd4d56f83980951e5a45fffc6d 为祖先）和 Rancy-Wang/SpecForge 的 test（起点 cc387c98feab6bc7a8b06d48213d519be604d528）开发。上游只读参考 5c7b970d928116796985ff1ef37cc28f38b93e22，Mini 支持 4817721258。LoopSpec 参考 41aa710ed7c9ce908cffa03597be5d1df19d7b56。无正式分支授权。
 
 ## 修改前六项计划
 
@@ -54,3 +54,20 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - VARLOOP_HEADER_JSON=/tmp/varloop-runtime-geometries.json python -B -m pytest -q --tb=short，13 passed in 4.70s，rc=0。通过专属 X5 通道读取的临时快照仅含配置、tensor 名、shape、dtype。meta 对照 822 个语言张量与 TP1/2/4/8 参数映射、模拟层调用检查 prelude 重置和末态、MXFP8 的 144 列 TP8 分片与 E2M1 手工码表、sink 等价式。未读远端权重数值。测试桩替代 CUDA operator，不代表实际后端验证。
 - 新增文件 ruff check --select E9,F,I、存量 kv_cache_configurator.py 的 E9,F 和 git diff --check 退出 0。全规则另报列表常量、测试中 dict、闭包及 AST exec 风格告警，存量缓存文件 I001 两项。下轮处理新文件风格。显存、动态 SConv、拒绝回滚、图重放、模型输出 parity 与真实服务均待检。
 - 默认 BF16 解包，json_model_override_args 的 inkling2_expert_storage=w4a16 保持 NVFP4 权重打包，MXFP8 均加载成 BF16。Triton score_mod 将动态 sink 平移到静态零 sink。共享 KV 使用 24 层 attention 和每 visit 卷积池。仅接文本／外部 input_embeds；未接 vision tower、PP、DP attention 或原生 W4A4。
+
+- 5/10 c5b8a6ddabcdab65d0578075dc837a877ec79c1a 已推送 loopspec-test，rc=0。
+
+## 6/10 · 修改前
+本轮建立本目录独立 CPU 数据、轨迹、训练调度与测试。复用已版本化的泄漏索引、缓存格式和 W&B 日志协议，原生模板 effort=0.9，Stage 1 为 R3 随机初始化，Stage 2 各域内按 60/20/20 生成，验证 1024 条按整数余数分配。风险含 end_message 过早截停、embedding 归一化、额外 BOS、用户组泄漏、错深度和最后一步尾批。用实际模板及构造数据验证掩码、分组、计数、参数和断点边界，运行 ruff、pytest、cpu-contract、git diff --check。后续单列服务、捕获和部署门禁。禁止 GPU。
+
+### 6/10 · 验证
+- VARLOOP_HEADER_JSON 与 VARLOOP_TEMPLATE 指向本地的真实元数据和模板快照，python -B -m pytest -q --tb=short 返回 17 passed in 5.07s，rc=0。模板渲染用真实 Jinja 和模拟分词。bash -n env.sh、data.py/rollout.py --help、train_anneal.py --cpu-contract 退出 0。未读取实际训练集，未运行 GPU。
+- ruff check --select E9,F,I,B 与全规则退出 1，发现未用局部变量、zip 未指明 strict、预取闭包延迟绑定、环境变量默认值类型和测试列表求和。git diff --check 退出 2，record.md 末尾多余空行。未发布。
+
+## 7/10 · 修改前
+收敛以上 lint 和 diff，保留协议与全量测试，确认轮次和参数。用原生模板的 token 标记划分 assistant，轨迹采用 T=0.7、top_p=0.9、最多 2048 新 token。严格拒绝截断、重复尾部、只含 thinking 的结果与泄漏。未明确的参数取本实验设置，后续 GPU 层需要实测。
+
+### 7/10 · 数据及训练 CPU 里程碑
+- 本目录与新增模型 ruff check、脚本 ruff check --select E9,F,I,B、git diff --check、bash -n env.sh、python -B train_anneal.py --cpu-contract 均退出 0。带两份元数据快照的 pytest -q --tb=short 返回 17 passed in 5.24s，rc=0。包含两个 GBS=64 方案无重漏、1563×3、残批、语义锚点、分层计数、组交集、轨迹过滤、缓存摘要和消息级 assistant mask。
+- 运行代码只引用同一新检出内既有 CPU cache、prepare_data 和 wandb_tracking 助手。Stage 1 实际计数以完整构建结果为准。Stage 2 在每个域内按 3:1:1 分片，验证为 614/205/205，训练来自 Stage 1 训练用户的重生成，验证排除 Stage 1 两个 split，双方用户组及七集交叉过滤。训练随机初始化只绑定目标 embed 和 head，Stage 2 仅加载 Stage 1 草稿权重。
+- 本提交为数据及训练控制部分，capture、server、门禁与验收将在下一轮接入。未运行远端训练流程。

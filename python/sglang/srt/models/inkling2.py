@@ -5,6 +5,7 @@ RadixAttention, the Inkling convolution pool and BF16 activations on SM80.
 """
 
 from collections.abc import Iterable
+from typing import ClassVar
 
 import torch
 from sglang.srt.distributed import tensor_model_parallel_all_reduce
@@ -373,7 +374,7 @@ class Inkling2CausalLLM(nn.Module):
 
 class Inkling2ForConditionalGeneration(nn.Module):
     fall_back_to_pt_during_load = False
-    allow_patterns_overrides = ["model*.safetensors"]
+    allow_patterns_overrides: ClassVar[list[str]] = ["model*.safetensors"]
 
     def __init__(self, config, quant_config=None, prefix=""):
         super().__init__()

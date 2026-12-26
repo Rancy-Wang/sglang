@@ -51,35 +51,35 @@ def config_types():
 
 
 def geometry(variable):
-    return dict(
-        model_type="inkling2_loop",
-        architectures=["Inkling2LoopForConditionalGeneration"],
-        quantization_config={"quant_method": "modelopt"},
-        text_config=dict(
-            model_type="inkling2_loop_text",
-            num_hidden_layers=24,
-            hidden_size=2304,
-            vocab_size=201024,
-            unpadded_vocab_size=200058,
-            num_attention_heads=24,
-            num_key_value_heads=8,
-            head_dim=128,
-            sliding_window_size=1024,
-            swa_num_attention_heads=24,
-            swa_num_key_value_heads=8,
-            local_layer_ids=[i for i in range(24) if i % 6 != 5],
-            n_routed_experts=128,
-            intermediate_size=1152,
-            log_scaling_n_floor=8192,
-            loop_config=dict(
-                core_start=6,
-                core_end=18,
-                num_passes=3,
-                gate_rank=64,
-                is_varloop=variable,
-            ),
-        ),
-    )
+    return {
+        "model_type": "inkling2_loop",
+        "architectures": ["Inkling2LoopForConditionalGeneration"],
+        "quantization_config": {"quant_method": "modelopt"},
+        "text_config": {
+            "model_type": "inkling2_loop_text",
+            "num_hidden_layers": 24,
+            "hidden_size": 2304,
+            "vocab_size": 201024,
+            "unpadded_vocab_size": 200058,
+            "num_attention_heads": 24,
+            "num_key_value_heads": 8,
+            "head_dim": 128,
+            "sliding_window_size": 1024,
+            "swa_num_attention_heads": 24,
+            "swa_num_key_value_heads": 8,
+            "local_layer_ids": [i for i in range(24) if i % 6 != 5],
+            "n_routed_experts": 128,
+            "intermediate_size": 1152,
+            "log_scaling_n_floor": 8192,
+            "loop_config": {
+                "core_start": 6,
+                "core_end": 18,
+                "num_passes": 3,
+                "gate_rank": 64,
+                "is_varloop": variable,
+            },
+        },
+    }
 
 
 def functions(path, names, **env):
@@ -91,7 +91,7 @@ def functions(path, names, **env):
         if isinstance(node, ast.FunctionDef):
             node.decorator_list = []
     scope = dict(torch=torch, F=F, nn=nn, logger=logging.getLogger(__name__), **env)
-    exec(
+    exec(  # noqa: S102 - compile only the named functions from this checkout
         compile(
             "from __future__ import annotations\n" + ast.unparse(tree), path, "exec"
         ),
@@ -183,7 +183,7 @@ def test_padded_tail_and_tp():
         )
         peer = 8 - start
 
-        def gather(t, dim):
+        def gather(t, dim, peer=peer):
             vals = torch.arange(peer, peer + 8).expand(2, -1)
             v, i = vals.float().masked_fill(vals >= 10, -torch.inf).topk(4)
             return torch.cat((t, v if t.is_floating_point() else i + peer), dim)
@@ -191,7 +191,7 @@ def test_padded_tail_and_tp():
         result = selector_ops(2, gather).candidate_topk(
             hidden, local, 4, valid_vocab_size=10
         )
-        for a, b in zip(ref[:2], result[:2]):
+        for a, b in zip(ref[:2], result[:2], strict=True):
             assert torch.equal(a, b)
 
 
@@ -203,12 +203,12 @@ def test_post_correction():
         sel.hidden_projection.weight.copy_(torch.eye(2))
         sel.predecessor_codebook.fill_(1)
         sel.successor_codebook.fill_(2)
-    inputs = dict(
-        candidate_ids=torch.tensor([[[2, 4], [1, 7]]]),
-        unary_logits=torch.tensor([[[65.0, -78.0], [3.0, 5.0]]]),
-        hidden_states=torch.ones(1, 2, 2),
-        anchor_token_ids=torch.tensor([1]),
-    )
+    inputs = {
+        "candidate_ids": torch.tensor([[[2, 4], [1, 7]]]),
+        "unary_logits": torch.tensor([[[65.0, -78.0], [3.0, 5.0]]]),
+        "hidden_states": torch.ones(1, 2, 2),
+        "anchor_token_ids": torch.tensor([1]),
+    }
     raw = sel.build_lattice(**inputs)
     torch.testing.assert_close(
         raw, (inputs["unary_logits"][:, :, None] + 4).expand_as(raw)
