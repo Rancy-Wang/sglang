@@ -30,3 +30,21 @@ D 抓取与汇总客户端 f9fb95c676，服务 10fe6af426，两个退出码 0，
 ### 第 3 轮与第 4/10 轮修改前
 
 403bbdae20 B Dory 于 A13:6 完整跑出 300 次计时，进程 2399941，退出 0。最后监测快照还出现 PID 2399904，已决定排除该份数据，不能凭空闲入场推断全程空闲。第 4/10 轮在 native.py 里对每个形状的计时前后单独核验 GPU 进程，保留被排除数据并以完整独占重测替换。与任务一同时由 dispatch.py 派发，避免争用。plot.py 的原始数据检查与初步渲染通过。仅将检验合格的计时表纳入交付。
+
+### 第 4/10 轮验收完成
+
+- A/C 使用 f8982b7f9d 的 dispatch.py r1，AC-ouro26、AC-dory、AC-raven、AC-huginn 分别在 A13:1、5、6、7 运行，四个 exit.json 均为 0。每模型 80 个首轮问题。冻结数据 d10137c0ea0ea5743f51e4e85d2ecda45e2b0571 的 MT-Bench SHA-256 前十位及停止 ID 按上面顺序为 792bda6e95 [2]、e3f9179e18 [2,11]、75b7d7d596 [128001,128008]、0519c7299f [65505,65508]。原始轨迹目录 ac-模型名，4,921 个位置中回放与原生成 argmax 不同的 15 处保留，分析见 RESULTS.md。
+- B 使用原生 one_batch。339d079ba6 的 r2/B-ouro26 在 A13:5 退出 0，16 个形状 480 行。f38de36f11 的 r4/B-dory 在 A13:5 退出 0，10 个形状 300 行。后一轮与任务一共用派发，admission.json、job.log、exit.json 位于 /homes/ruoxi07/experiments/loopspec/2026-12-26-lcsh-opt4-ablation/r4/B-dory/。20 次独占检查只有进程 2495831。远端 B_dory_exclusive.csv 以 B_dory_full.csv 本地归档，SHA-256 均为 326bc693dca7f29a768b503ad6086e272f15b4d6437ac5e388ca08fb0a544984。远端旧 B_dory_full.csv 为第 3 轮排除项，勿混淆。
+- D 的原生服务 10fe6af426 用独立 sglang-motivation-d26，DFLASH 在 A13:5，LCSH 在 A13:1。客户端 collect_d.py METHOD PORT 后用 collect_d.py METHOD 核对直方图，两者均退出 0。656 条请求流分别核对后共 77,455 个逐次提交计数。只作分布比较，不拼接速度。
+- 本地 python3 plot.py 退出 0，A/B/C/D 校验通过，16 份 CSV、12 对 PNG/PDF。已检查图例、尺度与标注，数据口径及选图见 RESULTS.md。本任务到此停止候选迭代。
+
+D 的启动参数（执行前另行核验两机空卡、指定 UUID 与端口，使用空的输出目录，日志名分别为 DFLASH.log、LCSH.log）
+
+```bash
+# 通用命令，按下面的方法分别传入对应的扩展参数。
+python -u -m sglang.launch_server --model-path $HOME/models/Ouro-2.6B-Thinking --trust-remote-code --host 127.0.0.1 --tp-size 1 --dtype bfloat16 --context-length 4096 --max-running-requests 17 --mem-fraction-static 0.88 --disable-radix-cache --page-size 1 --chunked-prefill-size 4096 --attention-backend triton --sampling-backend pytorch --disable-overlap-schedule --return-output-ids --incremental-streaming-output --stream-interval 1 --random-seed 0 --cuda-graph-backend-decode full --cuda-graph-bs-decode 1 2 4 8 16 --cuda-graph-backend-prefill disabled --enable-fp32-lm-head --ouro-fused-sandwich --ouro-decode-profile optimized --triton-attention-num-kv-splits 8 --enable-metrics --speculative-draft-model-path $HOME/models/Ouro-2.6B-Thinking-DFlash2-onpolicy100k --port "$PORT" "$@"
+# 对应 DFLASH，SGLANG_LCS_TRACE_LOGITS=0，SGLANG_LCS_PRECAPTURE_SAMPLING=1
+# --speculative-algorithm DFLASH --speculative-dflash-block-size 8
+# 对应 LCSH，SGLANG_LCS_TRACE_LOGITS=1，SGLANG_LCS_PRECAPTURE_SAMPLING=1
+# --speculative-algorithm LCSH --lcs-draft-variant dflash2 --lcsh-verify-width 8
+```
