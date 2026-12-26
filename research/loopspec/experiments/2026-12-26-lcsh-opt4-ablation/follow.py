@@ -156,6 +156,32 @@ def receive(sockets):
             return json.loads(inp.read(12_000_000))
 
 
+def advance(git, original, ref):
+    """Follow published changes outside this task in its dedicated sparse clone."""
+    remote = git("ls-remote", "origin", ref).split()[0]
+    if remote == original:
+        return original
+    assert ref == "refs/heads/" + BRANCH and git("branch", "--show-current") == BRANCH
+    prefix = git("rev-parse", "--show-prefix")
+    assert prefix and git("sparse-checkout", "list") == "/" + prefix
+    assert not git("status", "--porcelain")
+    git("fetch", "--quiet", "origin", ref)
+    assert git("rev-parse", "FETCH_HEAD") == remote
+    base = git("merge-base", original, remote)
+    if base == remote:
+        # No local commit can be published here. sync checks for a pending
+        # report with an exact message, parent, content and path allowlist.
+        return original
+    assert base == original
+    assert not git("log", "-1", "--format=%H", original + ".." + remote, "--", ".")
+    assert not git("diff", "--name-only", original, remote, "--", ".")
+    assert git("rev-parse", "HEAD") == original and not git("status", "--porcelain")
+    assert git("branch", "--show-current") == BRANCH
+    git("merge", "--ff-only", "--no-edit", remote)
+    assert git("rev-parse", "HEAD") == remote and not git("status", "--porcelain")
+    return remote
+
+
 def sync(files):
     def git(*args):
         return run("git", *args)
@@ -168,12 +194,13 @@ def sync(files):
         return git("rev-parse", "HEAD")
 
     result = validate(files)
-    original = head()
+    ref = "refs/heads/" + BRANCH
+    original = advance(git, head(), ref)
+    assert head() == original
     current = read_files(HERE)
     prev = validate(current)
     assert all(result[k] == g for k, g in prev.items())
     title = f"Refresh paired HumanEval results ({len(result)}/20, r6 and r7)"
-    ref = "refs/heads/" + BRANCH
     if current != files:
         assert not git("status", "--porcelain", "--", *FILES)
         assert git("ls-remote", "origin", ref).split()[0] == original == head()
