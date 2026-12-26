@@ -88,3 +88,13 @@ efab1473e2。独立驱动 Git 同步、A13 CPU 的 summarize.py session5 preview
 4. 标准　所有阶段都有真实模型名，分组按请求与服务宽度可追溯，完整链与短链都入表；聚合可由独立轮次与请求计数复算。
 5. 风险　图内包围事件有嵌套，CPU 等待与 GPU 重叠，不能把控制、模型和子计时重复相加。日志含启动预热，轨迹应以请求范围为准。
 6. 验证　离线单测、ruff、compileall 及相同输入哈希对比，A13 仅 CPU 重读原始 session5 与补充的 ouro26-w8；旧证据不删除、不覆写。
+
+### 8/10 最终证据与收口
+
+运行时固定为 6dbf9f2b457d942716edd130acd6fb00b0c493fc。驱动目录为 /homes/ruoxi07/repo/sglang-audit-01a26ffa-r{4,5,6,7,8}，经 Git 在独立稀疏检出上同步。R5 为 2a25195ca4，R6 为 efab1473e2，R7 为 805d163d24，R8 为 82dc187866。两机复用 X5 长连接，全程仅 A13:6 实际执行本诊断 GPU 任务。A12 在 A13 取得绑定后只读数据或同步脚本。用户排除的卡均未派工。
+
+- 本地 `uvx --offline ruff check`、`python3 -m compileall -q`、`test_audit.py`（3/3）、`compare.py`（108 横向组与 54 行差值）、`git diff --check` 均返回 0。
+- R5 `collect.py session5` 达到 finished.json。A13:6 的 UUID 为 GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906。20/20 服务及 micro 子进程的 exit.json 退出 0，无外部竞争；`summarize.py session5 session5-final` 退出 0。32 个 timed 设置和 8 个 detail 设置齐全，Dory 与 Ouro26 均使用 AR/LCS/Pure/LCSH、两模式和 B1/16。LCS 和 LCSH 计时区间采集到 10,209/10,209 图调用，回撤 0。
+- R7 `collect.py ouro26-w8` 同卡补充原 B1 形状。两次 timed 和 Sampling detail 三个有效服务均 rc=0。三次竞争使守卫只结束自有尝试（exit.json 均 −15，保留 rejected 目录），其中 Sampling 计时在同卡重试通过，另两次为补充 Greedy detail。21:04 +08 复核 PID 276235 的 UID、argv、fd1、无子进程、无卡租约，持有本实验 select.lock 时经 pidfd 停止空闲 CPU 轮询，避免在外部连续作业间隙抢占。之后连续准入复查遇 active compute，未重新派工。主实验不受影响，额外 W8 的 Greedy 逐槽重放缺失，头宽与尾调用有真实 timed 样本。
+- R8 在 A13 以 CUDA_VISIBLE_DEVICES 为空执行 `summarize.py session5 verify23 ouro26-w8` 退出 0，86 个试次 SHA、输入、单卡绑定、每批 256 token、回撤、AL、活跃行周期、可达槽计数和图合计交叉检查退出 0。全量导出 43 个设置、100 行阶段计时、18 行满批合计、19 行头部统计、172 行槽位统计、96 行微测。原始目录为 /homes/ruoxi07/experiments/loopspec/2026-12-25-dory-lcsh-sampling-audit/，结果和记录无生产修改。归档 manifest SHA256 仍分别为 6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d 和 cab95f42fc7590f52c2295d28a1e595964b22660a96bb569747c1faceaae3a03。
+- 核心结论见 [report.md](report.md)。同卡 B16 Sampling 的 Dory 满批周期 65.14→84.56 ms，其中 core +10.34 ms；头部接受数每轮少约 0.80。外部消融只作单独的收益参照。8/10 收口，未经用户确认不实施优化。
