@@ -56,7 +56,15 @@ def run_b(key, engine, ids):
     original = model.forward
     attention = RadixAttention.forward
     rows = []
-    for bs, context in [(b,2048) for b in (1,2,4,8,16,32)] + [(16,n) for n in (256,512,1024,4096)]:
+    lengths = (256,512,1024,2048,4096)
+    batches = (1,2,4,8,16,32)
+    grid = {(b,2048) for b in batches} | {(16,n) for n in lengths}
+    if key == "ouro26":
+        grid -= {(32,2048),(16,4096)}
+        grid |= {(b,1024) for b in batches} | {(8,n) for n in lengths}
+    for bs, context in sorted(grid):
+        if bs * context > engine.torch_runner.max_total_num_tokens:
+            raise RuntimeError(("KV capacity", bs, context, engine.torch_runner.max_total_num_tokens))
         prompts = [(p * ((context+len(p)-1)//len(p)))[:context-1] for p in ids[:bs]]
         assert len(prompts) == bs and len(prompts[0]) == context-1
         token, _, batch = extend(engine, prompts)
@@ -110,7 +118,7 @@ def run_b(key, engine, ids):
         finally:
             model.forward = original
         print(rows[-1], flush=True)
-        with (OUT / f"B_{key}.csv").open("w") as f:
+        with (OUT / f"B_{key}_full.csv").open("w") as f:
             writer = csv.writer(f, lineterminator="\n")
             writer.writerow(["model","batch","context","rep","layers","logical_kv_bytes","attention_ms","other_ms","total_ms"])
             writer.writerows(rows)

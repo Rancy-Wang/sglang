@@ -16,3 +16,9 @@
 
 - D 初始服务运行于独立 /homes/ruoxi07/repo/sglang-motivation-d26 @10fe6af426，A13:5 Pure (2285358, port 24766) 与 A13:1 LCSH (2290293, port 24767)。两卡在 04:04:28、04:05:10 UTC 通过三检，记录见各机 .gpu。服务客户端 f9fb95c676，python collect_d.py DFLASH 24766 和 LCSH 24767，全部 164 题，逐请求真实 stops，B16 末组 4，512 上限，记录 SSE、原生 histogram 和 LCS_TARGET。py_compile=0，已见首批 trace 与 cycles 一致。
 - 同一轮 A/C 与 B 独立采集入口为 native.py，未改 D 或模型。A/C 使用 MT-Bench 80 道首轮生成至多 16 个位置，统一 causal replay、零前缀，各层按位置求值，单次 prefill 的中间 coda 不延续缓存，最终 coda 全量覆盖。B 测带 KV 写入的 RadixAttention，CUDA Graph 内 external event，5 次预热后 30 次，单步 replay 对照原生 logits。命令 python native.py AC 或 B、模型短名、端口。
+
+### 第 1 轮中间验证与第 2/10 轮（修改前）
+
+D 抓取与汇总客户端 f9fb95c676，服务 10fe6af426，两个退出码 0，共 77,455 次验证（以 CSV 复核为准）。A/C 与 B 调度 f8982b7f9d，A13:3 B-ouro26 完成 1..16 @2048 后因 32×2048 超池触发 TreeCacheNamespace.evict_for_alloc，退出 1，保留 r1 日志。192 层 × K/V × 16 头 × 128 × BF16 的 65536 个位置需要 96 GiB，超过 A100 80 GB。同理 B16×4096。
+
+第 2/10 轮改 native.py 的 Ouro 采集网格，在同卡测全轴 B1 固定 1024、B2 固定 B8，额外保留 2048 和 B16 下所有装得下的点，逐形状检查容量。Dory 仍按原网格。控制脚本独立记录，原始数据不混写。图表脚本检查每行次数、时间闭合、full depth 和相关性对角线，保持 D 的 512 token 上限并注明。维持同一成功标准与不改核心模型的边界。
