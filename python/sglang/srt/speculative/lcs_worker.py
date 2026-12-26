@@ -46,7 +46,9 @@ class LCSWorker(BaseSpecWorker):
         self.stages = self.policy.stages
         if self.block_width == 7 and os.environ.get("SGLANG_LCS_AR_EQUIVALENT_VERIFY") == "1":
             raise ValueError("Seven-wide LCSH uses the native paged MQ backend")
-        self.output_columns = self.block_width + 4 + int(self.hybrid is not None)
+        self.measure_cycles = os.environ.get("SGLANG_LCSH_COUNTERS") == "1"
+        self.measure_head = self.hybrid is not None and self.stages == 4 and self.measure_cycles
+        self.output_columns = self.block_width + 4 + int(self.hybrid is not None) + int(self.measure_head)
         self.tail_graphs = {}
         self.speculative_num_draft_tokens = self.block_width
         self.recurrent_decode_steps = self.policy.loops_per_stage
@@ -430,6 +432,13 @@ class LCSWorker(BaseSpecWorker):
                 continue
             if self.hybrid:
                 context.head_width = int(host_output[(self.block_width+2)*width + index])
+                if self.measure_head:
+                    if context.width_counts is None:
+                        context.width_counts = [0] * self.stages
+                    context.width_counts[context.head_width - 1] += 1
+                    context.p1_resets += int(host_output[(self.block_width+3)*width + index])
+            if self.measure_cycles:
+                context.graph_cycles += int(graph.capture and bool(graph.graphs))
             context.length += n
             context.cycles += 1
             context.generated += n
@@ -487,6 +496,11 @@ class LCSWorker(BaseSpecWorker):
             if self.hybrid:
                 logger.info('LCSH rid=%s variant=%s tail_calls=%d completed_cycles=%d',
                             rid, self.hybrid.variant, context.tail_calls, context.cycles)
+            if self.measure_cycles:
+                logger.info("LCS_COUNTERS %s", json.dumps(dict(
+                    rid=rid, cycles=context.cycles, captured=context.graph_cycles,
+                    p1_resets=context.p1_resets if self.measure_head else None,
+                    widths=context.width_counts)))
             logger.info('LCS-v2 rid=%s cycles=%d emitted=%d gamma=%.6f accepted=%d verified=%d',
                         rid, context.cycles, context.generated, context.generated/max(1,context.cycles),
                         context.accepted_drafts, context.verified_drafts)

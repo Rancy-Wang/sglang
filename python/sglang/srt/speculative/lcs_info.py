@@ -47,12 +47,15 @@ class Context:
     tail_calls: int = 0
     accepted_drafts: int = 0
     verified_drafts: int = 0
+    p1_resets: int = 0
+    width_counts: object = None
+    graph_cycles: int = 0
 
 
 class RequestBank:
     def __init__(self, size, vocab, device, block_width=4, stages=4, private_kv=False):
-        if block_width not in (4, 7, 8) or stages not in (4, 8) or stages > block_width or (block_width == 7 and private_kv):
-            raise ValueError("LCS requires 4/8 stages and width >= stages; 7 is specific to Ouro")
+        if block_width not in (4, 7, 8) or stages not in (4, 8) or stages > block_width:
+            raise ValueError("LCS requires 4/8 stages and width >= stages")
         self.block_width, self.stages = block_width, stages
         self.private_kv = private_kv
         # ReqToTokenPool allocates real rows 1..size; zero is its padding.
@@ -446,7 +449,8 @@ class CycleGraph:
             self.write_q(self.spec_len, law)
         self.spec_len = self.spec_len + 1
 
-    def refine(self, law, tick):
+    def proposal_root(self, law):
+        """Choose the first active pivot and its proposal, or the tail law."""
         if self.greedy:
             mismatch = law[:, :self.block_width - 1] != self.tokens[:, 1:]
         else:
@@ -469,6 +473,10 @@ class CycleGraph:
             pivot_law = torch.where(mass > 0, residual / mass.clamp_min(1.0e-30), p)
             chosen = torch.where(pivot_now[:, None], pivot_law, tail_law)
         new_pivot = torch.where(pivot_now, j, -1)
+        return chosen, new_pivot, torch.where(pivot_now, j + 1, self.width)
+
+    def refine(self, law, tick, append_law=None):
+        chosen, new_pivot, new_base = self.proposal_root(law)
         moved = new_pivot != self.pivot
         if self.greedy:
             root = chosen
@@ -496,12 +504,12 @@ class CycleGraph:
                         reset.long(),
                         self.spec_len,
                         self.base,
-                        torch.where(pivot_now, j + 1, self.width),
+                        new_base,
                     ),
                     dim=-1,
                 )
             )
-        self.append(law[:, self.block_width], tick)
+        self.append(law[:, self.block_width] if append_law is None else append_law, tick)
         self.archive_tokens[:, tick - 1].copy_(self.chain)
         self.archive_base[:, tick - 1].copy_(self.base)
         self.archive_length[:, tick - 1].copy_(self.spec_len)
@@ -514,7 +522,7 @@ class CycleGraph:
             self.write_q(0, chosen)
         self.spec_len = torch.where(reset, 1, self.spec_len)
         self.start = torch.where(reset, tick, self.start)
-        self.base = torch.where(pivot_now, j + 1, self.width)
+        self.base = new_base
         self.pivot = new_pivot
 
     def finish(self, law):
@@ -551,6 +559,9 @@ class CycleGraph:
                 & (rejected == self.pivot)
                 & (self.chain[:, 0] == correction)
             )
+            if getattr(self, "early_pivot", False):
+                # A token match is insufficient if the root moved to another prefix.
+                reuse &= (self.base == count) & (self.chain[:, 0] == correction)
         # Preserve the verifier's raw prefix, excluding its correction/bonus.
         # The published prefix below can be shorter, e.g. at an accepted EOS.
         raw_accepted = count - 1
@@ -663,6 +674,10 @@ class CycleGraph:
         columns = (output.flatten(), self.new_lengths, count)
         if hybrid is not None:
             columns += (next_width,)
+            if getattr(self.worker, "measure_head", False):
+                # Four-stage hybrids refine only at phase one. Later phases
+                # append without changing start. Piggyback on the existing D2H.
+                columns += ((self.start == 1).long(),)
         self.packed = torch.cat((*columns, raw_accepted, raw_verified))
         # Relay the last actually emitted token, including an EOS/length clip.
         bonus = self.last(output, (count - 1).clamp_min(0))
@@ -810,6 +825,11 @@ class MixedCycleGraph(CycleGraph):
 
     def __init__(self, worker, batch, greedy, capture=True, phase=None):
         self.fixed_phase = phase
+        hybrid = getattr(worker, "hybrid", None)
+        eligible = (not greedy and hybrid is not None and hybrid.dflash2
+                    and not hybrid.r32 and worker.stages == 4)
+        self.early_pivot = eligible and os.environ.get("SGLANG_LCSH_P0_PIVOT") == "1"
+        self.split_append = eligible and os.environ.get("SGLANG_LCSH_SPLIT_APPEND") == "1"
         super().__init__(worker, batch, greedy, capture=False, step=0)
         self.step, self.capture = "mixed", capture
         self.zero_depths = torch.zeros(batch, device=self.device, dtype=torch.int64)
@@ -871,7 +891,7 @@ class MixedCycleGraph(CycleGraph):
                 model.dflash_capture_rows = None
             rows = self.block_width if verify_only else self.block_width + 1
             readout = hidden
-            if self.fixed_phase == 0 and not self.greedy:
+            if self.fixed_phase == 0 and not self.greedy and not self.early_pivot:
                 readout = self.last(hidden.view(self.batch, rows, -1), self.width - 1)
                 rows = 1
             elif hybrid and self.fixed_phase == 2:
@@ -917,8 +937,7 @@ class MixedCycleGraph(CycleGraph):
         self.temperature = self.bank.temperature[self.bank_ids]
         self.top_p = self.bank.top_p[self.bank_ids]
         if not self.greedy:
-            # Index the two request banks directly. Phase 0 and append-only
-            # phases never load any proposal data.
+            # Only pivot selection and exact verification read the original q.
             self.proposals = self.bank.proposals
             self.q_owners = self.bank_ids
         for name, stored in self.bank.pipeline.items():
@@ -979,24 +998,37 @@ class MixedCycleGraph(CycleGraph):
             self.chain_context_valid[self.batch_indices, slot] |= selected
         r_out = self.block_width if verify_only else self.block_width + 1
         self.hidden.copy_(hidden.view(self.batch, r_out, -1)[:, :self.block_width])
+        scores = logits.view(self.batch, -1, self.vocab)
         if self.greedy:
-            law = self.distribution(logits.view(self.batch, -1, self.vocab))
+            law = self.distribution(scores)
+            append_law = law[:, -1]
         else:
             draft = self.fixed_phase not in (None, self.stages - 1)
             with self.profile("draft_q" if draft else "target_p"):
-                law = probabilities(logits.view(self.batch, -1, self.vocab),
-                                    self.temperature, self.top_p, draft=draft)
+                split = self.split_append and not draft
+                verify = scores[:, :self.block_width] if split else scores
+                law = probabilities(verify, self.temperature, self.top_p, draft=draft)
+            if split:
+                with self.profile("draft_q_append"):
+                    append_law = probabilities(scores[:, -1:], self.temperature, self.top_p, draft=True)[:, 0]
+            else:
+                append_law = law[:, -1]
         if self.fixed_phase in (None, 0):
-            root = law[:, 0] if self.fixed_phase == 0 and not self.greedy else self.last(law, self.width - 1)
-            if (hybrid is not None and self.greedy
+            if self.early_pivot:
+                # A mixed graph also contains verifier rows. Never substitute
+                # this cheap draft filter for their full-depth target law.
+                first_q = law if self.fixed_phase == 0 else probabilities(
+                    scores[:, :self.block_width], self.temperature, self.top_p, draft=True)
+                root, pivot, base = self.proposal_root(first_q)
+                self.base = torch.where(first, base, self.base)
+                self.pivot = torch.where(first, pivot, self.pivot)
+            elif (hybrid is not None and self.greedy
                     and (not self.bank.private_kv or (hybrid.dflash2 and not hybrid.r32))):
-                mismatch = (law[:, :self.block_width - 1] != self.tokens[:, 1:]) & (
-                    self.edges[None] < self.width[:, None] - 1)
-                j = torch.where(mismatch, self.edges[None], self.block_width).amin(-1)
-                pivot = j < self.block_width - 1
-                root = torch.where(pivot, self.last(law, j.clamp_max(self.block_width - 2)), root)
-                self.base = torch.where(first & pivot, j + 1, self.base)
-                self.pivot = torch.where(first & pivot, j, self.pivot)
+                root, pivot, base = self.proposal_root(law)
+                self.base = torch.where(first, base, self.base)
+                self.pivot = torch.where(first, pivot, self.pivot)
+            else:
+                root = law[:, 0] if self.fixed_phase == 0 and not self.greedy else self.last(law, self.width - 1)
             self.chain[:, 0] = torch.where(first, self.sample(root, 0, 0), self.chain[:, 0])
             if not self.greedy:
                 if self.fixed_phase is None:
@@ -1007,10 +1039,10 @@ class MixedCycleGraph(CycleGraph):
             # R32 fast-coda refines the head once (depth8); later phases only
             # grow its speculative tail. Final target verification is unchanged.
             if phase >= 2 and (self.bank.private_kv or hybrid is not None):
-                self._transition(phase, lambda phase=phase: self.append(law[:, -1], phase))
+                self._transition(phase, lambda phase=phase: self.append(append_law, phase))
             else:
-                self._transition(phase, lambda phase=phase: self.refine(law, phase))
-        self._transition(self.stages - 1, lambda: self.append(law[:, -1], self.stages - 1))
+                self._transition(phase, lambda phase=phase: self.refine(law, phase, append_law))
+        self._transition(self.stages - 1, lambda: self.append(append_law, self.stages - 1))
         if self.fixed_phase in (None, self.stages - 1):
             if self.trace_nucleus:
                 self.trace_scores.copy_(logits.view(self.batch, -1, self.vocab)[:, :self.block_width])
@@ -1197,7 +1229,7 @@ class R32CycleGraph(MixedCycleGraph):
                     if self.fixed_phase in (None, phase):
                         self.hybrid_features[:, :, index] = torch.where(
                             (self.phases == phase)[:, None, None], target_features, self.hybrid_features[:, :, index])
-            if self.fixed_phase == 0 and not self.greedy:
+            if self.fixed_phase == 0 and not self.greedy and not self.early_pivot:
                 # Draft coda sees the committed prefix and its own fresh slot.
                 # Other provisional post slots have not been written yet.
                 index = self.width - 1

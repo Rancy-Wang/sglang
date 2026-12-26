@@ -13,3 +13,11 @@
 4. 冻结 HumanEval 全部 164 题，Ouro-2.6B-Thinking 4 步与 Dory 4 循环 per_loop、post_kv_repeats=1，onpolicy100k。B=1/2/4/8/16，greedy 与 T=1,p=.7，实际 EOS/stop，最多 2048。每组同卡 AR/LCS/Baseline W8/V1 (2+4a)/V2 (V1+3)/V3 (V1+1)，V4 仅当 4b 通过。输出 CSV/Markdown 吞吐、双基准、AL、周期、reset、宽度、回放和回撤。只观察加速，零回撤，门禁未通过不声称无损。
 5. 重点防旧根条件、跨分支复用、proposal 分布错配、私有 KV 越界及 FP32 cutoff 变化。诊断与计时分离。
 6. python -m py_compile、unittest，远端隔离环境验证 import、AR、greedy token 与停止、nucleus 位级、残差和统计分布，预热后同卡单次全量配对，分别统计输入输出、prefill、decode、E2E，附首差和失败记录。
+
+### 1/10 验证及 2/10 修改前
+
+本地候选未提交。py_compile=0，uv run --offline --no-project --with torch --with ruff python test_opt4.py -v 退出 1。W7、tile、early pivot、同 token 换边强制 reset、拒绝与残差统计以及 4a 完整输出逐位相等均通过。4b 对照测试错误假设 16 维均匀分布的 topk 一定与 sort 不同，实际一致。扩大排查得到反例：CPU Torch 2.15.0、2 threads、seed=1、131072 正态 logits，取 k=65536 的质量 0.842033565，仍有 41467 个 FP32 元素不同。49152 等值 logits、k=34407 支持集也不同。不允许 V4 入队。此结论针对该截断重排方案，并不证明不存在其他等价方法。
+
+2/10 仅修改测试中的反例及编写同一计划的远端门禁、矩阵脚本，保留 4a 精确相等和拒绝采样检验，记录服务器 SHA、同卡标识、日志、吞吐和首差。禁止推送近似 target。
+
+2/10 本地验证通过。uv run --offline --no-project --with torch --with ruff python test_opt4.py -v 退出 0，4/4，含 120000 样本 × 3 组、同 token 换根、判据等号与逐位核对。py_compile=0。共享脚本 dispatch.py 为组内换服务保留双机三检。每模型先运行 B8 gate，逐方法 AR、LCS、Baseline、V1、V2、V3。先比 32 个 greedy ID、stop 及 sampling B1 64 token 的全深 nucleus，额外隔离 CUDA rejection gate。放行后运行 20 个完整同卡组。计数开关 SGLANG_LCSH_COUNTERS 通过固定 D2H 回传 Phase 1 后唯一可能的重置 start=1，统计活跃 verify 行对应的 captured graph。AR 使用服务日志中的 CUDA Graph 样本。按每条请求首末事件区间之和 / active_row_cycles 统计 ms/cycle。

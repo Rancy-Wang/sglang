@@ -205,8 +205,8 @@ def handle_server_args(server_args):
     model = model_config_of(server_args).hf_config
     policy = model_policy(model)
     if hybrid:
-        if cfg.lcsh_verify_width is not None and cfg.lcsh_verify_width != 8 and policy.private_kv:
-            raise ValueError("Non-default LCSH-DFlash2 verification width is specific to Ouro")
+        if cfg.lcsh_verify_width is not None and cfg.lcsh_verify_width < policy.stages:
+            raise ValueError("LCSH verification width must cover all stages")
         if cfg.tp_size != 1:
             raise ValueError("LCSH requires TP1")
         if not cfg.speculative_draft_model_path and not cfg.lcs_draft_checkpoint:
@@ -374,17 +374,17 @@ class SharedPagedTailAttention:
 
     def __init__(self, batch, rows, heads, kv_heads, dim, max_length, device, splits=8,
                  *, positions=None, spec_loops=4):
-        if kv_heads <= 0 or heads % kv_heads or rows not in (1, 5, 9) or dim not in (64, 96, 256):
+        if kv_heads <= 0 or heads % kv_heads or rows not in (1, 5, 8, 9) or dim not in (64, 96, 256):
             raise ValueError("Unsupported shared-prefix R32 layout")
         self.positions = positions
         self.spec_loops = spec_loops
         self.tile = {}
         if dim == 256:
-            # Four Q heads x five rows amortize a single A100 KV read (br=32).
-            # Width-8 LCSH (rows=9) uses group=2 to keep br=32 (avoiding 64x256
-            # FP32 register spilling) while doubling CTA parallelism across Q heads.
+            # Eight rows still fit BR=32 with all four Q heads. For nine
+            # rows the wider tile trades register pressure for one KV scan.
             if heads // kv_heads == 4:
-                group = 2 if rows > 5 else 4
+                wide = batch >= 8 and os.environ.get("SGLANG_LCSH_R9_G4") == "1"
+                group = 2 if rows == 9 and not wide else 4
             else:
                 group = 1
             splits = 16 if batch <= 2 else 8 if batch <= 8 else 4
