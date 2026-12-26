@@ -91,3 +91,10 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 本目录 ruff check .、ruff format --check .、ruff check --select E9,F,I,B、bash -n env.sh、data/rollout/capture/probe/pipeline/evaluate 的 --help、train_anneal.py --cpu-contract 均 rc=0。SGLang 的 19 个运行时文件按原分支 E9,F 与 fields/model.py 的存量 F722 例外检查 rc=0，git diff --check 和基线祖先检查 rc=0。另从仓库根对整个实验目录跑 ruff check 返回 1，rollout、train_anneal 及两个 CPU 测试各一处 I001，本地模块分组判断随工作目录改变。从仓库根对新增运行时文件全规则检查返回 1，configs/inkling2.py 的 C408 两项、RUF012 一项。不能声称仓库全规则零告警。
 - 通过本对话保活通道在 A10 仅用 Git 新建 /homes/ruoxi07/repo/SpecForge-varloop-test，git clone --single-branch --no-tags --filter=blob:none -b test，rc=0，HEAD 和 clean 状态已复核。磁盘 /homes 当时仅剩 984G。未接触任何活跃检出或会话。SGLang 同步将采用独立目录。
 - 详见 RUNBOOK.md。当前所有 GPU 数值、专家与 SConv Triton 编译、W4A16 驻留、正确性基准、TP/图重放/缓存、互连、显存、真实数据与训练、W&B、导出重载、配对结果均未完成。脚本不自动拉起服务。保留 1 轮用于硬件实测问题。
+
+### 9/10 · 同步与原始输入复核
+
+- 代码提交 445fd3b71d21bea1aedb3ad22064a509038690f9，push 到 loopspec-test 和 ls-remote 回读均 rc=0。新检出 /homes/ruoxi07/repo/sglang-20261226-varloop-d2 使用 git clone --single-branch --no-tags --filter=blob:none -b loopspec-test，rc=0。两仓分支、origin、SHA、工作区 clean 与 SGLang v0.5.22 基线祖先均已核对。SpecForge 保持 80b4ffba152e52a64443240e8a666548e28dffb5。未更新旧检出。
+- A10 仅作 NFS Git 和 CPU 分词检查。cd 新检出并 source env.sh，CUDA_VISIBLE_DEVICES 为空，NVIDIA_VISIBLE_DEVICES=void，使用 python -ISB，显式禁用 torch、triton、sglang、specforge 等导入。第一次隔离解释器没有基础 venv 的 transformers，rc=1。按 pyvenv.cfg 的系统包路径显式加入环境已有的 Python 3.12 site-packages，未改依赖或代码。原生 tokenizer 与模板实际渲染样例为 prompt 22、总长 37、监督 15，BOS、思考后继续、末尾 [200010,200006] 与掩码一致，rc=0。chat_template.jinja SHA-256 d2f2458e84188f015f387cffa8777df4970aeacb242732f04b4d809bf9d2b8a8。
+- 同一 CPU 隔离设置下只读前 64 行原始 Open-PerfectBlend，64 条均成功编码，mask 冲突 0，rc=0。确认源、demo、6 份 Parquet、七个评测集与 preset 路径存在。未做全量数据构建或去泄漏验收。两份独立检出检查后仍为 clean。
+- 本地用真实原始 config 元数据调用 target_configuration → parse_draft → dflash2 转换器，rc=0。解包 inkling2_loop_text，得到三套计划锚点和 H=2304、5 层、非因果、SWA=2048、after_correction。初次查看临时 header 时按 dict 读取了 list，纠正只读检查命令后复核完毕。未启动任何 GPU 进程、W&B 任务、服务或全量数据任务。此为记录归档，不消耗新候选轮次。
