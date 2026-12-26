@@ -98,3 +98,9 @@ A13:3 的 Baseline 首次启动被另一个服务占入，主进程提前退出�
 4. 成功标准。4/7/8 宽边界、拒绝和 dummy 行隔离正确，V3 捕获通过，精确 nucleus 及残差通过，生成带逐方法判据的 checked.json。全量按 164 题 × 6 方法，检查 stops、逐 token 首差、回放率、零回缩；有差异只报诊断吞吐比，不计为无损通过。
 5. 风险。七槽补齐错误会跨行或误写拒绝槽，两个轮次并存可能抢卡，原始吞吐不可替代正确性。r6 05:30:46 UTC A13:7 V3/server.log 在 publish_private_tail 断言宽度仅 4/8，随后 SIGQUIT、05:30:53 清理父进程导致外层 -9。此前可用 44.85 GB，内核日志无权限，无 CUDA OOM 证据。V3 是 W7/R8，BR64 是 V2 的候选。
 6. 验证。离线 uv run 测试、python3 test_queue_opt.py、py_compile、diff --check，Git 仅推 loopspec-test。A12/A13 通过 X5 保活，在隔离 cu13、原 venv 以 queue_opt.py r7 dory 执行，逐派发双方普查。r6 三个在途组全程排除。用 report.py 复核 r6、r7 和 CSV 逐题证据，在 Mac 核对 heartbeat 实际触发记录，检查自动汇总可重入。
+
+### r6 Ouro 7/10 快照与 r7 验证，10:10 UTC
+
+- 9389e8d401 独立工作树 /homes/ruoxi07/repo/sglang-lcsh-opt4-r7。py_compile、test_opt4.py 5/5、test_queue_opt.py 4/4、git diff --check 均退出 0。A12/A13 共用 r7，控制器起始 PID 3505324、4084723。A13:1 CUDA gate 退出 0，4/7/8 槽索引和发布、两词表 12 组精确还原及 150000 次残差抽样通过。A13:4 AR 退出 0，已并发启动其余短测。r6 仍由原调度器执行，未补写 r6/checked.json。
+- r6 证据留在 [原短测](gates-r6.csv) 和 /homes/ruoxi07/experiments/loopspec/2026-12-26-lcsh-opt4-ablation/r6。先以 report.py r6 summary-r6-wake 验证，再用 5b751bf79b 的 snapshot.py r6 r7 summary-r67 分别调用原 report.build 输出 [综合表](ablation.md)。两个命令退出 0。各自版本内配对，原始分子与分母来自相同 SHA 和 GPU UUID，未跨轮拼接。
+- 42 个有完整计时的方法单元中，22 个通过（18 个 Sampling、4 个 Greedy AR）。Greedy B=2/4/8/16 五个非 AR 方法共 3280 对逐题记录，3214 对首差或停止不一致，其中 1876 对停止位置或原因不同，逐条重算与原 diffs 相符。不能声称 Greedy 无损。Sampling B4 的 V1 为 494.972 tok/s，B8 的 V2 为 763.649，B16 的 V3 为 1067.145。相对 Baseline 依次为 +0.89%、+2.36%、+5.84%，各仅一次整集计时。V2 的大 tile 仅对符合 head dim 的路径生效，不能把 Ouro 的 V1/V2 差别归因于该 tile。
