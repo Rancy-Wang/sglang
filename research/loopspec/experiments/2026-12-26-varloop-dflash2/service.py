@@ -124,6 +124,9 @@ def base_args(depth, tp, storage, target=TARGET):
         json.dumps({"inkling2_expert_storage": storage}),
         "--attention-backend",
         "triton",
+        # Use the same batch-invariant GEMMs and unified extend attention
+        # for offline captures, chunked serving and speculative verification.
+        "--enable-deterministic-inference",
         "--sampling-backend",
         "pytorch",
         "--sampling-defaults",

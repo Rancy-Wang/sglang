@@ -98,3 +98,30 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - A10 仅作 NFS Git 和 CPU 分词检查。cd 新检出并 source env.sh，CUDA_VISIBLE_DEVICES 为空，NVIDIA_VISIBLE_DEVICES=void，使用 python -ISB，显式禁用 torch、triton、sglang、specforge 等导入。第一次隔离解释器没有基础 venv 的 transformers，rc=1。按 pyvenv.cfg 的系统包路径显式加入环境已有的 Python 3.12 site-packages，未改依赖或代码。原生 tokenizer 与模板实际渲染样例为 prompt 22、总长 37、监督 15，BOS、思考后继续、末尾 [200010,200006] 与掩码一致，rc=0。chat_template.jinja SHA-256 d2f2458e84188f015f387cffa8777df4970aeacb242732f04b4d809bf9d2b8a8。
 - 同一 CPU 隔离设置下只读前 64 行原始 Open-PerfectBlend，64 条均成功编码，mask 冲突 0，rc=0。确认源、demo、6 份 Parquet、七个评测集与 preset 路径存在。未做全量数据构建或去泄漏验收。两份独立检出检查后仍为 clean。
 - 本地用真实原始 config 元数据调用 target_configuration → parse_draft → dflash2 转换器，rc=0。解包 inkling2_loop_text，得到三套计划锚点和 H=2304、5 层、非因果、SWA=2048、after_correction。初次查看临时 header 时按 dict 读取了 list，纠正只读检查命令后复核完毕。未启动任何 GPU 进程、W&B 任务、服务或全量数据任务。此为记录归档，不消耗新候选轮次。
+
+### 9/10 · A11 放行后的固定版本诊断（2026-12-27，UTC+8）
+
+- 本轮沿用 445fd3b71d21bea1aedb3ad22064a509038690f9 和 80b4ffba152e52a64443240e8a666548e28dffb5。新指令只放行 A11。经 X5 保活通道核实 a11 的 8 张 A100-SXM4-80GB 为 0–4 MiB、0%、无计算客户端。主机可用内存约 1.7 TiB，swap 已用约 8 GiB，/homes 初检可用 892 GiB，/dev/shm 可用 850 GiB。每次 GPU 准入使用独立 tmux、物理卡锁、端口与进程检查，仅 GPU tmux 内设置 VARLOOP_GPU_RELEASED=1。未访问 A10 或旧任务。
+- R=/homes/ruoxi07/experiments/loopspec/2026-12-26-varloop-dflash2，日志统一在 $R/logs/vl-d2-a11-<任务>.{log,rc}，主机日志时间为 UTC。pre9 中 train_anneal.py --cpu-contract、两仓路径、净检出及 W&B 在线账户验证通过，rc=0。未创建训练 run。torch 2.14.1+cu130、triton 3.8.0、transformers 5.19.0、wandb 0.31.3。
+- data-r9 执行 python -u "$D/data.py" --workers 24，04:37:55 至 04:43:05，rc=0。checkdata-r9 独立调用 rollout.verify_data(1) 返回 0。源 SHA-256 0aa633c56ccbe3262c33d4c864443bdf83eb405ecaf5b1bdd4eab573b9436771，1420909 行。demo 或共享用户 449570、评测匹配 13737、监督不足 11562、缺用户或助手 62124、空轮次 58。七集条数依次为 GSM8K 1319、MATH-500 500、AIME25 30、HumanEval 164、MBPP 500、BBH 6511、MT-Bench 160。effort=0.9，R3，用户连通组重排交换 246 条。最终 train 882980 条、541026510 token、最长 8192，val 878 条、657260 token、最长 6218。shared_users=0，两侧 mask_conflicts=0，GBS 64 共 13797 步。datasets/varloop-stage1-8192/manifest.json 的 SHA-256 为 f7f2e26b427590efb64bda277ed449bfa8dfead77411d323434e99d1d5969b0c。
+- 原入口 probe.py "$R/evidence/residency" --gpu 0、evaluate.py native 在 bf16/w4a16 × TP1/TP2 四路均 rc=1，首个服务前即触发 validate_declarations。dflash-r9 额外调用的模块优先级错误，rc=1。将本任务目录置于 sys.path 首位后 zero-r9 的 evaluate.reload_model 也在解析参数时 rc=1。解析器默认值没有对应的 resolvable 声明。
+- 以下补充调用均使用原检出提供的 CLI 或 Python API，未写远端源码。显式 --reasoning-parser inkling --tool-call-parser inkling2 后，sglang.benchmark.one_batch 在 BF16 R5、W4A16 R3、TP2 BF16 R3 的 8192-token prefill 与 decode 都 rc=0。diag-gmini 与 diag-gdraft 各 rc=1，定位到 TritonBackend._apply_cuda_graph_metadata 不接受 EXTEND 全图 prefill。启用 eager prefill、保留 decode/verify 图后 Mini、R3、R4 share TP2 和 DFLASH 实际 HTTP 成功。R3 零样本六次 verify 计数为 6/26/21/22/13/29，重复 1025-token 输入命中 1024，工具返回 weather(Paris)。部分服务退出时出现 NFS 临时目录非空的清理提示，区分服务退出码与请求结果。此处结果不替代正式门禁。
+- GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de 在原版本以显式解析器运行 capture.run，diag-aux-bf16 与 diag-aux-w4a16 均 rc=0。R3/R4/R5 的 8192×9216 捕获通过形状、有限性和末态校验，两种格式 top-1 均为 8178/8191/8191，完整 logits 和特征摘要各异。BF16 峰值 allocated/reserved 为 58752207872/60230205440 字节，W4 为 33272114176/34726739968。diag-eye 的两专家单位矩阵还原值完全相同，diag-expert 普通矩阵乘中 16/32 行块的输出相对 L2 为 5.73e-6/7.29e-5，均 rc=0。Triton IR 中 packed/unpacked 的 dot 操作 kWidth 分别为 4/2。不能将两种存储声明为逐位等价。
+- 原默认数值路径在相同 TP 比较 eager 对 chunked+graph 时，BF16 R3 TP2 在长度 1025 的索引 13 首歧，R4 TP1 在 1025、2049 的索引 11、1 首歧，R5 TP1 在 1025 的索引 11 首歧。R3 TP1 的 AR 三组均一致，但对 DFLASH 在 1025 的索引 12 首歧。tops-g3 和 tops-dd 显示连续 AR 下 141、158 的 logprob 同为 -3.667359，DFLASH 选 158，两种服务在固定同一前缀强制重新 prefill 后前五名相同。未据此豁免严格 greedy 校验。
+- 增加原生 CLI 参数 --enable-deterministic-inference 的隔离诊断结果如下。diag-daux-bf16 调用原 capture.run，rc=0，R3/R4/R5 各 8192 token，top-1 为 11606/8191/8191，peak reserved 60209233920 字节。该设置改变数值路径，后续捕获、AR 和草稿必须使用同一设置。对 31/1025/2049 的 32-token greedy，比较完整 ID 和 finish，dete/detg（R3 TP1）、dtae/dtag（R3 TP2）、dte4/dtg4、dte5/dtg5 以及 detg/dddet（R3 单卡 AR 对零样本 DFLASH）均 3/3 一致。原始输出见 $R/evidence/diag-*/cases.json。独立诊断不能替代相同 UUID 上的新版本验收。
+
+## 10/10 · 修改前计划（最后一个候选）
+
+1. 目的为使两个目标可在 v0.5.22 原生解析并在 A100 的 Triton 路径完成正式诊断。在 VarLoop 实验内统一捕获、AR 与推测服务的计算设置。
+2. 按上游补齐两个解析器字段的 Arg 声明，复用手动 CLI 注册。只对 Inkling2 默认使用 eager prefill，保留分块、RadixCache、decode/verify CUDA Graph 及用户显式配置。为共享启动参数增加原生确定性推理。
+3. 范围为 python/sglang/srt/arg_groups 下的 fields/serving.py 与 cuda_graph_hook.py、本目录 service.py、test_serving_cpu.py、test_execution_cpu.py 和 record.md。无 SpecForge、内核、权重或其他任务改动。
+4. 验收要求为无额外解析器参数即可启动，单卡和 TP2 同 TP 的 eager 对 graph+chunk ID 和停止位置一致，保留独立的共享 KV 实验。实际命中缓存、工具可用，DFLASH 六例有真实验证，正式训练仍要求全部烟测与重载。
+5. 风险包括确定性模式编译和吞吐成本、W4 乘加舍入、同机资源及 NFS 容量。保留严格对比，优先 split+bf16。A10 未满足放行条件前只用 A11，不替代跨机验证。
+6. 运行带真实 header 和模板的 CPU pytest、train_anneal.py --cpu-contract、ruff 和 git diff --check。只在本地进行一次代码提交，推送 loopspec-test，A11 诊断进程全部退出后只在 VarLoop 检出 fast-forward。重跑数据复核、probe、native TP1/TP2 与零样本重载，核验原始日志、峰值和差分。失败不再改码。
+
+### 10/10 · 本地唯一候选
+
+- 9/10 全部诊断子进程在 04:58:11 前退出。CPU 测试使用 /tmp/varloop-d2-01a28e82-venv、真实 header 与模板快照、从 test 独立浅克隆的 /tmp/varloop-01a28e82-r10-sf-test（80b4ffba15）。仅在该本地 venv 补装 msgspec 0.23.0，rc=0。未更改集群依赖。
+- python -B -m pytest -q -p no:cacheprovider --tb=short 返回 30 passed in 15.89s。train_anneal.py --cpu-contract、实验目录 ruff check .、ruff check --select E9,F,I,B .、ruff format --check .、bash -n env.sh 和 git diff --check 退出 0。
+- 两个运行时文件的 ruff check 全规则退出 1，serving.py 36 项、cuda_graph_hook.py 2 项。--select E9,F,I,B 为 55 项和 0 项，包含原 Annotated 描述的 54 个 F722。按整行比较的首次检查将两个字段的外层注解变化也算入，退出 1。逐一比对 45c03edcf0 与本候选的规则、消息、实际告警文本和重复次数，两套检查均新增 0、消失 0，差分脚本 rc=0。运行时 ruff check --select E9,F --ignore F722 退出 0。
+- 下一步为唯一候选推送后在空闲 A11 固定该版本，重新建立证据。分离式 BF16 为拟选布局。未启动训练或正式 W&B run。

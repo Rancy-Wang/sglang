@@ -1,5 +1,6 @@
 """Local CPU tests for SGLang config and tensor math, without CUDA imports."""
 
+import argparse
 import ast
 import importlib.util
 import logging
@@ -98,6 +99,86 @@ def functions(path, names, **env):
         scope,
     )
     return SimpleNamespace(**scope)
+
+
+def test_inkling_parser_declarations():
+    # Use the real publish whitelist, which is empty on untyped fixtures.
+    with patch.dict(
+        sys.modules, {"sglang.srt.utils.common": SimpleNamespace(json_list_type=str)}
+    ):
+        args = module("sglang.srt.arg_groups.arg_utils", "arg_groups/arg_utils.py")
+        serving = module("varloop_serving", "arg_groups/fields/serving.py").Serving
+        names = {"reasoning_parser", "tool_call_parser"}
+        assert names <= args.resolvable_fields(serving)
+        parser = argparse.ArgumentParser()
+        args.add_cli_args_from_dataclass(parser, serving, fields=sorted(names))
+        # ServerArgs registers these manually with dynamic choices.
+        assert not vars(parser.parse_args([]))
+
+    resolve = functions(
+        "arg_groups/model_overrides/inkling.py",
+        ["_inkling_overrides"],
+        resolving_view=lambda x: x,
+        is_attention_backend_not_set=lambda _: False,
+    )._inkling_overrides
+    cfg = SimpleNamespace(
+        reasoning_parser=None,
+        tool_call_parser=None,
+        swa_full_tokens_ratio=0.5,
+        mamba_full_memory_ratio=0.1,
+        mamba_radix_cache_strategy="extra_buffer",
+        disable_radix_cache=True,
+    )
+    for model_type in ("inkling2", "inkling2_loop"):
+        hf = SimpleNamespace(model_type=model_type)
+        assert resolve(cfg, hf) == {
+            "reasoning_parser": "inkling",
+            "tool_call_parser": "inkling2",
+        }
+        explicit = SimpleNamespace(**(vars(cfg) | dict.fromkeys(names, "auto")))
+        assert resolve(explicit, hf) == {}
+
+
+@pytest.mark.parametrize(
+    "arch,default",
+    [
+        ("Inkling2ForConditionalGeneration", "disabled"),
+        ("Inkling2LoopForConditionalGeneration", "disabled"),
+        ("InklingForConditionalGeneration", "full"),
+        ("InklingForConditionalGenerationMTP", "full"),
+        ("OtherForCausalLM", None),
+    ],
+)
+def test_prefill_defaults(arch, default):
+    hf = SimpleNamespace(architectures=[arch])
+    declarations = {}
+    hook = functions(
+        "arg_groups/cuda_graph_hook.py",
+        ["apply_inkling_prefill_cuda_graph_default"],
+        Backend=SimpleNamespace(FULL="full", DISABLED="disabled"),
+        ConnectorType=SimpleNamespace(INSTANCE="instance"),
+        parse_connector_type=lambda _: None,
+        resolving_view=lambda x: x,
+        model_config_of=lambda _: SimpleNamespace(hf_config=hf),
+        declare_resolution=lambda _args, _source, **kw: declarations.update(kw),
+    ).apply_inkling_prefill_cuda_graph_default
+    cfg = SimpleNamespace(
+        model_path="local",
+        cuda_graph_backend_prefill=None,
+        disable_prefill_cuda_graph=False,
+    )
+    hook(cfg)
+    assert declarations == (
+        {} if default is None else {"cuda_graph_backend_prefill": default}
+    )
+    declarations.clear()
+    cfg.cuda_graph_backend_prefill = "full"
+    hook(cfg)
+    assert not declarations
+    cfg.cuda_graph_backend_prefill = None
+    cfg.disable_prefill_cuda_graph = True
+    hook(cfg)
+    assert not declarations
 
 
 @pytest.mark.parametrize(

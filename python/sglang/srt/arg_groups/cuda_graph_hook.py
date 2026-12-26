@@ -309,7 +309,7 @@ def apply_deepep_adjustments(server_args: Any):
 
 
 def apply_inkling_prefill_cuda_graph_default(server_args: Any):
-    """Inkling opts into full-graph prefill CUDA-graph capture. Must run
+    """Choose the Inkling architecture's default prefill backend. Must run
     before _handle_cuda_graph_config: the generic breakable default is
     auto-disabled for this multimodal arch, and declarative model overrides
     materialize too late to steer cuda-graph resolution. Honors an explicit
@@ -326,14 +326,22 @@ def apply_inkling_prefill_cuda_graph_default(server_args: Any):
     if arch in (
         "InklingForConditionalGeneration",
         "InklingForConditionalGenerationMTP",
+    ):
+        backend = Backend.FULL
+    elif arch in (
         "Inkling2ForConditionalGeneration",
         "Inkling2LoopForConditionalGeneration",
     ):
-        declare_resolution(
-            server_args,
-            "_apply_inkling_prefill_cuda_graph_default",
-            cuda_graph_backend_prefill=Backend.FULL,
-        )
+        # Inkling2 uses Triton on this branch. Its graph metadata supports
+        # DECODE and TARGET_VERIFY, but not ordinary EXTEND.
+        backend = Backend.DISABLED
+    else:
+        return
+    declare_resolution(
+        server_args,
+        "_apply_inkling_prefill_cuda_graph_default",
+        cuda_graph_backend_prefill=backend,
+    )
 
 
 def apply_muse_glimmer_prefill_cuda_graph_max_bs_default(server_args: Any):

@@ -30,15 +30,17 @@ def test_admission_and_users(monkeypatch):
             33445, depth, 2, "w4a16", 16, c.EXPORT[2], True, True, c.TARGET, 512, True
         )
         assert args[args.index("--inkling2-loop-num-passes") + 1] == str(depth)
+        assert args.count("--enable-deterministic-inference") == 1
         assert (
             "--inkling2-loop-share-cache" in args
             and "--disable-radix-cache" not in args
         )
         assert args[args.index("--speculative-dflash-block-size") + 1] == "8"
         assert args[args.index("--tp-size") + 1] == "2"
-    assert "--inkling2-loop-num-passes" not in service.base_args(
-        3, 1, "bf16", service.MINI_TARGET
-    )
+    mini = service.base_args(3, 1, "bf16", service.MINI_TARGET)
+    assert "--inkling2-loop-num-passes" not in mini
+    assert "--enable-deterministic-inference" in mini
+    assert "--enable-deterministic-inference" in service.base_args(5, 2, "bf16")
     with pytest.raises(ValueError):
         service.base_args(6, 1, "bf16")
 
