@@ -75,3 +75,11 @@ A13:3 的 Baseline 首次启动被另一个服务占入，主进程提前退出�
 当前新 SHA 4504ba1be6ab68070619081391eb0582352a48ed。新独立检出 /homes/ruoxi07/repo/sglang-lcsh-opt4-r6（A12/A13 共用 NFS），.py 文件均来自 Git。2026-12-26 04:51 UTC 启动 queue_opt.py r6，A12 PID 1889642、A13 PID 2875729，日志 /homes/ruoxi07/experiments/loopspec/2026-12-26-lcsh-opt4-ablation/r6-a12.log、r6-a13.log，心跳 r6/a12.json 与 r6/a13.json。04:51:57 UTC 独立 CUDA 门禁 A13:5 退出 0。后续必须核对实时 PID、心跳与目录再推进，不重复派发。
 
 每轮取证命令在新检出工作区用 CUDA_VISIBLE_DEVICES="" python research/loopspec/experiments/2026-12-26-lcsh-opt4-ablation/report.py "$o/r6" "$o/summary-r6"，o 为上述远端消融目录。将当轮 gates.csv、ablation.md 和 ablation.csv 归档到本目录。短测的图回放率、重置与接受数仅为功能证据。实测主表要求同卡每方法 164 条完整记录。采样基于 T=1、top_p=0.7，停止 ID 为 Ouro [2] 和 Dory [2,11]。尾批按实际题数保留。各方法的首轮服务用 launch.json 核对精确命令、DFlash2-onpolicy100k SHA、开关、主机和 UUID，inputs.json 冻结模板来源、所有题目 token 和停止条件。原始日志与启动参数仅在远端留存。
+
+### 2026-12-26 13:18:30 UTC+8 阶段归档
+
+第 6/10 轮继续运行，实验提交仍为 4504ba1be6。Dory AR A13:6 于 05:04:49 UTC 退出 0，双测无差异，保留两次 Greedy 分数和 63 条 Sampling 审计。A13:4 V2 与 A13:6 Baseline 分别于 05:14:10、05:16:23 UTC 退出 2。各有相同的 2/8 个首差，长度与停止无差异，两个方法全序列互比差异 0/8。相同前缀的 AR top1 与 top2 之差为 0.0318985、0.3146572，两个 LCSH 方法的 top1 和 top2 顺序均颠倒，分差为 0.0413780、0.0318966，首差原始证据的 SHA-256 同为 1ebb4433f1d60d72e1a1fb0119a10cb4d4a341a0922b4ad3c2d3e8fe7439176a。短测没有证据把这两处差异单独归给 Opt 3。相同目标 logits 下，两版 Sampling 均有 63/63 个位置与 PyTorch nucleus 参考逐位一致，未证明整个模型的输出分布与 AR 一致。不得宣布无损或选定版本。
+
+双机 r6 在 05:18:34 UTC 复核 79 份 admission.json，均符合准入限制。A12:0 一次、A12:2 四次、A13:1 十五次、A13:3 十九次、A13:4 四次、A13:5 十五次、A13:6 十九次、A13:7 两次。其时两机共有 74 次退出 75 并保留重排证据。待有持续空闲资源才可能完成完整配对。
+
+本地 [MD](ablation.md) 与 [CSV](ablation.csv) 是明确标注时间的覆盖快照，非最终性能表。远端 report.py 退出 0，生成基础覆盖 0/120；在模型 checked.json 尚未齐备时，程序会将任一非 0/75 状态汇总为模型级 failed，不能用于逐模式解读。快照的 gate 列与标题用同次 [gates.csv](gates.csv) 的逐方法、逐模式实测结论列示。所有性能列仍留空。各模型集齐 checked.json 后按程序的细分判据重新生成，原始证据独立保留。不能把快照中的 short-pass 当成某个全量 batch 的验收结果。后续以队列最新日志为准，不覆盖或重启还在跑的任务。
