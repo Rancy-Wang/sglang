@@ -152,3 +152,41 @@ A13 通过 Git 独立检出 a7acc4598e 到 /homes/ruoxi07/repo/sglang-lcsh-opt4-
 - 2026-12-26 21:06:18 UTC 最后一组 Dory Sampling B2 退出 0。两个调度器已自然结束。两个模型各 5 个 Sampling 组退出 0，5 个 Greedy 组退出 2。全部 20 组有 164 题 × 6 方法，120 个方法单元中 70 个通过，50 个有差异。采齐与通过分别计数。详见 [版本选择和限制](RESULTS.md) 与 [全表](ablation.md)。
 - A13 CPU 汇总 21:06:47 UTC 生成 20/20 的 paired-r67.json.gz。Mac 在 21:07:59 UTC 核实 d895087944dd9d6b080548a95a50e604d5da0955 已在 loopspec-test，独立同步作业退出 0。主工作区已快进。原对话 heartbeat 在执行前反复推迟，没有运行记录。交付后本机该任务的 TOML 设为 PAUSED，未改应用数据库。交付靠独立检查完成。
 - 共享实验根目录下用 snapshot.py r6 r7 verify-final-UUaYnj4X 独立复算，再运行 follow.py validate，退出 0。ablation.csv、ablation.md、gates.csv、gate_diffs.json、greedy_pairs.csv 五份 SHA-256 与本地 Git 表格完全一致。核对 60 个 r6 服务、42 个 A13 r7 服务、18 个 A12 r7 服务的记录，组内没有跨 UUID、模型或运行时拼接。核验 8,200 对首差与停止、所有比值、120 行零回缩与回放率、摘要 10 行的舍入结果。未推送正式分支，未改默认优化。
+
+<a id="paired-greedy"></a>
+
+### 第 9/10 轮复核 · 同卡 Greedy 两组对照
+
+本轮只核验结果与调度客户端。没有追加候选、修改推理实现或变更默认设置。第 9 轮驱动完整提交为 `49e806b3096176b58aa3d4d78a5523bfa8c1bf9c`，A12 使用独立检出 `/homes/ruoxi07/repo/sglang-lcsh-opt4-driver-01a26ffa-r9`。首次以 linked worktree 为 reference 的 clone 失败，改用 Git 公共目录后成功。模型服务固定在 `/homes/ruoxi07/repo/sglang-lcsh-opt4-r7`。A12 交接前等所有旧客户端自然退出，确认无在跑服务和锁，旧控制器 PID 3505324 交接给 1769675。退出 75 的旧尝试留在 r7/interrupted，最终复核只读完整目录。
+
+- 本地 `python3 -m unittest test_queue_opt test_follow -q` 通过 11/11，`uv run --offline --no-project --with torch --with ruff python test_opt4.py -q` 通过 5/5，A12 `python -B -m unittest test_queue_opt -q` 通过 5/5。`git diff --exit-code 9389e8d401 49e806b309 -- python/sglang` 与 `python3 follow.py validate .` 退出 0，后者返回 20 组。
+- 通过 X5 在 A13 仅用 CPU 逐个核对 120 份 launch.json 与 7,656 份 batch JSON。每组 164 题的输入 ID 顺序与 Track A 的 d10137c0ea 冻结输入完全一致。逐批检查解码参数、实际批量、服务记录的权重 SHA、版本开关、主机、UUID 和提交。19,680 条请求合计输出 35,765,314 个 token，含每条请求的首 token。重新累加整批 decode token 与 decode 时间、活跃行时间和周期数，吞吐、AL、ms/cycle 及记录的图回放率均与 CSV 相符，退出 0。五份导出文件与 paired-r67.json.gz 内对应文本的 SHA-256 相同。
+
+#### 对照一 · 同卡 AR
+
+每个单元格以 820 次为分母，分别列出输出或停止不同的次数、其中停止不同的次数。原始逐题记录见 [greedy_pairs.csv](greedy_pairs.csv)。
+
+| 模型 | LCS | Baseline LCSH | V1 | V2 | V3 |
+|---|---:|---:|---:|---:|---:|
+| Ouro-2.6B | 810 / 461 | 800 / 462 | 798 / 467 | 799 / 462 | 812 / 469 |
+| Dory 1.0-4B | 820 / 219 | 817 / 217 | 817 / 216 | 817 / 216 | 819 / 214 |
+
+在有差异的比较中，Ouro 有 212 次、Dory 有 629 次首差发生在前 32 个生成位置。首差索引从 0 起计，中位数分别为 208、157。不同方法在相同题上的结果相关，以上计数不能充当独立样本的显著性检验。
+
+#### 对照二 · 同卡原版 LCSH
+
+从 r6/opt-ouro26-greedy-* 与 r7/opt-dory-greedy-* 的各版本目录按批次起始题号依次读取 batch-*.json，按同一题号比较完整 output_ids 列表，长度不同也计入。每项以 164 题为分母。这里只比 token 序列，停止原因另见对照一。
+
+| B | Ouro V1 | Ouro V2 | Ouro V3 | Dory V1 | Dory V2 | Dory V3 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0 | 0 | 164 | 0 | 0 | 157 |
+| 2 | 0 | 0 | 162 | 0 | 0 | 164 |
+| 4 | 60 | 55 | 162 | 42 | 52 | 159 |
+| 8 | 53 | 31 | 160 | 33 | 26 | 164 |
+| 16 | 38 | 20 | 160 | 44 | 5 | 164 |
+
+B=1、2 时 V1 与 V2 都复现了 Baseline 的全部 token，但 Baseline 自身与 AR 有大量不同。B≥4 时，连仅改变 Sampling 路径的 V1 在 Greedy 下也出现差异。本次单次全量测量无法区分运行间波动与代码影响。V3 改变验证宽度，在两个模型的每种批量下至少 157 题与 Baseline 不同，不能依据吞吐批准 Greedy 切换。若继续排查，优先在固定同一前缀与活跃行布局下重复 Baseline，并保存首差处的目标 logits，再判断误差来源。
+
+#### 关联图表复现
+
+[Motivation A–D](../2026-12-26-paper-motivation-figs/RESULTS.md) 仍按其原第 4 轮结果交付。独立核对 A13 的 12 份原始 CSV 后在临时目录用 `python3 plot.py` 重画，退出 0，4 份汇总 CSV 与 12 份 PNG 均逐字节一致。图 D 合计 77,455 个验证周期，采用 W8、512 token 上限的独立测量，不能并入这里的 2,048 token 消融。
