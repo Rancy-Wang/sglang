@@ -40,3 +40,15 @@ abd7ef3b2b，ruff、compileall、git diff --check 均 0。双机从独立驱动 
 4. 标准　468 个归档方法段含 Dory 两套 AR，原始哈希、计数与正式 CSV 匹配。
 5. 风险　保留缺失字段和异常，不猜填未记录的 verify_cycles。
 6. 验证　同第 3 轮；在 A12 用 CPU 执行 history.py，输出仅在本实验日志目录。
+
+### 4/10 执行与 5/10 诊断工具复核
+
+ccbddffe83。ruff、compileall、diff --check、Git 同步退出 0。A12 零 GPU 的 history.py 正在读取两套正式结果。审阅 2/10 的观察钩子时发现 Greedy 无 bank.proposals 写入，不能给这条分支登记单边的 CUDA 结束事件。两机尚未取得绑定。持有 select.lock 并核实调用参数、UID、无 worker 后只停本任务两个空闲轮询器，未向其他进程发送信号。
+1. 目的　避免为未执行的 Greedy 操作记入无效事件，细分目标与草稿图。
+2. 步骤　结束事件需配对，记录图内实际 logits 形状，Pure 的 replay 字段缺值保留空。按真实源码行校对事件边界。
+3. 范围　仅审计脚本、单测及证据导出，继续使用相同归档 runtime。
+4. 标准　Greedy 无未配对事件，Sampling 提供有独立标记的额外观测，固定长度、同卡每方法两次，独立执行明细不纳入计时。
+5. 风险　Tracing 日志可能放大 host 控制，另分离计时与 detail。原卡竞争后同卡续跑。
+6. 验证　ruff、compileall、局部观察器测试、两机预检和原子绑定后实测，保留每条命令及日志。收集历史全量与受控阶段统计并交叉验证。
+
+4/10 补记　history.py 扫描完成。NFS 与取回本地的 history.csv 均为 468 行，SHA256 1fec14da4ad2f4ad8965fe15a74933e463cc98d005ab45bc5c2749731832d6ae。5/10 同时在 core 内每个 phase 分别观测第一次滑窗和全局 attention 调用，含 KV 写入，不能直接当作所有层的平均。

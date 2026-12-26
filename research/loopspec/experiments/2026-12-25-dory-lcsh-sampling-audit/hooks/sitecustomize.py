@@ -29,7 +29,11 @@ def instrument(module):
     import torch
 
     def stamp(label, start):
-        if graph is None or graph.timing is None:
+        if (
+            graph is None
+            or graph.timing is None
+            or (not start and (label, True) not in marks)
+        ):
             return
         events = graph.timing.events
         if label not in events:
@@ -58,6 +62,14 @@ def instrument(module):
                 stamp("noise_layers", True)
         elif name == "scale" and graph is not None:
             stamp("scaled_head", True)
+        elif name == "mq" and ("core", True) in marks and ("core", False) not in marks:
+            f = sys._getframe(1).f_locals
+            label = (
+                "mq_first_window"
+                if getattr(f["layer"], "dory_window", 0) > 0
+                else "mq_first_full"
+            )
+            stamp(label, True)
         elif name == "replay":
             g = sys._getframe(1).f_locals["self"]
             # This line runs only in the real replay path, not during capture.
@@ -105,10 +117,23 @@ def instrument(module):
             stop.record()
             bs, t = timers[name]
             pending.append(
-                (name, bs, t, stop, bool(getattr(result, "can_run_graph", False)))
+                (
+                    name,
+                    bs,
+                    t,
+                    stop,
+                    getattr(
+                        result,
+                        "can_run_graph",
+                        getattr(result, "can_run_cuda_graph", None),
+                    ),
+                )
             )
         elif name in ("cycle", "tail"):
             graph = None
+        elif name == "mq":
+            stamp("mq_first_window", False)
+            stamp("mq_first_full", False)
         elif name == "publish":
             stamp("proposal_write", False)
         elif name == "scale":
@@ -123,7 +148,18 @@ def instrument(module):
         name = hooks[code]
         if graph is None:
             return
-        if name == "advance":
+        if name == "cycle" and n == 982:
+            logits = sys._getframe(1).f_locals["logits"]
+            emit(
+                "SHAPE",
+                [
+                    type(graph).__name__,
+                    graph.fixed_phase,
+                    graph.batch,
+                    list(logits.shape),
+                ],
+            )
+        elif name == "advance":
             if n == 1104:
                 stamp("pre", True)
             if n == 1126:
@@ -220,7 +256,10 @@ def instrument(module):
 
         add(module.LCSWorker._publish_cycle, "output")
         add(x.CycleGraph.replay, "replay")
-        add(x.MixedCycleGraph.run, "cycle")
+        from sglang.srt.speculative.lcs_utils import SharedPagedTailAttention
+
+        add(SharedPagedTailAttention.__call__, "mq")
+        add(x.MixedCycleGraph.run, "cycle", True)
         add(x.MixedCycleGraph.advance_model, "ouro", True)
         add(x.R32CycleGraph.advance_model, "advance", True)
         add(x.CycleGraph.finish, "finish", True)
