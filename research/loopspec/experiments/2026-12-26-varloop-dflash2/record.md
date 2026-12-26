@@ -44,3 +44,13 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 ### 4/10 · SGLang 配置、解析器、DFlash 接口
 - 本目录 python -B -m pytest -q --tb=short 退出 0，9 passed in 4.67s。ruff check --select E9,F,I --per-file-ignores 'python/sglang/srt/arg_groups/fields/model.py:F722' 及 git diff --check 退出 0，单独比对该文件 F722 基线与当前均 31。未运行 GPU。
 - 以原生 Inkling 配置缓存形状和 tool detector 为基类，移入上游 5c7b970 的文本和复合配置、工具选择策略、循环开关及 visit 布局。默认独立 KV，显式共享时仍按 visit 存卷积。先限制 4-tap 草稿深度，AR 保留 VarLoop 可变深度。官方 48 是最后归一化状态。启用分片词表裁剪和纠正后 cap。此提交只含运行时接口，尚需计算后端。
+
+- 4/10 fc10f10344a90e563248c7de6c15b215e3b0ab3b 推送 loopspec-test，rc=0。
+
+## 5/10 · 修改前
+在 srt/models/inkling2.py 和 inkling_common、kernels/ops 的模型专有实现中移植文本主干。用原生 RadixAttention + Triton score_mod、native SConv/cache metadata、verify 窗口回写、AuxHiddenStatePacker、TP 分片和 logits processor。以官方分组信息核对前 20 层 NVFP4 E2M1 和后 4 层 MXFP8 E4M3 专家，显式区分 BF16 还原与 W4A16 常驻。两者沿用 BF16 激活，不能据此宣称等于原生低位激活内核。验证包含 CPU 数值、分片、访问顺序与状态隔离、loader 形状、语法和回归。禁止任何 GPU 调用。
+
+### 5/10 · 文本主干 CPU 里程碑
+- VARLOOP_HEADER_JSON=/tmp/varloop-runtime-geometries.json python -B -m pytest -q --tb=short，13 passed in 4.70s，rc=0。通过专属 X5 通道读取的临时快照仅含配置、tensor 名、shape、dtype。meta 对照 822 个语言张量与 TP1/2/4/8 参数映射、模拟层调用检查 prelude 重置和末态、MXFP8 的 144 列 TP8 分片与 E2M1 手工码表、sink 等价式。未读远端权重数值。测试桩替代 CUDA operator，不代表实际后端验证。
+- 新增文件 ruff check --select E9,F,I、存量 kv_cache_configurator.py 的 E9,F 和 git diff --check 退出 0。全规则另报列表常量、测试中 dict、闭包及 AST exec 风格告警，存量缓存文件 I001 两项。下轮处理新文件风格。显存、动态 SConv、拒绝回滚、图重放、模型输出 parity 与真实服务均待检。
+- 默认 BF16 解包，json_model_override_args 的 inkling2_expert_storage=w4a16 保持 NVFP4 权重打包，MXFP8 均加载成 BF16。Triton score_mod 将动态 sink 平移到静态零 sink。共享 KV 使用 24 层 attention 和每 visit 卷积池。仅接文本／外部 input_embeds；未接 vision tower、PP、DP attention 或原生 W4A4。

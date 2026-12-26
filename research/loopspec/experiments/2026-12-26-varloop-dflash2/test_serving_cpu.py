@@ -215,3 +215,237 @@ def test_post_correction():
     )
     sel.post_softcap = 30.0
     torch.testing.assert_close(sel.build_lattice(**inputs), 30 * torch.tanh(raw / 30))
+
+
+def runtime_modules(monkeypatch):
+    """Use native parameter declarations and forward order with CPU-only operators."""
+    para = SimpleNamespace(
+        tp_size=1,
+        tp_rank=0,
+        pp_size=1,
+        attn_tp_size=1,
+        attn_tp_rank=0,
+        attn_dp_enabled=False,
+    )
+    root = "sglang.srt."
+    common = root + "models.inkling_common."
+
+    def fake(name, **kwargs):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace(**kwargs))
+
+    class Conv(nn.Module):
+        def __init__(self, h, k, kind, layer_id, tp_rank=None):
+            super().__init__()
+            self.layer_id = layer_id
+            self.weight = nn.Parameter(torch.empty(h, 1, k))
+
+    class Attn(nn.Module):
+        def __init__(self, n, d, scale, kv, slot, **kw):
+            super().__init__()
+            self.layer_id = slot
+
+    fake(
+        root + "runtime_context",
+        get_parallel=lambda: para,
+        get_exec=lambda: SimpleNamespace(
+            comm=SimpleNamespace(enable_scattered_sconv=False)
+        ),
+    )
+    fake(root + "distributed", tensor_model_parallel_all_reduce=lambda x: x)
+    fake(root + "layers.radix_attention", RadixAttention=Attn)
+    fake(
+        root + "layers.vocab_parallel_embedding",
+        ParallelLMHead=nn.Embedding,
+        VocabParallelEmbedding=nn.Embedding,
+    )
+    fake(root + "layers.logits_processor", LogitsProcessor=lambda c: None)
+    fake(
+        root + "model_loader.weight_utils",
+        default_weight_loader=lambda p, w: p.data.copy_(w),
+    )
+    fake(
+        root + "layers.moe.moe_runner.triton_utils.moe_align_block_size",
+        moe_align_block_size=None,
+    )
+    fake(root + "utils", set_weight_attrs=lambda p, attrs: vars(p).update(attrs))
+    fake(
+        common + "kernels.inkling2",
+        expert_linear=None,
+        inkling2_score=None,
+        short_convolution=None,
+    )
+    fake(common + "kernels.sconv", update_sconv_cache=None)
+    fake(
+        common + "sconv",
+        ShortConvolution=Conv,
+        SconvType=SimpleNamespace(
+            K_LOCAL=0, K_FULL=1, V_LOCAL=2, V_FULL=3, ATTN=4, MLP=5
+        ),
+    )
+    module(root + "layers.aux_hidden_states", "layers/aux_hidden_states.py")
+    module(common + "inkling2_sconv", "models/inkling_common/inkling2_sconv.py")
+    moe = module(common + "inkling2_moe", "models/inkling_common/inkling2_moe.py")
+    model = module(root + "models.inkling2", "models/inkling2.py")
+    return model, moe, para
+
+
+def test_real_header_if_supplied(config_types, monkeypatch):
+    """Optional data-only fixture [config, {key: [shape, dtype]}] from safetensors headers."""
+    import json
+    import os
+
+    if "VARLOOP_HEADER_JSON" not in os.environ:
+        pytest.skip("no local header snapshot")
+    c, header = json.loads(Path(os.environ["VARLOOP_HEADER_JSON"]).read_text())
+    mod, moe, para = runtime_modules(monkeypatch)
+    for tp in (1, 2, 4, 8):
+        cfg = config_types.inkling2_config_from_dict(c)
+        para.tp_size = para.attn_tp_size = tp
+        with torch.device("meta"):
+            model = mod.Inkling2LoopForConditionalGeneration(cfg)
+        params = dict(model.named_parameters())
+        seen = set()
+        for key, (shape, dtype) in header.items():
+            name = (
+                key.removeprefix("model.")
+                .replace(".unembed.", ".lm_head.")
+                .replace(".embed.", ".embed_tokens.")
+            )
+            if ".experts." in name:
+                suffix = name.rsplit(".", 1)[-1]
+                sh = moe.expert_shard(
+                    suffix,
+                    torch.empty(
+                        shape,
+                        device="meta",
+                        dtype={
+                            "U8": torch.uint8,
+                            "F8_E4M3": torch.float8_e4m3fn,
+                            "F32": torch.float32,
+                        }[dtype],
+                    ),
+                    tp - 1,
+                    tp,
+                )
+                if suffix.endswith("_weight"):
+                    n, k = (
+                        (2304 // tp, 2304)
+                        if suffix.startswith("w13")
+                        else (2304, 1152 // tp)
+                    )
+                    assert tuple(sh.shape) == (128, n, k // (2 if dtype == "U8" else 1))
+                    seen.add(name.replace(".experts.", "."))
+                continue
+            shape = tuple(shape)
+            if shape != tuple(params[name].shape):
+                assert ".attn." in name
+                dim = 1 if name.endswith((".static_w", "wo_ud.weight")) else 0
+                shape = tuple(s // tp if j == dim else s for j, s in enumerate(shape))
+            assert tuple(params[name].shape) == shape, name
+            seen.add(name)
+        assert seen == set(params)
+
+
+def test_expert_decode(config_types, monkeypatch):
+    _, m, _ = runtime_modules(monkeypatch)
+    lut = m.codebook("cpu")
+    parts = {
+        "w": torch.tensor(
+            [[[0x21, 0x43, 0x65, 0x87, 0xA9, 0xCB, 0xED, 0x0F]]], dtype=torch.uint8
+        ),
+        "w_amax": torch.tensor([3.0]),
+        "w_outer_scale_denominator": torch.tensor([2.0]),
+        "w_scale": torch.ones((1, 1, 1), dtype=torch.float8_e4m3fn),
+    }
+    w, sc = m.decode_expert(parts.copy(), "w", (1, 1, 16), "w4a16", "cpu", lut)
+    bf, _ = m.decode_expert(parts, "w", (1, 1, 16), "bf16", "cpu", lut)
+    assert torch.equal(bf, m.unpack_nvfp4(w, sc, lut))
+    assert torch.equal(
+        bf.flatten(),
+        torch.tensor([0.5, 1, 1.5, 2, 3, 4, 6, 0, -0.5, -1, -1.5, -2, -3, -4, -6, 0])
+        * 1.5,
+    )
+    x = torch.ones(1, 2, 1152, dtype=torch.float8_e4m3fn)
+    scales = torch.arange(36, dtype=torch.uint8)[None, None].expand(1, 2, -1) + 110
+    for tp in (1, 2, 4, 8):
+        rows = []
+        for r in range(tp):
+            parts = {
+                k: m.expert_shard(k, v, r, tp)
+                for k, v in [("w2_weight", x), ("w2_weight_scale", scales)]
+            }
+            rows.append(
+                m.decode_expert(
+                    parts, "w2_weight", (1, 2, 1152 // tp), "w4a16", "cpu", lut
+                )[0]
+            )
+        assert torch.equal(
+            torch.cat(rows, -1), (scales.float() - 127).exp2().repeat_interleave(32, -1)
+        )
+
+
+def test_loop_resets_and_final_norm(config_types, monkeypatch):
+    mod, _, _ = runtime_modules(monkeypatch)
+    shape = geometry(True)
+    shape["text_config"].update(
+        hidden_size=8,
+        vocab_size=64,
+        unpadded_vocab_size=60,
+        num_attention_heads=2,
+        num_key_value_heads=1,
+        swa_num_attention_heads=2,
+        swa_num_key_value_heads=1,
+        head_dim=4,
+        swa_head_dim=4,
+        intermediate_size=8,
+        d_rel=2,
+        rel_extent=8,
+        n_routed_experts=8,
+    )
+    cfg = config_types.inkling2_config_from_dict(shape)
+    cfg.configure_loop(num_passes=5, share_cache=False)
+    model = mod.Inkling2LoopForConditionalGeneration(cfg)
+    llm = model.llm
+    llm.norm.weight.data.fill_(2)
+    llm.embed_norm.weight.data.fill_(1)
+    llm.attn_res.output_query.data.zero_()
+    calls = []
+
+    def layer_forward(layer, state, pos, batch, p, bank, res):
+        blocks, h = state
+        calls.append((layer.i, p, bank is not None, h))
+        if layer.i % 6 == 0:
+            blocks = (*blocks, h)
+        return blocks, h + (p + 1)
+
+    monkeypatch.setattr(mod.Inkling2Layer, "forward", layer_forward)
+    batch = SimpleNamespace(aux_hidden_states_buffer=None)
+    for depth in (3, 4, 5):
+        calls.clear()
+        taps = (5, 5 + depth * 6, 5 + depth * 12, 12 + depth * 12)
+        final, packed = llm(
+            None, None, batch, torch.ones(1, 8), num_passes=depth, taps=taps
+        )
+        assert len(calls) == taps[-1]
+        for j in range(depth):
+            i, p, has_bank, h = calls[6 + 12 * j]
+            assert (i, p, has_bank) == (6, j, j > 0)
+            assert torch.equal(h, calls[6][-1])
+        for i, observed in zip(taps[:-1], packed.split(8, -1)[:3], strict=True):
+            assert torch.equal(observed, calls[i][-1])
+        assert torch.equal(final, packed[:, -8:]) and (final == 2).all()
+    model.set_dflash_layers_to_capture([5, 23, 41, 48])
+    assert llm.layers_to_capture == (5, 35, 65, 72)
+    model.set_eagle3_layers_to_capture([1, 10, 20])
+    assert llm.layers_to_capture == (2, 11, 21)
+
+
+def test_relative_sink_shift():
+    # Nonlocal keys beyond rel_extent still include the per-token shift.
+    torch.manual_seed(2)
+    qk = torch.randn(5, 24, 1030)
+    sink = torch.randn(5, 24, 1)
+    bias = F.pad(torch.randn(5, 24, 1024), (0, 6))
+    reference = torch.cat((qk + bias, sink), -1).softmax(-1)
+    shifted = F.pad(qk + bias - sink, (0, 1)).softmax(-1)
+    torch.testing.assert_close(shifted, reference)

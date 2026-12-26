@@ -958,6 +958,10 @@ class KVCacheConfigurator:
         swa_attention_layer_ids = self.layer_info.swa_attention_layer_ids
         full_attention_layer_ids = self.layer_info.full_attention_layer_ids
         n_local_layers = self.layer_info.end_layer - self.layer_info.start_layer
+        if getattr(config, "loop_share_cache", False):
+            # Each visit has SConv state but passes alias the same physical KV.
+            # Retain the complete visit range below when allocating SConv.
+            n_local_layers = len(config.full_attention_layer_ids)
         assert (
             len(full_attention_layer_ids) + len(swa_attention_layer_ids)
             == n_local_layers
