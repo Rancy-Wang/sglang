@@ -113,3 +113,13 @@ A13:3 的 Baseline 首次启动被另一个服务占入，主进程提前退出�
 4. 验收包含实测产出、校验、精准提交推送、重复检查不重复提交、20/20 后停止。空缺和失败保持可见。
 5. 风险包括连接失效、Mac 休眠和同仓库并发。拒收少组、变更已完成组、分支不符、目标路径脏、来源 SHA 不符的结果，断连不自行登录，保留日志供恢复。
 6. 先 py_compile 和本地历史快照重读，再用真实双机数据核验。Git 仅 Mac 上的 loopspec-test，显式列出五个路径，远端只读实验和写汇总。
+
+### r7 解锁，10:19 UTC
+
+10:12:40 UTC V3 正常完成，两项服务均有结果，退出 2。Greedy lane 5 的第 7 个零基位置（模型位置 116）在相同前缀下 2000 和 12270 交换，32/32 token。Sampling 精确 63/63。10:16 UTC 末生成 r7/opt-dory-gate-8/checked.json。AR 退出 0，LCS/Baseline/V1/V2/V3 退出 2，各有 1/2/2/2/1 处前两名交换，Sampling 五项共 315 次精确审计。没有伪造 pass.json，Greedy 保留独立诊断。十组全量配对入队，10:17:02 A13:4 开始 Sampling B16。A12:0 Greedy B16 在准入失败后退出 75 重排。所有争卡导致的中断均保留在相应 r7/interrupted 下，按同一物理 GPU 恢复或整组重做。
+
+10:17:34 UTC Ouro Sampling B2 退出 0，A13:6 在下一秒派发 Dory Sampling B8。r6 已实测八组，仍有两个 B1 组在途。[对比](ablation.md) 计 48 个完整方法单元，28 个通过门禁。B2 V1 为 299.515 tok/s，3.945× AR、1.411× LCS，较 Baseline 增 3.03%。在已完成的四组 Ouro Sampling 中，V1 的 P1 reset 由约 76% 降至约 36%，next_width=4 从约 20% 提升至约 52%。B16 V3 相对 V1 的 AL 下降（4.756 至 4.550），但 ms/cycle 从 56.005 降至 50.896。尚未选择或启用默认优化。
+
+A13 通过 Git 独立检出 a7acc4598e 到 /homes/ruoxi07/repo/sglang-lcsh-opt4-report-r7，启动无 CUDA 的 follow.py collect，初始 PID 4123578。目录同原始实验根，日志 report-r67.log，原子结果 paired-r67.json.gz。Mac 端以本任务独立 loopspec-test 稀疏检出执行 follow.py sync，每 5 分钟检查一次，20 组后停止，最多运行 48h。重试只复用本对话现存主连接，Mac 睡眠、网络或 Git 并发可能延迟本地推送，远端收集独立继续。Mac 端校验退出 0，已真实推送并核对 565eacaad0（门禁）和 bfd8666bab（第 8 组）。只更新五个表格证据路径。主工作区采用受限 fast-forward 同步。
+
+云端跟进任务缺失此 Mac 工作区已暂停。本机 20 分钟 heartbeat 有初次 nominal 和推迟的 next_run，无 last_run 和运行记录；13:41 左右 Desktop 连接日志仍有心跳。确认本机任务未进入执行阶段，未发现证明具体推迟原因的日志。独立汇总不依赖这个唤醒机制。
