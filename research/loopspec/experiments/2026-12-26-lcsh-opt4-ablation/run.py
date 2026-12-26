@@ -10,7 +10,7 @@ import socket
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_EXCEPTION
 from contextlib import contextmanager
 import psutil
 
@@ -18,13 +18,13 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 FIG = HERE.parent / "2026-12-26-paper-motivation-figs"
 sys.path.insert(0, str(FIG))
+from queue_opt import VERSIONS, RETRY
 from dispatch import census, HOST
 from collect_d import bench, inputs
 
 ROOT = Path(os.environ["JOB_DIR"])
 INDEX = os.environ["GPU_INDEX"]
 GPU = os.environ["CUDA_VISIBLE_DEVICES"]
-VERSIONS = ("AR", "LCS", "Baseline", "V1", "V2", "V3")
 SAVE = bench.save
 
 
@@ -35,18 +35,26 @@ def sha(path):
 
 def admit(port, folder):
     other = ROOT.parent / ("a12.json" if HOST == "a13" else "a13.json")
-    for _ in range(120):
+    for _ in range(3):
         remote = json.loads(other.read_bytes())
         live = census()
         if (
-            abs(time.time() - remote["ts"]) < 12
+            abs(time.time() - remote["ts"]) < 10
+            and remote.get("sha") == os.environ["EXPECTED_SHA"]
             and live["free"].get(INDEX) == GPU
             and int(live["mem"].splitlines()[1].split()[-1]) > 32000
         ):
-            with socket.socket() as sock:
-                sock.bind(("127.0.0.1", port))
-            SAVE(folder / "admit.json", dict(local=live, remote=remote))
-            return
+            for next_port in range(port, port + 10):
+                try:
+                    with socket.socket() as sock:
+                        sock.bind(("127.0.0.1", next_port))
+                except OSError:
+                    continue
+                SAVE(
+                    folder / "admit.json",
+                    dict(local=live, remote=remote, port=next_port),
+                )
+                return next_port
         time.sleep(3)
     raise BlockingIOError("Lost exclusive GPU or peer inventory")
 
@@ -97,7 +105,9 @@ def exclusive(proc):
             if os.getsid(int(pid)) != proc.pid and not any(
                 p.pid == proc.pid for p in psutil.Process(int(pid)).parents()
             ):
-                raise BlockingIOError("A new GPU client appeared. Discard this run.")
+                raise BlockingIOError(
+                    f"External GPU client pid={pid} on {GPU}. Discard this batch."
+                )
         except (ProcessLookupError, psutil.NoSuchProcess):
             continue
 
@@ -108,6 +118,9 @@ def service(key, meta, version, b, port, mode, folder, gate):
     draft = target.parent / (
         target.name.removesuffix("-BF16") + "-DFlash2-onpolicy100k"
     )
+    folder.mkdir(exist_ok=True)
+    draft_sha = sha(draft / "model.safetensors")
+    port = admit(port + 10 * VERSIONS.index(version), folder)
     cmd = cli(key, target, draft, version, b, port)
     toggled = str(int(version in ("V1", "V2", "V3")))
     flags = dict(
@@ -123,7 +136,6 @@ def service(key, meta, version, b, port, mode, folder, gate):
         SGLANG_LCS_VALIDATE_AR="1" if gate else "0",
         SGLANG_LOOPSPEC_NUCLEUS_AUDIT=str(folder / "nucleus.jsonl") if gate else "",
     )
-    folder.mkdir(exist_ok=True)
     SAVE(
         folder / "launch.json",
         dict(
@@ -137,10 +149,9 @@ def service(key, meta, version, b, port, mode, folder, gate):
             uuid=GPU,
             host=HOST,
             draft=str(draft),
-            draft_sha=sha(draft / "model.safetensors"),
+            draft_sha=draft_sha,
         ),
     )
-    admit(port, folder)
     log = folder / "server.log"
     url = f"http://127.0.0.1:{port}"
     with log.open("w") as out:
@@ -186,7 +197,18 @@ def measure(server, ids, stops, version, sampling, limit, audit=False):
     opts = bench.params(sampling, limit, stops)
     offset = log.stat().st_size
     with ThreadPoolExecutor(max_workers=len(ids)) as pool:
-        rows = list(pool.map(lambda x: bench.stream(url, x, opts, nucleus=audit), ids))
+        futures = [pool.submit(bench.stream, url, x, opts, nucleus=audit) for x in ids]
+        try:
+            while wait(futures, timeout=2, return_when=FIRST_EXCEPTION).not_done:
+                exclusive(proc)
+                for f in futures:
+                    if f.done():
+                        f.result()
+            rows = [f.result() for f in futures]
+        except BaseException:
+            if proc.poll() is None:
+                proc.terminate()
+            raise
     exclusive(proc)
     method = version.lower() if version in ("AR", "LCS") else "lcsh-dflash2"
     for _ in range(101):
@@ -265,20 +287,57 @@ def main(key, mode, b, port):
         == os.environ["EXPECTED_SHA"]
     )
     print(sys.executable, sglang.__file__, HOST, GPU, flush=True)
+    if mode == "cuda":
+        admit(port, ROOT)
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(HERE / "cuda_gate.py")], start_new_session=True
+        )
+        try:
+            while proc.poll() is None:
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    if proc.poll() is None:
+                        exclusive(proc)
+            if proc.returncode:
+                raise RuntimeError(("cuda gate", proc.returncode))
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=30)
+        SAVE(
+            ROOT / "pass.json",
+            dict(sha=os.environ["EXPECTED_SHA"], uuid=GPU, mode=mode),
+        )
+        return
     ids, meta = inputs(key, "HumanEval")
     stops = set(meta["stop_token_ids"])
-    gate = mode == "gate"
+    gate = mode.startswith("check")
     assert meta["depth"] == 4 and len(ids) == 164
     SAVE(ROOT / "inputs.json", dict(meta=meta, ids=ids))
+    reference_dir = ROOT.parent / f"opt-{key}-checkAR-8"
     if gate:
-        subprocess.run([sys.executable, str(HERE / "cuda_gate.py")], check=True)
+        versions = (mode.removeprefix("check"),)
+        assert versions[0] in VERSIONS
+        if versions[0] != "AR":
+            for dep in (reference_dir, ROOT.parent / "opt-both-cuda-1"):
+                assert (
+                    json.loads((dep / "pass.json").read_bytes())["sha"]
+                    == os.environ["EXPECTED_SHA"]
+                )
     else:
+        versions = VERSIONS
         passed = json.loads(
             (ROOT.parent / f"opt-{key}-gate-8" / "pass.json").read_bytes()
         )
         assert passed["sha"] == os.environ["EXPECTED_SHA"]
-    for version in VERSIONS:
+    for version in versions:
         folder = ROOT / version
+        if not gate and all(
+            (folder / f"batch-{start:03}.json").exists()
+            for start in range(0, len(ids), b)
+        ):
+            continue
         with service(key, meta, version, b, port, mode, folder, gate) as server:
             if gate:
                 greedy = measure(server, ids[:b], stops, version, False, 32)
@@ -286,7 +345,9 @@ def main(key, mode, b, port):
                 if version == "AR":
                     reference = measure(server, ids[:b], stops, version, False, 32)
                 else:
-                    reference = json.loads((ROOT / "AR/greedy.json").read_bytes())
+                    reference = json.loads(
+                        (reference_dir / "AR/greedy.json").read_bytes()
+                    )
                 err = diffs(reference, greedy)
                 SAVE(folder / "diff.json", err)
                 sampling = measure(
@@ -306,6 +367,8 @@ def main(key, mode, b, port):
             warm = measure(server, ids[:b], stops, version, sampling, 32)
             SAVE(folder / "warmup.json", warm)
             for start in range(0, len(ids), b):
+                if (folder / f"batch-{start:03}.json").exists():
+                    continue
                 row = measure(
                     server, ids[start : start + b], stops, version, sampling, 2048
                 )
@@ -324,7 +387,7 @@ def main(key, mode, b, port):
                 )
     if gate:
         failures = {
-            v: json.loads((ROOT / v / "diff.json").read_bytes()) for v in VERSIONS
+            v: json.loads((ROOT / v / "diff.json").read_bytes()) for v in versions
         }
         if any(failures.values()):
             raise ValueError(("Greedy gate mismatch", failures))
@@ -333,4 +396,10 @@ def main(key, mode, b, port):
 
 if __name__ == "__main__":
     key, mode, b, port = sys.argv[1:]
-    main(key, mode, int(b), int(port))
+    try:
+        main(key, mode, int(b), int(port))
+    except BlockingIOError as exc:
+        if not str(exc).startswith(("External GPU client", "Lost exclusive GPU")):
+            raise
+        print(time.ctime(), exc, flush=True)
+        sys.exit(RETRY)

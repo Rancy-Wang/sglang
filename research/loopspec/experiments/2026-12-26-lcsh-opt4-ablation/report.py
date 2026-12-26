@@ -26,12 +26,21 @@ def gate(root, key):
     path = root / f"opt-{key}-gate-8"
     if (path / "pass.json").exists():
         return "passed"
+    checks = list(root.glob(f"opt-{key}-check*-8")) + [root / "opt-both-cuda-1"]
+    if any(
+        (j / "exit.json").exists()
+        and read(j / "exit.json")["returncode"] not in (0, 75)
+        for j in checks
+    ):
+        return "failed"
+    if any((j / "pid.json").exists() for j in checks):
+        return "running"
     if (path / "exit.json").exists():
         return "failed"
     return "running" if (path / "pid.json").exists() else "pending"
 
 
-def metric(root, model, mode, b, v, prior):
+def metric(root, model, mode, b, v):
     folder = root / f"opt-{model}-{mode}-{b}"
     path = folder / v
     status = gate(root, model)
@@ -57,7 +66,11 @@ def metric(root, model, mode, b, v, prior):
     files = sorted(path.glob("batch-???.json"))
     row["prompts"] = sum(min(b, 164 - int(x.stem.split("-")[1])) for x in files)
     if (folder / "exit.json").exists() and read(folder / "exit.json")["returncode"]:
-        row["state"] = "aborted"
+        row["state"] = (
+            "interrupted"
+            if read(folder / "exit.json")["returncode"] == 75
+            else "aborted"
+        )
         return row
     if status != "passed" or not (path / "launch.json").exists():
         return row
@@ -151,7 +164,7 @@ def build(root, dest):
     for key, mode, b in product(MODELS, MODES, SIZES):
         group = {}
         for v in VERSIONS:
-            group[v] = metric(root, key, mode, b, v, group)
+            group[v] = metric(root, key, mode, b, v)
         for v, r in group.items():
             if r["state"] == "complete":
                 for base in ("AR", "LCS"):
