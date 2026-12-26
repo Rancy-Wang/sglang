@@ -67,3 +67,11 @@ A13:3 的 Baseline 首次启动被另一个服务占入，主进程提前退出�
 第 5 轮补充。Ouro Baseline A13:3 退出 0，Greedy 首差为零，Sampling 63/63 个位置 p 逐位一致，14/14 图回放，12/14 次 Phase 1 重置。V1 与 V2 为 2/12。短门禁不作为 AL 或速度消融。A12:2 于 04:46:58 UTC 准入，随后其他进程入场，04:47:30 退出 75 后重排。未触碰 A12:1 或 A13:0。
 
 第 6 轮本地 py_compile、git diff --check、3 项队列含差异传播测试、4 项分布/存储测试、空目录报告退出 0。AR 复测或概率审计失败一律不允许启动矩阵。Greedy 短测有首差时单元退出码 2，不产生 pass.json。审计完成只写 checked.json，按方法和模式列明各自结论，全量 Greedy 诊断仍有任一差异或短测未过则组也以 2 退出，失败的单元既不作为分子也不作为分母。明确保留首差和停止差异。
+
+### 候选第 6/10 轮在途
+
+第 5 轮其余结果见 [gates-r5.csv](gates-r5.csv)。Dory V2 于 04:50:30 UTC 退出 1，Greedy 两个首差（lane 1 offset 30 为 16925/3330，lane 2 offset 15 为 5048/26812，两侧 32 token）。Sampling 63/63 逐位一致，未判为整体通过。两个模型已有失败，旧调度在本机没有在途服务后分别退休。退出 75 的中断项不视为已完成。
+
+当前新 SHA 4504ba1be6ab68070619081391eb0582352a48ed。新独立检出 /homes/ruoxi07/repo/sglang-lcsh-opt4-r6（A12/A13 共用 NFS），.py 文件均来自 Git。2026-12-26 04:51 UTC 启动 queue_opt.py r6，A12 PID 1889642、A13 PID 2875729，日志 /homes/ruoxi07/experiments/loopspec/2026-12-26-lcsh-opt4-ablation/r6-a12.log、r6-a13.log，心跳 r6/a12.json 与 r6/a13.json。04:51:57 UTC 独立 CUDA 门禁 A13:5 退出 0。后续必须核对实时 PID、心跳与目录再推进，不重复派发。
+
+每轮取证命令在新检出工作区用 CUDA_VISIBLE_DEVICES="" python research/loopspec/experiments/2026-12-26-lcsh-opt4-ablation/report.py "$o/r6" "$o/summary-r6"，o 为上述远端消融目录。将当轮 gates.csv、ablation.md 和 ablation.csv 归档到本目录。短测的图回放率、重置与接受数仅为功能证据。实测主表要求同卡每方法 164 条完整记录。采样基于 T=1、top_p=0.7，停止 ID 为 Ouro [2] 和 Dory [2,11]。尾批按实际题数保留。各方法的首轮服务用 launch.json 核对精确命令、DFlash2-onpolicy100k SHA、开关、主机和 UUID，inputs.json 冻结模板来源、所有题目 token 和停止条件。原始日志与启动参数仅在远端留存。
