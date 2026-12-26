@@ -99,6 +99,7 @@ def trace(base, rows, summary, slots):
                 "head_present": int(w > 1),
             }
         )
+        data["emitted_with_head" if w > 1 else "emitted_root_only"] += emitted
         if not obs:
             continue
         data.update(
@@ -110,6 +111,9 @@ def trace(base, rows, summary, slots):
             width = (len(obs) - 3) // 2
             assert width >= v
             data["live_reuse"] += obs[2]
+            data["reset_with_pivot"] += int(obs[1] >= 0 and obs[0] == 1)
+            data["reset_to_three"] += int(n == 3 and obs[0] == 1)
+            data["no_reset_to_four"] += int(n == 4 and obs[0] == 0)
         for j in range(1, v + 1):
             origin = "head" if j <= head else "tail"
             for relative, idx in [
@@ -141,6 +145,12 @@ def trace(base, rows, summary, slots):
         for j in range(1, 5):
             info[f"{key}_{j}"] = val[j]
     info["tail_calls"] = data["tail_call"]
+    info["al_head"] = (
+        data["emitted_with_head"] / data["head_present"]
+        if data["head_present"]
+        else None
+    )
+    info["al_root_only"] = data["emitted_root_only"] / widths[1] if widths[1] else None
     for k in (
         "head_offered",
         "head_accept",
@@ -152,6 +162,9 @@ def trace(base, rows, summary, slots):
         "reset",
         "pivot",
         "live_reuse",
+        "reset_with_pivot",
+        "reset_to_three",
+        "no_reset_to_four",
     ):
         info[k + "_per_cycle"] = data[k] / total if k in data else None
     summary.append(info)
@@ -235,10 +248,13 @@ def phases(base, cycles, profiles, shapes):
     return {**base, **total}
 
 
-def process(root, out):
+def process(root, out, supplement=None):
     out.mkdir(parents=True, exist_ok=True)
     binding = read(root / "binding.json")
     files = sorted(root.glob("*/ok.json"))
+    if supplement:
+        assert read(supplement / "binding.json") == binding
+        files.extend(sorted(supplement.glob("*/ok.json")))
     results = []
     profile = []
     costs = []
@@ -262,18 +278,40 @@ def process(root, out):
         assert env["SGLANG_LCS_HOST_TIMING"] == env["SGLANG_LCS_CYCLE_PROFILE"] == "1"
         text = (path / "service.log").read_bytes()
         log = text.decode(errors="replace")
+        source_b = 1 if obj.parent.parent == supplement else 16
+        cmd = read(path / "command.json")
+        width = (
+            int(cmd[cmd.index("--lcsh-verify-width") + 1])
+            if method == "lcsh-dflash2"
+            else {"ar": 1, "lcs": 4, "dflash2": 8}[method]
+        )
         shapes = {}
+        other_shapes = set()
         for graph, phase, b, shape in (v for k, v in events(log) if k == "AUDIT_SHAPE"):
-            shapes[graph, phase, b] = shape
-        for b in (1, 16):
+            # Greedy server warmup can create extra B1 graphs AFTER the
+            # configured Sampling graphs have already been captured.
+            first = shapes.setdefault((graph, phase, b), shape)
+            if first != shape:
+                other_shapes.add((graph, phase, b))
+        if method in ("lcs", "lcsh-dflash2"):
+            if mode == "sampling":
+                assert "LCS Sampling pre-captured sizes=" in log
+            for (graph, phase, bs), shape in shapes.items():
+                assert shape[-1] == (131072 if model == "dory" else 49152)
+                if mode == "sampling" and phase == 0:
+                    assert shape[0] == bs
+        for b in (1,) if source_b == 1 else (1, 16):
             base = {
                 "model": model,
                 "mode": mode,
                 "method": method,
                 "probe": kind,
+                "service_b": source_b,
+                "width": width,
                 "b": b,
             }
             counts = Counter()
+            counts["other_shape_keys_per_service"] = len(other_shapes)
             cycles = []
             pure = defaultdict(list)
             for trial in (0, 1):
@@ -381,12 +419,15 @@ def process(root, out):
     ):
         if values:
             save(out / (name + ".csv"), values)
-    if (root / "finished.json").exists():
+    if (root / "finished.json").exists() and (
+        not supplement or (supplement / "finished.json").exists()
+    ):
+        extra = 4 if supplement else 0
         assert (
-            len(results) == 40
-            and len(costs) == 16
-            and len(reuses) == 16
-            and len(files) == 20
+            len(results) == 40 + extra
+            and len(costs) == 16 + extra // 2
+            and len(reuses) == 16 + extra
+            and len(files) == 20 + extra
         )
         assert len(slots) > 100
         print("Complete", binding, flush=True)

@@ -63,9 +63,9 @@ def check():
     print("source", HOST, pkg, SHA, git(DRIVER, "rev-parse", "HEAD"), flush=True)
 
 
-def template(model, mode, method):
+def template(model, mode, method, source_b=16):
     home = FD if model == "dory" and method != "lcs" else BASE
-    key = f"{model}-{mode}-HumanEval-b16"
+    key = f"{model}-{mode}-HumanEval-b{source_b}"
     raw = read(home / "jobs" / key / "full" / method / "raw" / measure.name(0, 0))
     path = Path(raw["service"])
     args = read(path / "command.json")
@@ -108,9 +108,16 @@ def template(model, mode, method):
     return path, args, dict(options["env"]), [x["input_ids"] for x in read(src)]
 
 
-def service(job, card, attempt):
+def service(job, card, attempt, source_b=16):
     model, mode, method, kind = job
-    source, args, env, bank = template(model, mode, method)
+    source, args, env, bank = template(model, mode, method, source_b)
+    if source_b == 1:
+        require(
+            model == "ouro26"
+            and method == "lcsh-dflash2"
+            and args[args.index("--lcsh-verify-width") + 1] == "8",
+            "B1 supplement",
+        )
     port = bench.paired_port(card["index"])
     args[args.index("--port") + 1] = str(port)
     url = f"http://127.0.0.1:{port}"
@@ -163,7 +170,7 @@ def service(job, card, attempt):
         m.once(attempt / "info.json", info)
         with log.open(errors="replace") as stream:
             stream.seek(0, 2)
-            for b in (1, 16):
+            for b in (1,) if source_b == 1 else (1, 16):
                 for trial in (-1, 0, 1):
                     rows = bank[max(0, trial) * 16 : max(0, trial) * 16 + b]
                     limit = 32 if trial < 0 else 256
@@ -237,8 +244,8 @@ def roster():
             yield model, mode, "lcsh-dflash2", "detail"
 
 
-def run(root, card):
-    if not (root / "tiles.json").exists():
+def run(root, card, supplement=False):
+    if not supplement and not (root / "tiles.json").exists():
         attempt = root / "micro" / str(time.time_ns())
         port = bench.paired_port(card["index"])
         argv = [
@@ -262,18 +269,23 @@ def run(root, card):
             guard.record(attempt / "results.json")
             guard.finish()
         m.once(root / "tiles.json", read(attempt / "results.json"))
-    for job in roster():
+    jobs = [
+        j
+        for j in roster()
+        if not supplement or (j[0] == "ouro26" and j[2] == "lcsh-dflash2")
+    ]
+    for job in jobs:
         name = "-".join(job)
         directory = root / name
         if (directory / "ok.json").exists():
             continue
         print("start", time.time(), name, card, flush=True)
         attempt = directory / str(time.time_ns())
-        service(job, card, attempt)
+        service(job, card, attempt, source_b=1 if supplement else 16)
         end = read(attempt / "exit.json")
         require(end["rc"] == 0 and not end["contested"], "unclean exit")
         m.once(directory / "ok.json", {"path": str(attempt), "job": job})
-    m.once(root / "finished.json", {"jobs": list(roster()), "card": card})
+    m.once(root / "finished.json", {"jobs": jobs, "card": card})
 
 
 def main(tag):
@@ -281,6 +293,22 @@ def main(tag):
     root = LOG / tag
     root.mkdir(exist_ok=True, parents=True)
     binding = root / "binding.json"
+    supplement = tag == "ouro26-w8"
+    if supplement:
+        old = LOG / "session5"
+        card = read(old / "binding.json")
+        require(
+            card["host"] == HOST and card["index"] in CARDS[HOST], "original device"
+        )
+        require(
+            read(old / "finished.json")
+            == {"card": card, "jobs": [list(j) for j in roster()]},
+            "finish primary first",
+        )
+        if not binding.exists():
+            m.once(binding, card)
+        require(read(binding) == card, "cross device")
+
     while not (root / "finished.json").exists():
         if binding.exists() and read(binding)["host"] != HOST:
             return
@@ -309,7 +337,7 @@ def main(tag):
                             m.once(binding, card)
                         if read(binding) != card:
                             return
-                    run(root, card)
+                    run(root, card, supplement)
                     return
             except (BlockingIOError, InterruptedError) as e:
                 print("deferred", str(e)[:200], flush=True)
