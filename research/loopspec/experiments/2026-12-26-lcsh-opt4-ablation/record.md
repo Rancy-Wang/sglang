@@ -25,3 +25,7 @@
 ### 2/10 远端与第 3/10 轮修改前
 
 59efa2aa68 同步至 A12/A13 共享独立工作树 /homes/ruoxi07/repo/sglang-lcsh-opt4。r2 两个 gate 的 run.py 均退出 1，collect_d 引入旧 bench 时把 12 月 13 日目录放在 sys.path 第 1 位，导致同名 dispatch 导错。未执行 GPU 检查。3/10 只改 run.py，在引入 bench 前绑定本目录对应的调度模块，复测全部原门禁、无放宽。
+
+### 3/10 远端与第 4/10 轮修改前
+
+9643dd5f09 两模型在 A13:3 正确导入实验工作树和 A100。cuda_gate.py 退出 1，49152、W7、B1 完整输出有逐位差异，未放行矩阵。4/10 检验 CUDA 归约 launch 形状的影响。仅省略末行排序，对 W 行 softmax 和排序，再将 FP32 cumsum 与归一化归约恢复到 W+1 行，最后独立生成 draft q。比较原完整 p 逐位及 support，保留未补形状的诊断，实际服务仍检查 AR nucleus。其余逻辑不变。重新运行本地 CPU 和 GPU 同门禁。

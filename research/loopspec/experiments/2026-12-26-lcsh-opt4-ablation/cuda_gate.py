@@ -20,8 +20,13 @@ for v in (49152, 131072):
             scores[0, 1] = torch.arange(v, device="cuda") % 16
             p = torch.full((b, 1, 1), 0.7, device="cuda")
             t = torch.ones_like(p)
-            got = probabilities(scores[:, :w], t, p)
+            unpadded = probabilities(scores[:, :w], t, p)
+            got = probabilities(scores[:, :w], t, p, restore_append=True)
             expected = target_nucleus(scores)[:, :w]
+            for name, result in (("sliced",unpadded),("restored",got)):
+                print(name,v,w,b,"different",int((result!=expected).sum()),
+                      "support",int(((result>0)!=(expected>0)).sum()),
+                      "max",float((result-expected).abs().max()),flush=True)
             assert torch.equal(got, expected), (v, w, b)
             q = probabilities(scores[:, -1:], t, p, draft=True)
             assert torch.isfinite(q).all() and (q >= 0).all()

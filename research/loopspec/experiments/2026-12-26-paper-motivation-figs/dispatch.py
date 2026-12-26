@@ -71,7 +71,7 @@ def main(batch, *jobs):
         # Opt groups start several servers in order, each requiring a new
         # two-host inventory even when the peer has no local assignments.
         if jobs[0].startswith("opt-"):
-            pending = [j for j in pending if "-gate-" in j or
+            pending = [j for j in pending if not j.startswith("opt-") or "-gate-" in j or
                        (root/("opt-"+j.split("-")[1]+"-gate-8")/"pass.json").exists()]
             if not pending and not active and all(
                 not (root/j).exists() or (root/j/"exit.json").exists() for j in jobs

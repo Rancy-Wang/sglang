@@ -85,6 +85,7 @@ class Opt4(unittest.TestCase):
                 temp = torch.ones_like(p)
                 expected = target_nucleus(z)[:, :w]
                 self.assertTrue(torch.equal(expected, probabilities(z[:, :w], temp, p)))
+                self.assertTrue(torch.equal(expected, probabilities(z[:, :w], temp, p, restore_append=True)))
         half = probabilities(
             torch.zeros(1, 4), torch.ones(1, 1), torch.full((1, 1), 0.5)
         )

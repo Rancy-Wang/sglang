@@ -106,7 +106,7 @@ def install(model):
     )
 
 
-def probabilities(logits, temperature, top_p, *, draft=False):
+def probabilities(logits, temperature, top_p, *, draft=False, restore_append=False):
     """FP32 PyTorch AR target. A cheaper draft filter is never used for p."""
     p = torch.softmax(logits.float() / temperature.clamp_min(1e-20), -1)
     if draft and p.is_cuda:
@@ -118,8 +118,14 @@ def probabilities(logits, temperature, top_p, *, draft=False):
     # Scatter back into the now dead unsorted values. As in the AR sampler,
     # keep the cutoff token, including exact equality of the preceding sum.
     ordered, indices = torch.sort(p, descending=True, dim=-1)
+    if restore_append:
+        # The CUDA scan/reduction grid can depend on the number of rows.
+        # Preserve the original grid without sorting the draft-only row.
+        ordered = torch.nn.functional.pad(ordered, (0, 0, 0, 1))
     ordered.masked_fill_(ordered.cumsum(-1).sub_(ordered) > top_p, 0)
     ordered.div_(ordered.sum(-1, keepdim=True))
+    if restore_append:
+        ordered = ordered[:, :-1]
     return p.scatter_(-1, indices, ordered)
 
 

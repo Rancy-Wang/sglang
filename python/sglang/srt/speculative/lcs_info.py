@@ -1007,7 +1007,7 @@ class MixedCycleGraph(CycleGraph):
             with self.profile("draft_q" if draft else "target_p"):
                 split = self.split_append and not draft
                 verify = scores[:, :self.block_width] if split else scores
-                law = probabilities(verify, self.temperature, self.top_p, draft=draft)
+                law = probabilities(verify, self.temperature, self.top_p, draft=draft, restore_append=split)
             if split:
                 with self.profile("draft_q_append"):
                     append_law = probabilities(scores[:, -1:], self.temperature, self.top_p, draft=True)[:, 0]

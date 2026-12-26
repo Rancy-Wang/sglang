@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import os
+import subprocess
 import sys
 
 from collect_d import OUT, inputs
@@ -52,6 +53,13 @@ def extend(engine, rows):
 
 
 def run_b(key, engine, ids):
+    def assert_exclusive():
+        pids = subprocess.check_output(["nvidia-smi","-i",os.environ["CUDA_VISIBLE_DEVICES"],
+            "--query-compute-apps=pid","--format=csv,noheader"],text=True).split()
+        print("GPU clients",pids,flush=True)
+        if pids != [str(os.getpid())]:
+            raise BlockingIOError("GPU occupancy changed during the timing sweep")
+
     # Record all layer events inside the same replay. Model input is the
     # actual first AR token after prefill. Overwrite its own slot on replay.
     model = engine.torch_runner.model
@@ -65,6 +73,7 @@ def run_b(key, engine, ids):
         grid -= {(32,2048),(16,4096)}
         grid |= {(b,1024) for b in batches} | {(8,n) for n in lengths}
     for bs, context in sorted(grid):
+        assert_exclusive()
         if bs * context > engine.torch_runner.max_total_num_tokens:
             raise RuntimeError(("KV capacity", bs, context, engine.torch_runner.max_total_num_tokens))
         prompts = [(p * ((context+len(p)-1)//len(p)))[:context-1] for p in ids[:bs]]
@@ -119,8 +128,9 @@ def run_b(key, engine, ids):
             engine.decode(token, batch)
         finally:
             model.forward = original
+        assert_exclusive()
         print(rows[-1], flush=True)
-        with (OUT / f"B_{key}_full.csv").open("w") as f:
+        with (OUT / f"B_{key}_exclusive.csv").open("w") as f:
             writer = csv.writer(f, lineterminator="\n")
             writer.writerow(["model","batch","context","rep","layers","logical_kv_bytes","attention_ms","other_ms","total_ms"])
             writer.writerows(rows)
