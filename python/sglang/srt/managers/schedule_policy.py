@@ -386,6 +386,10 @@ class SchedulePolicy:
         self.waiting_queue_radix_tree.reset()
 
         for r in waiting_queue:
+            if getattr(r, "dsv41", None) is not None:
+                # The stage matcher owns its IDs and cannot use the in-batch tree.
+                match_prefix_for_req(self.tree_cache, r, include_req=True)
+                continue
             prefix_ids = r.origin_input_ids + r.output_ids
             extra_key = r.extra_key
             match_result = match_prefix_for_req(
@@ -399,10 +403,7 @@ class SchedulePolicy:
             # We prefer to set IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD > 0 because too small
             # threshold means we cannot use in-batch prefix caching for short prefixes.
             # It is kind of common when the engine is long running (e.g., imagine the prefix "the").
-            if (
-                getattr(r, "dsv41", None) is None
-                and len(r.prefix_indices) <= IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD
-            ):
+            if len(r.prefix_indices) <= IN_BATCH_PREFIX_CACHING_CHECK_THRESHOLD:
                 match_result = self.waiting_queue_radix_tree.match_prefix(
                     MatchPrefixParams(
                         key=r.make_prefix_key(prefix_ids)
@@ -1135,6 +1136,33 @@ class PrefillAdder:
     def ceil_paged_tokens(self, tokens: int) -> int:
         return -(-tokens // self.page_size) * self.page_size
 
+    def _uses_ignore_eos_path(self, req: Req) -> bool:
+        return (
+            req.sampling_params.ignore_eos
+            and getattr(self.tree_cache, "disable", True)
+            and getattr(req, "context_program", None) is None
+        )
+
+    def cannot_admit_new_prefill_by_compute(self, req: Req) -> bool:
+        """Reject only on compute limits knowable before matching any KV."""
+        cap = self.prefill_max_requests
+        if cap is not None and len(self.can_run_list) >= cap:
+            return True
+        if self.dllm_config is not None:
+            return self.rem_dllm_tokens <= 0
+        if self.rem_chunk_tokens is not None:
+            return self.rem_chunk_tokens <= 0 or (
+                not self.exact_chunk_fill
+                and self.rem_chunk_tokens < self.page_size
+                and not self._uses_ignore_eos_path(req)
+            )
+        # An unchunked first request may exceed the input cap.
+        return (
+            bool(self.can_run_list)
+            and self.rem_input_tokens <= 0
+            and not self._uses_ignore_eos_path(req)
+        )
+
     def budget_state(self):
         no_token = not self.memory_budget.has_capacity()
         # Gate new mamba slots separately: rem_total_tokens' full_evictable can't
@@ -1723,11 +1751,7 @@ class PrefillAdder:
         if (x := self.prefill_max_requests) is not None and len(self.can_run_list) >= x:
             return AddReqResult.OTHER
 
-        if (
-            req.sampling_params.ignore_eos
-            and getattr(self.tree_cache, "disable", True)
-            and getattr(req, "context_program", None) is None
-        ):
+        if self._uses_ignore_eos_path(req):
             return self.add_one_req_ignore_eos(req)
 
         if getattr(req, "context_host_demand", None) is not None:

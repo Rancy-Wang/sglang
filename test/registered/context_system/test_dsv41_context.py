@@ -2,6 +2,7 @@
 
 import ast
 import copy
+import hashlib
 import json
 import re
 import sys
@@ -547,7 +548,7 @@ def test_paged_radix(ds, key_types):
     assert a.match(make(1), 256) == len(a.page_aligned(256)) == 768
 
 
-def matcher(ds, key_types, pr, available, missing=False):
+def _stage_matcher(ds, key_types, pr, available, missing=False):
     Key = key_types[0]
     state = ds.dsv41.DSV41Context(pr, pr.input_ids, "tenant")
     req = NS(kv=NS(), context_force_miss=False, context_usage=None)
@@ -577,8 +578,113 @@ def matcher(ds, key_types, pr, available, missing=False):
         )
 
     tree.match_prefix = match
+    return state, req, tree
+
+
+def matcher(ds, key_types, pr, available, missing=False):
+    state, req, tree = _stage_matcher(ds, key_types, pr, available, missing)
     state.match(req, tree)
     return state, req
+
+
+def test_incremental_stage_salts_and_owned_ids(ds, key_types, monkeypatch):
+    from unittest.mock import Mock
+
+    drops = {300: [(41, 78)], 768: [(0, 256)], 870: [(560, 601)], 1051: [(601, 766)]}
+    pr = program(ds, 1400, drops, [299, 767, 1050])
+    state, req, _ = _stage_matcher(ds, key_types, pr, [])
+    layout = pr.layout
+    records = layout.records.clone()
+    positions = layout.birth_positions.clone()
+    sha = Mock(wraps=hashlib.sha256)
+    monkeypatch.setattr(ds.dsv41, "sha256", sha)
+    state._select(req, 0, positions)
+    assert state.salt == "tenant"
+    assert state.ids == state.raw_ids and state.ids is not state.raw_ids
+    sha.assert_not_called()
+    assert len(state.repos) == 3
+    for stage, jump in enumerate(state.repos, 1):
+        start = state.starts[stage]
+        # Reference: hash the whole independent birth-position prefix per jump.
+        history = records[: jump + 1].clone()
+        history[layout.token_to_key[:start], 2] = layout.birth_positions[:start]
+        digest = hashlib.sha256(history.numpy().tobytes()).hexdigest()
+        ds.dsv41._move(layout, positions, stage)
+        state._select(req, stage, positions)
+        assert state.salt == ("dsv41-paired-v1", "tenant", digest)
+        assert state.ids[state.compacted :] == state.raw_ids[start:]
+        state.ids[-1] = -1
+        assert state.raw_ids[-1] == 1399
+    sha.assert_called_once()
+    assert torch.equal(records, layout.records)
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_cold_salt_miss_skips_replay(ds, key_types, monkeypatch, force):
+    from unittest.mock import Mock
+
+    # Stage 2 is too short to publish. Stage 1 is publishable but absent.
+    pr = program(ds, 1160, {768: [(0, 512)], 1152: [(768, 1008)]}, [767, 1151])
+    state, req, tree = _stage_matcher(ds, key_types, pr, [])
+    req.context_force_miss = force
+    req.extra_key = "adapter"
+    tree.has_cache_salt = Mock(return_value=False)
+    tree.match_prefix = Mock(wraps=tree.match_prefix)
+    monkeypatch.setattr(ds.dsv41, "_move", Mock(side_effect=AssertionError))
+    for _ in range(2):
+        state.match(req, tree)
+        assert state.stage == state.matched_raw == 0
+        assert torch.equal(state.positions, pr.layout.birth_positions)
+        assert req.context_usage.snapshot().salt_prefix_not_publishable == int(not force)
+        assert len(tree.match_prefix.call_args.args[0].key) == (0 if force else 512)
+    assert tree.match_prefix.call_count == 2
+    if force:
+        tree.has_cache_salt.assert_not_called()
+        assert state._stage_salts is None
+    else:
+        assert tree.has_cache_salt.call_count == 2
+        tree.has_cache_salt.assert_called_with("adapter", state._stage_salt(1))
+
+
+def test_sparse_salt_hits_undo_skipped_jumps(ds, key_types):
+    drops = {end: [(end - 768, end - 256)] for end in (768, 1536, 2304, 3072)}
+    pr = program(ds, 3600, drops, [end - 1 for end in drops])
+    available = []
+    state, req, tree = _stage_matcher(ds, key_types, pr, available)
+    positions = pr.layout.birth_positions.clone()
+    ds.dsv41._move(pr.layout, positions, 1)
+    state._select(req, 1, positions)
+    available.append(req.make_prefix_key(state.ids, 768))
+    expected, reference = matcher(ds, key_types, pr, available)
+    assert (expected.stage, expected.matched_raw) == (1, 1280)
+
+    # A namespace is not proof of a hit. Probe stage 3, skip 4 and 2, then
+    # unwind both 3 and 2 to hit stage 1. A non-bool reply must not prune.
+    probes = []
+    match = tree.match_prefix
+
+    def record(params):
+        probes.append(state.stage)
+        return match(params)
+
+    tree.match_prefix = record
+    tree.has_cache_salt = lambda _, salt: {
+        state._stage_salt(3): True,
+        state._stage_salt(1): None,
+    }.get(salt, False)
+    state.match(req, tree)
+    assert probes == [3, 1]
+    assert torch.equal(state.positions, expected.positions)
+    assert state.ids == expected.ids and state.salt == expected.salt
+    assert req.context_usage.dsv41 == reference.context_usage.dsv41
+    assert torch.equal(req.prefix_indices, reference.prefix_indices)
+    # A retry must consult the current tree and rebuild the mutable key.
+    available.clear()
+    old_key = req.context_key_data
+    state.match(req, tree)
+    assert state.stage == state.matched_raw == 0
+    assert req.context_key_data is not old_key
+    assert torch.equal(state.positions, pr.layout.birth_positions)
 
 
 def test_salted_reuse_and_missing_swa(ds, key_types):
@@ -623,6 +729,16 @@ def test_swa_salt_diagnostics(ds, key_types):
     assert hit.stage == 0 and hit.matched_raw == 512
     assert stats.swa_row_not_materialized == 1 and stats.swa_page_evicted == 0
     assert stats.swa_recovery_miss_tokens == 256
+    # Stage 2 has no root edge. Skipping it must not hide a failed recovery
+    # in stage 1 or an evicted page in the ordinary prefix.
+    for missing in (False, True):
+        ref, ref_req = matcher(ds, key_types, pr, keys, missing=missing)
+        fast, fast_req, tree = _stage_matcher(ds, key_types, pr, keys, missing)
+        tree.has_cache_salt = lambda _, salt: salt == keys[1].cache_salt
+        fast.match(fast_req, tree)
+        assert (fast.stage, fast.matched_raw) == (ref.stage, ref.matched_raw)
+        assert fast_req.context_usage.dsv41 == ref_req.context_usage.dsv41
+        assert torch.equal(fast_req.prefix_indices, ref_req.prefix_indices)
     short = program(ds, 613, {600: [(256, 456)]}, [599])
     _, req = matcher(ds, key_types, short, [])
     assert req.context_usage.snapshot().salt_prefix_not_publishable == 1
@@ -1650,6 +1766,65 @@ def native_cache(compiler, monkeypatch):
         yield cache, allocator, rows, request
     finally:
         reset_context()
+
+
+def test_root_salt_lifecycle(native_cache):
+    from sglang.srt.mem_cache.base_prefix_cache import (
+        EvictParams,
+        InsertParams,
+        MatchPrefixParams,
+    )
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+
+    cache, allocator, _, _ = native_cache
+    core = cache.tree_core
+    salt = ("dsv41-paired-v1", "tenant", "digest")
+    assert cache.has_cache_salt("a", None)
+    assert not cache.has_cache_salt("a", salt)
+    for i in (0, 2000):
+        key = RadixKey(array("q", range(i, i + 512)), extra_key="a", cache_salt=salt)
+        full = allocator.full_attn_allocator.alloc(512)
+        allocator.set_full_to_swa_mapping(full, allocator.swa_attn_allocator.alloc(512))
+        cache.insert(InsertParams(key=key, value=full))
+        assert cache.has_cache_salt("a", salt)
+        assert not cache.has_cache_salt("b", salt)
+
+    # Splitting a root edge does not create a third edge in this namespace.
+    hit = cache.match_prefix(MatchPrefixParams(key=key[:256]))
+    assert len(hit.device_indices) == 256
+    assert core._root_salt_counts == {("a", salt): 2}
+    cache.evict(EvictParams(num_tokens=4096, swa_num_tokens=4096))
+    assert not cache.has_cache_salt("a", salt)
+    assert not core._root_salt_counts
+
+    core.insert_host(cache.root_node_handle(), key, torch.arange(512), ["h0", "h1"])
+    assert core.has_cache_salt("a", salt)
+    cache.reset()
+    assert not cache.has_cache_salt("a", salt)
+
+
+def test_root_salt_fallback(native_cache, monkeypatch):
+    cache = native_cache[0]
+    core = cache.tree_core
+    assert not cache.has_cache_salt(None, "absent")
+    for obj, attr, value in (
+        (cache, "_tree_core_backend", "rust"),
+        (core, "page_size", 1),
+        (cache, "disable", True),
+        (cache, "enable_session_radix_cache", True),
+        (cache, "cache_controller", object()),
+        (core, "enable_hicache", True),
+        (core, "enable_storage", True),
+        (cache, "linker", object()),
+        (core, "enable_external_cache_linker", True),
+        (core, "is_eagle", True),
+        (core, "kv_events", NS(enabled=True)),
+    ):
+        with monkeypatch.context() as patch:
+            patch.setattr(obj, attr, value)
+            assert cache.has_cache_salt(None, "absent"), attr
+    monkeypatch.setitem(cache.session.slots, "s", object())
+    assert cache.has_cache_salt(None, "absent")
 
 
 def test_plain_and_relocated_radix_birth_hits(native_cache, packed_pool, monkeypatch):

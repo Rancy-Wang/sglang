@@ -4101,7 +4101,23 @@ class Scheduler(
                 )
                 capacity_rejected.add(req)
                 continue
-            req.init_next_round_input(self.tree_cache)
+            # A continuation can spend the last compute page before this loop.
+            # Keep idle NO_TOKEN recovery, preemption and staged cache work on
+            # their normal paths. Non-V4.1 Context needs a match to price recovery.
+            skip_match = (
+                bool(adder.can_run_list)
+                and (req.context_program is None or req.dsv41 is not None)
+                and self.disaggregation_mode == DisaggregationMode.NULL
+                and not self.enable_priority_preemption
+                and not self.enable_hierarchical_cache
+                and not self.enable_hicache_storage
+                and not self.enable_lmcache
+                and not self.enable_unified_cache_external_linker
+                and mamba_allocator is None
+                and adder.cannot_admit_new_prefill_by_compute(req) is True
+            )
+            if not skip_match:
+                req.init_next_round_input(self.tree_cache)
             if (
                 req.context_program is not None
                 and self.disaggregation_mode != DisaggregationMode.DECODE
@@ -4117,6 +4133,8 @@ class Scheduler(
                     self._reject_context_prefill_capacity(req, capacity_error)
                     capacity_rejected.add(req)
                     continue
+            if skip_match:
+                break
             if self.enable_hicache_storage and (
                 self._prefetch_after_device_hit_loss(req)
             ):

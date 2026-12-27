@@ -579,6 +579,27 @@ class UnifiedRadixCache(BasePrefixCache):
             result = self.linker.match(params.key, params.req, result)
         return result
 
+    def has_cache_salt(self, extra_key, cache_salt) -> bool:
+        """Only rule out a namespace when the local root is authoritative."""
+        core = self.tree_core
+        if (
+            self._tree_core_backend != "python"
+            or not isinstance(core, UnifiedTreeCore)
+            or core.page_size != 256
+            or self.disable
+            or self.enable_session_radix_cache
+            or self.session.slots
+            or self.cache_controller is not None
+            or core.enable_hicache
+            or core.enable_storage
+            or self.linker is not None
+            or core.enable_external_cache_linker
+            or core.is_eagle
+            or core.kv_events.enabled
+        ):
+            return True
+        return core.has_cache_salt(extra_key, cache_salt)
+
     def supports_fast_match_prefix(self) -> bool:
         return self.tree_core.supports_fast_match_prefix()
 

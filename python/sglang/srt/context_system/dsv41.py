@@ -164,32 +164,53 @@ class DSV41Context:
         self.matched_raw = 0
         self.compacted = 0
         self.salt = salt
+        self._stage_salts = None
         self.initialized = False
         self.pending = False
 
-    def _select(self, req, stage, positions):
-        """Materialize a key only for a stage we actually probe or execute.
+    def _stage_salt(self, stage):
+        """Hash the ordered pre-jump records once, including each jump itself.
 
-        The digest uses the complete ordered pre-jump record stream, replacing
-        final positions (which depend on *future* events) by birth positions.
-        Thus it commits to raw IDs, event boundaries, ranges and prior jumps.
+        Birth positions keep each prefix independent of future events. Only
+        the immutable salts survive the scan, never the temporary records.
         """
+        if not stage:
+            return self.base_salt
+        if self._stage_salts is None:
+            layout = self.program.layout
+            history = layout.records[: self.repos[-1] + 1].clone(
+                memory_format=torch.contiguous_format
+            )
+            end = self.starts[-1]
+            history[layout.token_to_key[:end], 2] = layout.birth_positions[:end]
+            records = memoryview(history.numpy()).cast("B")
+            row_bytes = history.stride(0) * history.element_size()
+            digest = sha256()
+            salts = [self.base_salt]
+            begin = 0
+            for jump in self.repos:
+                stop = (jump + 1) * row_bytes
+                digest.update(records[begin:stop])
+                salts.append(
+                    ("dsv41-paired-v1", self.base_salt, digest.copy().hexdigest())
+                )
+                begin = stop
+            self._stage_salts = salts
+        return self._stage_salts[stage]
+
+    def _select(self, req, stage, positions):
+        """Materialize a key only for a stage we actually probe or execute."""
         layout = self.program.layout
         start = self.starts[stage]
         self.stage = stage
         self.positions = positions
         self.compacted = _logical_length(layout, start)
         self.raw_offset = start - self.compacted
-        self.salt = self.base_salt
+        self.salt = self._stage_salt(stage)
         begin = 0
         prefix = torch.zeros((self.compacted, 3), dtype=torch.int32)
         if stage:
             begin = self.repos[stage - 1] + 1
-            history = layout.records[:begin].clone()
-            history[layout.token_to_key[:start], 2] = layout.birth_positions[:start]
-            digest = sha256(history.numpy().tobytes()).hexdigest()
-            # A tuple cannot alias a caller-provided (string) cache_salt.
-            self.salt = ("dsv41-paired-v1", self.base_salt, digest)
             live = self.program.visible_until[:start] > start
             prefix[positions[:start][live].long(), 1] = layout.records[
                 layout.token_to_key[:start][live], 1
@@ -204,7 +225,11 @@ class DSV41Context:
                 layout, records=records, token_to_key=token_to_key, positions=logical
             )
         )
-        self.ids = array("q", prefix[:, 1].tolist()) + self.raw_ids[start:]
+        if stage:
+            self.ids = array("q", prefix[:, 1].tolist())
+            self.ids.frombytes(memoryview(self.raw_ids)[start:].cast("B"))
+        else:
+            self.ids = self.raw_ids[:]
         req.full_untruncated_fill_ids = self.ids
         self.initialized = True
 
@@ -216,10 +241,11 @@ class DSV41Context:
 
         layout = self.program.layout
         evicted = unmaterialized = unpublishable = rejected_raw = 0
-        positions = layout.birth_positions.clone()
-        for stage in range(1, len(self.starts)):
-            _move(layout, positions, stage)
-        for stage in reversed(range(len(self.starts))):
+        has_salt = getattr(tree, "has_cache_salt", None)
+        positions = None
+        position_stage = 0
+        last_stage = 0 if req.context_force_miss else len(self.repos)
+        for stage in range(last_stage, -1, -1):
             # Leave one query before the next jump. Its completion owns the
             # transition, including an event on an exact page boundary.
             stop = (
@@ -232,8 +258,29 @@ class DSV41Context:
                 limit = 0
             elif stage and (not limit or limit < compacted):
                 unpublishable += 1
-            if not stage or (limit and limit >= compacted):
-                self._select(req, stage, positions)
+                continue
+            elif (
+                stage
+                and callable(has_salt)
+                and has_salt(getattr(req, "extra_key", None), self._stage_salt(stage))
+                is False
+            ):
+                continue
+
+            # The first possible hit determines how far to replay. Roll back
+            # *all* intervening jumps between sparse probes, even skipped ones.
+            if positions is None or not stage:
+                positions = layout.birth_positions.clone()
+                for step in range(1, stage + 1):
+                    _move(layout, positions, step)
+            else:
+                for step in range(position_stage, stage, -1):
+                    lo, hi = layout.transition_offsets[step - 1 : step + 1].tolist()
+                    positions[layout.transition_raw_tokens[lo:hi].long()] = (
+                        layout.transition_old_positions[lo:hi]
+                    )
+            position_stage = stage
+            self._select(req, stage, positions)
             while limit >= compacted and (limit or not stage):
                 key = req.make_prefix_key(self.ids, limit=limit)
                 result = tree.match_prefix(MatchPrefixParams(key=key, req=req))
@@ -288,11 +335,6 @@ class DSV41Context:
                     }
                 self.matched_positions = positions[:raw].clone()
                 return result
-            if stage:
-                lo, hi = layout.transition_offsets[stage - 1 : stage + 1].tolist()
-                positions[layout.transition_raw_tokens[lo:hi].long()] = (
-                    layout.transition_old_positions[lo:hi]
-                )
         raise RuntimeError("V4.1 failed to match even the empty prefix")
 
     def on_pin(self, req, tree):

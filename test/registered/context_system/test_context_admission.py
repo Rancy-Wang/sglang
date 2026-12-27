@@ -519,12 +519,214 @@ def test_parked_chunk_returns_control_to_decode(factory, capacity_error):
     adder.add_one_req.assert_not_called()
 
 
-@pytest.mark.parametrize("path", ["cold_retry", "capacity_error", "native"])
-def test_idle_rejected_context_can_retry_or_fail(factory, compiler, path):
+def _waiting_scheduler(factory, req):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from sglang.srt.disaggregation.utils import DisaggregationMode
+
+    return SimpleNamespace(
+        grammar_manager=Mock(has_waiting_grammars=Mock(return_value=False)),
+        enable_priority_preemption=False, is_hybrid_swa=False,
+        waiting_queue=[req], chunked_req=None, dsv41_pending=[],
+        min_free_slots_delayer=None,
+        get_num_allocatable_reqs=Mock(return_value=4), policy=Mock(),
+        processed_tokens_counter=0, chunked_prefill_size=32, dynamic_chunk_sizer=None,
+        tp_worker=Mock(), page_size=1, tree_cache=factory.mock_tree_cache,
+        token_to_kv_pool_allocator=factory.mock_token_allocator,
+        new_token_ratio_tracker=SimpleNamespace(current=1.0), max_prefill_tokens=32,
+        is_mixed_chunk=False, priority_scheduling_preemption_threshold=0,
+        max_prefill_bs=4, max_running_requests=4, dllm_config=None,
+        req_to_token_pool=SimpleNamespace(mamba_allocator=None),
+        enable_lora=False, enable_hicache_storage=False, enable_lmcache=False,
+        enable_hierarchical_cache=False, enable_unified_cache_external_linker=False,
+        disaggregation_mode=DisaggregationMode.NULL, truncation_align_size=None,
+        _reject_context_prefill_capacity=Mock(), model_config=Mock(),
+        enable_overlap=False, spec_algorithm=Mock(), enable_priority_scheduling=False,
+        load_inquirer=Mock(),
+    )
+
+
+def test_compute_admission_limits(factory):
+    from types import SimpleNamespace
+
+    adder = factory.create_adder(factory.create_running_batch(), page_size=256)
+    req = SimpleNamespace(sampling_params=SimpleNamespace(ignore_eos=False))
+    blocked = adder.cannot_admit_new_prefill_by_compute
+    adder.rem_input_tokens = 0
+    assert not blocked(req)  # An oversized first unchunked request is legal.
+    adder.can_run_list.append(object())
+    assert blocked(req)
+    req.sampling_params.ignore_eos = True
+    adder.tree_cache.disable = True
+    assert not blocked(req)
+    adder.rem_chunk_tokens = 255
+    adder.exact_chunk_fill = False
+    assert not blocked(req)
+    req.context_program = object()
+    assert blocked(req)
+    req.context_program = None
+    adder.tree_cache.disable = False
+    assert blocked(req)
+    adder.rem_chunk_tokens = 256
+    assert not blocked(req)  # Chunk budget, not rem_input_tokens.
+    adder.exact_chunk_fill = True
+    adder.rem_chunk_tokens = 1
+    assert not blocked(req)
+    adder.rem_chunk_tokens = 0
+    assert blocked(req)
+    adder.tree_cache.disable = True
+    assert blocked(req)
+    adder.dllm_config = object()
+    adder.rem_dllm_tokens = 0
+    assert blocked(req)
+    adder.rem_dllm_tokens = 1
+    assert not blocked(req)
+    adder.prefill_max_requests = 1
+    assert blocked(req)
+
+
+def test_dsv41_priority_uses_stage_ids_only():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from sglang.srt.managers.schedule_policy import SchedulePolicy
+
+    # Deliberately no origin_input_ids/output_ids: DSV4.1 owns the stage IDs.
+    req = SimpleNamespace(dsv41=Mock())
+    policy = SimpleNamespace(tree_cache=object(), waiting_queue_radix_tree=Mock())
+    assert not SchedulePolicy._compute_prefix_matches(policy, [req], None)
+    req.dsv41.match.assert_called_once_with(req, policy.tree_cache)
+    policy.waiting_queue_radix_tree.match_prefix.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "full",
+        "native",
+        "room",
+        "unsupported",
+        "capacity",
+        "mock",
+        "mamba",
+        "preempt",
+        "prefetch",
+    ],
+)
+def test_pending_compute_guard(factory, case):
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
 
-    from sglang.srt.disaggregation.utils import DisaggregationMode
+    from sglang.srt.managers import scheduler as sched
+
+    req = Mock(
+        dsv41=object(),
+        context_program=SimpleNamespace(paired_positions=True, peak_logical=100),
+        beam_group=None,
+        token_indices_to_pool=None,
+        context_recompute_program=None,
+        context_admission_error=None,
+    )
+    req.kv.holds_mamba = False
+    scheduler = _waiting_scheduler(factory, req)
+    scheduler.page_size = 256
+    scheduler.chunked_prefill_size = 4096
+    allocator = scheduler.token_to_kv_pool_allocator
+    allocator.get_kvcache().dsv4_akv_supported = case != "unsupported"
+    running = factory.create_running_batch()
+    running.batch_is_full = False
+    adder = factory.create_adder(running, page_size=256, rem_chunk_tokens=4096)
+    if case == "native":
+        req.dsv41 = req.context_program = None
+    elif case == "room":
+        adder.rem_chunk_tokens += 256
+    elif case == "capacity":
+        allocator.size_full = 99
+    elif case == "mock":
+        adder.cannot_admit_new_prefill_by_compute = Mock()
+    elif case == "mamba":
+        scheduler.req_to_token_pool.mamba_allocator = Mock()
+    elif case == "preempt":
+        scheduler.enable_priority_preemption = True
+    elif case == "prefetch":
+        scheduler.enable_hicache_storage = True
+        scheduler.tree_cache.pop_prefetch_loaded_span.return_value = (0, 0)
+        scheduler._prefetch_after_device_hit_loss = Mock(return_value=False)
+
+    # 3,988 raw tokens already occupy all sixteen compute pages.
+    pending = [
+        Mock(
+            token_indices_to_pool=None,
+            inflight_middle_chunks=0,
+            extend_range=SimpleNamespace(end=n),
+            full_untruncated_fill_ids=range(4097),
+        )
+        for n in (2048, 1940)
+    ]
+    scheduler.dsv41_pending = pending
+
+    def consume(r):
+        adder.can_run_list.append(r)
+        adder.rem_chunk_tokens -= adder.ceil_paged_tokens(r.extend_range.end)
+
+    adder.add_chunked_req = consume
+    adder.add_one_req = Mock(return_value=sched.AddReqResult.OTHER)
+    with (
+        patch.object(sched, "PrefillAdder", return_value=adder),
+        patch.object(sched.ScheduleBatch, "init_new"),
+        patch.object(sched.PrefillStats, "from_adder"),
+        patch.object(sched, "set_time_batch"),
+    ):
+        batch, _ = sched.Scheduler._get_new_batch_prefill_raw(scheduler, None, running)
+    assert batch is not None and adder.can_run_list == pending
+    assert scheduler.dsv41_pending == pending
+    assert all(r.inflight_middle_chunks == 1 for r in pending)
+    rejected = case in ("unsupported", "capacity")
+    assert scheduler._reject_context_prefill_capacity.called == rejected
+    assert scheduler.waiting_queue == ([] if rejected else [req])
+    matched = not rejected and case not in ("full", "native")
+    assert req.init_next_round_input.call_count == int(matched)
+    assert adder.add_one_req.call_count == int(matched)
+    if case == "mamba":
+        scheduler.req_to_token_pool.mamba_allocator.alloc_group_end.assert_called_once()
+    if case == "prefetch":
+        scheduler._prefetch_after_device_hit_loss.assert_called_once_with(req)
+
+
+def test_idle_dsv41_no_token_retries_then_rejects(factory, compiler):
+    from unittest.mock import Mock, patch
+
+    from sglang.srt.managers import scheduler as sched
+
+    req = make_req(compiler)
+    req.dsv41 = object()
+    req.init_next_round_input = Mock()
+    req.prefix_indices = [1]
+    scheduler = _waiting_scheduler(factory, req)
+    scheduler.token_to_kv_pool_allocator.get_kvcache().dsv4_akv_supported = True
+    running = factory.create_running_batch()
+    running.batch_is_full = False
+    running.is_empty.return_value = True
+    adder = Mock(can_run_list=[], add_one_req=Mock(return_value=sched.AddReqResult.NO_TOKEN))
+    with patch.object(sched, "PrefillAdder", return_value=adder):
+        sched.Scheduler._get_new_batch_prefill_raw(scheduler, None, running)
+        assert req.context_force_miss and scheduler.waiting_queue == [req]
+        scheduler._reject_context_prefill_capacity.assert_not_called()
+        req.prefix_indices = []
+        sched.Scheduler._get_new_batch_prefill_raw(scheduler, None, running)
+        assert not scheduler.waiting_queue
+        scheduler._reject_context_prefill_capacity.assert_called_once_with(
+            req, "Insufficient capacity for V4.1 context prefill and COW"
+        )
+    adder.cannot_admit_new_prefill_by_compute.assert_not_called()
+    assert req.init_next_round_input.call_count == adder.add_one_req.call_count == 2
+
+
+@pytest.mark.parametrize("path", ["cold_retry", "capacity_error", "native"])
+def test_idle_rejected_context_can_retry_or_fail(factory, compiler, path):
+    from unittest.mock import Mock, patch
+
     from sglang.srt.managers.schedule_policy import AddReqResult
     from sglang.srt.managers.scheduler import Scheduler
 
@@ -543,24 +745,7 @@ def test_idle_rejected_context_can_retry_or_fail(factory, compiler, path):
     adder = Mock(can_run_list=[], add_one_req=Mock(side_effect=reject))
     running = factory.create_running_batch()
     running.batch_is_full = False
-    scheduler = SimpleNamespace(
-        grammar_manager=Mock(has_waiting_grammars=Mock(return_value=False)),
-        enable_priority_preemption=False, is_hybrid_swa=False,
-        waiting_queue=[req], chunked_req=None, dsv41_pending=[],
-        min_free_slots_delayer=None,
-        get_num_allocatable_reqs=Mock(return_value=4), policy=Mock(),
-        processed_tokens_counter=0, chunked_prefill_size=32, dynamic_chunk_sizer=None,
-        tp_worker=Mock(), page_size=1, tree_cache=factory.mock_tree_cache,
-        token_to_kv_pool_allocator=factory.mock_token_allocator,
-        new_token_ratio_tracker=SimpleNamespace(current=1.0), max_prefill_tokens=32,
-        is_mixed_chunk=False, priority_scheduling_preemption_threshold=0,
-        max_prefill_bs=4, max_running_requests=4, dllm_config=None,
-        req_to_token_pool=SimpleNamespace(mamba_allocator=None),
-        enable_lora=False, enable_hicache_storage=False, enable_lmcache=False,
-        enable_hierarchical_cache=False, enable_unified_cache_external_linker=False,
-        disaggregation_mode=DisaggregationMode.NULL, truncation_align_size=None,
-        _reject_context_prefill_capacity=Mock(),
-    )
+    scheduler = _waiting_scheduler(factory, req)
     with patch("sglang.srt.managers.scheduler.PrefillAdder", return_value=adder):
         batch, remaining = Scheduler._get_new_batch_prefill_raw(scheduler, None, running)
         assert batch is None and remaining is running

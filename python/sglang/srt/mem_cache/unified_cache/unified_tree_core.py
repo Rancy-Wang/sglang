@@ -527,6 +527,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         self._is_tracking_unbacked_tokens = False
 
         self.root_node = self._new_node()
+        self._root_salt_counts: dict[tuple[str | None, Any], int] = {}
         self.root_node.priority = -sys.maxsize
         self.root_node.key = RadixKey(array("q"), None)
         self.root_node.component_data[BASE_COMPONENT_TYPE].value = []
@@ -1987,6 +1988,21 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 self._build_backup_kv_action(state.target_node)
             )
 
+    def has_cache_salt(self, extra_key: str | None, cache_salt: Any) -> bool:
+        return (
+            cache_salt is None
+            or self._root_salt_counts.get((extra_key, cache_salt), 0) > 0
+        )
+
+    def _link_new_child(self, parent: UnifiedTreeNode, edge, child: UnifiedTreeNode):
+        """Add a fresh device or host edge. Count root edges, not descendants."""
+        parent.children[edge] = child
+        if parent is self.root_node and child.key.cache_salt is not None:
+            namespace = (child.key.extra_key, child.key.cache_salt)
+            counts = self._root_salt_counts
+            counts[namespace] = counts.get(namespace, 0) + 1
+        self._context_note_child_link(parent, edge, child)
+
     @staticmethod
     def _context_note_child_link(
         parent: UnifiedTreeNode, exact_key, child: UnifiedTreeNode
@@ -2037,6 +2053,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
 
         for component in self.components:
             component.redistribute_on_node_split(new_parent=new_node, child=child)
+        # Same edge and namespace, so even a root split leaves counts unchanged.
         new_node.parent.children[key.child_key(self.page_size)] = new_node
         self._context_note_child_link(
             new_node, child.key.child_key(self.page_size), child
@@ -2092,8 +2109,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         # on a root path carrying the same base.
         new_node.rotation_base = rotation_base
         new_node.component_data[BASE_COMPONENT_TYPE].value = value.clone()
-        parent.children[key.child_key(self.page_size)] = new_node
-        self._context_note_child_link(parent, key.child_key(self.page_size), new_node)
+        self._link_new_child(parent, key.child_key(self.page_size), new_node)
         self.component_evictable_size_[BASE_COMPONENT_TYPE] += len(value)
         if self.enable_storage or self.enable_external_cache_linker:
             new_node.hash_value = compute_node_hash_values(new_node, self.page_size)
@@ -2765,6 +2781,12 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
         key = node.key.child_key(self.page_size)
         v = node.parent.children.pop(key, None)
         assert v == node
+        if node.parent is self.root_node and node.key.cache_salt is not None:
+            namespace = (node.key.extra_key, node.key.cache_salt)
+            counts = self._root_salt_counts
+            counts[namespace] -= 1
+            if counts[namespace] == 0:
+                del counts[namespace]
         if node.parent.context_retry_index is not None:
             node.parent.context_retry_index.unlink(key)
         # Deleted nodes must not linger in duplicate tracking as ghosts.
@@ -3011,8 +3033,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             _set_tlru_lens_and_raise_history(new_node, node)
         new_node.hash_value = hash_value
         new_node.component_data[BASE_COMPONENT_TYPE].host_value = host_value.clone()
-        node.children[child_key] = new_node
-        self._context_note_child_link(node, child_key, new_node)
+        self._link_new_child(node, child_key, new_node)
         self._update_evictable_leaf_sets(new_node)
         self._update_evictable_leaf_sets(node)
         result.inserted_host_node = new_node.id
