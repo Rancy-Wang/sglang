@@ -532,13 +532,14 @@ class HybridDraft:
         checkpoint = cfg.lcs_draft_checkpoint
         root = Path(cfg.speculative_draft_model_path or ".")
         bundle = torch.load(checkpoint, map_location="cpu", weights_only=True) if checkpoint else None
+        self.legacy_r32 = self.r32 and bundle is not None
         markov = None
         extras = {}
         self.use_qk_norm = True
         self.dflash2 = False
         self.sliding_window = 0
-        if self.r32:
-            if bundle is None or "cfg" not in bundle:
+        if self.legacy_r32:
+            if "cfg" not in bundle:
                 raise ValueError("R32 LCSH requires its trained R32 checkpoint")
             architecture = bundle["cfg"]
             if architecture["d_model"] != self.target_hidden_size or architecture["vocab_size"] != target.config.vocab_size:
@@ -568,6 +569,8 @@ class HybridDraft:
             raw_config = json.loads((root / "config.json").read_text())
             config = Qwen3Config(**raw_config)
             self.dflash2 = raw_config.get("architectures") == ["DFlash2DraftModel"]
+            if self.r32 and not self.dflash2:
+                raise ValueError("R32 LCSH requires DFlash2DraftModel or a legacy R32 checkpoint")
             if self.dflash2:
                 if bundle is not None or cfg.lcs_draft_variant == "dspark":
                     raise ValueError("DFlash2 requires its own complete export without legacy adapters")
@@ -583,7 +586,7 @@ class HybridDraft:
             raise ValueError("LCSH dflash2 requires a DFlash2DraftModel checkpoint")
         with torch.device(device):
             self.model = DFlash2DraftModel(config) if self.dflash2 else DFlashDraftModel(config)
-            if self.r32:
+            if self.legacy_r32:
                 self.model.fc = torch.nn.Linear(5 * self.target_hidden_size, config.hidden_size, bias=False)
                 if not self.use_qk_norm:
                     for layer in self.model.layers:
@@ -642,13 +645,13 @@ class HybridDraft:
         self.heads, self.dim = config.num_key_value_heads, config.head_dim
         self.query_heads = config.num_attention_heads
         self.mask_embedding = self.slot_embedding = self.emb_in = self.head_out = None
-        if self.r32:
+        if self.legacy_r32:
             self.embedding_scale = float(target.config.init_values["embed_scale"])
         elif hasattr(target, "get_dflash_noise_embedding_scale"):
             self.embedding_scale = float(target.get_dflash_noise_embedding_scale())
         else:
             self.embedding_scale = 1.0
-        if self.r32:
+        if self.legacy_r32:
             expected_extras = {"mask_emb", "slot_pos_emb"}
             if self.target_hidden_size != self.hidden_size:
                 expected_extras |= {"emb_in.weight", "head_out.weight"}

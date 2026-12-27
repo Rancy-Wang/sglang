@@ -1,0 +1,20 @@
+# Raven-Llama-3.2 与 Huginn-3.5B Stage 2 DFlash2 + LCSH 2K
+
+任务 2026-12-27-raven-huginn-dflash2-lcsh-2k，进行中。仅 loopspec-test。基线 caf809e7242eb56fea2fe5c18bbe16b19728bd8f，参照 Dory 49f758fb1e 和 12-20 Track A，未改官方参考实现。预算 10 轮，无正式分支授权。保留工作区已有技能、文档和未跟踪文件。
+
+## 修改前计划
+
+1. 目的　在固定完整 R=32 下使用 Stage 2 DFlash2 和统一 LCSH，保持 Pure DFLASH 与旧 R32 .pt、Ouro、Dory 行为。
+2. 步骤　按逻辑层注册 pre/core/post 五个 tap，支持深度覆盖、行切片及混合阶段。分开 R32 架构与 legacy bundle，保留 phase 1 refine。补单测、GPU 对照、带锁测试和矩阵调度。先 Gate 0，再 Gate 1、2，全部通过才放行主表。随轮次记录证据并推送。
+3. 范围　python/sglang/srt/models/raven.py 的 RavenForCausalLM，speculative/lcs_utils.py 的 HybridDraft、lcs_worker.py 的预填充、lcs_info.py 的 CycleGraph/R32CycleGraph/HybridTailGraph。新增 test/registered/unit/spec/test_raven_lcsh_unit.py 和本目录的 protocol.py、runner.py、controller.py、验证脚本、记录与轻量证据。复用既有注意力、采样算法和 Track A 请求与计时逻辑。
+4. 成功标准　两模型 Pure/统一预填充和 fixed/mixed 五 tap 值及槽位正确，RoPE 全表和单步 logits 最大绝对差为 0。回归零失败。HTTP SSE greedy 对齐 token 和停止位，若分歧则逐项查证 BF16 边界。采样检验接受和残差分布、AL 与 tail_calls，核验 CUDA graph 全覆盖、零回撤和相对 AR 显著加速。Raven B16 强制 32768 输出、满载 16，Huginn B8 强制 16384 输出，均有正 live_B_seconds。Huginn B16 full 实测容量，真实失败记 capacity/blocked_ar，另测 B4 tail。56 个单元各自同 UUID 配对，保留排除和失败。
+5. 风险　层号与深度不同、混合阶段串行与并行写错行、旧适配器覆盖、Raven llama3 RoPE、Huginn 55 头与 KV 容量、BF16 近同分、NFS 争抢及服务器残留。按许可索引预检，独占 Track A locks/<uuid>，冲突立即 rc=75 释放，只管理本任务子进程。
+6. 验证计划　git diff --check，python3 -m compileall，CPU unittest/pytest 运行 Raven、Dory、Ouro 和协议用例。在 A13 隔离 checkout 和指定 venv，验证 sglang.__file__、commit、导出 SHA256、冻结输入、GPU/进程/内存/swap/端口。用 controller.py prepare，runner.py 执行 Gate 0/1/2，controller.py control 和 export 在 A12、A13 动态派发。固定 BF16、position、seed=0、预热 32、生成上限 2048、Huginn 上下文 4096 及 MT 第二轮预算，greedy T0/k1/p1 和 sampling T1/k-1/p0.7，停词 Raven 128001/128009，Huginn 65505/65508。所有 B 均为块宽 8、验证宽 8。排除 BBH，按 Track A 分段，AR → Pure → LCSH。记录 SSE prefill/decode/E2E、token、AL、相同物理卡的整段 decode tokens/s 比及审计差异。
+
+## 1/10 · 统一 tap 与分流、验证及测评入口
+
+- 假设与范围　当前分流对所有 huginn_raven 误要求旧 bundle 且硬编码五个旧特征。按上方范围复用现有架构和测量逻辑。
+- 指定机器　只经 ruoxi@X5 的保活 ControlMaster 转发至 ruoxi07@A12、A13。用户禁用 A10、A11 及 A13:0。首次会话 X5 69581、A12 78416、A13 17518，socket 目录 /tmp/rhlcsh.KwQyJ5uC。只查 A12:0..7、A13:1..7。起始 A12 全忙，A13:2 有进程，A13:1/5 无计算进程，启动前须重新检查。两机 /homes 是同一 NFS，Track A manifest SHA256 为 6e674f1d03f7856617260345d817f05861980ba53bd0d3f9af69fc3601f95c1d。
+- 实验路径　计划使用 /homes/ruoxi07/repo/sglang-raven-huginn-lcsh-2k，模型在 /homes/ruoxi07/models，环境 /homes/ruoxi07/experiments/loopspec/2026-12-04-ouro-dflash2-b8-full/venv/bin/python。A13 包版本 torch 2.14.1+cu130、transformers 5.19.0、triton 3.8.0、sglang 0.5.22。日志根 /homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-<运行提交>。
+- 实施　接入五 tap、分离 legacy_r32、保留 phase 1 refine 与宽度 8。新增 CPU、独立 RoPE 和固定/混合阶段差分、服务图回放断言、Track A 互斥及矩阵派单脚本。Track A 的 Raven 旧停止位是 128008。本任务按 Stage 2 和交接明确使用 128009，原输入和原模板不改。Gate 0 使用同一个 PagedMQAttention 的几何和已验证的上下文 KV 隔离两种模型构造与执行差异，独立 Pure forward 对照实际 HybridTailGraph.run。原生双服务端到端另在 Gate 1 核验。
+- 本地验证　git diff --check、python3 -m compileall -q、python3 test_protocol.py（3 项）、python3 2026-12-04-ouro-dflash2-b8-full/test_profile_contract.py 均 rc=0。macOS myenv 启动 test_raven_lcsh_unit.py 因缺 orjson 返回 1，转 A13 隐藏 CUDA 的 CPU 测试。uvx --offline ruff check --ignore E402 返回 1，发现 runner.py 缺少 os 导入、重导出、排序和字典样式问题。先在干净候选上检查 CPU 与输入，再修复。GPU 未启动。

@@ -146,7 +146,7 @@ class LCSWorker(BaseSpecWorker):
 
     def capture_prefill_features(self, previous, hidden, depth):
         """Request-owned R32 taps; decode owns its equivalent graph buffers."""
-        if not self.hybrid or not self.hybrid.r32:
+        if not self.hybrid or not self.hybrid.legacy_r32:
             return None
         features = list(previous.features or (previous.injected.clone(),))
         if depth in (7, 15, 23, 31):

@@ -198,6 +198,11 @@ class RavenForCausalLM(nn.Module):
             )
         self.config = config
         self.dflash_layer_ids = ()
+        self.dflash_tap_depths = {}
+        self._dflash_capture_depth = None
+        self._dflash_capture_rows = None
+        self._dflash_capture_all_depths = False
+        self.capture_recurrent_taps = False
         self.dflash_features = {}
         self._dflash_capture_active = False
         self.recurrent_seed = int(get_device().random_seed or 0)
@@ -313,13 +318,26 @@ class RavenForCausalLM(nn.Module):
     def _capture_dflash_block(self, block, hidden, groups):
         if not self._dflash_capture_active:
             return
-        for depth, start, end, _, _ in groups:
-            attention = block.self_attn.attn
+        attention = block.self_attn.attn
+        if self._dflash_capture_all_depths:
+            # The mixed-phase graph masks each row by its actual logical depth.
+            ids = [a.layer_id for a in attention if a.layer_id in self.dflash_layer_ids]
+        else:
+            depth = self._dflash_capture_depth
+            if depth is None:
+                depth = groups[0][0]
             index = attention[depth if len(attention) > 1 else 0].layer_id
-            if index in self.dflash_layer_ids:
-                if start != 0 or end != len(hidden):
-                    raise ValueError("DFlash full-target capture requires a single depth group")
-                self.dflash_features[index] = hidden.clone()
+            ids = (index,) if index in self.dflash_layer_ids else ()
+        if not ids:
+            return
+        if len(groups) != 1 or groups[0][1:3] != (0, len(hidden)):
+            raise ValueError("DFlash full-target capture requires a single depth group")
+        if self._dflash_capture_rows is not None:
+            batch, width, start, end = self._dflash_capture_rows
+            hidden = hidden.view(batch, width, -1)[:, start:end]
+        captured = hidden.clone()
+        for index in ids:
+            self.dflash_features[index] = captured
 
     def set_dflash_layers_to_capture(self, layer_ids):
         """Capture zero-based unrolled block outputs, before stage/final norms.
@@ -335,6 +353,15 @@ class RavenForCausalLM(nn.Module):
             raise ValueError("Raven DFlash requires unique logical layer IDs in range")
         if self.config.post_kv_repeats != 1:
             raise ValueError("Raven DFlash requires full-target coda with one KV timeline")
+        tap_depths = {}
+        for role, blocks in (("pre", self.pre), ("core", self.core), ("post", self.post)):
+            for block in blocks:
+                for slot_depth, attn in enumerate(block.self_attn.attn):
+                    if attn.layer_id in layer_ids:
+                        tap_depths[attn.layer_id] = (role, slot_depth)
+        if len(tap_depths) != len(layer_ids):
+            raise ValueError("Missing Raven DFlash logical attention slots")
+        self.dflash_tap_depths = tap_depths
         self.dflash_layer_ids = tuple(layer_ids)
 
     def get_dflash_noise_embedding_scale(self):

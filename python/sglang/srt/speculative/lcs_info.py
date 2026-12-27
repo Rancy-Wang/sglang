@@ -709,7 +709,7 @@ class CycleGraph:
         index = desired.clamp(0, self.block_width - 1)
         tokens = self.tokens.gather(1, index)
         available = desired < self.width[:, None]
-        with_context = not self.worker.hybrid.r32
+        with_context = self.worker.hybrid.use_shallow_head_context
         context = valid_context = None
         if with_context:
             context = self.bank.head_context[self.bank_ids].gather(
@@ -1130,7 +1130,7 @@ class R32CycleGraph(MixedCycleGraph):
                                   hidden[:, width:]), 1).flatten(0, 1)
         hybrid = getattr(self.worker, "hybrid", None)
         backbone = getattr(self.model, "model", self.model)
-        tap_depths = getattr(backbone, "dflash_tap_depths", {}) if (hybrid is not None and not hybrid.r32) else {}
+        tap_depths = getattr(backbone, "dflash_tap_depths", {}) if (hybrid is not None and not hybrid.legacy_r32) else {}
         tap_index = {lid: idx for idx, lid in enumerate(hybrid.layer_ids)} if tap_depths else {}
         with forward_context(ForwardContext(self.runner.attn_backend)):
             capture_pre = bool(tap_depths) and not draft_only_pre and any(
@@ -1166,7 +1166,7 @@ class R32CycleGraph(MixedCycleGraph):
                 injected = torch.cat((target_injected, injected[:, width:]), 1).flatten(0, 1)
                 target_hidden = torch.where(first[:, None, None], initial[:, :width], hidden[:, :width])
                 carried = torch.cat((target_hidden, initial[:, width:]), 1).flatten(0, 1)
-            if hybrid is not None and hybrid.r32:
+            if hybrid is not None and hybrid.legacy_r32:
                 pre_features = injected.view(self.batch, width + 1, -1)[:, :width]
                 self.hybrid_features[:, :, 0] = torch.where(first[:, None, None], pre_features, self.hybrid_features[:, :, 0])
             elif captured_pre:
@@ -1223,7 +1223,7 @@ class R32CycleGraph(MixedCycleGraph):
                             )
                 else:
                     carried = self.model.advance_recurrent(carried, fb.positions, groups, injected)
-            if hybrid is not None and hybrid.r32:
+            if hybrid is not None and hybrid.legacy_r32:
                 target_features = carried.view(self.batch, width + 1, -1)[:, :width]
                 for index, phase in enumerate((1, 3, 5, 7), 1):
                     if self.fixed_phase in (None, phase):
@@ -1344,7 +1344,7 @@ class HybridTailGraph:
         input_ids = torch.where(self.columns[None] < head_width[:, None], noise, hybrid.mask_token)
         positions = (lengths[:, None] + self.columns[None]).flatten()
         hidden = torch.nn.functional.embedding(input_ids, self.worker.embedding_table) * hybrid.embedding_scale
-        if hybrid.r32:
+        if hybrid.legacy_r32:
             if hybrid.emb_in is not None:
                 hidden = torch.nn.functional.linear(hidden, hybrid.emb_in)
             hidden = torch.where((self.columns[None] < head_width[:, None])[:, :, None], hidden, hybrid.mask_embedding)
