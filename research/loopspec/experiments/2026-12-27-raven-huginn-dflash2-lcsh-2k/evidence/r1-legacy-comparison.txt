@@ -1,0 +1,20 @@
+legacy-raven-baseline.log:ERROR: test_native_constructor_without_layer_stack (test_raven.TestRaven.test_native_constructor_without_layer_stack)
+legacy-raven-baseline.log:ModuleNotFoundError: No module named 'vllm'
+legacy-raven-baseline.log:ERROR: test_strict_packed_mapping_both_norm_layouts (test_raven.TestRaven.test_strict_packed_mapping_both_norm_layouts)
+legacy-raven-baseline.log:AttributeError: 'WeightFixture' object has no attribute 'layout'
+legacy-raven-baseline.log:FAIL: test_config_roundtrip_and_logical_post_depths (test_raven.TestRaven.test_config_roundtrip_and_logical_post_depths)
+legacy-raven-baseline.log:AssertionError: 6 != 9
+legacy-raven-baseline.log:Ran 5 tests in 0.110s
+legacy-raven-baseline.log:FAILED (failures=1, errors=2)
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:Ran 12 tests in 0.141s
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:OK
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:Ran 4 tests in 0.003s
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:OK
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:ERROR: test_native_constructor_without_layer_stack (test_raven.TestRaven.test_native_constructor_without_layer_stack)
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:ModuleNotFoundError: No module named 'vllm'
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:ERROR: test_strict_packed_mapping_both_norm_layouts (test_raven.TestRaven.test_strict_packed_mapping_both_norm_layouts)
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:AttributeError: 'WeightFixture' object has no attribute 'layout'
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:FAIL: test_config_roundtrip_and_logical_post_depths (test_raven.TestRaven.test_config_roundtrip_and_logical_post_depths)
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:AssertionError: 6 != 9
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:Ran 5 tests in 0.055s
+cpu-cae339155d6719ab2ab5beb15e6b358bf5318276.log:FAILED (failures=1, errors=2)

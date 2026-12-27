@@ -26,3 +26,6 @@
 ## 2/10 · 修复服务脚本及门禁退避
 
 - 开始前　上一轮证据 f0a9962fdae4d31c43beac5f607f259ee94117e4 已推送。按原六项计划，不改四个运行模块和验收标准。修复 runner.py 的 os.SEEK_END、导入与 lint，controller.py 增加 A13 自动派发门禁，只有 rc=75 的资源冲突自动退避，算法或验证失败停止后续门禁。新增 GPU 只从许可空卡取得。复跑本地和 A13 单测、两模型 Gate 0..2 及满足前置时的 56 单元。
+- 提交 303f75f9374fccf44670f8f07b7db8d95eb030a7，push、ls-remote、共享 clone pull --ff-only 和 HEAD 检查 rc=0。后续证据提交不拉入运行树。本地 uvx --offline ruff check、compileall、git diff --check、test_protocol.py、Ouro test_profile_contract.py 均 rc=0。
+- A13 复跑 Raven/Huginn 5、Dory 7、Ouro 4、协议 3 项均过，rc=0。A12、A13 同一指定 venv，python $R/controller.py prepare 均 rc=0，A13 export rc=0，清单 SHA256 f068d127e21241baa3a961c498c63159d36faa6fe966bb77779b6e44192ffd66。见 evidence/r2-cpu.txt、r2-environment-*.json 和 r1-legacy-comparison.txt。
+- A13 python -u $R/controller.py gates，外层 PID 2301840，日志 $W/gates-303f75f9374fccf44670f8f07b7db8d95eb030a7.log。Gate 0 的 3 次启动遇到竞争 rc=75，后续 runner.py gate0 2 raven 和 gate0 2 huginn 均 rc=0。A100-SXM4-80GB GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978，evidence/r2-gate0-*.json 与第 1 轮的两模型结果除 UUID 外逐字段相同，差值均为 0。已进入 Gate 1，主表仍锁定。
