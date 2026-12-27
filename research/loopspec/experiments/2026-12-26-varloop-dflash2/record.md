@@ -266,3 +266,18 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 ### 16/∞ · 本地验证与上一轮补充
 - 在 419f7d0bb7 上执行与 15/∞ 相同的检查。实验 ruff check .、ruff format --check .、git diff --check、train_anneal.py --cpu-contract、pytest 均 rc=0。49 passed in 15.41s，另有 3+6+25 项回归全部通过。新增断言覆盖 3×4×1024 个分布种子不重用、全组重放拒绝、批内 16 个采样种子、同一 prompt 的两段使用同一种子。
 - 15/∞ 原生 CLI 附加 B=16 预演（A11 GPU 3）rc=0，6562 tokens、1872 次验证，greedy diff 空，未以此替代正式配对。下一步用相同 GPU 的独立采样流复核分布。
+
+### 16/∞ · 2026-12-27 12:10 +08 原生参数实测
+
+- 本地 9f1c406d18e4b0d98fdedd0f16df0b558e50391f 已推送，git ls-remote 核验 rc=0。A10/A11 仍为 27449088c8/80b4ffba15。以下用同一运行时公开 CLI 和 /generate 请求实测参数，非新版本脚本验收，未覆盖旧分布及失败。
+- A11 GPU-4744fc85-f2c7-28cf-7122-b2eb49639b41，--disable-radix-cache --chunked-prefill-size 4096 --max-total-tokens 140352，分别对 R3 AR、零样本 DFlash 以 temperature 1、top_p 0.95、top_k -1，在 32..39 的 fixture 上每组 128 次、两 token、16 路并发。sampling_seed 起点 20273514 和 20274538，各自连续 1024 个。evidence/cli15-r14/s16-{ar,zero}/distribution.json，子服务和外层均 rc=0。AR 每组 107–124 种 token 对，零样本每组 105–125 种。evaluate.randomization 按原 999 次置换得到 mean_tv=0.857421875、p=0.555，通过 p>0.01 的告警门槛；不能由此认定同分布。旧版重放结果 p=0.001 保留。
+- 15/∞ 参数的两端同容量复测。evidence/cli15-r14/{ar1,d1,ar2,b2,ar4,b4,ar8,b8,ar16,b16}。A11 上每个宽度单独核对相同 UUID、提示、参数、输出及停止，B=1/2/4/8/16 分别 GPU 5/5/7/6/3，每档只取 evaluate.suite 首批，长度上限 2048，自然停止后分别 271/370/2156/3094/6562 tokens，31 个请求（含跨批重复）无分歧。全部服务正常退出。R4/R5 的满宽 AR 采样、R3 满宽 DFlash 及 R5 开缓存 16 路原生采样另有先导实测，均未写入训练数据。不同卡、单批等限制使其不能当作最终同卡配对评测。
+- 跨机 8 路轮换捕获还覆盖按长度分桶的训练样本、验证集前 64 条和最长 64 条，均 rc=0。最长的 64 条验证共 153617 tokens。以上诊断独立于 smoke 内部的 NCCL、传输、恢复、显存与重载验收。
+
+### 14/∞ 固定版 · 两份原生报告验收（2026-12-27 12:11 +08）
+
+- A11 03:30:05–04:11 UTC 依次运行 11 组各自的 2 路并行序列。python -u "$D/evaluate.py" native "$B/native" --gpus 0 --storage bf16、python -u "$D/evaluate.py" native "$B/native-tp2" --gpus 1 2 --storage bf16 各 rc=0。B=$R/checkpoints/varloop-s1-r14。均为 27449088c830976e328e4af2352e2be7f5e793a0 / 80b4ffba152e52a64443240e8a666548e28dffb5，report.json 均 passed=true。TP1 SHA-256 c78442b8118088e0756ebf40074fde038b79cbfde9b1d39600085e121004c26e，设备 GPU-7ec706d4-ff8b-5a41-ae89-0ea2488746de。TP2 SHA-256 1737cf543a904cfffc1d84b047c547a342e4c47b0ff2930bc7f33c93c2dbbc7f，设备 GPU-a60cb678-4cad-2398-4792-51350e82fc83 和 GPU-ad5d9cfb-e3d2-310e-1371-9a1666fcbdd9。
+- 另读两份 report.json 对照所有 check.json、hardware.json、exit.json 和 6 个长度的双次响应，rc=0。每路均通过 VarLoop R3/R4/R5 各 eager、graph、share 以及 Mini R3 eager、graph。22 个服务 completed=true、rc=0、timed_out=false。共享 KV 在各自模式均实际命中 0/512/960。图与 eager 在同一 TP 内保持 greedy ID 和停止一致。不同 TP 的三个 greedy 探针中 Mini 和 R3/R4 分别有 2/3 相同，R5 为 3/3，故不做跨 TP 等价声称。native 的 sampling 只验证可生成，分布结论另见 16/∞。尚无由原生精度独立框架跑出的官方全深度逐 token 真值。
+- 12:11 现场 A11 全空闲后在专属 tmux 执行 capture.py node、ready；待实测完成继续 split + BF16 的建立连接、恢复及热启动门禁。
+
+- 12:12:16 前 capture.py node 与 ready 均完成，logs/vl-a11-s1-smoke-admit-r14.rc=0。一次在 ready.json 发布前的只读查询报 FileNotFoundError，未据此准入。发布后复核 ready.json 的 passed、transport_check、双份 native source、4 个端点映射、8 个训练 UUID、BF16 与 stage=1，rc=0。A11 再核实八卡 0–4 MiB/0%/零客户端，在专用 tmux vl-a11-s1-smoke-r14 启动 python -u "$D/pipeline.py" smoke --base "$B" --cluster "$R/clusters/s1-smoke-r14"。本条仅记录启动，后续核验 transport 和四份 smoke 产物。
