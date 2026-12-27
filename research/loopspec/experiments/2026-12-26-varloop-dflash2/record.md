@@ -281,3 +281,18 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 12:11 现场 A11 全空闲后在专属 tmux 执行 capture.py node、ready；待实测完成继续 split + BF16 的建立连接、恢复及热启动门禁。
 
 - 12:12:16 前 capture.py node 与 ready 均完成，logs/vl-a11-s1-smoke-admit-r14.rc=0。一次在 ready.json 发布前的只读查询报 FileNotFoundError，未据此准入。发布后复核 ready.json 的 passed、transport_check、双份 native source、4 个端点映射、8 个训练 UUID、BF16 与 stage=1，rc=0。A11 再核实八卡 0–4 MiB/0%/零客户端，在专用 tmux vl-a11-s1-smoke-r14 启动 python -u "$D/pipeline.py" smoke --base "$B" --cluster "$R/clusters/s1-smoke-r14"。本条仅记录启动，后续核验 transport 和四份 smoke 产物。
+
+### 14/∞ 固定版 · Stage 1 split + BF16 训练门禁（2026-12-27 12:32 +08）
+
+- 上一份记录 31e29ec75c。所有运行仍在 27449088c8 / 80b4ffba15 的两份固定独立检出。A11 logs/vl-a11-s1-smoke-r14.log，12:12:20–12:27:04，pipeline.py smoke rc=0。transport 的 8 rank NCCL all-reduce 及 31×9216 真实特征传输通过。日志可见 Using network IB。A10 到 A11 的捕获传输是单独的认证连接，训练进程仅在 A11。
+- 首跑 2 步、128 条，A11 峰值 12789 MiB。resume-check.json passed=true，从 2/128 开始，恢复至 8/512 时共新增 6 步，峰值 13507 MiB。连续 8 步峰值 13575 MiB。八步训练 metrics、2/4/6/8 权重张量摘要及第 8 步验证一致，非有限值为零。第 8 步 loss 7.15656，ce_loss 3.76236，grad_norm 17.65409，仅代表合成烟测数据。warm/init-check.json passed=true，单独备份的 smoke-varloop-s1-r14 从 step 8 只载权重，1 步 64 条，峰值 12789 MiB。四组 rc=0。
+- 确认 clusters/s1-smoke-r14/running 为空后 A10 capture.py close，node 和 close 均 rc=0。A11 于 12:27:49–12:31:56 执行 python -u "$D/pipeline.py" gate --base "$B" --cluster "$R/clusters/s1-smoke-r14" --gpus 0，rc=0。断点所有文件摘要、各 rank 的 optimizer/rng、特征与样本轨迹、训练指标、验证、全量数据、种子及重载均由原门禁核验。比对权重张量 SHA-256 b425f62bd12f72f7dd6f7d85841fcf626c0b975fbab2ba2afcea182b77ba4033。
+- 独立回读 rc=0。checkpoints/varloop-s1-r14/formal-gates.json SHA-256 8f083506114770633c8911abba1868e5f7e1a1dd1c5191251842b0111aae17cb，passed、exact_resume、warm、reload 全为 true，全链路单卡最大 32877 MiB（A10 目标；A11 训练最大 13575 MiB）。smoke-export 六文件，无 mask_embedding.pt。A11 GPU 0 真实重载有目标和草稿两张图及 selector folded，31/1025/2049 × greedy/sampling 的 spec_verify_ct 依次 31/31/31/31/30/31，正常退出。训练门禁执行于 14/∞，原生采样验证覆盖调用与验收计数。独立分布复核另用 16/∞ 显式种子，无跨 SHA 借用门禁。
+- 两机全空闲后另建 clusters/s1-formal-r14。capture.py create --stage 1 --mode split --storage bf16，rc=0。确认两个 plan.json 逐字节一致、正式输出尚不存在，分别启动两机 node。下一步复核 ready、正式集群摘要和全部 UUID，启动 A11 8 rank 正式训练，A10 4 组 TP2 持续捕获。
+
+### 14/∞ 固定版 · Stage 1 首次正式建群的端口冲突与原版重试（2026-12-27 12:37 +08）
+
+- clusters/s1-formal-r14 的 A11 node rc=0，A10 node rc=1。a10-group0.log 第 91–95 行，capture.py:184 的 Listener.bind 报 OSError 98 / Address already in use。另三组曾写就绪文件，整体未生成 a10-node.json、ready.json 或正式训练输出。端口从 free_port 返回至加载完目标才绑定，中间并未保留端口。实际抢先占用者未确定。归类为启动时的端口冲突，未发生训练数值失败。
+- 保留旧集群及日志。12:36:12 核查 A10 无残留占卡，加查旧路径无运行进程，A10 和 A11 均为 0–4 MiB、0% 且零计算客户端，/homes 余 2.7T。不终止其他进程。原 SHA、门禁、数据与命令不变，另起 clusters/s1-formal-retry1-r14。12:36:27–48 A10 capture.py create rc=0。与 s1-smoke-r14 的 plan.json 逐字节比较通过后，12:36:54 以 vl-a{10,11}-s1-formal-retry1-node-r14 两个 tmux 运行 capture.py node。仅重试基础设施，不新增改码轮次。
+- 重试时 A11 node rc=0，A10 四组 a10-group{0..3}.json、a10-node.json 和显存巡检日志齐全，四个 IB 监听均存活。12:38:18–47 A11 的 capture.py ready rc=0，验证 16 张唯一物理卡和 8 条真实取回路径。ready 退出前一次条件检查返回 1，未创建训练进程。待 rc=0 后另外核实四组 invariant、四个不同端点、A11 draft UUID、settings.plan 与两个 plan、smoke 和正式集群及门禁的 cluster_digest（7b5cf3dbcf50b1e312fddc5cc112e7cd3c22a33394955d35edf850f4ea23015c），全部通过。
+- 12:38:53 A11 在 vl-a11-s1-formal-retry1-r14 启动 python -u "$D/pipeline.py" formal --base "$R/checkpoints/varloop-s1-r14" --cluster "$R/clusters/s1-formal-retry1-r14"。A10 的 vl-a10-s1-formal-retry1-node-r14 继续运行。日志为 $R/logs/<tmux 名>.log 与 checkpoints/varloop-s1-r14/formal/torchrun-a11.log。正式训练未到终点，不记录最终 rc。
