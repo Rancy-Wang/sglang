@@ -42,6 +42,7 @@ OUT = ROOT / "trajectories"
 LEGACY = DATA[1]
 SHARDS = 16
 LIMIT = 2048
+SEED_BASE = 10000000
 SAMPLING = {
     "temperature": 0.7,
     "top_p": 0.9,
@@ -157,6 +158,7 @@ def verify_data(stage):
         assert (
             meta["pool"] == verify_pool()
             and meta["sampling"] == SAMPLING
+            and meta["seed_base"] == SEED_BASE
             and meta["limit"] == LIMIT
         )
         for split in QUOTAS:
@@ -286,11 +288,14 @@ def tail_loop(ids):
     return False
 
 
-def response(call, ids):
+def response(call, ids, *, seed):
     """Resume after the native thinking-message delimiter. Never synthesize EOS."""
     out = []
     for _ in range(2):
-        obj = call(ids + out, dict(SAMPLING, max_new_tokens=LIMIT - len(out)))
+        # Sampling is keyed by seed and absolute position. Continuing a
+        # thinking message keeps the seed and extends the same prefix.
+        opts = dict(SAMPLING, sampling_seed=seed, max_new_tokens=LIMIT - len(out))
+        obj = call(ids + out, opts)
         chunk = obj["output_ids"]
         reason = obj["meta_info"]["finish_reason"]["type"]
         assert chunk and len(chunk) + len(out) <= LIMIT and reason in ("stop", "length")
@@ -365,9 +370,13 @@ def generate(depth, shard, gpus, storage):
 
         def sample(p):
             ids = serialize_prompt(tok, p["messages"])
-            out, reason = response(lambda tokens, opts: post(url, tokens, opts), ids)
+            seed = SEED_BASE + p["id"]
+            out, reason = response(
+                lambda tokens, opts: post(url, tokens, opts), ids, seed=seed
+            )
             return {
                 "id": p["id"],
+                "sampling_seed": seed,
                 "depth": depth,
                 "prompt_ids": ids,
                 "output_ids": out,
@@ -408,6 +417,7 @@ def generate(depth, shard, gpus, storage):
             "depth": depth,
             "shard": shard,
             "sampling": SAMPLING,
+            "seed_base": SEED_BASE,
             "limit": LIMIT,
             "source": provenance(),
             "storage": storage,
@@ -438,6 +448,7 @@ def build():
             assert (
                 m["pool"] == pool
                 and m["sampling"] == SAMPLING
+                and m["seed_base"] == SEED_BASE
                 and m["source"] == source
             )
             complete[r, shard] = m
@@ -465,6 +476,7 @@ def build():
                     rows = 0
                     for row in lines(path):
                         i = row["id"]
+                        assert row["sampling_seed"] == SEED_BASE + i
                         p, expected, part = candidates_by_id[i]
                         assert (
                             i not in seen
@@ -503,6 +515,7 @@ def build():
         pool=pool,
         limit=LIMIT,
         sampling=SAMPLING,
+        seed_base=SEED_BASE,
         storage=storage.pop(),
         counts=hist,
         source=source,

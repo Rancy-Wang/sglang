@@ -248,3 +248,21 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 ### 15/∞ · 本地验证
 - 以 1861ed5d74 为本地父提交。git diff --check，实验目录 uvx --offline ruff check .、ruff format --check .（14 个文件）、python -B train_anneal.py --cpu-contract、python -B -m pytest -q -p no:cacheprovider --tb=short 均 rc=0，47 passed in 16.03s。沿用 12/∞ 环境复测 Ouro、Dory、Raven/Huginn 的 test*.py，3+6+25 passed，rc=0。覆盖三种深度、四种模型参数组合以及保留的开缓存、未分块命令。
 - 运行机仍固定 27449088c8。14/∞ 的 B=2 正式长度预演也在 B=16 图捕获时出现相同的 294 MiB OOM。B=2 是单个请求批次宽度，进程按完整 BS 1/2/4/8/16 建图。尚无 15/∞ 的实际脚本 GPU 结论。
+
+### 15/∞ · 参数单独复核（仍在 27449088c8 上）
+- 本地 CPU 候选 419f7d0bb72b11eff3aade0a50b5e9c2bb003bdd，push 与核对远端 rc=0。未在运行中 pull。14/∞ 的配对长度预演 B=2/4/8/16 均在零样本端建全宽图后出现相同 294 MiB OOM，rc=1。原生 TP1/TP2 继续在原版分别验收。
+- A11 通过 service.admit，调用原生 python -m sglang.launch_server，使用当前实验 cli(..., bs=16, radix=False, chunk=4096) 参数另加 --max-total-tokens 140352。仅检查公开参数，非已同步的新脚本。evidence/cli15-r14/sample/service.log 中目标及草稿全局池 140352、SWA 43298，捕获目标和草稿验证图后可用显存为 12.39/12.18 GiB（框架日志单位），BS 1/2/4/8/16。与未限制的同卡 AR 比较，新增参数的零样本端单批上限 2048，B=2/4/8 为 370/2156/3094 tokens，greedy diff 均空，rc=0。两端容量配置不同，不作性能结论。
+- 一次独立分布检查 logs/vl-a11-cli15-sample-r14.log 子服务退出 0，外层统计判据 rc=1。AR 样本 evidence/sample-r14/ar 和零样本 evidence/cli15-r14/sample 前二 token 联合分布 mean_tv=0.9521484375、p=0.001。AR 全部 8 组每组 128 次均重复一个 token 对，DFlash 首 token 也各自完全固定，第二 token 有变化。sampling/sampling_batch_info.py:157–170 确定性模式默认种子 42，layers/sampler.py:927–966 在每个位置依种子重现，speculative/dflash_utils.py:1076 起验收另抽随机数。此检验没有得到独立的 AR 抽样，不能用它推断算法偏差或当作通过，保留原始失败。
+
+## 16/∞ · 修改前六项计划
+
+1. 修复重复请求复用缺省种子使分布验收失效及同一随机序列影响各条 on-policy 轨迹的问题。
+2. 分布检查为每个深度、方法、输入和抽样序号分配独立不重叠的种子，记录起点和实际输出。成对采样时按批次和请求给出同一输入的可复算种子。轨迹按唯一源行确定种子，thinking 分段续写使用同一流及绝对位置，在构建时核验，元数据记录规则。保持 greedy 及所有采样参数和图策略。
+3. 限本实验 evaluate.py、rollout.py、test_execution_cpu.py、test_pipeline_cpu.py、本文。无框架、权重、训练配方、W&B 或 14/∞ 运行检出变更。
+4. 每模型 8 组每组 128 条抽样，跨方法和深度无重复种子。拒绝所有组均重放同一结果。按原定义检验前二 token 联合分布，999 次置换，p > 0.05/5 不变。不得以同 seed 逐 token 验收 sampling。轨迹不允许重复源行、错种子、泄露或掩码冲突。
+5. 风险为并发共享可变 sampling_params、续写错误偏移、真实偏差与检验失效混淆。为每次调用新建参数，保留分布与种子，保留失败样本不按 p 值挑选随机种子。
+6. 复跑 15/∞ 的实验 CPU、回归、调度、ruff 和差分检查，单测覆盖并发种子、异常重放、续写。仅推送至 loopspec-test，在原运行时以原生 sampling_seed 请求独立复查同卡采样，保持两个 native 全量收证。本轮只影响 Stage 2 和评测，待固定检出 Stage 1 退出并完成导出后再同步重做后续阶段门禁。
+
+### 16/∞ · 本地验证与上一轮补充
+- 在 419f7d0bb7 上执行与 15/∞ 相同的检查。实验 ruff check .、ruff format --check .、git diff --check、train_anneal.py --cpu-contract、pytest 均 rc=0。49 passed in 15.41s，另有 3+6+25 项回归全部通过。新增断言覆盖 3×4×1024 个分布种子不重用、全组重放拒绝、批内 16 个采样种子、同一 prompt 的两段使用同一种子。
+- 15/∞ 原生 CLI 附加 B=16 预演（A11 GPU 3）rc=0，6562 tokens、1872 次验证，greedy diff 空，未以此替代正式配对。下一步用相同 GPU 的独立采样流复核分布。

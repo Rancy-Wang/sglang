@@ -17,6 +17,50 @@ import probe
 import service
 
 
+def test_sampling_streams(monkeypatch):
+    starts = [
+        evaluate.distribution_seed(r, m) for r in c.DEPTHS for m in evaluate.METHODS
+    ]
+    assert len({s + i for s in starts for i in range(1024)}) == 1024 * len(starts)
+    with pytest.raises(ValueError, match="seed"):
+        evaluate.sampling(True, 2)
+    assert "sampling_seed" not in evaluate.sampling(False, 2)
+
+    def draw(url, ids, opts):
+        return {"output_ids": [len(ids), opts["sampling_seed"]]}
+
+    monkeypatch.setattr(evaluate, "post", draw)
+    rows = evaluate.distribution("test", starts[0])
+    assert len(rows) == 8 and all(len(row) == 128 for row in rows)
+    assert [o[1] for row in rows for o in row] == list(
+        range(starts[0], starts[0] + 1024)
+    )
+    monkeypatch.setattr(evaluate, "post", lambda *a: {"output_ids": [10, 20]})
+    with pytest.raises(ValueError, match="replayed"):
+        evaluate.distribution("test", starts[1])
+
+
+def test_seeded_batch(monkeypatch):
+    def stream(url, ids, opts):
+        return {
+            "sent": 0.0,
+            "events": [(1.0, 1)],
+            "output_ids": [opts["sampling_seed"]],
+            "meta": {
+                "prompt_tokens": 1,
+                "completion_tokens": 1,
+                "finish_reason": {"type": "length"},
+            },
+        }
+
+    monkeypatch.setattr(evaluate, "stream", stream)
+    opts = evaluate.sampling(True, 1, seed=50)
+    for draft in (None, c.MINI):
+        result = evaluate.measure("test", [[c.BOS]] * 16, opts, draft)
+        assert result["outputs"] == [[50 + i] for i in range(16)]
+        assert opts["sampling_seed"] == 50
+
+
 def test_share_prefix_check(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate, "flush", lambda url: None)
 

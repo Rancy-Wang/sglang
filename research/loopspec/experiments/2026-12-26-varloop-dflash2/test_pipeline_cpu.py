@@ -105,6 +105,7 @@ def test_response_keeps_thinking_and_uses_real_stops():
 
     def call(prompt, params):
         assert params["stop_token_ids"] == [200006, 200010]
+        assert params["sampling_seed"] == ro.SEED_BASE + 99
         assert params["max_new_tokens"] + len(prompt) == ro.LIMIT + 1
         calls.append(prompt)
         return {
@@ -112,7 +113,7 @@ def test_response_keeps_thinking_and_uses_real_stops():
             "meta_info": {"finish_reason": {"type": "stop"}},
         }
 
-    out, reason = ro.response(call, [c.BOS])
+    out, reason = ro.response(call, [c.BOS], seed=ro.SEED_BASE + 99)
     assert out == chunks[0] + chunks[1] and calls[1][1:] == chunks[0]
 
     class Tok:

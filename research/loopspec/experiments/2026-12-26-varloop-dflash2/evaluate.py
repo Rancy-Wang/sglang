@@ -35,8 +35,8 @@ LENGTH = 2048
 BOUNDARIES = (1023, 1024, 1025, 2047, 2048, 2049)
 
 
-def sampling(sample, limit):
-    return {
+def sampling(sample, limit, *, seed=None):
+    opts = {
         "temperature": 1.0 if sample else 0.0,
         "top_p": 0.95 if sample else 1.0,
         "top_k": -1 if sample else 1,
@@ -46,17 +46,26 @@ def sampling(sample, limit):
         "no_stop_trim": True,
         "skip_special_tokens": False,
     }
+    if sample:
+        if seed is None:
+            raise ValueError("Deterministic serving otherwise replays seed 42")
+        opts["sampling_seed"] = seed
+    return opts
 
 
 def measure(url, prompts, params, draft):
     barrier = Barrier(len(prompts))
 
-    def one(ids):
+    def one(item):
+        index, ids = item
+        opts = params
+        if params["temperature"]:
+            opts = dict(params, sampling_seed=params["sampling_seed"] + index)
         barrier.wait(timeout=45)
-        return stream(url, ids, params)
+        return stream(url, ids, opts)
 
     with ThreadPoolExecutor(len(prompts)) as pool:
-        records = list(pool.map(one, prompts))
+        records = list(pool.map(one, enumerate(prompts)))
     verifies = accepted = slots = 0
     for row, ids in zip(records, prompts, strict=True):
         m = row["meta"]
@@ -109,7 +118,7 @@ def probe(url, depth, draft):
     records = []
     for n in (31, 1025, 2049):
         for sample in (False, True):
-            opts = sampling(sample, 32)
+            opts = sampling(sample, 32, seed=n)
             row = post(url, fixture(n), opts)
             meta = row["meta_info"]
             assert 0 < len(row["output_ids"]) <= 32 and max(row["output_ids"]) < VOCAB
@@ -472,18 +481,26 @@ def summarize(base, rows):
     return stats
 
 
-def distribution(url):
+def distribution_seed(depth, method):
+    # Disjoint streams for the two-sample test, including across depths.
+    return 20261226 + 1024 * (depth * len(METHODS) + tuple(METHODS).index(method))
+
+
+def distribution(url, first_seed):
     """Empirical joint first-two-token law, not seed-wise token equality."""
     plans = []
     for i in range(8):
         ids = fixture(32 + i)
-        opts = sampling(True, 2)
+        start = first_seed + 128 * i
 
-        def draw(_, ids=ids, opts=opts):
+        def draw(j, ids=ids, start=start):
+            opts = sampling(True, 2, seed=start + j)
             return tuple(post(url, ids, opts)["output_ids"])
 
         with ThreadPoolExecutor(16) as pool:
             plans.append(list(pool.map(draw, range(128))))
+    if all(len(set(group)) == 1 for group in plans):
+        raise ValueError("All sampling groups replayed a single output")
     return plans
 
 
@@ -538,7 +555,12 @@ def paired(folder, gpu, storage):
             ) as url:
                 devices = read(dest / "hardware.json")["uuids"]
                 probe(url, r, bool(draft))
-                samples = distribution(url)
+                first_seed = distribution_seed(r, name)
+                save(
+                    dest / "distribution-seeds.json",
+                    {"first": first_seed, "shape": [8, 128]},
+                )
+                samples = distribution(url, first_seed)
                 save(dest / "distribution.json", samples)
                 if name == "ar":
                     ref_samples = samples
@@ -551,11 +573,13 @@ def paired(folder, gpu, storage):
                 with (dest / "service.log").open(errors="replace") as log:
                     for sample in (False, True):
                         for width in WIDTHS:
-                            opts = sampling(sample, LENGTH)
+                            # Pair methods at the same depth and width, with room
+                            # for eight full batches and a separate warmup.
+                            start = 30000000 + r * 10000 + width * 256
                             measure(
                                 url,
                                 [x["ids"] for x in items[:width]],
-                                sampling(sample, 32),
+                                sampling(sample, 32, seed=start + 128),
                                 draft,
                             )
                             log.seek(0, 2)
@@ -564,6 +588,7 @@ def paired(folder, gpu, storage):
                                 prompts = [
                                     x["ids"] for x in items[i * width : (i + 1) * width]
                                 ]
+                                opts = sampling(sample, LENGTH, seed=start + i * width)
                                 rows.append(measure(url, prompts, opts, draft))
                             key = f"B{width}-" + ("sampling" if sample else "greedy")
                             save(dest / f"{key}.json", rows)
