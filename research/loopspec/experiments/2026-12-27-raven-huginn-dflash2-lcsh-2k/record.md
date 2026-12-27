@@ -47,3 +47,13 @@
 - A13:2 的 Huginn B16 full 真实触发 measure2k.CapacityError（retraction or requested batch did not overlap），KV 限额 24115，最长 16 条满长共 40565 个位置，服务允许 17 请求但 decode 仅观测到 9 和 7 路，无 16 路重叠。无明确 retraction 日志，正常退出。AR 为 capacity，另外两种 blocked_ar。主表会逐单元实测，B4 尾批继续跑。
 - 2026-12-28 00:37 新加坡时间，六份 pass.json 已齐且主控返回 0 后，用两机持久窗口在固定共享运行树执行 nohup "$PY" -u "$R/controller.py" control，日志 $W/control-{a12,a13}-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46.log。A12 PID 302566，A13 PID 3275805。两机心跳有效，属于运行中，尚无最终退出码。完整目录 /homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/，控制器按绑定、完成点和结算变动导出 status.json 和 3 份 CSV。$W=/homes/ruoxi07/experiments/loopspec/2026-12-27-raven-huginn-dflash2-lcsh-2k。A12 0..7 全忙待机，A13:1、2、5 首次准入均无计算客户且利用率 0。先绑定 Raven greedy、Huginn sampling、Huginn greedy 的 GSM8K B1。1、5 后续竞争 rc=75，保留原 UUID 重试。2 已写出通过监测的原始请求。
 - 主表未完成。后续按本轮同一运行 SHA 跟进，已启用本地条件检查。不要将证据提交拉入运行树。完成后重验 56 绑定、72 段、216 状态和同卡条件，取回 3 份 CSV，更新 RESULTS.md、record.md 并推送。当前 RESULTS.md 仅汇总门禁。
+
+## 4/10 · 本地归档与结果复核
+
+- 目的　定时任务的首次检查实际没有挂载当前 Mac 目录和持久连接，任务已暂停。改用本机执行只读远端检查和满足条件后的本地收尾。两台控制器运行正常，原始结果在增加，本轮不修改实验方案和运行树。
+- 步骤　经本对话已验证的 ControlMaster 读取进度。只有 56 单元全部封口后才读取正式快照、检查 CSV 和原始归约证据、补齐 RESULTS.md 与记录，在授权范围内提交并推送。完成后自动停止。未完成只更新 Git 外的状态。用户其他改动不入提交。
+- 范围　仅在本任务目录增加 finalize.py、test_finalize.py 和记录。运行与主表 SHA 固定为 5fd83a2299127e577f016b9c98b0ea5bdf2f6d46，不向 A12、A13 运行 clone 拉入归档脚本或后续文档。
+- 成功标准　拒绝混用 UUID、缺行、错误容量状态、错误输入/草稿、非零回撤、错配倍率和未封口数据。56 绑定、72 个段、216 方法状态完整；只能将 Huginn B16 full 真实容量失败排除，保留 B4 尾段。生成可核查的速度、AL、首差和停止位统计，归档仅限指定文件。
+- 风险　长时间测评中本机休眠或 SSH 失效，复用通道失效后不新建独立连接。分支、文件和工作区可能有其他人修改，预检失败拒绝覆盖或推送。大文件只留集群。
+- 验证　Mac python3 离线合成全矩阵正反例、test_protocol.py、ruff、compileall、git diff --check。对在跑的真实快照只读检查，核实远端准入、进度和本地未提前写正式表。正式阶段再检查运行 SHA、manifest、门禁、配对和结果，核验推送后的远端 SHA。
+- 第 4 轮验证　git diff --check、compileall、test_protocol.py 5 项、Ouro test_profile_contract.py、test_finalize.py 3 项均 rc=0。模拟全矩阵只在临时目录生成，临时 Git 仓库完成 5 文件提交和本地 bare 仓库推送，保留无关的暂存文件。拒绝了错卡、缺失凭据、假 capacity、哈希、速度、回撤等反例。python3 $R/finalize.py /tmp/rhlcsh.KwQyJ5uC 在真实运行数据上 rc=0，复核清单与 6 份门禁，正确识别 0/56，未提前写入 CSV。uvx --offline ruff check rc=1，PLW1510 要求 explicit check，UP017 要求 datetime.UTC。下一轮只修复这些静态检查。
