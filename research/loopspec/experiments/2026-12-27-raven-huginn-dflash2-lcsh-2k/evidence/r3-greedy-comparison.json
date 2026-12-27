@@ -1,0 +1,142 @@
+{
+  "raven": {
+    "runtime_sha": "5fd83a2299127e577f016b9c98b0ea5bdf2f6d46",
+    "uuid": "GPU-59f5ff86-90f7-34a8-f400-c047533e8548",
+    "rows": [
+      {
+        "prompt": 0,
+        "input_sha256": "669a2ef82126a842c690428439b07ad0ecf93d2aa3b11e5ff93114346f271cf9",
+        "methods": {
+          "ar": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "f4ebdd60051b58b14637c1927d277d1326a137b60b0a8ebe6fa07d3068363f64",
+            "matched_replay": true
+          },
+          "dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "55000461fcd08992b86bbfc5f49183126779533023a7125763d8893b15ba9ed1",
+            "matched_replay": true
+          },
+          "lcsh-dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "55000461fcd08992b86bbfc5f49183126779533023a7125763d8893b15ba9ed1",
+            "matched_replay": true
+          }
+        },
+        "mismatches": {
+          "ar vs dflash2": [
+            [
+              2,
+              16533,
+              37942
+            ]
+          ],
+          "ar vs lcsh-dflash2": [
+            [
+              2,
+              16533,
+              37942
+            ]
+          ],
+          "dflash2 vs lcsh-dflash2": []
+        }
+      },
+      {
+        "prompt": 1,
+        "input_sha256": "4f7b304601dd533c5094d70aafeab005ef3323c69990c642b6857e4acf11009a",
+        "methods": {
+          "ar": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "a0e55bbac1e2af148ef7872de4680c59aa8658e9f47fe7f86bc32a07b0d6ebb2",
+            "matched_replay": true
+          },
+          "dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "a0e55bbac1e2af148ef7872de4680c59aa8658e9f47fe7f86bc32a07b0d6ebb2",
+            "matched_replay": true
+          },
+          "lcsh-dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "a0e55bbac1e2af148ef7872de4680c59aa8658e9f47fe7f86bc32a07b0d6ebb2",
+            "matched_replay": true
+          }
+        },
+        "mismatches": {
+          "ar vs dflash2": [],
+          "ar vs lcsh-dflash2": [],
+          "dflash2 vs lcsh-dflash2": []
+        }
+      }
+    ]
+  },
+  "huginn": {
+    "runtime_sha": "5fd83a2299127e577f016b9c98b0ea5bdf2f6d46",
+    "uuid": "GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978",
+    "rows": [
+      {
+        "prompt": 0,
+        "input_sha256": "2c10681fc3d09de791fef6fae06f22eaa8cc0d9d05d0adeab0dfccbe76f692fd",
+        "methods": {
+          "ar": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "b9489070cf2a90135d637e967eb71178bd4d3269d09248e47549d26638e0daa9",
+            "matched_replay": true
+          },
+          "dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "b9489070cf2a90135d637e967eb71178bd4d3269d09248e47549d26638e0daa9",
+            "matched_replay": true
+          },
+          "lcsh-dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "b9489070cf2a90135d637e967eb71178bd4d3269d09248e47549d26638e0daa9",
+            "matched_replay": true
+          }
+        },
+        "mismatches": {
+          "ar vs dflash2": [],
+          "ar vs lcsh-dflash2": [],
+          "dflash2 vs lcsh-dflash2": []
+        }
+      },
+      {
+        "prompt": 1,
+        "input_sha256": "d560c84dad27d97e6bfd00ec8f1ceccb0dac6c0494ebdaf167e41a47dda9fed2",
+        "methods": {
+          "ar": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "88045b3dd386eeec3c104bac9400c47cd740ca269f8e7a64633b61bb322e5042",
+            "matched_replay": true
+          },
+          "dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "88045b3dd386eeec3c104bac9400c47cd740ca269f8e7a64633b61bb322e5042",
+            "matched_replay": true
+          },
+          "lcsh-dflash2": {
+            "tokens": 128,
+            "stop": "length",
+            "output_sha256": "88045b3dd386eeec3c104bac9400c47cd740ca269f8e7a64633b61bb322e5042",
+            "matched_replay": true
+          }
+        },
+        "mismatches": {
+          "ar vs dflash2": [],
+          "ar vs lcsh-dflash2": [],
+          "dflash2 vs lcsh-dflash2": []
+        }
+      }
+    ]
+  }
+}
