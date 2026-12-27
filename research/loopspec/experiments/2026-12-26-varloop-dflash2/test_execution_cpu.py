@@ -17,6 +17,31 @@ import probe
 import service
 
 
+def test_share_prefix_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate, "flush", lambda url: None)
+
+    def check(hits, ids):
+        seq = iter(zip(hits, ids, strict=True))
+
+        def answer(url, prompt, params):
+            if len(prompt) != 1023:
+                return {}
+            hit, token = next(seq)
+            return {
+                "output_ids": [token],
+                "meta_info": {"cached_tokens": hit, "finish_reason": "stop"},
+            }
+
+        monkeypatch.setattr(evaluate, "post", answer)
+        return evaluate.share_prefix_check(None, tmp_path)
+
+    assert check([0, 512, 960], [1, 1, 1]) == [0, 512, 960]
+    with pytest.raises(AssertionError):
+        check([0, 512, 512], [1, 1, 1])
+    with pytest.raises(AssertionError):
+        check([0, 512, 960], [1, 1, 2])
+
+
 def test_boundary_cold_warm_and_zero():
     rows = [
         {

@@ -2131,6 +2131,18 @@ class TritonAttnBackend(AttentionBackend):
         out = prefix_out * prefix_scale + current_out * current_scale
         return out.reshape(-1, layer.tp_q_head_num * layer.v_head_dim).to(q.dtype)
 
+    def _aligned_window(self, bs):
+        # The decode list already contains the last token, whereas verify
+        # lists only the prefix. The full and SWA lengths use the same convention.
+        meta = self.forward_metadata
+        total = meta.kv_indptr[1 : bs + 1] - meta.kv_indptr[:bs]
+        ptr = meta.window_kv_indptr
+        start = total - (ptr[1 : bs + 1] - ptr[:bs])
+        ptr, indices = self.align_window_kv_to_tiles(
+            ptr, meta.window_kv_indices, start, bs
+        )
+        return ptr, indices, total - (ptr[1 : bs + 1] - ptr[:bs])
+
     def _forward_extend_unified(
         self,
         q: torch.Tensor,
@@ -2181,6 +2193,15 @@ class TritonAttnBackend(AttentionBackend):
                 prefix_kv_indices = self.forward_metadata.aligned_window_kv_indices
                 window_start_pos = forward_batch.extend_prefix_lens[:bs] - (
                     prefix_kv_indptr[1 : bs + 1] - prefix_kv_indptr[:bs]
+                )
+            elif (
+                sliding_window_size > 0
+                and getattr(layer, "unified_deterministic_decode", False)
+                and forward_batch.forward_mode.is_target_verify()
+                and self.forward_metadata.custom_mask is None
+            ):
+                prefix_kv_indptr, prefix_kv_indices, window_start_pos = (
+                    self._aligned_window(bs)
                 )
         else:
             sliding_window_size = -1
@@ -2388,6 +2409,40 @@ class TritonAttnBackend(AttentionBackend):
         else:
             k_descale = 1.0
             v_descale = 1.0
+
+        # In deterministic mode, use the same tile order as prefill and linear
+        # verification. Decode has already appended the query's KV, so there
+        # is no second gather or write to the pool.
+        if self.enable_deterministic and getattr(
+            layer, "unified_deterministic_decode", False
+        ):
+            bs = forward_batch.batch_size
+            start = None
+            if layer.sliding_window_size > 0:
+                kv_indptr, kv_indices, start = self._aligned_window(bs)
+            self.extend_attention_fwd_unified(
+                q.view(-1, layer.tp_q_head_num, layer.qk_head_dim),
+                o.view(-1, layer.tp_q_head_num, layer.v_head_dim),
+                self.token_to_kv_pool.get_key_buffer(layer.layer_id),
+                self.token_to_kv_pool.get_value_buffer(layer.layer_id),
+                k_descale,
+                v_descale,
+                torch.arange(bs + 1, device=q.device, dtype=torch.int32),
+                kv_indptr,
+                kv_indices,
+                kv_indptr[1 : bs + 1] - kv_indptr[:bs] - 1,
+                1,
+                sm_scale=layer.scaling,
+                logit_cap=logits_soft_cap,
+                sliding_window_size=layer.sliding_window_size,
+                sinks=sinks,
+                window_start_pos=start,
+                xai_temperature_len=layer.xai_temperature_len,
+                page_size=self.page_size,
+                score_mod=score_mod,
+                aux_tensors=aux_tensors,
+            )
+            return o
 
         # Select the correctly-sized attn_logits buffer for this layer.
         # The triton kernel's // Lv stride trick requires attn_logits.shape[-1]

@@ -184,3 +184,31 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 
 ### 12/∞ · 本地验证
 - uvx --offline ruff check --select C408 --fix --unsafe-fixes 仅对上述两文件调用，三处均为固定字典键，复核差分。ruff check .、ruff format --check .、git diff --check、python -B train_anneal.py --cpu-contract 均 rc=0。使用 10/10 记录的本地 Python、SpecForge 80b4ffba15、真实模板和头快照，python -B -m pytest -q -p no:cacheprovider --tb=short，31 passed in 15.24s，rc=0。独立临时 D2_ROOT 的 python -B -m pytest --noconftest -p no:cacheprovider -q --tb=short test*.py 对 Ouro、Dory、Raven/Huginn 分别 3、6、25 passed，全部 rc=0。下一步为同步并复验。
+
+### 12/∞ · 双机诊断（进行中）
+- 代码提交 4c67eceb47ca58197b44030c9ac4b3ce788be063，git push origin <SHA>:refs/heads/loopspec-test、远端回读和共享检出 git pull --ff-only origin <SHA> 均 rc=0。A10/A11 在 env.sh 下 CPU 复核 provenance() 路径与 SHA 均 rc=0。11:18:58–59 再核实所有设备空闲。11:19:09 起，专用 tmux 日志为 $R/logs/vl-{a10,a11}-*-r12.{log,rc}，对应 $R/evidence/{boundary-r12,diag-r12}。16 卡均实际加载了模型。
+- A10 GPU 0 执行 evaluate.py boundary，AR 的 18 例完成且退出 0。换服务时 devices.preflight 拒绝 4 MiB、0 客户端、100% 的滞后利用率，命令 rc=1，无合格报告。现场恢复 0 MiB/0% 后在 GPU 0 调用同版 server + boundary_rows 补跑 zero-recheck，单独保存。GPU 1–7 对照 chunk=512/1024/4096、graph 和 eager，下同。A11 使用 0、1/2、3、4、5、6/7 依次执行 sh、sh-tp2、sh-full、sh-eager、sh-r4、sh-r5-tp2，各用 probe + boundary_rows。上述诊断采样进程的 rc=0 仅表示输出采集成功。R3 BF16 TP1/TP2 的 1023 重复输出依然不同。单独 AR 在 2047、2049 的缓存与冷启动输出也不同。原白名单外的模型与进程均未操作。
+- A11 sh 日志先出现 HTTP 200，随后 SIGTERM、Gracefully exiting（remaining 0）、Application shutdown complete、Finished server process，exit.json 为 0。其后 NFS 临时目录在 Python finalizer 出现 Errno 39。没有绕过准入或补写门禁。
+
+## 13/∞ · 修改前六项计划
+1. 目的为消除独立 KV 上的窗口计数与归约差异、共享 KV 在断点变化后的语义分歧，消除退出和换卡取样干扰。
+2. 区分窗口 token 总数和允许的最大相对距离。仅对 Inkling2 的确定性 Triton 路径使用同一个 unified attention 内核处理 decode 与线性 verify，局部层按绝对 tile 对齐。对使用共享 KV 的请求，用原生 SConv 可恢复网格限制一次预填充的长度并对齐分段，保留真实共享、RadixCache 与逐圈卷积。优雅关闭后在释放设备锁前等本批设备彻底空闲，服务临时文件移至主机私有临时子目录。
+3. 范围为 python/sglang/srt/{models/inkling2.py,layers/attention/triton_backend.py,managers/scheduler.py}、本实验 service.py、evaluate.py 与 test_serving_cpu.py/test_execution_cpu.py。若差分证据指向其他层，另写下一轮计划。
+4. 验收为单卡 BF16 R3 严格 greedy 12/12、冷热相同、独立 KV 与 share 各自重复稳定、不同非零前缀仍命中、TP1/TP2 完整 native 通过并有真实报告。其他模型保持原有路径，退出状态真实。
+5. 风险为 CUDA 图中动态长度、最后一个不完整的 tile、缓存点错位、共享模式更多前向导致吞吐降低、NFS 可见性延迟和停机后的利用率采样滞后。不得扩大显存门限或关缓存过测。
+6. 本地按 12/∞ 的 CPU 回归、ruff、git diff --check 和调度契约。上一版全部服务退出后同步同一新 SHA。A10 执行 boundary 并实测恢复点，A11 TP1/TP2 复核共享和完整 native。保存原始 ID、命中、位置、版本和 rc，未通过时禁止进入 smoke。
+
+### 12/∞ 补充结果与 13/∞ 本地验证
+- 11:25:40 前 12/∞ 所有服务都已结束。除换服务的 boundary 父进程 rc=1 外，14 路 API 采集进程（含 GPU 0 取证）均 rc=0。相同 GPU 0 固定 R3，AR 冷启动对自身热缓存 2047 第 4 个 197→199，2049 第 2 个 5794→5054。DFLASH 相对 AR 冷启动的首歧为 1023 第 14 个 116→230、1024 第 13 个 116→230、2047 第 4 个 197→199，DFLASH 自身冷热相同。其余卡 512/1024/4096 分块和 eager 对照也出现对应的差异。未以异卡数据代替正式门禁。
+- 13/∞ 基于 4c67eceb47，python -B -m pytest -q -p no:cacheprovider --tb=short，35 passed in 15.82s，四模型回归 3+6+25，调度契约、运行时 ruff --select E9,F、实验 ruff format --check . 与 git diff --check 均 rc=0。ruff check . 在实验目录退出 1，新增辅助函数 S102 一处。在仓库根运行还会因模块根不同报原有 I001 四处。未提交，下一轮复用原测试加载器。
+
+## 14/∞ · 修改前六项计划
+1. 目的为去除 CPU 测试的第二个编译入口，发布 13/∞ 运行时修复候选。
+2. 给已有 functions 辅助函数增加可选类名筛选，method 调用该入口，保留全部几何和准入断言。
+3. 仅改 test_serving_cpu.py 内部加载方法，随上一轮未提交差分和本文发布。
+4. 实验目录 lint 及 35 项 CPU 均通过，GPU 验收仍为严格冷热、12/12、共享模式三种命中深度与双份 native 报告。
+5. 风险为选错同名方法或外部任务占卡。用指定类和名称精确定位，现场复核空卡，保持各轮和子进程原始记录。
+6. 复跑上述 CPU 命令与回归，核对限定路径差分，push 后在无运行任务的检出快进，A10/A11 同版本并行收证，失败继续定位。
+
+### 14/∞ · 本地验证
+- 实验目录 uvx --offline ruff check .、ruff format --check .（14 文件）、git diff --check、运行时三文件 ruff check --select E9,F、python -B train_anneal.py --cpu-contract 均 rc=0。相同 12/∞ 环境和命令，pytest 35 passed in 15.46s，四模型回归 3+6+25 项通过，均 rc=0。新增共享 KV 诊断先清除缓存，再分别以 513/961 个前缀 token 预热，检查 1023 输入在未命中及两个不同非零命中深度下的完整输出及停止位置。下一步同步后验证实际命中。

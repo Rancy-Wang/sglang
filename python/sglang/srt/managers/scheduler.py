@@ -44,6 +44,7 @@ from sglang.srt.runtime_context import (
     get_schedule,
     get_serving,
     get_spec,
+    mamba_checkpoint_grid,
     publish,
     spawn_world_rank,
 )
@@ -687,6 +688,8 @@ class Scheduler(
 
         # Init prefill kv split size when deterministic inference is enabled with various attention backends
         self.init_deterministic_inference_config()
+        if self.shared_kv_grid is not None:
+            self.truncation_align_size = self.shared_kv_grid
         self.init_dsa_kpool_truncation_align()
         self.check_truncation_align_fits_chunk()
 
@@ -1328,6 +1331,23 @@ class Scheduler(
 
     def init_chunked_prefill(self):
         self.chunked_prefill_size = get_schedule().chunked_prefill_size
+        self.shared_kv_grid = None
+        if getattr(self.model_config.hf_text_config, "loop_share_cache", False):
+            # Every visit overwrites core KV. Within a prefill tile earlier
+            # positions use this visit, across tiles they use the last visit.
+            # A donated convolution checkpoint must therefore end a tile,
+            # including when the same prompt is later resumed from a branch.
+            self.shared_kv_grid = mamba_checkpoint_grid(self.tree_cache.page_size)
+            if self.chunked_prefill_size is None or self.chunked_prefill_size <= 0:
+                self.chunked_prefill_size = self.shared_kv_grid
+            else:
+                self.chunked_prefill_size = min(
+                    self.chunked_prefill_size, self.shared_kv_grid
+                )
+            logger.info(
+                "Shared loop KV uses aligned prefill tiles of %d tokens",
+                self.shared_kv_grid,
+            )
         self.prefill_decode_interval = get_schedule().prefill_decode_interval or 0
         self._prefill_decode_interval_remaining = 0
         uses_transformers_backend = (

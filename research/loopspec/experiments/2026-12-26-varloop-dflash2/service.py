@@ -7,6 +7,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from contextlib import ExitStack, contextmanager
@@ -224,12 +225,19 @@ def server(
         port, depth, len(gpus), storage, bs, draft, share, graph, target, chunk, radix
     )
     url = f"http://127.0.0.1:{port}"
-    with admit(folder, gpus, port) as ids, (folder / "service.log").open("x") as log:
+    with (
+        admit(folder, gpus, port) as ids,
+        (folder / "service.log").open("x") as log,
+        tempfile.TemporaryDirectory(dir="/dev/shm", prefix="varloop-") as tmp,
+    ):
         if expected is not None and ids != expected:
             raise RuntimeError("Physical devices changed")
         save(folder / "command.json", args)
         env = dict(
             os.environ,
+            TMPDIR=tmp,
+            TEMP=tmp,
+            TMP=tmp,
             CUDA_VISIBLE_DEVICES=",".join(ids),
             SGLANG_TRITON_DECODE_ATTN_STATIC_KV_SPLITS="1",
             SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE="1",
@@ -293,6 +301,18 @@ def server(
                 )
             if completed and proc.returncode != 0:
                 raise RuntimeError(f"Server exited with {proc.returncode} at {folder}")
+            if completed:
+                # Device utilization is sampled over an interval. Wait for
+                # a fresh idle sample under the lease before re-admission.
+                deadline = time.monotonic() + 15
+                while True:
+                    try:
+                        check_devices(ids)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.5)
 
 
 def post(url, ids, opts):

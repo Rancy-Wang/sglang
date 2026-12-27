@@ -131,6 +131,8 @@ class Inkling2Attention(nn.Module):
                 for p in range(repeats)
             ]
         )
+        for layer in self.attn:
+            layer.unified_deterministic_decode = True
 
     def forward(self, streams, positions, batch, pass_idx, slot):
         c = self.cfg
@@ -433,7 +435,9 @@ class Inkling2ForConditionalGeneration(nn.Module):
         return self.text_config.vocab_size
 
     def get_attention_sliding_window_size(self):
-        return self.text_config.sliding_window_size - 1
+        # The decode KV list includes the query itself. RadixAttention's
+        # extend mask instead takes the largest allowed backward distance.
+        return self.text_config.sliding_window_size
 
     def get_num_kv_cache_layers(self):
         return self.text_config.num_attention_layers

@@ -83,9 +83,13 @@ def geometry(variable):
     }
 
 
-def functions(path, names, **env):
+def functions(path, names, *, cls=None, **env):
     """Import pure Python parts verbatim, excluding GPU imports and jit wrappers."""
     tree = ast.parse((SRT / path).read_text())
+    if cls is not None:
+        tree.body = next(
+            c.body for c in tree.body if isinstance(c, ast.ClassDef) and c.name == cls
+        )
     tree.body = [n for n in tree.body if getattr(n, "name", None) in names]
     assert set(names) == {n.name for n in tree.body}
     for node in ast.walk(tree):
@@ -99,6 +103,59 @@ def functions(path, names, **env):
         scope,
     )
     return SimpleNamespace(**scope)
+
+
+def method(path, cls, name, **env):
+    return getattr(functions(path, [name], cls=cls, **env), name)
+
+
+def test_decode_window_padding():
+    fn = method(
+        "layers/attention/triton_backend.py", "TritonAttnBackend", "_aligned_window"
+    )
+    lengths = torch.tensor([1, 1023, 1024, 1025, 2047, 2048, 2049])
+
+    def ptr(lens):
+        return torch.cat([torch.zeros(1, dtype=lens.dtype), lens.cumsum(0)])
+
+    win = lengths.clamp_max(1024)
+    meta = SimpleNamespace(
+        kv_indptr=ptr(lengths), window_kv_indptr=ptr(win), window_kv_indices=None
+    )
+
+    def align(indptr, indices, start, bs):
+        assert bs == len(lengths)
+        return ptr(indptr.diff() + start % 128), indices
+
+    state = SimpleNamespace(forward_metadata=meta, align_window_kv_to_tiles=align)
+    indptr, _, start = fn(state, len(lengths))
+    assert not (start % 128).any()
+    assert torch.equal(start + indptr.diff(), lengths)
+    assert torch.equal((indptr.diff() - 1).clamp_max(1023) + 1, win)
+
+
+@pytest.mark.parametrize("share,limit", [(False, 512), (True, 64)])
+def test_shared_tile_alignment(share, limit):
+    schedule = SimpleNamespace(
+        chunked_prefill_size=512, prefill_decode_interval=0, enable_mixed_chunk=False
+    )
+    fn = method(
+        "managers/scheduler.py",
+        "Scheduler",
+        "init_chunked_prefill",
+        get_schedule=lambda: schedule,
+        get_resolved_model_impl=lambda _: "sglang",
+        ModelImpl=SimpleNamespace(TRANSFORMERS="transformers"),
+        mamba_checkpoint_grid=lambda _: 64,
+    )
+    config = SimpleNamespace(
+        is_multimodal=False, hf_text_config=SimpleNamespace(loop_share_cache=share)
+    )
+    instance = SimpleNamespace(
+        model_config=config, tree_cache=SimpleNamespace(page_size=1)
+    )
+    fn(instance)
+    assert instance.chunked_prefill_size == limit
 
 
 def test_inkling_parser_declarations():
@@ -324,6 +381,7 @@ def runtime_modules(monkeypatch):
         def __init__(self, n, d, scale, kv, slot, **kw):
             super().__init__()
             self.layer_id = slot
+            self.sliding_window_size = kw["sliding_window_size"]
 
     fake(
         root + "runtime_context",
@@ -487,6 +545,11 @@ def test_loop_resets_and_final_norm(config_types, monkeypatch):
     cfg.configure_loop(num_passes=5, share_cache=False)
     model = mod.Inkling2LoopForConditionalGeneration(cfg)
     llm = model.llm
+    assert model.get_attention_sliding_window_size() == 1024
+    for layer in llm.layers:
+        for attn in layer.attn.attn:
+            assert attn.unified_deterministic_decode
+            assert attn.sliding_window_size == (1023 if layer.attn.local else -1)
     llm.norm.weight.data.fill_(2)
     llm.embed_norm.weight.data.fill_(1)
     llm.attn_res.output_query.data.zero_()

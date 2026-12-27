@@ -148,16 +148,39 @@ def reload_model(folder, draft, stage, gpus, storage):
     return report
 
 
+def flush(url):
+    with http(url, "/flush_cache?timeout=30") as reply:
+        assert reply.status == 200 and reply.read().startswith(b"Cache flushed.")
+
+
+def share_prefix_check(url, dest):
+    """Compare one cold input with the same input at two nonzero radix depths."""
+    results = []
+    for length in (0, 513, 961):
+        flush(url)
+        if length:
+            post(url, fixture(length), sampling(False, 1))
+        row = post(url, fixture(1023), sampling(False, 16))
+        results.append(row)
+        save(dest / f"prefix-{length}.json", row)
+    hits = [r["meta_info"]["cached_tokens"] for r in results]
+    assert hits[0] == 0 and 0 < hits[1] < hits[2] < 1023, hits
+    for row in results[1:]:
+        assert row["output_ids"] == results[0]["output_ids"]
+        assert (
+            row["meta_info"]["finish_reason"]
+            == results[0]["meta_info"]["finish_reason"]
+        )
+    return hits
+
+
 def boundary_rows(url, dest, draft):
     """Repeat the original ordered sequence first, then force each cold prefill."""
     rows = []
     for cold in (False, True):
         for n in BOUNDARIES:
             if cold:
-                with http(url, "/flush_cache?timeout=30") as reply:
-                    assert reply.status == 200 and reply.read().startswith(
-                        b"Cache flushed."
-                    )
+                flush(url)
             for i in range(1 if cold else 2):
                 v = post(url, fixture(n), sampling(False, 16))
                 m = v["meta_info"]
@@ -336,6 +359,9 @@ def native(folder, gpus, storage):
                         assert chat["choices"][0]["message"]["role"] == "assistant"
                     reports[key] = {
                         "cases": rows,
+                        "share_hits": share_prefix_check(url, dest)
+                        if mode == "share"
+                        else None,
                         "same_greedy": baseline == greedy,
                         "chat": chat["choices"][0],
                         "memory": command(
