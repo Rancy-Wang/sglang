@@ -1,11 +1,14 @@
 """One GPU lease per gate or paired unit. Raw SSE events stay on the cluster."""
 
 import json
+import math
+import mmap
 import os
 import re
 import sys
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import protocol as p
@@ -74,6 +77,14 @@ def server(root, path, job, method, b, longest, *, audit=False):
         env.update(SGLANG_LCSH_COUNTERS="1")
         if method != "ar":
             args[1:3] = ["-u", str(p.HERE / "graph_audit.py")]
+        if job["mode"] == "greedy":
+            if method == "ar":
+                env["SGLANG_LOOPSPEC_AR_AUDIT"] = str(path / "ar.jsonl")
+            else:
+                marker = path.with_suffix(".active")
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_bytes(b"\0")
+                env["R32_GREEDY_AUDIT"] = str(marker)
     weight = None
     if method != "ar":
         meta = p.verify_draft(model)
@@ -150,6 +161,9 @@ def server(root, path, job, method, b, longest, *, audit=False):
             run.url = url
             yield run, guard
         require(proc.poll() is None, "server failed before retirement")
+    # Let the driver finish its utilization sampling interval after teardown.
+    # The following launch still requires a completely clean new preflight.
+    time.sleep(2)
 
 
 def check_graphs(path, method, rows, before, after):
@@ -206,7 +220,104 @@ def gate0(root, job, path):
     return read(path / "parity.json")
 
 
+def parse_scores(path, method, i, rid, prompt, tokens):
+    ar = method == "ar"
+    source = path / "ar.jsonl" if ar else Path(f"{path}.active.{i + 1}.jsonl")
+    # Position zero comes from the shared prefill, not speculative verification.
+    trace = [] if ar else [None]
+    for line in source.read_text().splitlines():
+        pos, winners, ids, values = json.loads(line)
+        if ar:
+            if pos != [rid]:
+                continue
+        elif len(trace) < len(tokens):
+            require(
+                pos == len(prompt) + len(trace) - 1,
+                ("position", pos, len(trace), len(prompt)),
+            )
+        for winner, row, scores in zip(winners, ids, values, strict=True):
+            if len(trace) >= len(tokens):
+                break
+            token = tokens[len(trace)]
+            require(
+                token == winner
+                and token in row
+                and scores[row.index(token)] == max(scores),
+                ("target argmax", method, i, len(trace), token, winner, row, scores),
+            )
+            trace.append([row, scores])
+    require(
+        len(trace) == len(tokens), ("missing logits", method, len(trace), len(tokens))
+    )
+    return trace
+
+
+def diagnose(url, path, method, rows, guard):
+    sizes = []
+    for i, row in enumerate(rows):
+        guard.ready()
+        ids, out = row["input_ids"][0], row["output_ids"][0]
+        if method == "ar":
+            r = bench.stream(url, ids, row["sampling_params"], audit=True)
+        else:
+            with (
+                path.with_suffix(".active").open("r+b") as f,
+                mmap.mmap(f.fileno(), 1) as marker,
+            ):
+                marker[0] = i + 1
+                try:
+                    r = bench.stream(url, ids, row["sampling_params"], audit=True)
+                finally:
+                    marker[0] = 0
+        guard.ready()
+        file = path / f"replay-{i}.json"
+        save(file, r)
+        guard.record(file)
+        require(
+            r["output_ids"] == out
+            and r["meta"]["finish_reason"] == row["raw"][0]["meta"]["finish_reason"],
+            ("replay", path, i),
+        )
+        row["scores"] = parse_scores(path, method, i, r["rid"], ids, out)
+        sizes.append(sum(v is not None for v in row["scores"]))
+    guard.finish()
+    return sizes
+
+
 def probe(root, job, path, method, prompts, limit, *, audit=False):
+    # Only a clean service exit may publish a reusable gate point. No pooling
+    # across physical cards, modes, commits, assets or different sized probes.
+    key = {
+        "job": job,
+        "method": method,
+        "audit": audit,
+        "limit": limit,
+        "stops": p.STOPS[job["model"]] if audit else [],
+        "prompts": m.digest([r["input_ids"] for r in prompts]),
+    }
+    cache = (
+        root
+        / "gate-points"
+        / m.SHORT[job["model"]]
+        / job["uuid"]
+        / (m.digest(key) + ".json")
+    )
+    if cache.is_file():
+        point = read(cache)
+        require(
+            m.digest(point["key"]) == m.digest(key)
+            and m.digest(point["data"]) == point["checksum"],
+            "bad gate checkpoint",
+        )
+        print("resumed", method, job["uuid"], point["data"][0]["service"], flush=True)
+        return point["data"]
+    data = measure_probe(root, job, path, method, prompts, limit, audit=audit)
+    require(read(path / "exit.json")["contested"] is None, "contested service")
+    once(cache, {"key": key, "data": data, "checksum": m.digest(data)})
+    return data
+
+
+def measure_probe(root, job, path, method, prompts, limit, *, audit=False):
     ids = [r["input_ids"] for r in prompts]
     n = 1 if audit else len(ids)
     stops = set(p.STOPS[job["model"]]) if audit else set()
@@ -228,6 +339,8 @@ def probe(root, job, path, method, prompts, limit, *, audit=False):
         guard.finish()
         if audit:
             result.update(check_graphs(path, method, rows, before, metrics(run.url)))
+            if job["mode"] == "greedy":
+                result["replayed_argmax"] = diagnose(run.url, path, method, rows, guard)
         else:
             row = rows[0]
             require(
@@ -246,6 +359,26 @@ def probe(root, job, path, method, prompts, limit, *, audit=False):
     return result, rows
 
 
+def margins(trace, first, left, right):
+    if first >= len(trace) or trace[first] is None:
+        return None
+    ids, scores = trace[first]
+    report = {"top_ids": ids, "scores": scores, "near": False}
+    if left in ids and right in ids:
+        a, b = scores[ids.index(left)], scores[ids.index(right)]
+        unit = (
+            math.ldexp(1.0, max(-126, math.frexp(max(abs(a), abs(b)))[1] - 1) - 7)
+            if a or b
+            else 2**-133
+        )
+        report.update(
+            gap=abs(a - b),
+            bf16_unit=unit,
+            near=abs(a - b) <= unit and min(a, b) >= scores[1],
+        )
+    return report
+
+
 def greedy_diffs(reference, rows):
     diffs = []
     for i, (a, b) in enumerate(zip(reference, rows, strict=True)):
@@ -259,6 +392,11 @@ def greedy_diffs(reference, rows):
             first = next(
                 (j for j, (u, v) in enumerate(zip(x, y)) if u != v), min(len(x), len(y))
             )
+            scores = []
+            if first < min(len(x), len(y)):
+                scores = [
+                    margins(r["scores"], first, x[first], y[first]) for r in (a, b)
+                ]
             diffs.append(
                 {
                     "prompt": i,
@@ -267,6 +405,10 @@ def greedy_diffs(reference, rows):
                     "observed": y[first : first + 1],
                     "lengths": [len(x), len(y)],
                     "stops": [a["stop_reasons"], b["stop_reasons"]],
+                    "scores": scores,
+                    "both_near": bool(
+                        scores and all(side and side["near"] for side in scores)
+                    ),
                 }
             )
     return diffs
@@ -289,7 +431,10 @@ def gate1(root, job, path, src):
             points.append(result)
             save(path / "audit.json", points)
     for row in points:
-        require(not row.get("diffs"), ("inspect first divergence", row.get("diffs")))
+        require(
+            all(d["both_near"] for d in row.get("diffs", [])),
+            ("inspect first divergence", row.get("diffs")),
+        )
         if row["method"] != "ar":
             require(
                 1 < row["accept_length"] <= 8

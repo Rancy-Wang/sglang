@@ -30,3 +30,9 @@
 - A13 复跑 Raven/Huginn 5、Dory 7、Ouro 4、协议 3 项均过，rc=0。A12、A13 同一指定 venv，python $R/controller.py prepare 均 rc=0，A13 export rc=0，清单 SHA256 f068d127e21241baa3a961c498c63159d36faa6fe966bb77779b6e44192ffd66。见 evidence/r2-cpu.txt、r2-environment-*.json 和 r1-legacy-comparison.txt。
 - A13 python -u $R/controller.py gates，外层 PID 2301840，日志 $W/gates-303f75f9374fccf44670f8f07b7db8d95eb030a7.log。Gate 0 的 3 次启动遇到竞争 rc=75，后续 runner.py gate0 2 raven 和 gate0 2 huginn 均 rc=0。A100-SXM4-80GB GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978，evidence/r2-gate0-*.json 与第 1 轮的两模型结果除 UUID 外逐字段相同，差值均为 0。已进入 Gate 1，主表仍锁定。
 - Gate 1 首次 Raven B1 greedy A13:2 同卡，MATH-500 前两条各生成 128。AR / Pure / LCSH 解码分别 36.964 / 137.379 / 171.893 tok/s，AL 1 / 5.404 / 7.056。CUDA Graph 254/254、47/47、36/36，tail 9，均零回撤。首条在从零计第 2 位出现 16533 对 37942，两种加速方法首差相同，两条都在长度上限停止。evidence/r2-gate1-raven-greedy.json。采样前 rc=75 退让。首差未存目标分数，不认定为 BF16，不放行主表。第 2 轮继续收集已启动的服务证据，独立准备下轮本地诊断。
+
+## 3/10 · 首差与中断恢复
+
+- 启动前　按原计划 Gate 1 的 BF16 首差必须拿到同前缀分数。只改任务目录的 graph_audit.py、runner.py、controller.py、协议单测等诊断和调度脚本。保留原两条输入和长度、原始逐 token 和停止位结果、原生高速 BF16 与全部回归。独立重放 greedy 请求，在真实 AR 与两种验证器处读取已提交位置的目标 top-k，排除错选和错位。核验输出复现与每步本路径 argmax，只有同前缀两名候选在两侧均属同分或一个 BF16 量化间隔以内才可作近同分判断，仍披露 token 分歧，其他异常不放行。另为门禁保存同一运行 SHA、manifest、UUID、输入及方法下完成且未被抢占的独立测点，防止反复抢占时丢弃已完成测点。不得跨 UUID 汇总。风险为探针干扰计时或错用未验证行，仅在门禁中增加诊断请求并与计时分开。按同一 CPU、Gate 0→1→2 顺序复验。第 2 轮控制器暂停新派单，已启动的任务自然结束或 rc=75 后再同步新提交。
+- 实施　给 Gate 1 添加独立 SSE greedy 重放、位置校验和 top-8 双边比较。生成的第 0 位校验预填充结果一致，其后逐位校验本路径 argmax。LCSH 仅在 greedy 门禁图中保留最后阶段的 logits 副本，读回在额外诊断请求发生。所有主表请求无诊断。完成的单项通过校验、退出和清洁检查后按不可变键存储，优先续接原卡。上一轮 A13:1 自有服务刚退出时，驱动报 10 MiB、利用率 86%、无计算客户，按规则仍 rc=75。成功退出后间隔两秒再做下一次新检查，未调整准入阈值。
+- 本地 uvx --offline ruff check、git diff --check、python3 -m compileall -q、python3 $R/test_protocol.py（5 项）、python3 $E/2026-12-04-ouro-dflash2-b8-full/test_profile_contract.py 均 rc=0。准备在第 2 轮服务全部退出后同步。

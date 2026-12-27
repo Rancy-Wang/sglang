@@ -1,5 +1,7 @@
 """Gate-only assertions for replay paths not separated by /metrics."""
 
+import json
+import mmap
 import os
 import sys
 
@@ -30,6 +32,62 @@ def install():
     watch(DFlashWorkerV2, "_profile_target_verify", "can_run_cuda_graph")
     watch(HybridTailGraph, "replay")
     watch(R32CycleGraph, "replay")
+    if os.environ.get("R32_GREEDY_AUDIT"):
+        greedy_probe(DFlashWorkerV2, R32CycleGraph)
+
+
+def greedy_probe(dflash, cycle):
+    """Snapshot only committed target rows in a serial, untimed B=1 replay."""
+    from sglang.srt.speculative.lcs_worker import LCSWorker
+
+    marker = os.environ["R32_GREEDY_AUDIT"]
+    with open(marker, "rb") as f:
+        active = mmap.mmap(f.fileno(), 1, access=mmap.ACCESS_READ)
+
+    def write(position, scores):
+        values, ids = scores.topk(8, dim=-1)
+        event = [
+            int(position),
+            scores.argmax(-1).tolist(),
+            ids.tolist(),
+            values.tolist(),
+        ]
+        with open(f"{marker}.{active[0]}.jsonl", "a") as f:
+            f.write(json.dumps(event, allow_nan=False) + "\n")
+
+    accept = dflash._accept_block
+
+    def accepted(self, **kwargs):
+        result = accept(self, **kwargs)
+        if active[0]:
+            n = int(result[1][0])
+            logits = kwargs["next_token_logits"]
+            write(kwargs["prefix_lens"][0], logits.reshape(-1, logits.size(-1))[:n])
+        return result
+
+    dflash._accept_block = accepted
+
+    advance = cycle.advance_model
+
+    def capture(self, *args, **kwargs):
+        hidden, logits = advance(self, *args, **kwargs)
+        if self.fixed_phase in (None, self.stages - 1):
+            # Keep a private graph output. A later graph kernel may reuse logits.
+            self._audit_scores = logits.view(self.batch, -1, self.vocab)[
+                :, : self.block_width
+            ].clone()
+        return hidden, logits
+
+    cycle.advance_model = capture
+
+    publish = LCSWorker._publish_cycle
+
+    def published(self, planned, graph, accepted, host_output, on_publish):
+        if active[0] and accepted[0]:
+            write(planned[0][1].length, graph._audit_scores[0, : accepted[0]])
+        return publish(self, planned, graph, accepted, host_output, on_publish)
+
+    LCSWorker._publish_cycle = published
 
 
 if __name__ == "__mp_main__":

@@ -259,10 +259,22 @@ def gates(root):
                         and i not in running
                         and cooldown.get(i, 0) <= time.time()
                     ]
-                    for card in pool.map(idle, candidates):
-                        if card is None:
-                            continue
-                        name, i = m.SHORT[todo.pop(0)], card["index"]
+                    cards = [c for c in pool.map(idle, candidates) if c]
+                    while todo and cards:
+                        # Prefer the same physical device after a preemption.
+                        def progress(pair):
+                            model, card = pair
+                            folder = (
+                                root / "gate-points" / m.SHORT[model] / card["uuid"]
+                            )
+                            return len(list(folder.glob("*.json")))
+
+                        model, card = max(
+                            ((x, c) for x in todo for c in cards), key=progress
+                        )
+                        todo.remove(model)
+                        cards.remove(card)
+                        name, i = m.SHORT[model], card["index"]
                         folder = root / "gates" / gate / name
                         folder.mkdir(parents=True, exist_ok=True)
                         log = folder / f"worker-{time.time_ns()}.log"
