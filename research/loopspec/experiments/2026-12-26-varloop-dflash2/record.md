@@ -212,3 +212,11 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 
 ### 14/∞ · 本地验证
 - 实验目录 uvx --offline ruff check .、ruff format --check .（14 文件）、git diff --check、运行时三文件 ruff check --select E9,F、python -B train_anneal.py --cpu-contract 均 rc=0。相同 12/∞ 环境和命令，pytest 35 passed in 15.46s，四模型回归 3+6+25 项通过，均 rc=0。新增共享 KV 诊断先清除缓存，再分别以 513/961 个前缀 token 预热，检查 1023 输入在未命中及两个不同非零命中深度下的完整输出及停止位置。下一步同步后验证实际命中。
+
+### 14/∞ · 2026-12-27 11:34 +08 同卡边界、共享 KV 与数据审计
+
+- 当前运行版本为 SGLang loopspec-test 27449088c830976e328e4af2352e2be7f5e793a0、SpecForge test 80b4ffba152e52a64443240e8a666548e28dffb5。两机实查 16 张 A100 空闲且无计算进程后才启用本任务的 GPU tmux。共享独立检出 git pull --ff-only origin 27449088c830976e328e4af2352e2be7f5e793a0 退出 0，A11 复验同一 SHA 和干净状态。以下相对路径在 /homes/ruoxi07/experiments/loopspec/2026-12-26-varloop-dflash2，日志见 logs/vl-{a10,a11}-*-r14.{log,rc}。
+- A10 GPU-28724466-676c-013c-747a-ae88ed3f11ec 运行 python -u "$D/evaluate.py" boundary "$R/evidence/boundary-r14" --storage bf16 --gpus 0，rc=0，report.json passed=true，SHA-256 082246a73b4e763afb488c6e09f0c5156e091a3c33b6f6d209ca4b66289a15b7。R3 独立 KV、chunk 512、deterministic Triton 先 AR 后 Mini DFlash2，1023/1024/1025、2047/2048/2049 顺序各两次 12/12，逐长度清缓存冷启动 6/6，两者同输入 token 和停止完全一致。两路实际命中均为 0/960/960/960/1024/1024/1024/1984/1984/1984/2048/2048，独立冷启动全 0。18 次验证请求 spec_verify_ct=7–15。两个 HTTP 父进程 rc=0，均 completed=true、timed_out=false。另在 A10 1..7 卡使用 evaluate.server + boundary_rows 做 eager、不同分块的对照采集均 rc=0，不用于跨 GPU 计算性能。
+- A11 独立调用 evaluate.server + share_prefix_check 在 R3 TP1、R3 TP2、R4 TP1、R5 TP1 运行，rc 均为 0。evidence/diag-r14/{sh,sh-tp2,sh-r4,sh-r5}/prefix-{0,513,961}.json 实际命中 0/512/960，1023 提示的完整输出与停止一致。共享模式以每 64 token 可恢复边界分段，会增加长预填充调度次数，不将其与独立 KV 混为同一个目标。
+- A11 capture.py create clusters/s1-smoke-r14 --stage 1 --mode split --storage bf16、pipeline.py prepare --base checkpoints/varloop-s1-r14 --cluster clusters/s1-smoke-r14 --chunk 64，rc=0。train_anneal.py --cpu-contract、provenance()、W&B viewer 只读认证和 rollout.verify_data(1) 均 rc=0，不记录密钥。训练 882980 条/541026510 tokens、验证 878 条/657260 tokens，最长分别 8192/6218，双方 mask_conflicts=0，manifest SHA-256 f7f2e26b427590efb64bda277ed449bfa8dfead77411d323434e99d1d5969b0c。未开启在线训练。
+- A11 的 evaluate.py native 分别使用 --gpus 0 和 --gpus 1 2，--storage bf16。两侧第一组 R3 eager 已返回天气工具调用，尚待完整 native/report.json 和 native-tp2/report.json。继续验证其它深度、Mini 和共享模式，不以辅助探测代替正式报告。
