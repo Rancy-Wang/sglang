@@ -57,3 +57,8 @@
 - 风险　长时间测评中本机休眠或 SSH 失效，复用通道失效后不新建独立连接。分支、文件和工作区可能有其他人修改，预检失败拒绝覆盖或推送。大文件只留集群。
 - 验证　Mac python3 离线合成全矩阵正反例、test_protocol.py、ruff、compileall、git diff --check。对在跑的真实快照只读检查，核实远端准入、进度和本地未提前写正式表。正式阶段再检查运行 SHA、manifest、门禁、配对和结果，核验推送后的远端 SHA。
 - 第 4 轮验证　git diff --check、compileall、test_protocol.py 5 项、Ouro test_profile_contract.py、test_finalize.py 3 项均 rc=0。模拟全矩阵只在临时目录生成，临时 Git 仓库完成 5 文件提交和本地 bare 仓库推送，保留无关的暂存文件。拒绝了错卡、缺失凭据、假 capacity、哈希、速度、回撤等反例。python3 $R/finalize.py /tmp/rhlcsh.KwQyJ5uC 在真实运行数据上 rc=0，复核清单与 6 份门禁，正确识别 0/56，未提前写入 CSV。uvx --offline ruff check rc=1，PLW1510 要求 explicit check，UP017 要求 datetime.UTC。下一轮只修复这些静态检查。
+
+## 5/10 · 归档脚本静态检查
+
+- 上轮提交 177994c5feda7791fc4a3a4915ac443934b43d20，推送和 ls-remote 核实 rc=0。本轮只在 finalize.py 显式设置复用连接健康检查 subprocess.run(check=False)，保留返回码判断，改用 Python 3.11+ 的 datetime.UTC。范围及目的为通过第 4 轮静态检查，行为、发布条件和 GPU 运行树不变。风险为旧 Python 版本兼容，Mac 实测 Python 3.13.3。按第 4 轮原标准重跑静态检查、正反例、临时 Git 和真实未完成快照。通过后启动本地只读进度跟踪与条件归档。
+- Mac Python 3.13.3 上 uvx --offline ruff check、compileall、git diff --check、test_protocol.py 5 项、Ouro test_profile_contract.py、test_finalize.py 3 项和 python3 $R/finalize.py /tmp/rhlcsh.KwQyJ5uC 均 rc=0。临时数据分支的 56/56、204 complete + 4 capacity + 8 blocked_ar 仅用于测试结果归档，未写入真实数据目录。现场预检读到 0/56、3 个绑定和两个正常心跳，并比对冻结 manifest 与 6 份 pass.json 通过。后续条件发布仍需等待实测封口。

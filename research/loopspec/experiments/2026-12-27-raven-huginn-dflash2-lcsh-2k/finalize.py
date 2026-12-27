@@ -14,7 +14,7 @@ import subprocess
 import tarfile
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import protocol as p
@@ -44,6 +44,7 @@ def mux(folder, command):
             subprocess.run(
                 ["ssh", "-S", str(sock), "-O", "check", host],
                 capture_output=True,
+                check=False,
                 timeout=10,
             ).returncode
             == 0
@@ -116,7 +117,7 @@ print(json.dumps([state,beats,pending]))
         {"time": now, "state": data, "controllers": beats, "pending": pending},
     )
     print(
-        datetime.now(timezone.utc).isoformat(),
+        datetime.now(UTC).isoformat(),
         data["settled_units"],
         data["physical_points"],
         {
@@ -450,7 +451,7 @@ def publish(files, points, baseline):
     body = render(points, (HERE / DOCS[0]).read_text())
     hashes = "，".join(n + " " + hashlib.sha256(files[n]).hexdigest() for n in CSVS)
     entry = (
-        f"\n## 正式结算\n\n- {datetime.now(timezone.utc).isoformat()} 运行提交 {RUNTIME}。"
+        f"\n## 正式结算\n\n- {datetime.now(UTC).isoformat()} 运行提交 {RUNTIME}。"
         f"finalize.py 对状态、门禁和 CSV 的核验 rc=0。{summary(points)}\n"
         f"- 归档前核对每个测点与绑定、result.json 或容量证据、草稿权重哈希、请求数、输入配对、时间、倍速和 AL。CSV SHA256 为 {hashes}。\n"
     )
