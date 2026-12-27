@@ -1,0 +1,27 @@
+{
+  "service": "/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/gates/gate2/huginn/1798387565800603196/b16/ar",
+  "runtime": "5fd83a2299127e577f016b9c98b0ea5bdf2f6d46",
+  "uuid": "GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978",
+  "requested": 16,
+  "max_running_requests": 17,
+  "ctx": 4096,
+  "kv": [
+    "[2026-12-27 16:20:46] max_total_num_tokens=24115, chunked_prefill_size=4096, max_prefill_tokens=16384, max_running_requests=17, context_len=4096, available_gpu_mem=8.99 GB"
+  ],
+  "decode_counts": {
+    "9": 52,
+    "7": 51
+  },
+  "peak_observed": 9,
+  "switches": [
+    "[2026-12-27 16:20:59] Decode batch, #running-req: 9, #token: 5476, token usage: 0.23, cuda graph: True, gen throughput (token/s): 40.74, #queue-req: 7",
+    "[2026-12-27 16:24:38] Decode batch, #running-req: 7, #token: 2584, token usage: 0.11, cuda graph: True, gen throughput (token/s): 63.27, #queue-req: 0"
+  ],
+  "last": "[2026-12-27 16:27:46] Decode batch, #running-req: 7, #token: 16584, token usage: 0.69, cuda graph: True, gen throughput (token/s): 66.02, #queue-req: 0",
+  "exit": {
+    "rc": 0,
+    "elapsed": 495.736453294754,
+    "contested": null
+  },
+  "explicit_retract_log_lines": 0
+}

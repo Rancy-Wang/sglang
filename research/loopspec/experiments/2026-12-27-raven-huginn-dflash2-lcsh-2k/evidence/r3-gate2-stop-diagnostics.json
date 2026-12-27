@@ -1,0 +1,178 @@
+{
+  "raven": {
+    "uuid": "GPU-59f5ff86-90f7-34a8-f400-c047533e8548",
+    "runtime_sha": "5fd83a2299127e577f016b9c98b0ea5bdf2f6d46",
+    "stop_ids": [
+      128001,
+      128009
+    ],
+    "rows": [
+      {
+        "method": "ar",
+        "batch": 16,
+        "first_stop_1_based": [
+          null,
+          1,
+          1,
+          null,
+          null,
+          null,
+          1,
+          502,
+          null,
+          null,
+          null,
+          null,
+          555,
+          null,
+          null,
+          760
+        ],
+        "live_B_tok_s": 442.2740707074446,
+        "whole_decode_tok_s": 442.4457849076541
+      },
+      {
+        "method": "dflash2",
+        "batch": 16,
+        "first_stop_1_based": [
+          null,
+          1,
+          1,
+          null,
+          null,
+          null,
+          1,
+          506,
+          null,
+          null,
+          null,
+          null,
+          539,
+          null,
+          265,
+          793
+        ],
+        "live_B_tok_s": 799.799016039553,
+        "whole_decode_tok_s": 619.5229088117203
+      },
+      {
+        "method": "lcsh-dflash2",
+        "batch": 16,
+        "first_stop_1_based": [
+          null,
+          1,
+          1,
+          null,
+          null,
+          null,
+          1,
+          484,
+          null,
+          null,
+          302,
+          null,
+          555,
+          null,
+          530,
+          955
+        ],
+        "live_B_tok_s": 1511.5253728825433,
+        "whole_decode_tok_s": 1482.5583750722224
+      }
+    ]
+  },
+  "huginn": {
+    "uuid": "GPU-1264edf7-8c15-8b2e-b454-a4c38b2f1978",
+    "runtime_sha": "5fd83a2299127e577f016b9c98b0ea5bdf2f6d46",
+    "stop_ids": [
+      65505,
+      65508
+    ],
+    "rows": [
+      {
+        "method": "ar",
+        "batch": 8,
+        "first_stop_1_based": [
+          261,
+          131,
+          126,
+          395,
+          172,
+          186,
+          635,
+          162
+        ],
+        "live_B_tok_s": 77.9917283402291,
+        "whole_decode_tok_s": 78.02412926958546
+      },
+      {
+        "method": "dflash2",
+        "batch": 8,
+        "first_stop_1_based": [
+          274,
+          131,
+          126,
+          310,
+          275,
+          186,
+          635,
+          null
+        ],
+        "live_B_tok_s": 152.8321991848855,
+        "whole_decode_tok_s": 81.91166472520699
+      },
+      {
+        "method": "lcsh-dflash2",
+        "batch": 8,
+        "first_stop_1_based": [
+          274,
+          131,
+          null,
+          349,
+          275,
+          335,
+          635,
+          238
+        ],
+        "live_B_tok_s": 278.9133774728792,
+        "whole_decode_tok_s": 255.62419152940524
+      },
+      {
+        "method": "ar",
+        "batch": 4,
+        "first_stop_1_based": [
+          346,
+          558,
+          null,
+          null
+        ],
+        "live_B_tok_s": 47.8072440274301,
+        "whole_decode_tok_s": 47.824279081702954
+      },
+      {
+        "method": "dflash2",
+        "batch": 4,
+        "first_stop_1_based": [
+          null,
+          752,
+          null,
+          null
+        ],
+        "live_B_tok_s": 220.21289095670522,
+        "whole_decode_tok_s": 103.39458618318226
+      },
+      {
+        "method": "lcsh-dflash2",
+        "batch": 4,
+        "first_stop_1_based": [
+          552,
+          576,
+          null,
+          null
+        ],
+        "live_B_tok_s": 216.57359553650792,
+        "whole_decode_tok_s": 178.13056964688468
+      }
+    ]
+  }
+}
