@@ -238,6 +238,7 @@ def server(
         proc = subprocess.Popen(
             args, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True
         )
+        completed = False
         try:
             deadline = time.monotonic() + 1800
             while True:
@@ -265,11 +266,33 @@ def server(
                 assert all(mark in text for mark in markers), folder
             yield url
             listener(proc, port)
+            completed = True
         finally:
-            if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGTERM)
-                proc.wait(timeout=120)
-            save(folder / "exit.json", {"pid": proc.pid, "rc": proc.returncode})
+            # Signal the HTTP parent only. It drains, stops the watchdog, and
+            # dispatches ShutdownReq before reaping its own schedulers.
+            timed_out = False
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                if proc.poll() is None and os.getpgid(proc.pid) == proc.pid:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait(timeout=30)
+                raise
+            finally:
+                save(
+                    folder / "exit.json",
+                    {
+                        "pid": proc.pid,
+                        "rc": proc.returncode,
+                        "completed": completed,
+                        "timed_out": timed_out,
+                    },
+                )
+            if completed and proc.returncode != 0:
+                raise RuntimeError(f"Server exited with {proc.returncode} at {folder}")
 
 
 def post(url, ids, opts):

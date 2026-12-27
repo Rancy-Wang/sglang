@@ -17,6 +17,32 @@ import probe
 import service
 
 
+def test_boundary_cold_warm_and_zero():
+    rows = [
+        {
+            "name": f"{n}-{tag}",
+            "cached": 0 if tag == "cold" else n - 1,
+            "ids": [1, 2],
+            "finish": {"type": "length"},
+        }
+        for n in evaluate.BOUNDARIES
+        for tag in ("0", "1", "cold")
+    ]
+    assert evaluate.boundary_diffs(rows, rows) == []
+    for index, field in [
+        (0, {"ids": [1, 3]}),
+        (1, {"cached": 0}),
+        (2, {"cached": 512}),
+        (7, {"finish": {"type": "stop"}}),
+    ]:
+        changed = rows.copy()
+        changed[index] = dict(rows[index], **field)
+        assert evaluate.boundary_diffs(rows, changed)
+        assert evaluate.boundary_diffs(changed, changed)
+    with pytest.raises(AssertionError):
+        evaluate.boundary_diffs(rows, rows[:-1])
+
+
 def test_admission_and_users(monkeypatch):
     monkeypatch.delenv("VARLOOP_GPU_RELEASED", raising=False)
     with pytest.raises(PermissionError):

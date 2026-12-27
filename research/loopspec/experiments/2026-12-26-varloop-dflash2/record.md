@@ -159,3 +159,28 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 
 - 原目标配置 sliding_window_size=1024、sconv_kernel_size=4。以上首歧均无同分。重算有前缀复用，不能据此定位为纯数值舍入、KV 或 SConv 故障。尚缺可独立复核的官方全深度参考输出，现有模型目录的评测摘要与移植实现自身的不同模式均不能代替。若追加预算，建议先核对无缓存全前缀与恢复前缀，再逐层比较 Triton decode 和统一 extend/verify 的窗口起点、SConv 恢复状态及提交位置（triton_backend.py:2134、2309，inkling2_sconv.py:97–126，dflash_worker_v2.py:2914–2926）。共享 KV 的重复性与独立 KV 的推测一致性均须通过。
 - 05:19:52 复核 A11 GPU 0–7 全部 0–4 MiB、利用率 0、无计算客户端，VarLoop 诊断 tmux 均已退出。/homes 可用约 2.8 TiB，/dev/shm 可用约 850 GiB。独立检出仍为 651bf015cf 和 80b4ffba15，均 clean。未访问 A10 或受限资源。没有跨机 ready、烟测、正式门禁、训练、W&B run、导出或最终配对结果。10/10 用尽，保留全部失败证据。后续仅提交本记录，不同步至运行检出。
+
+## 11/∞ · 恢复执行与修改前六项计划（2026-12-27，UTC+8）
+
+用户于 11:11:20 明确授权「不限制预算。继续扩展」。前十轮按当时的 10/10 原样保留。此后按 n/∞ 续计，行为改动前先记计划，代码与环境故障分开。原 SSH 工具会话和对应 v2 socket 均已失效，经 X5 单一保活 ControlMaster 重建 94640 → A10 41188、A11 37137。11:14:18–19 两机 16 张 A100 80GB 全部 0–4 MiB、0%、无计算客户端，/homes 约 2.8 TiB，两机 /dev/shm 分别可用 989/850 GiB，RAM 约 1.9/1.8 TiB，swap 均已用约 8 GiB。两机 VarLoop 独立检出 clean，SGLang 651bf015cf，SpecForge 80b4ffba15。仅在本任务专用 tmux 放行 GPU。
+
+1. 目的为定位并严格复验独立 KV 的 DFlash 边界分歧、共享 KV 的前缀复用分歧及服务进程退出异常。保持 R3 目标语义、原始模板、BF16 和原生门禁。
+2. 固定 GPU UUID、输入和采样参数，分离有无 Radix、graph 和完整预填充，保存首歧、接受情况及真实缓存命中。对照共享 KV 不同命中，核实服务退出路径，优先收集同版证据并修复测试服务的关停。
+3. 本轮修改仅限本实验 evaluate.py、service.py、CPU 测试及记录。只读核对 triton_backend.py、inkling2.py、inkling2_sconv.py、dflash_worker_v2.py、调度及缓存实现。根据差分证据另记后续运行时修改计划。无模型、SpecForge 或受保护分支改动。
+4. 工具须能在旧版本真实复现问题并拒绝通过，产物区分 HTTP 请求成功和退出状态。最终门禁要求 BF16 TP1/TP2 的完整 native/report.json，独立 KV 12/12 greedy ID 和停止位置一致且无缓存/有缓存相符，共享 KV 重复一致且有非零的不同命中，禁止忽略失败。
+5. 风险为同层跨圈覆盖随切块改变、verify 与逐 token 路径数值差异、子进程提前退出和 GPU 被其他任务使用。保留原始证据及严格准入。W4A16 同驻已排除。
+6. 本地 pytest、ruff、git diff --check、train_anneal.py --cpu-contract 和 Ouro/Dory/Raven/Huginn CPU 回归。仅推 loopspec-test，空闲时在独立检出 git pull --ff-only，核实 SHA 与导入。A10 同卡测试冷/热边界，A11 TP1/TP2 共享 KV 和退出取证，修复后跑完整 native。全部门禁后才允许 A10 四组 TP2 捕获和 A11 八卡 FSDP，依次 smoke、gate、formal。
+
+### 11/∞ · 验证
+- 本地基于 51569ad5a4 新增同 UUID boundary、原生重复取证和父进程优雅关停。git diff --check、uvx --offline ruff format --check .、python -B train_anneal.py --cpu-contract 退出 0，python -B -m pytest -q -p no:cacheprovider --tb=short 退出 0，31 passed in 16.12s。uvx --offline ruff check . 退出 1，新增 evaluate.py 两处与 test_execution_cpu.py 一处 C408。未提交，未远端执行。下一轮只修上述三处，再验证和同步。
+
+## 12/∞ · 修改前六项计划
+1. 目的为移除诊断工具的三处 C408，得到可复验的运行时基线。
+2. 将三处固定关键字 dict 构造替换为等价字面量，保留原断言、输出与退出检查。
+3. 只改 evaluate.py、test_execution_cpu.py 的三处写法。连同 11/∞ 的 service.py 和记录作为同一候选发布。
+4. 预期 lint 和 CPU 通过，A10/A11 回收同卡原始生成、冷缓存和退出证据。已知旧运行时有正确性故障，仍须失败关闭。
+5. 风险为 CLI 兼容、清缓存、HTTP 退出状态及对照跨设备混用。每对固定 UUID，使用独立路径，复核进程与版本。
+6. 复跑完整 pytest、调度契约、ruff、git diff --check 和四模型回归；git push、git pull --ff-only 后运行 evaluate.py boundary 和原生服务 API 诊断。查明根因后下一轮单独改运行时。
+
+### 12/∞ · 本地验证
+- uvx --offline ruff check --select C408 --fix --unsafe-fixes 仅对上述两文件调用，三处均为固定字典键，复核差分。ruff check .、ruff format --check .、git diff --check、python -B train_anneal.py --cpu-contract 均 rc=0。使用 10/10 记录的本地 Python、SpecForge 80b4ffba15、真实模板和头快照，python -B -m pytest -q -p no:cacheprovider --tb=short，31 passed in 15.24s，rc=0。独立临时 D2_ROOT 的 python -B -m pytest --noconftest -p no:cacheprovider -q --tb=short test*.py 对 Ouro、Dory、Raven/Huginn 分别 3、6、25 passed，全部 rc=0。下一步为同步并复验。

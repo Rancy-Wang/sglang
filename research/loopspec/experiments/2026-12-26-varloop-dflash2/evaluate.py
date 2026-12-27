@@ -32,6 +32,7 @@ from service import HOST, MINI_TARGET, command, http, post, released, server, st
 METHODS = {"ar": None, "zero": MINI, "epoch1": EXPORT[1], "onpolicy": EXPORT[2]}
 WIDTHS = (1, 2, 4, 8, 16)
 LENGTH = 2048
+BOUNDARIES = (1023, 1024, 1025, 2047, 2048, 2049)
 
 
 def sampling(sample, limit):
@@ -147,6 +148,115 @@ def reload_model(folder, draft, stage, gpus, storage):
     return report
 
 
+def boundary_rows(url, dest, draft):
+    """Repeat the original ordered sequence first, then force each cold prefill."""
+    rows = []
+    for cold in (False, True):
+        for n in BOUNDARIES:
+            if cold:
+                with http(url, "/flush_cache?timeout=30") as reply:
+                    assert reply.status == 200 and reply.read().startswith(
+                        b"Cache flushed."
+                    )
+            for i in range(1 if cold else 2):
+                v = post(url, fixture(n), sampling(False, 16))
+                m = v["meta_info"]
+                name = f"{n}-{'cold' if cold else i}"
+                save(dest / f"{name}.json", v)
+                ids = v["output_ids"]
+                assert 0 < len(ids) <= 16 and 0 <= min(ids) <= max(ids) < VOCAB
+                assert (len(ids) == 16 or ids[-1] in STOPS) and not set(
+                    ids[:-1]
+                ).intersection(STOPS)
+                if draft:
+                    assert m["spec_verify_ct"] > 0
+                rows.append(
+                    {
+                        "name": name,
+                        "ids": ids,
+                        "finish": m["finish_reason"],
+                        "cached": m["cached_tokens"],
+                        "verify": m.get("spec_verify_ct", 0),
+                    }
+                )
+    return rows
+
+
+def boundary_diffs(ar, zero):
+    """Never let two equally wrong cached results stand in for a cold reference."""
+    failures = []
+    for label, rows in (("ar", ar), ("zero", zero)):
+        assert len(rows) == 3 * len(BOUNDARIES)
+        keyed = {row["name"]: row for row in rows}
+        for n in BOUNDARIES:
+            ref = next(v for v in ar if v["name"] == f"{n}-cold")
+            for tag in ("0", "1", "cold"):
+                row = keyed[f"{n}-{tag}"]
+                hit = row["cached"]
+                if (
+                    not 0 <= hit < n
+                    or (tag == "cold" and hit)
+                    or (tag == "1" and not hit)
+                ):
+                    failures.append([label, row["name"], "cache", hit])
+                a, b = ref["ids"], row["ids"]
+                if a != b or ref["finish"] != row["finish"]:
+                    j = next(
+                        (
+                            i
+                            for i, (x, y) in enumerate(zip(a, b, strict=False))
+                            if x != y
+                        ),
+                        min(len(a), len(b)),
+                    )
+                    failures.append(
+                        [
+                            label,
+                            row["name"],
+                            j,
+                            a[j : j + 1],
+                            b[j : j + 1],
+                            ref["finish"],
+                            row["finish"],
+                        ]
+                    )
+    return failures
+
+
+def boundary(folder, gpus, storage):
+    assert len(gpus) == 1 and storage == "bf16"
+    folder.mkdir(parents=True, exist_ok=False)
+    uuids = None
+    results = {}
+    for name in ("ar", "zero"):
+        dest = folder / name
+        with server(
+            dest,
+            gpus,
+            3,
+            expected=uuids,
+            storage=storage,
+            chunk=512,
+            draft=METHODS[name],
+        ) as url:
+            uuids = read(dest / "hardware.json")["uuids"]
+            results[name] = boundary_rows(url, dest, name == "zero")
+    failures = boundary_diffs(**results)
+    save(
+        folder / "report.json",
+        {
+            "passed": not failures,
+            "source": provenance(),
+            "devices": uuids,
+            "storage": storage,
+            "results": results,
+            "failures": failures,
+        },
+    )
+    if failures:
+        raise ValueError(f"Cold, cached or speculative mismatch: {failures}")
+
+
 def native(folder, gpus, storage):
     """Compare chunk boundaries, prefix reuse, graph mode, depth, and explicit KV sharing."""
     expected = None
@@ -181,11 +291,16 @@ def native(folder, gpus, storage):
                     ]
                     if mode == "eager":
                         baseline = greedy
-                    for n in (1023, 1024, 1025, 2047, 2048, 2049):
+                    for n in BOUNDARIES:
                         opts = sampling(False, 16)
                         a = post(url, fixture(n), opts)
                         b = post(url, fixture(n), opts)
+                        save(dest / f"{n}.json", [a, b])
                         assert a["output_ids"] == b["output_ids"]
+                        assert (
+                            a["meta_info"]["finish_reason"]
+                            == b["meta_info"]["finish_reason"]
+                        )
                         if mode != "eager":
                             assert b["meta_info"]["cached_tokens"] > 0
                     with http(
@@ -485,11 +600,12 @@ def paired(folder, gpu, storage):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["native", "paired"])
+    actions = {"native": native, "paired": paired, "boundary": boundary}
+    p.add_argument("action", choices=actions)
     p.add_argument("folder", type=Path)
     p.add_argument("--gpus", nargs="+", type=int, default=[0])
     p.add_argument("--storage", choices=["bf16", "w4a16"], default="bf16")
     a = p.parse_args()
     released()
     assert a.folder.resolve().is_relative_to(ROOT)
-    (native if a.action == "native" else paired)(a.folder, a.gpus, a.storage)
+    actions[a.action](a.folder, a.gpus, a.storage)
