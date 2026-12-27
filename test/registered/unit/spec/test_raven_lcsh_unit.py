@@ -8,7 +8,6 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 import torch
-
 from sglang.srt.configs.raven import RavenConfig
 from sglang.srt.models.raven import RavenForCausalLM
 from sglang.srt.speculative.lcs_utils import (
@@ -77,28 +76,28 @@ def target(taps):
 
 
 def config(cfg, taps):
-    return dict(
-        architectures=["DFlash2DraftModel"],
-        hidden_size=cfg.hidden_size,
-        vocab_size=cfg.vocab_size,
-        is_causal=False,
-        sliding_window=2048,
-        use_sliding_window=True,
-        num_hidden_layers=5,
-        num_attention_heads=32 if taps == RAVEN else 40,
-        num_key_value_heads=8,
-        head_dim=64 if taps == RAVEN else 128,
-        layer_types=["sliding_attention"] * 5,
-        dflash_config=dict(
-            block_size=8,
-            selector_rank=256,
-            mask_token_id=128002 if taps == RAVEN else 65516,
-            selector_top_k=32 if taps == RAVEN else 16,
-            conv_kernel_size=2,
-            conv_group_size=16,
-            target_layer_ids=list(taps),
-        ),
-    )
+    return {
+        "architectures": ["DFlash2DraftModel"],
+        "hidden_size": cfg.hidden_size,
+        "vocab_size": cfg.vocab_size,
+        "is_causal": False,
+        "sliding_window": 2048,
+        "use_sliding_window": True,
+        "num_hidden_layers": 5,
+        "num_attention_heads": 32 if taps == RAVEN else 40,
+        "num_key_value_heads": 8,
+        "head_dim": 64 if taps == RAVEN else 128,
+        "layer_types": ["sliding_attention"] * 5,
+        "dflash_config": {
+            "block_size": 8,
+            "selector_rank": 256,
+            "mask_token_id": 128002 if taps == RAVEN else 65516,
+            "selector_top_k": 32 if taps == RAVEN else 16,
+            "conv_kernel_size": 2,
+            "conv_group_size": 16,
+            "target_layer_ids": list(taps),
+        },
+    }
 
 
 class EmptyDraft(torch.nn.Module):
@@ -227,18 +226,18 @@ class TestRavenLCSH(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "dimensions differ"):
                     HybridDraft(worker)
                 d = model.config.hidden_size
-                arch = dict(
-                    d_model=d,
-                    vocab_size=model.config.vocab_size,
-                    d_draft=8,
-                    interm=16,
-                    n_layers=1,
-                    n_heads=1,
-                    n_kv_heads=1,
-                    head_dim=8,
-                    rope_theta=50000.0,
-                    use_qk_norm=True,
-                )
+                arch = {
+                    "d_model": d,
+                    "vocab_size": model.config.vocab_size,
+                    "d_draft": 8,
+                    "interm": 16,
+                    "n_layers": 1,
+                    "n_heads": 1,
+                    "n_kv_heads": 1,
+                    "head_dim": 8,
+                    "rope_theta": 50000.0,
+                    "use_qk_norm": True,
+                }
                 state = {
                     "mask_emb": torch.zeros(8),
                     "slot_pos_emb": torch.ones(8, 8),

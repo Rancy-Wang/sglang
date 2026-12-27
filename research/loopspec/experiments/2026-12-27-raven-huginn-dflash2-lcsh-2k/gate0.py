@@ -24,9 +24,9 @@ def equal(x, y, name):
 
 def prefill(mr, prompt, report):
     from sglang.srt.model_executor.forward_batch_info import (
+        CaptureHiddenMode,
         ForwardBatch,
         ForwardMode,
-        CaptureHiddenMode,
     )
     from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 
@@ -146,7 +146,7 @@ def decode(worker, fb, report, mixed):
                 equal(oracle, graph.hybrid_features, f"mixed={mixed} {phases}")
             )
     require(all(min(row) >= 1 for row in counts), counts)
-    report["mixed" if mixed else "fixed"] = dict(per_phase=errors, writes=counts)
+    report["mixed" if mixed else "fixed"] = {"per_phase": errors, "writes": counts}
 
 
 def draft_step(args, worker, path, fb, taps, features, anchor, report):
@@ -263,11 +263,11 @@ def draft_step(args, worker, path, fb, taps, features, anchor, report):
 
 def main(folder, model_name, port):
     import sglang
+    from runner import cli
     from sglang.benchmark import one_batch as ob
     from sglang.srt.server_args import prepare_server_args
     from sglang.srt.speculative.lcs_info import RequestBank
     from sglang.srt.speculative.lcs_utils import HybridDraft, model_policy
-    from runner import cli
 
     require(
         Path(sglang.__file__).resolve() == p.REPO / "python/sglang/__init__.py",
@@ -327,14 +327,14 @@ def main(folder, model_name, port):
     root = Path(os.environ["R32_ROOT"])
     spec = p.manifest(root)["models"][model_name]
     prompt = p.inputs(spec, model_name, "MATH-500")[0]["input_ids"][:64]
-    report = dict(
-        model=model_name,
-        prompt=prompt,
-        taps=model.dflash_tap_depths,
-        uuid=os.environ["CUDA_VISIBLE_DEVICES"],
-        package=sglang.__file__,
-        draft_backend="shared PagedMQAttention, independent Pure forward and HybridTailGraph",
-    )
+    report = {
+        "model": model_name,
+        "prompt": prompt,
+        "taps": model.dflash_tap_depths,
+        "uuid": os.environ["CUDA_VISIBLE_DEVICES"],
+        "package": sglang.__file__,
+        "draft_backend": "shared PagedMQAttention, independent Pure forward and HybridTailGraph",
+    }
     fb, taps, features, anchor = prefill(mr, prompt, report)
     for mixed in (False, True):
         decode(worker, fb, report, mixed)

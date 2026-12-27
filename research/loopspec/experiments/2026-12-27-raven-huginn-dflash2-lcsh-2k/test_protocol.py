@@ -55,8 +55,8 @@ class ProtocolTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             p.save(root / "manifest.json", {})
-            one = dict(host="a13", index=1, uuid="GPU-1")
-            two = dict(host="a12", index=0, uuid="GPU-2")
+            one = {"host": "a13", "index": 1, "uuid": "GPU-1"}
+            two = {"host": "a12", "index": 0, "uuid": "GPU-2"}
             a = runner.claim_unit(root, one)
             self.assertEqual(a, runner.claim_unit(root, one))
             self.assertNotEqual(a["key"], runner.claim_unit(root, two)["key"])

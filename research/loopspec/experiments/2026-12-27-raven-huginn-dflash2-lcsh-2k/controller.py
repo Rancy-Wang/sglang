@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import protocol as p
 from protocol import HOST, legacy, m, read, require, save
-from runner import gated
+from runner import GATES, gated, pass_file, passed
 
 
 def export(root):
@@ -85,18 +85,18 @@ def export(root):
                 elif key in settled:
                     raise ValueError(("missing point", name))
                 status.append(
-                    dict(
-                        key=key,
-                        segment=segment,
-                        method=method,
-                        status=state,
-                        host=card.get("host"),
-                        index=card.get("index"),
-                        uuid=card.get("uuid"),
-                        actual_batch=b,
-                        runtime_sha=p.revision(root),
-                        draft_sha256=weight,
-                    )
+                    {
+                        "key": key,
+                        "segment": segment,
+                        "method": method,
+                        "status": state,
+                        "host": card.get("host"),
+                        "index": card.get("index"),
+                        "uuid": card.get("uuid"),
+                        "actual_batch": b,
+                        "runtime_sha": p.revision(root),
+                        "draft_sha256": weight,
+                    }
                 )
     require(len(status) == 216, "expected 72 segments x 3 methods")
     legacy.csv_out(root / "matrix-status.csv", status)
@@ -149,7 +149,7 @@ def spawn(root, card):
             start_new_session=True,
         )
     print("start", HOST, index, proc.pid, log, flush=True)
-    return proc, dict(pid=proc.pid, uuid=card["uuid"], log=str(log))
+    return proc, {"pid": proc.pid, "uuid": card["uuid"], "log": str(log)}
 
 
 def control(root):
@@ -193,14 +193,14 @@ def control(root):
                             children[card["index"]] = spawn(root, card)
                 save(
                     root / f"heartbeat-{HOST}.json",
-                    dict(
-                        runtime_sha=p.revision(root),
-                        time=now,
-                        pid=os.getpid(),
-                        active={i: data for i, (_, data) in children.items()},
-                        pending=len(pending),
-                        failures=dict(failures),
-                    ),
+                    {
+                        "runtime_sha": p.revision(root),
+                        "time": now,
+                        "pid": os.getpid(),
+                        "active": {i: data for i, (_, data) in children.items()},
+                        "pending": len(pending),
+                        "failures": dict(failures),
+                    },
                 )
                 done = not pending and not children
                 stamp = (len(bound), len(settled), len(legacy.point_names(root, jobs)))
@@ -217,11 +217,85 @@ def control(root):
             time.sleep(3)
 
 
+def gates(root):
+    """Each attempt owns one UUID. Retry only admission losses, never a failed check."""
+    require(HOST == "a13", "A13 gates only")
+    p.manifest(root)
+    running, cooldown = {}, {}
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        for gate in GATES:
+            failed = []
+            while True:
+                for i, (proc, name) in list(running.items()):
+                    rc = proc.poll()
+                    if rc is None:
+                        continue
+                    del running[i]
+                    print("exit", gate, i, name, rc, flush=True)
+                    if rc == 75:
+                        cooldown[i] = time.time() + 20
+                    elif rc:
+                        failed.append((name, i, rc))
+                if failed:
+                    if running:
+                        time.sleep(2)
+                        continue
+                    raise RuntimeError((gate, failed))
+                todo = [
+                    model
+                    for model in p.MODELS
+                    if not pass_file(root, gate, model).exists()
+                    and m.SHORT[model] not in [x[1] for x in running.values()]
+                ]
+                if not todo and not running:
+                    passed(root, gate)
+                    print("PASS", gate, flush=True)
+                    break
+                if todo and not (root / "pause").exists():
+                    candidates = [
+                        i
+                        for i in (5, 2, 1, 3, 4, 6, 7)
+                        if i in p.CARDS[HOST]
+                        and i not in running
+                        and cooldown.get(i, 0) <= time.time()
+                    ]
+                    for card in pool.map(idle, candidates):
+                        if card is None:
+                            continue
+                        name, i = m.SHORT[todo.pop(0)], card["index"]
+                        folder = root / "gates" / gate / name
+                        folder.mkdir(parents=True, exist_ok=True)
+                        log = folder / f"worker-{time.time_ns()}.log"
+                        with log.open("x") as f:
+                            child = subprocess.Popen(
+                                [
+                                    sys.executable,
+                                    "-u",
+                                    str(p.HERE / "runner.py"),
+                                    gate,
+                                    str(i),
+                                    name,
+                                ],
+                                stdin=subprocess.DEVNULL,
+                                stdout=f,
+                                stderr=subprocess.STDOUT,
+                                start_new_session=True,
+                            )
+                        print("start", gate, i, name, child.pid, log, flush=True)
+                        running[i] = child, name
+                        if not todo:
+                            break
+                time.sleep(3)
+
+
 def main():
     root = p.workspace()
     action = sys.argv[1]
     if action == "prepare":
         p.prepare(root)
+    elif action == "gates":
+        with legacy.exclusive(root / "locks/gates.lock"):
+            gates(root)
     elif action == "control":
         with legacy.exclusive(root / "locks" / (HOST + ".lock")):
             control(root)

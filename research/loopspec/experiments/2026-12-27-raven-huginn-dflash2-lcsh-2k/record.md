@@ -22,3 +22,7 @@
 - A13 CUDA_VISIBLE_DEVICES=""，python -m unittest discover -v -s test/registered/unit/spec -p 'test_*_lcsh_unit.py' 12/12，另对 research/loopspec/experiments/2026-10-25-native-migration-plan 按 test_ouro.py 执行 4/4，均 rc=0。附加旧 test_raven.py rc=1，5 项中有 2 错 1 失败（CPU 缺 vllm、旧 WeightFixture 无 layout、旧 coda 要求 9 层而当前为 6）。A12 隐藏 CUDA 在独立原始 caf809e724 CPU worktree 复现完全相同的 3 项，见 $W/legacy-raven-baseline.log 与 $W/cpu-<SHA>.log。不改旧测试。串行命令在此停止，协议本地已独立通过。
 - A13 python $R/controller.py prepare 和 export 均 rc=0。双模型配置、tokenizer、模板、6 套冻结输入与导出文件 SHA256 通过，manifest 摘要 4048475b36c9b994ef9e115ba6d20436a4016fbd62279f1479ebdeaf8a42cb34。主表未放行。
 - Gate 0　python $R/runner.py gate0 5 huginn 和 gate0 5 raven 各 rc=0，A13 A100-SXM4-80GB GPU-59f5ff86-90f7-34a8-f400-c047533e8548。此前 Raven 在 1、2 两卡遇到其他进程均主动退让，父进程 rc=75，锁已释放。五个 prefill tap、target logits、8 个 fixed 和 9 个 mixed 步的所有槽位、5 层独立 RoPE 全表、投影及上下文 K/V、单步 draft hidden、全词表 logits、selector unary 均 max_abs_diff=0。Raven llama3 的 factor 32、theta 500000 等参数正确，保留 Qwen3Config。证据见 evidence/r1-gate0-*.json 及其 service 路径。后续修复实验入口再测。
+
+## 2/10 · 修复服务脚本及门禁退避
+
+- 开始前　上一轮证据 f0a9962fdae4d31c43beac5f607f259ee94117e4 已推送。按原六项计划，不改四个运行模块和验收标准。修复 runner.py 的 os.SEEK_END、导入与 lint，controller.py 增加 A13 自动派发门禁，只有 rc=75 的资源冲突自动退避，算法或验证失败停止后续门禁。新增 GPU 只从许可空卡取得。复跑本地和 A13 单测、两模型 Gate 0..2 及满足前置时的 56 单元。

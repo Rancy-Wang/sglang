@@ -1,6 +1,7 @@
 """One GPU lease per gate or paired unit. Raw SSE events stay on the cluster."""
 
 import json
+import os
 import re
 import sys
 import time
@@ -36,16 +37,16 @@ def cli(model, method, b, port, ctx):
 
 
 def environment(root, job, method):
-    return dict(
-        CXX="/usr/bin/g++-13",
-        HF_HUB_OFFLINE="1",
-        SGLANG_RECURRENT_AR_CDB="0",
-        SGLANG_CACHE_DIR=str(root / "cache" / HOST / job["uuid"]),
-        SGLANG_DFLASH_EAGER_DRAFT_SAMPLER="0",
-        SGLANG_LCS_PRECAPTURE_SAMPLING=str(
+    return {
+        "CXX": "/usr/bin/g++-13",
+        "HF_HUB_OFFLINE": "1",
+        "SGLANG_RECURRENT_AR_CDB": "0",
+        "SGLANG_CACHE_DIR": str(root / "cache" / HOST / job["uuid"]),
+        "SGLANG_DFLASH_EAGER_DRAFT_SAMPLER": "0",
+        "SGLANG_LCS_PRECAPTURE_SAMPLING": str(
             int(method == "lcsh-dflash2" and job["mode"] == "sampling")
         ),
-    )
+    }
 
 
 def metrics(url):
@@ -79,10 +80,10 @@ def server(root, path, job, method, b, longest, *, audit=False):
         require(meta == p.manifest(root)["models"][model]["draft"], "export drift")
         weight = meta["sha256"]
     url = f"http://127.0.0.1:{port}"
-    with p.supervised(root, path, job, port, args, env) as (proc, guard, pre):
+    with p.supervised(root, path, job, port, args, env) as (proc, guard, _):
         save(
             path / "options.json",
-            dict(pid=proc.pid, env=env, context=ctx, draft_sha256=weight),
+            {"pid": proc.pid, "env": env, "context": ctx, "draft_sha256": weight},
         )
         log = path / "service.log"
         deadline = time.monotonic() + 1200
@@ -98,7 +99,7 @@ def server(root, path, job, method, b, longest, *, audit=False):
         with bench.http(url, "/get_server_info", timeout=30) as response:
             info = json.load(response)
         save(path / "info.json", info)
-        save(path / "listener.json", dict(port=port, owner=owner))
+        save(path / "listener.json", {"port": port, "owner": owner})
         bench.verify_info(info, args)
         require(info.get("speculative_algorithm") == old.ALGO[method], "algorithm")
         if weight:
@@ -181,7 +182,7 @@ def check_graphs(path, method, rows, before, after):
             for fn in ("_profile_draft_forward", "_profile_target_verify"):
                 require("R32_REPLAY DFlashWorkerV2." + fn in log, fn)
     require(counts["none"] == 0, ("decode fallback", counts))
-    return dict(counts=counts, tail_calls=tail_calls)
+    return {"counts": counts, "tail_calls": tail_calls}
 
 
 def gate0(root, job, path):
@@ -209,7 +210,7 @@ def probe(root, job, path, method, prompts, limit, *, audit=False):
     ids = [r["input_ids"] for r in prompts]
     n = 1 if audit else len(ids)
     stops = set(p.STOPS[job["model"]]) if audit else set()
-    result = dict(service=str(path), method=method, batch=n, mode=job["mode"])
+    result = {"service": str(path), "method": method, "batch": n, "mode": job["mode"]}
     with server(root, path, job, method, n, max(map(len, ids)), audit=audit) as (
         run,
         guard,
@@ -259,14 +260,14 @@ def greedy_diffs(reference, rows):
                 (j for j, (u, v) in enumerate(zip(x, y)) if u != v), min(len(x), len(y))
             )
             diffs.append(
-                dict(
-                    prompt=i,
-                    first=first,
-                    ar=x[first : first + 1],
-                    observed=y[first : first + 1],
-                    lengths=[len(x), len(y)],
-                    stops=[a["stop_reasons"], b["stop_reasons"]],
-                )
+                {
+                    "prompt": i,
+                    "first": first,
+                    "ar": x[first : first + 1],
+                    "observed": y[first : first + 1],
+                    "lengths": [len(x), len(y)],
+                    "stops": [a["stop_reasons"], b["stop_reasons"]],
+                }
             )
     return diffs
 
@@ -315,15 +316,15 @@ def gate2(root, job, path, src):
             result, _ = probe(root, job, folder, "ar", longest[:16], 2048)
         except old.CapacityError as exc:
             points.append(
-                dict(
-                    batch=16,
-                    method="ar",
-                    status="capacity",
-                    reason=str(exc),
-                    service=str(folder),
-                    dflash2="blocked_ar",
-                    lcsh="blocked_ar",
-                )
+                {
+                    "batch": 16,
+                    "method": "ar",
+                    "status": "capacity",
+                    "reason": str(exc),
+                    "service": str(folder),
+                    "dflash2": "blocked_ar",
+                    "lcsh": "blocked_ar",
+                }
             )
         else:
             points.append(result)
@@ -381,17 +382,17 @@ def run_gate(root, card, gate, model):
             result = (gate1 if gate == "gate1" else gate2)(root, job, path, src)
         once(
             dest,
-            dict(
-                gate=gate,
-                model=model,
-                runtime_sha=job["runtime_sha"],
-                manifest_sha256=job["manifest_sha256"],
-                host=HOST,
-                index=job["index"],
-                uuid=job["uuid"],
-                service=str(path),
-                result=result,
-            ),
+            {
+                "gate": gate,
+                "model": model,
+                "runtime_sha": job["runtime_sha"],
+                "manifest_sha256": job["manifest_sha256"],
+                "host": HOST,
+                "index": job["index"],
+                "uuid": job["uuid"],
+                "service": str(path),
+                "result": result,
+            },
         )
         print("PASS", gate, model, flush=True)
 
@@ -415,15 +416,15 @@ def formal(root, job):
                 if dest.exists():
                     continue
                 path = root / "services" / key / segment / method / str(time.time_ns())
-                state = dict(
-                    key=key,
-                    segment=segment,
-                    method=method,
-                    service=str(path),
-                    uuid=job["uuid"],
-                    runtime_sha=job["runtime_sha"],
-                    time=time.time(),
-                )
+                state = {
+                    "key": key,
+                    "segment": segment,
+                    "method": method,
+                    "service": str(path),
+                    "uuid": job["uuid"],
+                    "runtime_sha": job["runtime_sha"],
+                    "time": time.time(),
+                }
                 save(root / "current" / (key + ".json"), state)
                 if (
                     method != "ar"

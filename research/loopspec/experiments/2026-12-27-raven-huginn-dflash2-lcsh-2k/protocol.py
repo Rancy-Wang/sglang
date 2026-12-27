@@ -16,6 +16,8 @@ import matrix2k as m
 import measure2k as old
 import sampling_guard
 
+__all__ = ["legacy", "m", "old"]
+
 HOST = m.HOST
 CARDS = {"a12": range(8), "a13": range(1, 8)}
 MODELS = (m.RAVEN, m.HUG)
@@ -89,19 +91,22 @@ def workspace():
 
 def environment(root):
     from importlib.metadata import version
+
     import sglang
 
     require(
         Path(sglang.__file__).resolve() == REPO / "python/sglang/__init__.py", "package"
     )
-    data = dict(
-        host=HOST,
-        python=sys.executable,
-        revision=revision(root),
-        sglang=sglang.__file__,
-        cuda_home=os.environ.get("CUDA_HOME"),
-        packages={k: version(k) for k in ("torch", "triton", "transformers", "sglang")},
-    )
+    data = {
+        "host": HOST,
+        "python": sys.executable,
+        "revision": revision(root),
+        "sglang": sglang.__file__,
+        "cuda_home": os.environ.get("CUDA_HOME"),
+        "packages": {
+            k: version(k) for k in ("torch", "triton", "transformers", "sglang")
+        },
+    }
     once(root / f"environment-{HOST}.json", data)
     print(data, flush=True)
 
@@ -135,13 +140,13 @@ def verify_draft(model):
         and cfg["dflash_config"]["selector_top_k"] == (32 if model == m.RAVEN else 16),
         ("draft drift", key),
     )
-    return dict(
-        path=str(folder),
-        sha256=DRAFTS[model],
-        config_sha256=CONFIGS[model],
-        export_sha256=sha(evidence),
-        run_id=export["wandb"]["wandb_run_id"],
-    )
+    return {
+        "path": str(folder),
+        "sha256": DRAFTS[model],
+        "config_sha256": CONFIGS[model],
+        "export_sha256": sha(evidence),
+        "run_id": export["wandb"]["wandb_run_id"],
+    }
 
 
 def inputs(spec, model, ds):
@@ -187,22 +192,22 @@ def manifest_data():
         for ds in m.COUNTS.keys() - EXCLUDED_DATASETS:
             inputs(spec, model, ds)
         models[model] = spec
-    return dict(
-        parent_sha=m.BASE_SHA,
-        parent_manifest_sha256=m.BASE_HASH,
-        models=models,
-        jobs=jobs,
-        methods=list(METHODS),
-        depth=32,
-        max_new_tokens=2048,
-        warmup=32,
-        seed=0,
-        verify_width=8,
-        excluded_datasets=sorted(EXCLUDED_DATASETS),
-        lock_dir=str(BASE / "locks"),
-        greedy=dict(temperature=0, top_k=1, top_p=1),
-        sampling=dict(temperature=1.0, top_k=-1, top_p=0.7),
-    )
+    return {
+        "parent_sha": m.BASE_SHA,
+        "parent_manifest_sha256": m.BASE_HASH,
+        "models": models,
+        "jobs": jobs,
+        "methods": list(METHODS),
+        "depth": 32,
+        "max_new_tokens": 2048,
+        "warmup": 32,
+        "seed": 0,
+        "verify_width": 8,
+        "excluded_datasets": sorted(EXCLUDED_DATASETS),
+        "lock_dir": str(BASE / "locks"),
+        "greedy": {"temperature": 0, "top_k": 1, "top_p": 1},
+        "sampling": {"temperature": 1.0, "top_k": -1, "top_p": 0.7},
+    }
 
 
 def prepare(root):
@@ -260,15 +265,15 @@ def inventory(index):
     require(
         re.fullmatch(r"GPU-[0-9a-f-]{36}", uuid) and uuid != m.RESERVED_UUID, "UUID"
     )
-    return dict(
-        host=HOST,
-        index=index,
-        uuid=uuid,
-        pmon=lines,
-        apps=clients,
-        gpus=gpus,
-        time=time.time(),
-    )
+    return {
+        "host": HOST,
+        "index": index,
+        "uuid": uuid,
+        "pmon": lines,
+        "apps": clients,
+        "gpus": gpus,
+        "time": time.time(),
+    }
 
 
 def busy(card):
@@ -294,9 +299,12 @@ def device(root, card):
         path.mkdir()
     except FileExistsError as exc:
         raise BlockingIOError("lease race") from exc
-    owner = dict(
-        host=HOST, pid=os.getpid(), timestamp=time.time(), revision=revision(root)
-    )
+    owner = {
+        "host": HOST,
+        "pid": os.getpid(),
+        "timestamp": time.time(),
+        "revision": revision(root),
+    }
     try:
         save(path / "owner.json", owner)
         current = inventory(card["index"])
@@ -304,7 +312,7 @@ def device(root, card):
             raise BlockingIOError("raced with another assignment")
         once(
             root / "admission" / HOST / f"{time.time_ns()}.json",
-            dict(owner=owner, card=current),
+            {"owner": owner, "card": current},
         )
         yield
     finally:
