@@ -229,3 +229,22 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 跨 TP 限制。R3 与 R4 的 2049 人工序列第 2 token 在 TP1/TP2 不同。取证见 evidence/diag-r14/tops-r{3,4}-tp{1,2}。/generate 取 top_logprobs_num=6，分别清空、重复命中 2048、整段重喂共同首 token，三次在各自 TP 内完全复现，均 rc=0。R3 TP1 选 5794，前两项 logprob 为 -2.47536/-2.96525，TP2 选 5054，-2.77820/-3.33247。R4 TP1 选 29593，TP2 选 5054。该现象在无推测、无复用的全量预填充亦存在，不能宣称跨 TP 位等价或已证明是舍入。按计划固定 TP2 训练捕获、同一 TP 内验收服务，各自独立验证缓存。
 - 用 capture.load/run(TP1) 和 capture.fetch(TP2) 比较 4 个人工样本与 28 条真实训练序列，四个 tap 在真实样本按 token 加权的余弦分别为 0.9999522/0.9929712/0.9882348/0.9932690。初查 raw topk(2) 有一例与本身 logits 的 argmax 顺序不同。重新用原生 _compute_lm_head 和 argmax，例 11 同分 12.375/12.375，32/32 TP1 末 token 重算与本身一致。换 TP2 特征后使用相同 TP1 head 重算 5/32 的 argmax 不同（含并列），不作为实际服务的准确率估计。rc=0，见 evidence/{tp-delta,tp-head}-r14。一次只读汇总命令误缩进报错，改正重读，未更改产物。
 - A10 实查全空闲后 python -u "$D/capture.py" node "$R/clusters/s1-smoke-r14" 常驻，4 组 TP2 的独立探针开关捕获前后 logits 相同、重复特征相同，四组 top1=31，摘要同为 774ab36b5a4f260b7b76007ca63938d104532431bf066cf2b65dd2adad2570be。A11 CPU 使用 capture.fetch 验证同一输入长度 31/956/8192 四组返回均为有限 BF16，形状 [长度, 9216]、摘要完全一致。并发 8 路各两条连接分配至四组，前 64 条 36249 tokens 轮换目标组重取，逐例校验通过，9.197/8.979 秒。logs/vl-a11-fetch-{full,8-ranks}-r14.log 均 rc=0。这是端到端捕获与传输，不计优化器时间或训练吞吐。等待原生门禁，不提前启动训练。
+
+### 14/∞ · 11:52 +08 附加实测与后续评测阻塞
+
+- 归档 1861ed5d74 后，两机仍为 27449088c8 / 80b4ffba15，双路 native 已各完成 R3/R4 三个模式，继续 R5 和 Mini。logs/vl-a11-fetch-spread-r14.log 追加的 128 条随机训练样本、80709 tokens、8 路逐例轮换取回特征哈希相同，rc=0。
+- 在正式四路评测前单独按 evaluate.paired 的同一组参数模拟 R3 采样。A11 GPU 4，evaluate.server(bs=16, radix=False, chunk=4096) + probe + distribution，AR 8×128 已保存，零样本 DFlash 服务启动失败，logs/vl-a11-sampling-r14.rc=1，evidence/sample-r14/zero/exit.json 的 rc=-9、completed=false。service.log 记录 torch.OutOfMemoryError，top_p_normalize_probs_torch 申请 294 MiB 时仅有 146.19 MiB。不同于旧清理阶段的 -9，属于驻留池容量问题。严禁用已通过的开缓存小测覆盖此次失败。
+- 关闭 radix 且正分块时 SWARequestCapPoolConfigurator 按请求数定 SWA，剩余显存给 full 池。原样实测 full=372505、SWA=43298，草稿又随 full 分配 7.10 GiB。目标图捕获后剩 0.91 GiB。当前 Stage 1 的 capture 另设 --max-total-tokens 8256，native 无正分块关闭缓存的组合，训练和导出重载不采用该全宽配置。仍等待两份原生报告。绝不在运行检出中 pull。
+
+## 15/∞ · 修改前六项计划（仅后续配对服务，14/∞ 既有任务继续）
+
+1. 解决无前缀复用、全宽 CUDA Graph 的 AR / DFlash 配对测试中静态池过量分配导致的 OOM。保留相同输入、图、采样分布及全部验收项目。
+2. 使用本分支原生 --max-total-tokens，在未启用 radix 且使用正分块时，把全局 KV 限额设为最大在途请求数乘完整上下文。当前 (16+1)×(8192+64)=140352。由原生 SWA 分配器继续决定滑窗池。AR 和各个草稿一致，不更改模型或推理内核。
+3. 仅实验 service.py 的 cli 参数拼接、test_execution_cpu.py 的命令行契约及本记录。保持其它场景原始命令完全相同。
+4. 三种深度、AR 与草稿同一配额，R3 B=16 能完成两套图、真实验证与采样，后续按正式口径验证 1/2/4/8/16、L=2048、零重排、严格 greedy 输出、采样分布。失败保持失败，未跑项目不列通过。
+5. 风险包括驻留上限过低引发重排、深度改变带来不同显存压力、并发作业污染版本。预留所有请求完整上下文，保留准入与原生重排检查，不降 B、不缩 L。运行中的 14/∞ 必须保持固定 SHA；仅记录的提交不拉到实验机。修改仅作用于配对评测，发布后可在原版运行时用相同的公开 CLI 参数独立探查，和下一次干净检出实际脚本验收分开记录。
+6. 本地实验 ruff check .、ruff format --check .、python -B train_anneal.py --cpu-contract、python -B -m pytest -q -p no:cacheprovider --tb=short、四模型 CPU 回归和 git diff --check。核对路径后 commit/push loopspec-test。只在本阶段全部进程退出后的空窗经 Git 同步变更并按新版本重建后续阶段门禁，保留本阶段完整 native 和烟测验收，不能跨 SHA 搬运报告。
+
+### 15/∞ · 本地验证
+- 以 1861ed5d74 为本地父提交。git diff --check，实验目录 uvx --offline ruff check .、ruff format --check .（14 个文件）、python -B train_anneal.py --cpu-contract、python -B -m pytest -q -p no:cacheprovider --tb=short 均 rc=0，47 passed in 16.03s。沿用 12/∞ 环境复测 Ouro、Dory、Raven/Huginn 的 test*.py，3+6+25 passed，rc=0。覆盖三种深度、四种模型参数组合以及保留的开缓存、未分块命令。
+- 运行机仍固定 27449088c8。14/∞ 的 B=2 正式长度预演也在 B=16 图捕获时出现相同的 294 MiB OOM。B=2 是单个请求批次宽度，进程按完整 BS 1/2/4/8/16 建图。尚无 15/∞ 的实际脚本 GPU 结论。

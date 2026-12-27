@@ -147,6 +147,8 @@ def base_args(depth, tp, storage, target=TARGET):
 
 
 def cli(port, depth, tp, storage, bs, draft, share, graph, target, chunk, radix):
+    context = MAX_LEN + 64
+    requests = bs + 1
     args = [
         sys.executable,
         "-u",
@@ -158,9 +160,9 @@ def cli(port, depth, tp, storage, bs, draft, share, graph, target, chunk, radix)
         "--port",
         str(port),
         "--context-length",
-        str(MAX_LEN + 64),
+        str(context),
         "--max-running-requests",
-        str(bs + 1),
+        str(requests),
         "--chunked-prefill-size",
         str(chunk),
         "--mem-fraction-static",
@@ -189,6 +191,10 @@ def cli(port, depth, tp, storage, bs, draft, share, graph, target, chunk, radix)
         ]
     if not radix:
         args += ["--disable-radix-cache"]
+        if chunk > 0:
+            # The request-capped SWA allocator gives all surplus to the full
+            # pool. DFlash mirrors that capacity, starving the sampling graphs.
+            args += ["--max-total-tokens", str(requests * context)]
     if share:
         assert target == TARGET
         args += ["--inkling2-loop-share-cache"]

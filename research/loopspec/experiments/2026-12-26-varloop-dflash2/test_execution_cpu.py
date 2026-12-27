@@ -96,6 +96,24 @@ def test_admission_and_users(monkeypatch):
         service.base_args(6, 1, "bf16")
 
 
+@pytest.mark.parametrize("depth", c.DEPTHS)
+@pytest.mark.parametrize("draft", [None, c.MINI, c.EXPORT[1], c.EXPORT[2]])
+def test_paired_pool_capacity(depth, draft):
+    def args_for(chunk, radix):
+        return service.cli(
+            33445, depth, 1, "bf16", 16, draft, False, True, c.TARGET, chunk, radix
+        )
+
+    args = args_for(4096, False)
+    assert args.count("--max-total-tokens") == 1
+    assert args[args.index("--max-running-requests") + 1] == "17"
+    assert args[args.index("--context-length") + 1] == "8256"
+    assert args[args.index("--max-total-tokens") + 1] == "140352"
+    assert "--disable-radix-cache" in args
+    assert "--max-total-tokens" not in args_for(-1, False)
+    assert "--max-total-tokens" not in args_for(4096, True)
+
+
 @pytest.mark.parametrize("corrupt", [False, True])
 def test_capture_transport(corrupt):
     ids = [c.BOS, 45, 107]
