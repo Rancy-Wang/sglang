@@ -296,3 +296,22 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 保留旧集群及日志。12:36:12 核查 A10 无残留占卡，加查旧路径无运行进程，A10 和 A11 均为 0–4 MiB、0% 且零计算客户端，/homes 余 2.7T。不终止其他进程。原 SHA、门禁、数据与命令不变，另起 clusters/s1-formal-retry1-r14。12:36:27–48 A10 capture.py create rc=0。与 s1-smoke-r14 的 plan.json 逐字节比较通过后，12:36:54 以 vl-a{10,11}-s1-formal-retry1-node-r14 两个 tmux 运行 capture.py node。仅重试基础设施，不新增改码轮次。
 - 重试时 A11 node rc=0，A10 四组 a10-group{0..3}.json、a10-node.json 和显存巡检日志齐全，四个 IB 监听均存活。12:38:18–47 A11 的 capture.py ready rc=0，验证 16 张唯一物理卡和 8 条真实取回路径。ready 退出前一次条件检查返回 1，未创建训练进程。待 rc=0 后另外核实四组 invariant、四个不同端点、A11 draft UUID、settings.plan 与两个 plan、smoke 和正式集群及门禁的 cluster_digest（7b5cf3dbcf50b1e312fddc5cc112e7cd3c22a33394955d35edf850f4ea23015c），全部通过。
 - 12:38:53 A11 在 vl-a11-s1-formal-retry1-r14 启动 python -u "$D/pipeline.py" formal --base "$R/checkpoints/varloop-s1-r14" --cluster "$R/clusters/s1-formal-retry1-r14"。A10 的 vl-a10-s1-formal-retry1-node-r14 继续运行。日志为 $R/logs/<tmux 名>.log 与 checkpoints/varloop-s1-r14/formal/torchrun-a11.log。正式训练未到终点，不记录最终 rc。
+
+### 14/∞ 固定版 · Stage 1 正式训练首次验证（2026-12-27，UTC+8）
+
+- 门禁和启动归档 38c456df41063a68d2403dd50dbc316beb8ab9e9，git diff --check、提交、push origin HEAD:loopspec-test 和 ls-remote 核对均 rc=0。远端运行仍为 27449088c830976e328e4af2352e2be7f5e793a0、80b4ffba152e52a64443240e8a666548e28dffb5，导出前不 pull。运行目录 B=$R/checkpoints/varloop-s1-r14、C=$R/clusters/s1-formal-retry1-r14。A11 正式输出 $B/formal。
+- 12:40:18 以只读 CPU python -B 核对 command-a11.json、recipe.json、formal-gates.json 与 ready.json，rc=0。A10 4×TP2 BF16、A11 8 rank FSDP，batch=1、accumulation=8、GBS=64、chunk=64，R3 taps [5,23,41,48]，max_length=8192。随机初始化（init_checkpoint=null），882980/878，1 epoch、13797 步，lr=5e-4 constant、warmup_ratio=0.05、anchors=512、gamma=7、selector=1、keep-last=2。8 份 capture-provenance-rank 和 worker-rank 文件与源及 UUID 顺序复核通过。每 250 步验证、每 500 步保存，末步全量验证。
+- W&B online 运行 [883e61c0](https://forge.coreweave.com/wandb/529513043-tsinghua-university/varloop-dflash2/runs/883e61c0)，项目 varloop-dflash2。首次调用 wandb.Api().run 核对为 running，初始全量验证完成前服务端 lastHistoryStep=-1。
+- 12:42:14 的 validation-step-0.json，full=true、878 条，loss=12.586786、ce_loss=12.586722、acc=0/2135829、accepted_draft_tokens=0/308365，均有限。此时尚未做首个更新。原始训练数据在 training.jsonl，以下为首五步的读回结果，学习率取日志字段。
+
+| step | 已消费 | loss | grad_norm | LR | 秒/步 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 64 | 12.69432 | 55.84592 | 1.4514e-6 | 17.435 |
+| 2 | 128 | 12.59864 | 54.68645 | 2.1771e-6 | 5.953 |
+| 3 | 192 | 12.44047 | 53.97691 | 2.9028e-6 | 7.221 |
+| 4 | 256 | 12.26083 | 54.45398 | 3.6284e-6 | 7.292 |
+| 5 | 320 | 12.00721 | 51.90868 | 4.3541e-6 | 6.213 |
+
+- 12:44:30 已到 18/13797，1152 条、loss=8.33142、grad_norm=9.15262、学习率 1.37881e-5。只读全行检查步号连续、消费计数和所有标量有限，rc=0。初段累计 8.84 样本/秒，按训练日志推算剩余约 27.71 小时，尚不含后续周期验证和保存开销。A10、A11 最近各 30 条 GPU 采样分别为 30485–31883 MiB、12473–13057 MiB，8 卡平均利用率分别 77.3% 和 47.8%，各有本次 8 个计算进程。/homes 可用约 2.7T。
+- 12:44 前后线上复核。W&B SDK 本地逐步提交，sdk.log 为 0 字节。首次 API 取历史仅有 step 0，后续 history() 已返回 1..9，loss 和 LR 逐行与本地一致。重复 scan_history(keys=["_step", "train/lr", "train/loss"], min_step=1, max_step=6) 取到首 5 步，5/5 匹配，rc=0。时刻不同，不能以本地提交步替代服务端实际历史。未到首个 500 步正式断点。后续核对 250 步验证、500 步断点与服务端历史，正式末步通过前不进入导出。
+- 本地同一会话开启条件巡检，分钟级计划因调度器频率限制未创建，改为每小时、最多 336 次，完成或取消后停止。定时接续依赖本地环境和跳板可达。远端 tmux 独立运行，按 RUNBOOK 在核实完训、关闭本次捕获组和通过发布校验后才推进 Stage 2。
