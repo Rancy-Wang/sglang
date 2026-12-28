@@ -5,16 +5,193 @@ import json
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.connection import Listener
-
-import pytest
-import torch
+from threading import Barrier
 
 import capture
 import common as c
 import evaluate
 import pipeline
 import probe
+import pytest
+import rollout as ro
 import service
+import torch
+
+
+def test_rollout_checkout_scope(monkeypatch, tmp_path):
+    monkeypatch.setattr(c, "TOOL_REPO", tmp_path)
+    with pytest.raises(PermissionError), c.rollout_scope("generate"):
+        pytest.fail("arbitrary path")
+    monkeypatch.setattr(c, "TOOL_REPO", c.ROLLOUT_REPO)
+    for action in ("prepare", "publish", "formal", "gate", "smoke"):
+        with pytest.raises(PermissionError), c.rollout_scope(action):
+            pytest.fail(action)
+    monkeypatch.setattr(c, "checked_revision", lambda repo, branch: "sha")
+    for action in ("generate", "build"):
+        with c.rollout_scope(action):
+            assert c._rollout.get() == "sha" and c._publisher.get() is None
+            with pytest.raises(PermissionError), c.pipeline_scope("publish"):
+                pytest.fail("publisher in rollout checkout")
+        assert c._rollout.get() is None
+
+
+@pytest.fixture
+def pool(tmp_path, monkeypatch):
+    monkeypatch.setattr(ro, "ROOT", tmp_path)
+    monkeypatch.setattr(ro, "OUT", tmp_path / "out")
+    monkeypatch.setattr(ro, "POOL", tmp_path / "pool")
+    monkeypatch.setattr(ro, "SHARDS", 3)
+    monkeypatch.setattr(ro, "counts", lambda s, d: {3: 6})
+    (tmp_path / "logs").mkdir()
+    c.save(ro.POOL / "manifest.json", {})
+    with (ro.POOL / "val-code.jsonl").open("x") as f:
+        for i in range(30):
+            ro.dump(f, {"id": i})
+    for j in range(3):
+        (ro.OUT / f"r3-{j:02}").mkdir(parents=True)
+
+    def sample(group):
+        for p in group:
+            yield {"id": p["id"], "depth": 3, "sampling_seed": ro.SEED_BASE + p["id"]}
+
+    def make(j, reject=()):
+        return ro.generate_block(
+            "val",
+            "code",
+            3,
+            j,
+            sample,
+            lambda row: "eval" if row["id"] in reject else "ok",
+        )
+
+    return make
+
+
+def audit(entries):
+    primary = {
+        (3, j): [p["id"] for p in ro.candidates("val", "code", 3, j)] for j in range(3)
+    }
+    complete = {}
+    for j, entry in enumerate(entries):
+        key = ro.job("val", "code", 3, j)
+        report = {"files": {key: entry}}
+        if "primary_consumed" in entry:
+            report["rollout_tool_sha"] = "tool"
+        complete[3, j] = report
+    return ro.audit_family("val", "code", 3, primary, complete)
+
+
+def test_rollout_primary_and_meta_tail(pool):
+    donor = pool(0)
+    assert (donor["primary_total"], donor["primary_consumed"]) == (6, 2)
+    assert not donor["primary_exhausted"] and not donor["spillover"]
+    assert ro.closed_entry("val", "code", 3, 0) == donor
+    assert not ro.claim_dir("val", "code", 3).exists()
+    receiver = pool(1, {6, 11, 16, 21, 26, 10})
+    assert receiver["primary_exhausted"] and receiver["primary_consumed"] == 6
+    assert receiver["spillover"] == [{"id": 15, "donor": 0}]
+    assert receiver["spillover_rejected"] == [{"id": 10, "donor": 0, "reason": "eval"}]
+    assert audit([donor, receiver, pool(2)]) == {(15, 0, 1)}
+
+
+def test_closed_legacy_tail(pool):
+    donor = pool(0, {5})
+    entry = {k: donor[k] for k in ("rows", "rejects", "sha")}
+    folder = ro.OUT / "r3-00"
+    (folder / "val-code-r3-00.meta.json").unlink()
+    log = ro.ROOT / "logs/vl-a10-s2-rollout-0-r17.log"
+    log.write_text(f"val-code-r3-00 {entry}\n")
+    assert ro.closed_entry("val", "code", 3, 0) is None
+    (folder / "val-reasoning-r3-00.jsonl").touch()
+    assert ro.closed_entry("val", "code", 3, 0) == entry
+    receiver = pool(1, {6, 11, 16, 21, 26})
+    assert audit([entry, receiver, pool(2)]) == {(15, 0, 1)}
+    log.write_text(f"val-code-r3-00 {dict(entry, sha='bad')}\n")
+    with pytest.raises(AssertionError):
+        next(ro.spill_candidates("val", "code", 3, 1))
+    log.unlink()
+    c.save(
+        folder / "complete.json",
+        {
+            "shard": 0,
+            "depth": 3,
+            "pool": c.sha(ro.POOL / "manifest.json"),
+            "files": {"val-code-r3-00": entry},
+        },
+    )
+    assert ro.closed_entry("val", "code", 3, 0) == entry
+
+
+def test_concurrent_spillover(pool):
+    donor = pool(0)
+    barrier = Barrier(2)
+
+    def receive(j):
+        barrier.wait(timeout=10)
+        return pool(j, {i for i in range(5, 30) if i % 5 == j})
+
+    with ThreadPoolExecutor(2) as workers:
+        a, b = workers.map(receive, [1, 2])
+    grants = audit([donor, a, b])
+    assert {cid for cid, _, _ in grants} == {10, 15}
+    assert {recipient for _, _, recipient in grants} == {1, 2}
+
+
+@pytest.mark.parametrize(
+    "corrupt",
+    [
+        "undeclared",
+        "unexhausted",
+        "duplicate",
+        "depth",
+        "donor_used",
+        "missing_claim",
+        "extra",
+        "wrong_owner",
+        "nonempty_tail",
+    ],
+)
+def test_build_rejects_bad_grant(pool, corrupt):
+    entries = [pool(0), pool(1, {6, 11, 16, 21, 26}), pool(2)]
+    assert audit(entries) == {(10, 0, 1)}
+    receiver = entries[1]
+    path = ro.OUT / "r3-01/val-code-r3-01.jsonl"
+    rows = list(ro.lines(path))
+    if corrupt == "undeclared":
+        receiver["spillover"] = []
+    elif corrupt == "unexhausted":
+        receiver["primary_exhausted"] = False
+    elif corrupt == "duplicate":
+        rows[-1] = rows[0]
+    elif corrupt in ("depth", "donor_used"):
+        cid = 3 if corrupt == "depth" else 5
+        rows[-1].update(id=cid, sampling_seed=ro.SEED_BASE + cid)
+        receiver["spillover"][0]["id"] = cid
+    elif corrupt == "missing_claim":
+        (ro.claim_dir("val", "code", 3) / "10.json").unlink()
+    elif corrupt == "extra":
+        receiver["spillover"].append({"id": 15, "donor": 0})
+    elif corrupt == "wrong_owner":
+        receiver["spillover"][0]["donor"] = 2
+    else:
+        receiver["primary_consumed"] -= 1
+    with path.open("w") as stream:
+        for row in rows:
+            ro.dump(stream, row)
+    receiver["sha"] = c.sha(path)
+    c.save(path.with_suffix(".meta.json"), receiver)
+    with pytest.raises((AssertionError, FileNotFoundError)):
+        audit(entries)
+
+
+def test_spill_exhaustion(pool):
+    with pytest.raises(RuntimeError, match="pending"):
+        next(ro.spill_candidates("val", "code", 3, 2, timeout=0))
+    pool(0, {0, 5, 10, 15})
+    pool(1, {1, 6, 11, 16})
+    with pytest.raises(RuntimeError, match="Exhausted"):
+        pool(2, {7, 12, 17, 22, 27})
+    assert not (ro.OUT / "r3-02/val-code-r3-02.meta.json").exists()
 
 
 def test_sampling_streams(monkeypatch):

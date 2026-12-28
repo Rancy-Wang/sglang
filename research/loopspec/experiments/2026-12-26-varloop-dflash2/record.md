@@ -393,3 +393,18 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 失败片 val-math-r3-02.jsonl 的 10 条记录 SHA-256 为 `51a2f5413d74972bf35816afb57539b456e8982d8ceb0f4567882a8ef4420d68`。val-code-r3-02.jsonl 的 8 条记录 SHA-256 为 `6ab434eb982e76de88acdc8b2e15acc7db85f90f2d74f6bd4b4803c9a29e8c59`，候选序号从 1 起为 1、2、3、13、14、15、18、22。
 - 17:01:17–46 A11 用只读 python -B 对照 rollout.candidates、采样种子、已完成子任务的日志摘要和拒绝计数，rc=0。R3 代码验证共 366 个候选，配额 154。当时完成该域的 14 片合计尝试 239 条，合格 134、过短或截断 82、命中评测 23。由最后一条被接受的候选位置和拒绝计数核实这 14 片剩余 81 条从未使用的同域同深度候选（按排序 ID 列表 JSON 的 SHA-256 为 `cb0a80d270de1506719157080e7185cb1f3f0c9f2c8ae36727dd451faa881741`）。这些候选尚未生成，无法保证合格率。17:01:27 已落盘 522 条（含失败片部分结果），0/48 份完成证据。A10 剩 7 卡、A11 8 卡运行，GPU 2 已释放。
 - 现有 rollout.py:345–355 固定归属，:364 拒绝覆盖，:400–402 候选用尽即停止，:466、:489 在构建时按原归属复验。仅改数据或手工挪用其他片会破坏证据。第 17/∞ 轮的 5 文件范围未含 rollout.py，已请求额外授权。在此之前不更改运行检出、源清单或已有轨迹，不启动第 18 轮。
+
+### 18/∞ 六项计划 · 2026-12-28 17:32 +08
+
+1. 目的。解决固定小片局部耗尽但同一 split、domain、R 的其他已完成片仍有未用候选的问题，恢复 A10 GPU 2。保留 17/∞ 运行证据、原配额、采样和防泄漏规则。
+2. 步骤。以独立工具检出的 generate/build 作用域绑定固定运行时与 SpecForge。逐块原子写元数据，核实旧片的关闭证据、摘要、计数和候选顺序。只有主候选全部用完仍缺额才排他认领已完成片的未用尾部。成功与拒收分开审计，构建重算分配、认领和全部行的归属。归档失败目录，再从 GPU 2 重跑 R3→4→5，其余 15 个进程保持不动。
+3. 范围。仅本目录 common.py、rollout.py、test_execution_cpu.py、record.md。独立工具 /homes/ruoxi07/repo/sglang-20261226-varloop-rollout-r18。D2_REPO 固定 489690548da6fdadf3912bc08e9acc640fffc9de，D2_SPEC 固定 80b4ffba152e52a64443240e8a666548e28dffb5，绝不拉取或改写运行目录。
+4. 成功标准。新旧片证据可独立验证，不借用仍在写入或已尝试的 ID，同一候选最多一个接收片认领，全局不足报错。R3 第 2 片 val-code 10 条并进入 train。48 份完成证据才可 build，保持 101024 条及逐域、逐深度、逐片配额，原版 verify_data(2) 通过。
+5. 风险。NFS 可见性延迟、未闭合日志、并发和拒收重用、进程中断遗留认领、工具与训练源码混用、其他小片再次耗尽。仅凭已关闭证据和独占认领放行，有界等候，保留异常现场和所有硬门禁。旧 join-build 已因原 rc=1 失去准入条件，禁止改写其证据。
+6. 验证。先在本地用 ruff、git diff --check、真实模板和头文件配合固定 SpecForge 的两种顺序 pytest、train_anneal.py --cpu-contract。仅按文件清单提交并推送 loopspec-test 后，经 X5 在 A11 独立干净克隆重做双顺序和契约，0 skip。现场复核 SHA、A10 GPU 2 和专用 tmux、原失败产物哈希后只读归档。实测恢复、审计 donor 与认领以及 GPU 利用率。后续按 RUNBOOK 过 build、原版校验、native、两机 smoke、gate、formal、publish 与 paired。
+- 旧终端句柄已失效，重建本会话保活 X5 28497，经同一主连接到 A10 93421 和 A11 44992。17:32 两机固定版本正确，A10 GPU 2 为 0 MiB / 0%，其余 15 卡均 100%，/homes 可用 5.1T。
+
+### 18/∞ 本地验证
+
+- `uvx --offline ruff format --check`、`uvx --offline ruff check`（3 个 Python 文件）、`git diff --check` 均 rc=0。固定 80b4ffba15、原生模板和 822 张量几何头，`python -B -m pytest -p no:cacheprovider -q --tb=short` 按 serving、execution、pipeline 和 execution、pipeline、serving 顺序各 77 passed（16.00 s、15.25 s），均 0 skip、rc=0。`python -B train_anneal.py --cpu-contract` rc=0，GBS=64。
+- 覆盖独立入口隔离、普通主片、旧版日志关闭条件与 complete、原子元数据、并发排他、拒收保留、全局不足、构建时拒绝未声明、未耗尽、重复、其他深度、已使用和无认领等情况。下一步以推送提交建立独立工具检出，在 A11 复测并以真实旧版 donor 验证可用尾部，然后恢复 A10 第 2 片。

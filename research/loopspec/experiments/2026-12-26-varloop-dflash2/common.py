@@ -19,9 +19,12 @@ sys.path.insert(1, str(BASE))
 HOME = Path("/homes/ruoxi07")
 RUNTIME_REPO = HOME / "repo/sglang-20261226-varloop-d2"
 PUBLISH_REPO = HOME / "repo/sglang-20261226-varloop-publish-r17"
+ROLLOUT_REPO = HOME / "repo/sglang-20261226-varloop-rollout-r18"
 STAGE1_SHA = "27449088c830976e328e4af2352e2be7f5e793a0"
+STAGE2_POOL_SHA = "489690548da6fdadf3912bc08e9acc640fffc9de"
 TOOL_REPO = HERE.parents[3]
 _publisher = ContextVar("varloop_publisher", default=None)
+_rollout = ContextVar("varloop_rollout", default=None)
 ROOT = HOME / "experiments/loopspec" / HERE.name
 MODELS = HOME / "models"
 MODEL = "TML-d24-varloop-research"
@@ -216,6 +219,21 @@ def pipeline_scope(action):
         _publisher.reset(token)
 
 
+@contextmanager
+def rollout_scope(action):
+    """Keep the pool/runtime identity separate from the generation tool."""
+    if TOOL_REPO == RUNTIME_REPO:
+        yield
+        return
+    if TOOL_REPO != ROLLOUT_REPO or action not in ("generate", "build"):
+        raise PermissionError("Separate rollout checkout may only generate or build")
+    token = _rollout.set(checked_revision(TOOL_REPO, "loopspec-test"))
+    try:
+        yield
+    finally:
+        _rollout.reset(token)
+
+
 def provenance():
     require_environment()
     import sglang
@@ -227,9 +245,14 @@ def provenance():
     assert checked_revision(sf, "test") == SPEC_SHA
     runtime_sha = checked_revision(sg, "loopspec-test")
     if TOOL_REPO != sg:
-        assert TOOL_REPO == PUBLISH_REPO and runtime_sha == STAGE1_SHA
-        assert _publisher.get() == checked_revision(TOOL_REPO, "loopspec-test")
-        # The reload subprocess uses python -m from the training checkout.
+        if TOOL_REPO == ROLLOUT_REPO:
+            assert runtime_sha == STAGE2_POOL_SHA
+            tool_sha = _rollout.get()
+        else:
+            assert TOOL_REPO == PUBLISH_REPO and runtime_sha == STAGE1_SHA
+            tool_sha = _publisher.get()
+        assert tool_sha == checked_revision(TOOL_REPO, "loopspec-test")
+        # All server subprocesses use python -m from the training checkout.
         assert os.environ["PYTHONPATH"].split(os.pathsep) == [
             str(sf),
             str(sg / "python"),
@@ -262,7 +285,11 @@ def require_environment() -> None:
         or Path(os.environ["D2_ROOT"]).resolve() != ROOT
         or Path.cwd() != RUNTIME_REPO
         or Path(os.environ["D2_REPO"]).resolve() != RUNTIME_REPO
-        or (TOOL_REPO != RUNTIME_REPO and _publisher.get() is None)
+        or (
+            TOOL_REPO != RUNTIME_REPO
+            and _publisher.get() is None
+            and _rollout.get() is None
+        )
         or Path(os.environ["D2_SPEC"]).resolve() != HOME / "repo/SpecForge-varloop-test"
     ):
         raise RuntimeError("Wrong root, checkout, or Python optimization mode")
