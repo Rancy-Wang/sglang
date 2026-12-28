@@ -8,7 +8,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 import torch
@@ -18,10 +17,10 @@ from torch import nn
 SRT = Path(__file__).resolve().parents[4] / "python/sglang/srt"
 
 
-def module(name, file):
+def module(mp, name, file):
     spec = importlib.util.spec_from_file_location(name, SRT / file)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
+    mp.setitem(sys.modules, name, mod)
     spec.loader.exec_module(mod)
     return mod
 
@@ -38,17 +37,16 @@ def config_types():
             comm=SimpleNamespace(enable_scattered_sconv=False)
         ),
     )
-    with patch.dict(
-        sys.modules,
-        {
-            "sglang.srt.runtime_context": ctx,
-            "sglang.srt.configs.mamba_utils": SimpleNamespace(
-                BaseLinearStateParams=StateParams
-            ),
-        },
-    ):
-        module("sglang.srt.configs.inkling", "configs/inkling.py")
-        yield module("sglang.srt.configs.inkling2", "configs/inkling2.py")
+    # Restore only the stubs. Torch lazily imports modules with global registrations.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(sys.modules, "sglang.srt.runtime_context", ctx)
+        mp.setitem(
+            sys.modules,
+            "sglang.srt.configs.mamba_utils",
+            SimpleNamespace(BaseLinearStateParams=StateParams),
+        )
+        module(mp, "sglang.srt.configs.inkling", "configs/inkling.py")
+        yield module(mp, "sglang.srt.configs.inkling2", "configs/inkling2.py")
 
 
 def geometry(variable):
@@ -158,13 +156,14 @@ def test_shared_tile_alignment(share, limit):
     assert instance.chunked_prefill_size == limit
 
 
-def test_inkling_parser_declarations():
+def test_inkling_parser_declarations(monkeypatch):
     # Use the real publish whitelist, which is empty on untyped fixtures.
-    with patch.dict(
-        sys.modules, {"sglang.srt.utils.common": SimpleNamespace(json_list_type=str)}
-    ):
-        args = module("sglang.srt.arg_groups.arg_utils", "arg_groups/arg_utils.py")
-        serving = module("varloop_serving", "arg_groups/fields/serving.py").Serving
+    with monkeypatch.context() as mp:
+        mp.setitem(
+            sys.modules, "sglang.srt.utils.common", SimpleNamespace(json_list_type=str)
+        )
+        args = module(mp, "sglang.srt.arg_groups.arg_utils", "arg_groups/arg_utils.py")
+        serving = module(mp, "varloop_serving", "arg_groups/fields/serving.py").Serving
         names = {"reasoning_parser", "tool_call_parser"}
         assert names <= args.resolvable_fields(serving)
         parser = argparse.ArgumentParser()
@@ -421,10 +420,18 @@ def runtime_modules(monkeypatch):
             K_LOCAL=0, K_FULL=1, V_LOCAL=2, V_FULL=3, ATTN=4, MLP=5
         ),
     )
-    module(root + "layers.aux_hidden_states", "layers/aux_hidden_states.py")
-    module(common + "inkling2_sconv", "models/inkling_common/inkling2_sconv.py")
-    moe = module(common + "inkling2_moe", "models/inkling_common/inkling2_moe.py")
-    model = module(root + "models.inkling2", "models/inkling2.py")
+    module(
+        monkeypatch, root + "layers.aux_hidden_states", "layers/aux_hidden_states.py"
+    )
+    module(
+        monkeypatch,
+        common + "inkling2_sconv",
+        "models/inkling_common/inkling2_sconv.py",
+    )
+    moe = module(
+        monkeypatch, common + "inkling2_moe", "models/inkling_common/inkling2_moe.py"
+    )
+    model = module(monkeypatch, root + "models.inkling2", "models/inkling2.py")
     return model, moe, para
 
 

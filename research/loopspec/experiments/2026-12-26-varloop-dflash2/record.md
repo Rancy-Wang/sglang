@@ -354,3 +354,18 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 - 15:53:08 线上 883e61c0 的旧记录重复已消失，默认 scan_history 共 13798 行、13798 个不同步号、无缺失或重复。按原版从 1 开始的断言仍因首行 step 0 失败，检查 rc=1。第 0 步两项训练值确为空，系纯验证。未改线上数据或尝试删除此行。
 - 15:53:33–45 A11 CPU 专用 vl-a11-s1-resume1-full-history-r14，rc=0。先断言 finished、lastHistoryStep=13797，单验 step 0 的样本数、初始 loss 和训练字段为空，再用 scan_history(keys=["_step","train/lr","train/loss"], min_step=1, page_size=1000, use_cache=False) 一次顺序读取，13797 个优化器步与本地两份日志逐条相等。另行 download_history_exports(require_complete_history=True) 到 $R/evidence/history-r14-final，contains_live_data=false。完整 Parquet 单文件 13798 行，0..13797，逐条拒绝重复后与本地 13797 个训练步及第 0 步空训练值完全匹配。前述末页重复是合并实时段期间的查询现象，已消失。
 - 固定版原命令无法区分初始验证和训练行，唯一剩余的接口问题是 pipeline.py:298–302 默认扫描从第 0 步开始。原检出仍钉住，未放宽门禁。建议独立发布入口严格单验初始验证，并从第 1 步顺序查验全部优化器步，保留原发布的全部检查和真实重载。须获准使用独立发布工具边界才执行。
+
+## 17/∞ · 发布校验、独立入口和测试隔离的修改前六项计划（2026-12-28 16:01 +08）
+
+1. 目的。保留此前 1–10 和 11–16 轮记录。严格区分 W&B 的初始全量验证行与 13797 个优化步，允许以本轮独立工具发布固定 Stage 1，消除 serving 单测回滚整个模块表引起的 Torch 重复注册。
+2. 步骤。先从 run 或 history_runs[0] 读取 validation-step-0.json 并对照线上唯一 step 0，再顺序核验 1..N、末步学习率和 finished。仅在 publish 的受限上下文中接受独立工具目录，校验工具和运行时两套来源、所有节点出口与训练链条，重载复用运行时 PYTHONPATH，导出证据追加 publisher_sglang_sha。使用 pytest 的逐项模块替换，补充正反例。先本地验证，push 后 A11 新建工具检出，Stage 1 全部产物验证前不更新训练检出。
+3. 范围。仅本目录 pipeline.py、common.py、test_pipeline_cpu.py、test_serving_cpu.py、record.md。不改 python/sglang、train_anneal.py、SpecForge、原始数据与断点。入口目录 /homes/ruoxi07/repo/sglang-20261226-varloop-publish-r17。D2_REPO 固定 27449088c830976e328e4af2352e2be7f5e793a0，D2_SPEC 固定 80b4ffba152e52a64443240e8a666548e28dffb5。
+4. 成功标准。两种 pytest 顺序均全过，无跳过。拒绝缺失、重复、非有限、初始验证不符、末步 LR 错误和不合规独立入口。导出证据、源 SHA、候选文件、正式模型、只读种子、独立摘要和六个真实重载用例全部核实后，才准入 Stage 2。
+5. 风险。线上历史尚未归档、初始验证字段缺失、来源漂移、服务从工具路径导入、GPU 被占用、NFS 部分产物或后续轨迹分片候选耗尽。保留全部校验，任何异常停止相关阶段，不越过门禁或覆盖已有目录。仅使用通过本对话 X5 跳板连接的 A10/A11。
+6. 验证。先运行 ruff check、ruff format --check、git diff --check、带真实模板/模型头和固定 SpecForge 的 python -B -m pytest 两种顺序及 train_anneal.py --cpu-contract。原训练环境在 A11 独立 tmux 运行新工具的 pipeline.py publish --base "$B" --cluster "$C" --gpus 0 --run formal-resume1。验证通过后在干净训练检出 git pull --ff-only origin loopspec-test，A11 重做双顺序与 CPU 契约。按 RUNBOOK 复核候选池、16 个独立 tmux 的 48 份轨迹、分层数量和去污染、双份 native、真实种子 smoke、gate、formal、发布及同卡配对，逐项记录实际 rc 和证据。
+
+### 17/∞ 本地候选验证
+
+- 本地固定 SpecForge 80b4ffba15，使用真实 chat_template.jinja 与 safetensors 几何头缓存。Ruff 首次整理提示测试中的 dict 构造风格（rc=1），完成同一候选的纯格式整理后，`uvx --offline ruff check`、`ruff format --check`（4 个脚本）、`git diff --check` 均 rc=0。
+- `python -B -m pytest -p no:cacheprovider -q --tb=short` 依次传入 test_serving_cpu.py、test_execution_cpu.py、test_pipeline_cpu.py，63 passed，16.03 s。再按 execution、pipeline、serving 顺序独立运行，63 passed，15.20 s。两次均 rc=0，0 skip。`python -B train_anneal.py --cpu-contract` rc=0，GBS=64。
+- 发布前只读核实 formal-resume1/recipe.json 的 history_runs[0] 指向 formal，plan、ready、formal-gates、exit-a11 的 source 与 recipe 一致。下一步在 A11 的独立工具目录执行发布，正式重载和独立摘要核验前保持训练检出不动。

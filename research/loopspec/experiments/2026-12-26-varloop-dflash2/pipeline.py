@@ -21,15 +21,19 @@ from common import (
     MAX_LEN,
     MODEL_ROLE,
     ROOT,
+    RUNTIME_REPO,
     SEED,
     TARGET,
     TEXT,
+    TOOL_REPO,
     VOCAB,
     cluster_digest,
     get_spec,
     hashes,
+    pipeline_scope,
     provenance,
     read,
+    revision,
     save,
     serialize_prompt,
     sha,
@@ -271,6 +275,7 @@ def validate_completion(outcome, recipe, checkpoint, validation):
 
 def wandb_final(model_key, run, recipe):
     import wandb
+    from wandb_tracking import val_metrics
 
     spec = get_spec(model_key)
     info = read(run / "wandb-events/state.json")
@@ -294,9 +299,33 @@ def wandb_final(model_key, run, recipe):
         time.sleep(10)
     else:
         raise ValueError("W&B incomplete")
+
+    # Resumes start after the checkpoint. Only the original run owns step zero.
+    history = recipe.get("history_runs", [])
+    origin = Path(history[0]) if history else run
+    (initial,) = public.scan_history(min_step=0, max_step=1, use_cache=False)
+    assert initial["_step"] == 0
+    assert initial.get("train/loss") is None and initial.get("train/lr") is None
+    validations = [("validation-step-0.json", "val", recipe["val_rows"])]
+    if recipe.get("legacy_val_rows"):
+        validations.append(
+            ("validation-legacy-step-0.json", "val_legacy", recipe["legacy_val_rows"])
+        )
+    for filename, prefix, samples in validations:
+        report = read(origin / filename)
+        assert report["step"] == 0 and report["full"] and report["samples"] == samples
+        assert {"loss", "ce_loss", "acc", "accepted_draft_tokens"} <= report[
+            "metrics"
+        ].keys()
+        for key, value in val_metrics(report, prefix).items():
+            assert math.isfinite(value) and initial[key] == value, key
+
     seen = 0
     for row in public.scan_history(
-        keys=["_step", "train/lr", "train/loss"], page_size=1000
+        keys=["_step", "train/lr", "train/loss"],
+        min_step=1,
+        page_size=1000,
+        use_cache=False,
     ):
         seen += 1
         assert row["_step"] == seen and math.isfinite(row["train/loss"])
@@ -543,6 +572,7 @@ def check_run(out, cluster, step=None):
     for host in expected_nodes(cluster):
         report = read(out / f"exit-{host}.json")
         assert report["rc"] == 0 and report["cluster"] == cluster_digest(cluster)
+        assert report["source"] == cluster["source"]
         assert len(report["peak"]) == 8 and min(report["peak"].values()) > 0
         peaks.extend(report["peak"].values())
     assert max(peaks) < 72 * 1024
@@ -636,7 +666,10 @@ def publish(base, folder, run, gpus):
 
     cluster = read(folder / "ready.json")
     stage = cluster["stage"]
+    assert TOOL_REPO == RUNTIME_REPO or stage == 1
+    publisher_sha = revision(TOOL_REPO)
     source = provenance()
+    assert source == read(folder / "plan.json")["source"]
     gates = read(base / "formal-gates.json")
     assert gates["passed"] and gates["source"] == source == cluster["source"]
     check_run(run, cluster)
@@ -682,6 +715,8 @@ def publish(base, folder, run, gpus):
     files = export(check / "canonical", tmp)
     reload = reload_model(base / "formal-reload", tmp, stage, gpus, cluster["storage"])
     assert reload["passed"] and files == hashes(tmp) and meta == check_files(check)
+    assert reload["source"] == source == provenance()
+    assert revision(TOOL_REPO) == publisher_sha
     if stage == 1:
         backup(check, SEED)
         for p in SEED.rglob("*"):
@@ -694,6 +729,7 @@ def publish(base, folder, run, gpus):
         ROOT / f"evidence/varloop-stage{stage}-export.json",
         {
             "source": source,
+            "publisher_sglang_sha": publisher_sha,
             "files": files,
             "wandb": info,
             "reload": reload,
@@ -717,6 +753,11 @@ def main():
     p.add_argument("--chunk", type=int, default=64)
     p.add_argument("--gpus", type=int, nargs="+", default=[0])
     a = p.parse_args()
+    with pipeline_scope(a.action):
+        dispatch(a)
+
+
+def dispatch(a):
     if a.action == "transport-worker":
         return transport()
     base, folder = a.base.resolve(), a.cluster.resolve()

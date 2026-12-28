@@ -6,6 +6,8 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -15,6 +17,11 @@ BASE = HERE.parent / "2026-12-25-raven-huginn-dflash2"
 # in this same git tree. No files in the old task root are opened.
 sys.path.insert(1, str(BASE))
 HOME = Path("/homes/ruoxi07")
+RUNTIME_REPO = HOME / "repo/sglang-20261226-varloop-d2"
+PUBLISH_REPO = HOME / "repo/sglang-20261226-varloop-publish-r17"
+STAGE1_SHA = "27449088c830976e328e4af2352e2be7f5e793a0"
+TOOL_REPO = HERE.parents[3]
+_publisher = ContextVar("varloop_publisher", default=None)
 ROOT = HOME / "experiments/loopspec" / HERE.name
 MODELS = HOME / "models"
 MODEL = "TML-d24-varloop-research"
@@ -182,6 +189,33 @@ def revision(repo):
     ).strip()
 
 
+def checked_revision(repo, branch):
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-C", str(repo), *args], text=True
+        ).strip()
+
+    assert Path(git("rev-parse", "--show-toplevel")).resolve() == repo
+    assert git("branch", "--show-current") == branch
+    assert not git("status", "--porcelain", "--untracked-files=all")
+    return revision(repo)
+
+
+@contextmanager
+def pipeline_scope(action):
+    """Allow the separate publisher only for the lifetime of its publish command."""
+    if TOOL_REPO == RUNTIME_REPO:
+        yield
+        return
+    if action != "publish" or TOOL_REPO != PUBLISH_REPO:
+        raise PermissionError("Separate checkout is reserved for Stage 1 publish")
+    token = _publisher.set(checked_revision(TOOL_REPO, "loopspec-test"))
+    try:
+        yield
+    finally:
+        _publisher.reset(token)
+
+
 def provenance():
     require_environment()
     import sglang
@@ -190,22 +224,23 @@ def provenance():
     sf, sg = (Path(os.environ[n]).resolve() for n in ("D2_SPEC", "D2_REPO"))
     assert Path(specforge.__file__).resolve() == sf / "specforge/__init__.py"
     assert Path(sglang.__file__).resolve() == sg / "python/sglang/__init__.py"
-    assert revision(sf) == SPEC_SHA and HERE.is_relative_to(sg)
-    for repo, branch in [(sf, "test"), (sg, "loopspec-test")]:
-        assert (
-            subprocess.check_output(
-                ["git", "-C", str(repo), "branch", "--show-current"], text=True
-            ).strip()
-            == branch
-        )
-        assert not subprocess.check_output(
-            ["git", "-C", str(repo), "status", "--porcelain"]
-        )
+    assert checked_revision(sf, "test") == SPEC_SHA
+    runtime_sha = checked_revision(sg, "loopspec-test")
+    if TOOL_REPO != sg:
+        assert TOOL_REPO == PUBLISH_REPO and runtime_sha == STAGE1_SHA
+        assert _publisher.get() == checked_revision(TOOL_REPO, "loopspec-test")
+        # The reload subprocess uses python -m from the training checkout.
+        assert os.environ["PYTHONPATH"].split(os.pathsep) == [
+            str(sf),
+            str(sg / "python"),
+        ]
+    else:
+        assert HERE.is_relative_to(sg)
     return {
         "specforge": specforge.__file__,
         "sglang": sglang.__file__,
         "specforge_sha": SPEC_SHA,
-        "sglang_sha": revision(sg),
+        "sglang_sha": runtime_sha,
         "python": sys.executable,
         "versions": {
             n: importlib.metadata.version(n)
@@ -225,7 +260,9 @@ def require_environment() -> None:
     if (
         not __debug__
         or Path(os.environ["D2_ROOT"]).resolve() != ROOT
-        or Path.cwd() != HOME / "repo/sglang-20261226-varloop-d2"
+        or Path.cwd() != RUNTIME_REPO
+        or Path(os.environ["D2_REPO"]).resolve() != RUNTIME_REPO
+        or (TOOL_REPO != RUNTIME_REPO and _publisher.get() is None)
         or Path(os.environ["D2_SPEC"]).resolve() != HOME / "repo/SpecForge-varloop-test"
     ):
         raise RuntimeError("Wrong root, checkout, or Python optimization mode")

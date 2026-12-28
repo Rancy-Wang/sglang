@@ -2,11 +2,13 @@
 
 import os
 import re
+import sys
 from pathlib import Path
-
-import pytest
+from types import SimpleNamespace
 
 import common as c
+import pipeline
+import pytest
 import rollout as ro
 from train_anneal import local_slice, windows
 
@@ -14,6 +16,115 @@ from train_anneal import local_slice, windows
 # Utilities from the same checkout are located by common.
 from cache import Writer, verify
 from prepare_data import BenchmarkLeakIndex, grouped_validation
+
+
+@pytest.fixture
+def history(tmp_path, monkeypatch):
+    run = tmp_path / "formal"
+    state = {
+        "wandb_project": "varloop-dflash2",
+        "wandb_run_id": "test",
+        "entity": "user",
+        "status": "finished",
+        "wandb_last_uploaded_step": 3,
+    }
+    c.save(run / "wandb-events/state.json", state)
+    recipe = {
+        "wandb_mode": "online",
+        "wandb_run_id": "test",
+        "stage": 1,
+        "val_rows": 8,
+        "total_steps": 3,
+        "learning_rate": 5e-4,
+    }
+    metrics = {"loss": 10.2, "ce_loss": 9.8, "acc": 0.01, "accepted_draft_tokens": 0.02}
+    initial = {
+        "step": 0,
+        "full": True,
+        "samples": 8,
+        "metrics": {k: {"value": v} for k, v in metrics.items()},
+    }
+    c.save(run / "validation-step-0.json", initial)
+    zero = [
+        {
+            "_step": 0,
+            "val/full": 1,
+            "val/samples": 8,
+            **{f"val/{k}": v for k, v in metrics.items()},
+        }
+    ]
+    rows = [{"_step": i, "train/lr": 5e-4, "train/loss": 8.0 / i} for i in range(1, 4)]
+
+    def scan_history(**kwargs):
+        if kwargs == {"min_step": 0, "max_step": 1, "use_cache": False}:
+            return iter(zero)
+        assert kwargs == {
+            "keys": ["_step", "train/lr", "train/loss"],
+            "min_step": 1,
+            "page_size": 1000,
+            "use_cache": False,
+        }
+        return iter(rows)
+
+    public = SimpleNamespace(
+        state="finished", lastHistoryStep=3, scan_history=scan_history
+    )
+    api = SimpleNamespace(run=lambda path: public)
+    monkeypatch.setitem(sys.modules, "wandb", SimpleNamespace(Api=lambda timeout: api))
+    return run, recipe, zero, rows
+
+
+def test_wandb_final(history):
+    run, recipe, zero, rows = history
+    assert pipeline.wandb_final("varloop", run, recipe)["status"] == "finished"
+    origin = run.parent / "original"
+    origin.mkdir()
+    (run / "validation-step-0.json").rename(origin / "validation-step-0.json")
+    recipe.update(stage=2, history_runs=[str(origin), str(run.parent / "later")])
+    rows[-1]["train/lr"] = 0.0
+    zero[0].update({"train/loss": None, "train/lr": None})
+    assert pipeline.wandb_final("varloop", run, recipe)["status"] == "finished"
+    zero[0]["val/acc"] = 0.9
+    with pytest.raises(AssertionError):
+        pipeline.wandb_final("varloop", run, recipe)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda z, t: z.clear(),
+        lambda z, t: z.append(z[0]),
+        lambda z, t: z[0].update(_step=1),
+        lambda z, t: z[0].update({"train/loss": 0.0}),
+        lambda z, t: z[0].update({"train/lr": 0.0}),
+        lambda z, t: z[0].update({"val/ce_loss": 1.0}),
+        lambda z, t: t.pop(),
+        lambda z, t: t.pop(1),
+        lambda z, t: t.insert(1, t[0]),
+        lambda z, t: t[0].update({"train/loss": float("nan")}),
+        lambda z, t: t[0].update({"train/lr": float("inf")}),
+        lambda z, t: t[-1].update({"train/lr": 0.0}),
+    ],
+)
+def test_wandb_final_rejects_invalid_history(history, change):
+    run, recipe, zero, rows = history
+    change(zero, rows)
+    with pytest.raises((AssertionError, ValueError)):
+        pipeline.wandb_final("varloop", run, recipe)
+
+
+def test_publisher_scope(monkeypatch, tmp_path):
+    monkeypatch.setattr(c, "TOOL_REPO", tmp_path)
+    with pytest.raises(PermissionError), c.pipeline_scope("publish"):
+        pytest.fail("arbitrary tool path")
+    monkeypatch.setattr(c, "TOOL_REPO", c.PUBLISH_REPO)
+    for action in ("prepare", "smoke", "gate", "formal", "transport-worker"):
+        with pytest.raises(PermissionError), c.pipeline_scope(action):
+            pytest.fail(action)
+    monkeypatch.setattr(c, "checked_revision", lambda repo, branch: "tool-sha")
+    with c.pipeline_scope("publish"):
+        assert c._publisher.get() == "tool-sha"
+    assert c._publisher.get() is None
 
 
 def test_schedule_and_mix():
