@@ -4,6 +4,21 @@
 
 [同卡汇总](main-summary.csv) · [分段状态](matrix-status.csv) · [排除清单](excluded-units.csv) · [记录](record.md)
 
+## 主要结果
+
+在 A12 和 A13 的 NVIDIA A100-SXM4-80GB 上，Raven 的 28 个可配对整批均由 LCSH 取得最高解码吞吐，Huginn 的 24 个可配对整批均由 Pure DFlash2 取得最高解码吞吐。Huginn 上 LCSH 的接受长度中位数更高，但每秒输出的 token 更少。
+
+下表按数据集与批量组合等权统计。先用同卡 AR 计算每个整批的倍速，再对各列分别取中位数。排除 16 个尾批和 4 个 Huginn B16 容量不足的整批，逐项结果保留在后文。
+
+| 模型 | 策略 | 有效整批 | Pure 倍速 | Pure AL | LCSH 倍速 | LCSH AL |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Raven | greedy | 14 | 3.36× | 6.32 | 5.17× | 7.70 |
+| Raven | sampling | 14 | 2.65× | 5.17 | 4.57× | 7.29 |
+| Huginn | greedy | 12 | 5.51× | 6.35 | 4.93× | 6.49 |
+| Huginn | sampling | 12 | 4.81× | 5.49 | 4.37× | 5.72 |
+
+**标准 BF16 服务的 greedy 输出未达到逐 token 一致。** 计入尾批后，Raven 两种加速方法各有约 60% 的请求与 AR 的输出或停止状态不同，Huginn 约为 38% 至 39%。分歧会改变后续生成和停止长度。下文给出停止差异和 24 处首差的重放结果。采样检查覆盖接受与残差单测、在线接受率及服务执行路径，未证明完整输出分布等价。
+
 按同一 UUID 上的整段 decode tokens/s 计算每行倍速。AL 为每活跃行验证周期的输出 token 数，去掉预填充首 token。上限 2,048，按停止符结束，MT-Bench 第二轮共用 AR 历史并遵守上下文预算。BBH 全部排除。各行的 GPU UUID、接受率、prefill、decode、端到端时间及 token 数见汇总 CSV。
 
 ## Raven-Llama-3.2
@@ -130,6 +145,10 @@
 Huginn B8 的 Pure 仅 1.05×，AL 2.11，8 条中 7 条在前 635 个位置内已生成停止符。强制继续生成使测量包含大量停止符后的输出。[首次停止位置](evidence/r3-gate2-stop-diagnostics.json)、[Raven 原始汇总](evidence/r3-gate2-raven.json)、[Huginn 原始汇总](evidence/r3-gate2-huginn.json) 可供复核。
 
 ## 主表归档
+
+按[最终状态](evidence/r6-final-status.json)，A12 完成 17 个单元，A13 完成 39 个。逐份复查 39,330 个批次文件，60,012 个请求 ID 均唯一，输入与原始数据摘要、同卡绑定及 204 个测点的重算指标均一致，见[核对结果](evidence/r6-raw-verification.json)。
+
+本次 [CPU 回归](evidence/r3-cpu.txt)通过 Raven/Huginn 5 项、Dory 7 项和 Ouro 4 项。额外运行的历史迁移测试 test_raven.py 有 2 个错误、1 个失败，均在基线 caf809e724 复现。[基线对照](evidence/r1-legacy-comparison.txt)记录了缺少 vllm、旧权重夹具缺 layout 和层数期望不同的问题。
 
 共享目录为 `/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/`。在此目录中核对 status.json、main-summary.csv、matrix-status.csv、excluded-units.csv 和 heartbeat-a12.json、heartbeat-a13.json。原始请求与服务日志保留在集群。执行历史见[任务记录](record.md)。
 

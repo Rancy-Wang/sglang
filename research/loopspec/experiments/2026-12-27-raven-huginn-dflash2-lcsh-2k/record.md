@@ -1,6 +1,6 @@
 # Raven-Llama-3.2 与 Huginn-3.5B Stage 2 DFlash2 + LCSH 2K
 
-任务 2026-12-27-raven-huginn-dflash2-lcsh-2k，进行中。仅 loopspec-test。基线 caf809e7242eb56fea2fe5c18bbe16b19728bd8f，参照 Dory 49f758fb1e 和 12-20 Track A，未改官方参考实现。预算 10 轮，无正式分支授权。保留工作区已有技能、文档和未跟踪文件。
+任务 2026-12-27-raven-huginn-dflash2-lcsh-2k，已结算 56/56，已使用 6/10 轮。仅 loopspec-test。基线 caf809e7242eb56fea2fe5c18bbe16b19728bd8f，参照 Dory 49f758fb1e 和 12-20 Track A，未改官方参考实现。无正式分支授权。保留工作区已有技能、文档和未跟踪文件。详见[结果及限制](RESULTS.md)。
 
 ## 修改前计划
 
@@ -88,3 +88,5 @@
 
 - 2026-12-28T19:17:56.528677+00:00 运行提交 5fd83a2299127e577f016b9c98b0ea5bdf2f6d46。finalize.py 对状态、门禁和 CSV 的核验 rc=0。56/56 个单元已结算，216 个方法段中 204 个有效，共 60,012 个有效请求，零回撤。Huginn B16 整批中有 4 个 AR 容量不足，对应 8 个加速测点缺配对基线。16 个 B4 尾段单独列出。
 - 归档前核对每个测点与绑定、result.json 或容量证据、草稿权重哈希、请求数、输入配对、时间、倍速和 AL。CSV SHA256 为 matrix-status.csv 8c651391d66af3600fb00d50d813baaefc87b4654564eedb87d741eefb062534，main-summary.csv dbe8087270d05a6311df3404076c2bde3005e572e646ba48f2624b6af4d5fdfd，excluded-units.csv 57df930f3734a69ad107d5a97f3fd95364550d0b2c0a0f2b57e10e65f5a5d771。
+- 轻量证据提交 4f8fa108a4f86d603fd830a3da62f732e8c90a53。首次 git diff --cached --check 因记录末尾多一空行返回 2，移除空行后复查、push、ls-remote 均 rc=0。Mac 上 python3 "$R/finalize.py" /tmp/rhlcsh.KwQyJ5uC --publish rc=0，仅提交两份 Markdown 和三份 CSV，origin/loopspec-test 与本地回执均为 afbfbca42ea5e1b737a5ffc5ad8e43ee72f70568。
+- shasum -a 256、git show HEAD、git diff --check、本地 CSV 和文档链接复查均 rc=0。三份文件与 A13 导出及 Git 内容一致。最大文件 main-summary.csv 为 185,834 字节。按每组可配对 full 段独立重算速度、AL 和中位数，Raven 28/28 由 LCSH 领先，Huginn 24/24 由 Pure 领先。已将摘要、greedy 局限和历史测试差异写入 RESULTS.md。本轮止于 6/10，未改动运行树。
