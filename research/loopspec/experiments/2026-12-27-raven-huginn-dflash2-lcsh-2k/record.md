@@ -77,3 +77,9 @@
 - Mac ruff、compileall、git diff --check、test_replay_greedy.py（1）、test_protocol.py（5）、test_finalize.py（3）、Ouro test_profile_contract.py 全部 rc=0。脚本以固定运行树为 cwd，独立 driver 只提供新重放入口。
 - 诊断提交 add565e6d2781298cb2eb1fb37cbd779bae7482b，push 与 ls-remote rc=0。A13 单分支稀疏 driver $REPO-driver-add565e6d2 仅签出 replay_greedy.py，origin、branch、HEAD、脚本 SHA256 2661e21979f826e3ede8c1774261ca3c5651516eb8808d69a87de251aa8d9b72 与本机匹配。以干净运行树 $REPO 为 cwd，PYTHONPATH=$REPO/python，sglang.__file__ 指向固定的 5fd83a2299127e577f016b9c98b0ea5bdf2f6d46。执行 $PY -u $DR/$R/replay_greedy.py raven 2 与 huginn 5 均 rc=0。日志 $W/{raven-2,huginn-5}-add565e6d2781298cb2eb1fb37cbd779bae7482b.log。补证独立于计时，未修改主表或先前三道门禁。
 - 16 条抽样的 48 个输出前缀与原结果全同。共核对 5982 个目标 argmax，24 处首差全部复现，其中 23 处至少一侧同分，22 处满足双侧前两名且分差不超过一个间隔。Raven 11/102 LCSH 与 Huginn 2/32 Pure 另两处在一侧排至第三且差两个间隔，各候选自身仅移动一个间隔。保留这两个超阈值样例，不能宣称整表逐 token 无损。见 evidence/r6-{raven,huginn}-scores.json 和 RESULTS.md。完整 greedy 的首差、停止位置及四个实际容量服务的现场证据均已归档。已按 SHA256 核验前 55 单元的 210 个点未变和原尝试 3 个点保存完整。等待重派单元后复核全部数据。
+
+### 第 6 轮复核与归档准备
+
+- 诊断结果提交 d1b8fa289c4b06975a4e583cda511290992283ca，git push 与 ls-remote rc=0。A13:1 的 Raven sampling HumanEval B8 已完整重测。A12 结算 17 个单元、A13 结算 39 个。两个后台控制器均已结束，最后心跳均为 pending=0、active={}，后台退出码未单独回收。运行树仍为 5fd83a2299127e577f016b9c98b0ea5bdf2f6d46。
+- A13 在固定运行树执行 nice -n 12 "$PY" - "$R" "$ROOT" all，通过 protocol.manifest、inputs、m.batches、old.batch_rows、old.check 逐文件核对冻结输入、历史、生成参数及停止协议，检查服务 preflight、UUID、revision、权重摘要、环境、seed、宽度及预热。逐批重算输入和 raw 哈希，检查所有请求 ID 唯一，old.reduce_rows 重算结果与各方法点逐字段相同。日志 $W/raw-verify-all-$SHA.log，末行仅在全部断言完成后输出。对末行 204 个测点、39,330 份原始批次、60,012 个独立请求 ID 及运行提交的复核 rc=0，见 [重算摘要](evidence/r6-raw-verification.json)。
+- A13 上 "$PY" -u "$R/controller.py" export rc=0。重复导出三份 CSV 的 SHA256 保持一致。[封口状态](evidence/r6-final-status.json) 为 56/56、204 complete、4 capacity、8 blocked_ar。Mac 上 python3 "$R/finalize.py" /tmp/rhlcsh.KwQyJ5uC 正式快照只读核验 rc=0。下一步使用同命令加 --publish 归档，保持运行树不变。
