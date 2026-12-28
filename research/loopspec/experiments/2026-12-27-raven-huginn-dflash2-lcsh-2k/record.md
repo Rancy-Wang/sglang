@@ -83,3 +83,8 @@
 - 诊断结果提交 d1b8fa289c4b06975a4e583cda511290992283ca，git push 与 ls-remote rc=0。A13:1 的 Raven sampling HumanEval B8 已完整重测。A12 结算 17 个单元、A13 结算 39 个。两个后台控制器均已结束，最后心跳均为 pending=0、active={}，后台退出码未单独回收。运行树仍为 5fd83a2299127e577f016b9c98b0ea5bdf2f6d46。
 - A13 在固定运行树执行 nice -n 12 "$PY" - "$R" "$ROOT" all，通过 protocol.manifest、inputs、m.batches、old.batch_rows、old.check 逐文件核对冻结输入、历史、生成参数及停止协议，检查服务 preflight、UUID、revision、权重摘要、环境、seed、宽度及预热。逐批重算输入和 raw 哈希，检查所有请求 ID 唯一，old.reduce_rows 重算结果与各方法点逐字段相同。日志 $W/raw-verify-all-$SHA.log，末行仅在全部断言完成后输出。对末行 204 个测点、39,330 份原始批次、60,012 个独立请求 ID 及运行提交的复核 rc=0，见 [重算摘要](evidence/r6-raw-verification.json)。
 - A13 上 "$PY" -u "$R/controller.py" export rc=0。重复导出三份 CSV 的 SHA256 保持一致。[封口状态](evidence/r6-final-status.json) 为 56/56、204 complete、4 capacity、8 blocked_ar。Mac 上 python3 "$R/finalize.py" /tmp/rhlcsh.KwQyJ5uC 正式快照只读核验 rc=0。下一步使用同命令加 --publish 归档，保持运行树不变。
+
+## 正式结算
+
+- 2026-12-28T19:17:56.528677+00:00 运行提交 5fd83a2299127e577f016b9c98b0ea5bdf2f6d46。finalize.py 对状态、门禁和 CSV 的核验 rc=0。56/56 个单元已结算，216 个方法段中 204 个有效，共 60,012 个有效请求，零回撤。Huginn B16 整批中有 4 个 AR 容量不足，对应 8 个加速测点缺配对基线。16 个 B4 尾段单独列出。
+- 归档前核对每个测点与绑定、result.json 或容量证据、草稿权重哈希、请求数、输入配对、时间、倍速和 AL。CSV SHA256 为 matrix-status.csv 8c651391d66af3600fb00d50d813baaefc87b4654564eedb87d741eefb062534，main-summary.csv dbe8087270d05a6311df3404076c2bde3005e572e646ba48f2624b6af4d5fdfd，excluded-units.csv 57df930f3734a69ad107d5a97f3fd95364550d0b2c0a0f2b57e10e65f5a5d771。
