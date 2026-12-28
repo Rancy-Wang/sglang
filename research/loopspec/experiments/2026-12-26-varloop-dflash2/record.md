@@ -408,3 +408,25 @@ python -B -m pytest -q --tb=short 退出 0，9 passed in 4.58s。使用 Transfor
 
 - `uvx --offline ruff format --check`、`uvx --offline ruff check`（3 个 Python 文件）、`git diff --check` 均 rc=0。固定 80b4ffba15、原生模板和 822 张量几何头，`python -B -m pytest -p no:cacheprovider -q --tb=short` 按 serving、execution、pipeline 和 execution、pipeline、serving 顺序各 77 passed（16.00 s、15.25 s），均 0 skip、rc=0。`python -B train_anneal.py --cpu-contract` rc=0，GBS=64。
 - 覆盖独立入口隔离、普通主片、旧版日志关闭条件与 complete、原子元数据、并发排他、拒收保留、全局不足、构建时拒绝未声明、未耗尽、重复、其他深度、已使用和无认领等情况。下一步以推送提交建立独立工具检出，在 A11 复测并以真实旧版 donor 验证可用尾部，然后恢复 A10 第 2 片。
+
+### 18/∞ · 工具检出、旧片复验与恢复准入
+
+- 本轮 4 文件提交 `e9f05d258c9e414be809a50fa3587ecbed4ba744`，`git push origin HEAD:refs/heads/loopspec-test` 和 `git ls-remote --heads origin refs/heads/loopspec-test` 均 rc=0。17:38:23–17:40:41 A11 专用 vl-a11-s2-tool-cpu-r18 在固定检出加载 env.sh，用 `git clone --quiet --no-tags --single-branch --branch loopspec-test --depth=1` 建立独立工具检出并复核 HEAD、分支和干净状态。提供原生模板、真实 822 个模型头、固定 SpecForge，`python -B -m pytest -p no:cacheprovider -c /dev/null --confcutdir="$R18" -q --tb=short` 两种顺序均 77 passed、0 skipped（45.88 s、45.90 s）。原版和工具版 train_anneal.py 的 cmp 通过，原版 `--cpu-contract` 通过。总 rc=0。
+- 17:39:09–29 A11 的 vl-a11-s2-donor-check-r18 通过 rollout_scope 和 verify_pool，核实 489690548d、80b4ffba15、e9f05d258c、原生导入路径和候选清单，拒绝独立 prepare、pipeline publish/formal。对 15 个活跃 R3 的 val-code 使用 closed_entry 和 verify_block，只读交叉核对关闭标记、日志、SHA、行数、种子和接受序号，确认互不重叠的未使用尾部 83 条（上次只有 14 片完成）。rc=0。未对供给片写入或发信号。
+- 额外本地临时 CPU 数据兼容性检查。首次命令误从 rollout 取 BOS，输入准备 rc=1。改用 common.BOS 后复跑，实验源码及测试未改。模拟三深度 48 片，包含旧版证据和强制耗尽的新版接收片。新版 build 与从 git show 489690548d 读取的原版 verify_data(2) 均通过，100000/1024、mask_conflicts=0，工具 SHA 匹配，rc=0。合成数据在临时目录内销毁，不作为真实生成或训练证据。
+- 17:40:32 A10 GPU 2 空闲（0 MiB、0%、无计算进程，pmon 空），其他 7 卡均 100%，可用内存 1.9 TiB、/homes 5.1T。确认旧会话已退出 rc=1、无 complete.json、目录无符号链接。将 $R/trajectories/r3-02 以 mv -nT 归档至 $R/trajectories/failed/r3-02-r17，移除写权限，迁移前后各 7 项 SHA-256 全部核实，rc=0。
+
+```text
+e8d13413805d631d04e2a158857f7e5005159536aec38b7ae0981e840033c3b6  ./server/admit-2/preflight.json
+4fe132acf5d61dade4990d27f724956ad4e625d1b050695adf32f72e774d32dd  ./server/command.json
+586f90d9f5eacb8cce976cae27a7656fdaf42536e966f4bdfd1eb823ef5ff20f  ./server/exit.json
+323d2f6ed53eba67511fcfb733a664575da228976127d8994c2985453131d5f8  ./server/hardware.json
+5803b8e2c02ba53a48edcb6721750e275f0db5454470306ce2c6cfbeefdd1c66  ./server/service.log
+6ab434eb982e76de88acdc8b2e15acc7db85f90f2d74f6bd4b4803c9a29e8c59  ./val-code-r3-02.jsonl
+51a2f5413d74972bf35816afb57539b456e8982d8ceb0f4567882a8ef4420d68  ./val-math-r3-02.jsonl
+```
+
+- 17:41:08 A10 在 GPU 2 独立 tmux vl-a10-s2-rollout-2-r18 启动，启动 rc=0。cwd 和 D2_REPO 仍为 /homes/ruoxi07/repo/sglang-20261226-varloop-d2，R18 为独立工具实验目录。按 R3→4→5 执行 `python -u "$R18/rollout.py" generate --depth "$r" --shard 2 --gpus 2 --storage bf16`，保留首个失败码。日志 $R/logs/vl-a10-s2-rollout-2-r18.{log,rc}，启动状态不代表完成。
+
+- 从恢复服务子进程 PID 3397304 核实 cwd、D2_REPO 均为固定 489690548d 运行目录，PYTHONPATH 为 SpecForge-varloop-test 和该运行目录下 python。GPU 2 物理 UUID 为 GPU-7d4b6573-1ea1-7389-a083-e9eb003347cd。17:43:02 完成 R3 target decode CUDA Graph，B=1/2/4/8/16，17:43:05 ready。17:44:32 回读最早 2 行与旧片逐字段一致。17:44:48–49 nvidia-smi 两机各 8 个计算进程，16 张卡采样时利用率均 100%，A10 GPU 2 显存 73080 MiB，A10 范围 73642–75168 MiB（其余 7 卡），A11 73738–74632 MiB。没有向原有服务发送信号，未拉取任何运行中检出。
+- 启动专用等待会话 vl-a10-s2-follow-r18 和 vl-a11-s2-follow-r18，tmux 启动 rc=0，各记录 8 个现有 worker 的 pane PID，使用 tail --pid 等待退出。只允许原 R17 的 R4/R5 在明确的局部 val 耗尽、服务正常关闭且设备再次空闲时，核实并只读归档对应失败目录，使用 R18 从失败深度续跑。原日志及 rc 不覆盖。其他错误不重试。两机分别收齐本机成功返回和 24 份证据才写出 .finished，两机均齐、48 份证据、版本、候选摘要和互斥目录检查通过后执行 R18 build 与原生 verify_data(2)。这些是待执行的条件，当前未构建真实训练集。
