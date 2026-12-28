@@ -1,0 +1,49 @@
+{
+  "runtime_sha": "5fd83a2299127e577f016b9c98b0ea5bdf2f6d46",
+  "prior_attempt": "/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/superseded/raven-sampling-HumanEval-b8/a12-6-incomplete",
+  "old_uuid": "GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0",
+  "unchanged_method_states": 210,
+  "preserved_superseded": 3,
+  "greedy": {
+    "raven": {
+      "dflash2": {
+        "segments": 18,
+        "requests": 5329,
+        "different": 3176,
+        "stop_diff": 1989,
+        "first_token": 7,
+        "first_token_b1": 0,
+        "median_first_difference_0_based": 90.0
+      },
+      "lcsh-dflash2": {
+        "segments": 18,
+        "requests": 5329,
+        "different": 3192,
+        "stop_diff": 2044,
+        "first_token": 4,
+        "first_token_b1": 0,
+        "median_first_difference_0_based": 88.0
+      }
+    },
+    "huginn": {
+      "dflash2": {
+        "segments": 16,
+        "requests": 4673,
+        "different": 1789,
+        "stop_diff": 1462,
+        "first_token": 2,
+        "first_token_b1": 0,
+        "median_first_difference_0_based": 76
+      },
+      "lcsh-dflash2": {
+        "segments": 16,
+        "requests": 4673,
+        "different": 1828,
+        "stop_diff": 1505,
+        "first_token": 1,
+        "first_token_b1": 0,
+        "median_first_difference_0_based": 76.5
+      }
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "huginn-greedy-HumanEval-b16": {
+    "uuid": "GPU-dd758a5b-7f25-6e0d-84cf-1f58b217f9cf",
+    "host": "a12",
+    "index": 7,
+    "path": "/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/services/huginn-greedy-HumanEval-b16/full/ar/1798477599015922952",
+    "kv_limit": "24117",
+    "reason": "retraction or requested batch did not overlap",
+    "observed_decode_counts": {
+      "11": 6,
+      "13": 2,
+      "10": 4,
+      "7": 2,
+      "6": 3,
+      "4": 6,
+      "3": 7,
+      "2": 89,
+      "14": 3,
+      "5": 3,
+      "1": 95,
+      "8": 1,
+      "12": 1
+    },
+    "peak_logged": 14,
+    "retraction_lines": 0,
+    "exit": {
+      "rc": 0,
+      "elapsed": 779.2971084117889,
+      "contested": null
+    }
+  },
+  "huginn-greedy-MATH-500-b16": {
+    "uuid": "GPU-16632623-0b5c-85fd-e6c4-8b7be50f1906",
+    "host": "a13",
+    "index": 6,
+    "path": "/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/services/huginn-greedy-MATH-500-b16/full/ar/1798473849436396400",
+    "kv_limit": "24115",
+    "reason": "retraction or requested batch did not overlap",
+    "observed_decode_counts": {
+      "11": 6,
+      "14": 4,
+      "13": 2,
+      "12": 2,
+      "10": 3,
+      "9": 3,
+      "8": 5,
+      "7": 8,
+      "6": 3,
+      "4": 76,
+      "1": 33,
+      "5": 4,
+      "3": 3,
+      "2": 4
+    },
+    "peak_logged": 14,
+    "retraction_lines": 0,
+    "exit": {
+      "rc": 0,
+      "elapsed": 594.2174806594849,
+      "contested": null
+    }
+  },
+  "huginn-sampling-HumanEval-b16": {
+    "uuid": "GPU-5a664f81-ad65-8947-c6c2-cbb7b4b50d4e",
+    "host": "a12",
+    "index": 0,
+    "path": "/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/services/huginn-sampling-HumanEval-b16/full/ar/1798477855810165324",
+    "kv_limit": "24117",
+    "reason": "retraction or requested batch did not overlap",
+    "observed_decode_counts": {
+      "11": 6,
+      "4": 2,
+      "3": 8,
+      "2": 16,
+      "1": 58,
+      "7": 2,
+      "14": 3,
+      "8": 1,
+      "5": 4,
+      "12": 2,
+      "10": 1,
+      "13": 1,
+      "6": 1
+    },
+    "peak_logged": 14,
+    "retraction_lines": 0,
+    "exit": {
+      "rc": 0,
+      "elapsed": 407.81949281692505,
+      "contested": null
+    }
+  },
+  "huginn-sampling-MATH-500-b16": {
+    "uuid": "GPU-59f5ff86-90f7-34a8-f400-c047533e8548",
+    "host": "a13",
+    "index": 5,
+    "path": "/homes/ruoxi07/local/lcs/data_for_paper/max2048/raven-huginn-dflash2-lcsh-5fd83a2299127e577f016b9c98b0ea5bdf2f6d46/services/huginn-sampling-MATH-500-b16/full/ar/1798473991516880252",
+    "kv_limit": "24114",
+    "reason": "retraction or requested batch did not overlap",
+    "observed_decode_counts": {
+      "11": 4,
+      "14": 2,
+      "12": 2,
+      "10": 1,
+      "9": 1,
+      "8": 1,
+      "6": 1,
+      "5": 4,
+      "4": 4,
+      "3": 2,
+      "2": 2,
+      "1": 28
+    },
+    "peak_logged": 14,
+    "retraction_lines": 0,
+    "exit": {
+      "rc": 0,
+      "elapsed": 239.65712690353394,
+      "contested": null
+    }
+  }
+}
