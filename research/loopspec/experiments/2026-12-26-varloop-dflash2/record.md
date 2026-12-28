@@ -440,3 +440,11 @@ e8d13413805d631d04e2a158857f7e5005159536aec38b7ae0981e840033c3b6  ./server/admit
 
 - 18:37:41 开始 train-math-r3-02。18:44:04 首批已写出 15 条，18:44:09 观察到新一批 16 路 Graph 解码。18:44:10–41 A11 独立 CPU 会话 vl-a11-s2-train-audit-02-r18 使用 python -B，验证首批 15 条均属该片原始训练候选，逐条重渲染并核对种子、旧训练归属、旧验证排除、用户组、去污染、有效终止、无 MASK 及 quality，rc=0。首个 ID 771485，输出共 7276 token，含 thinking 15/15，均在 200010 停止。
 - 18:44:09 全部训练轨迹已写 3633 条，0/48 份完整证据。18:44:11–12 两机各 8 个计算进程，16 张卡采样利用率均 100%，不可纠正 volatile ECC 均为 0。A10 显存 73652–75200 MiB，GPU 2 为 75200 MiB，A11 显存 73738–74632 MiB。18:40 复核 16 个 tmux pane PID 不变，原 15 个运行片未受干扰。18:41 三份共享检出均干净，按运行时、SpecForge、工具顺序为 489690548d、80b4ffba15、e9f05d258c。下一步等待后续深度与完整生成证据，只有全部通过才可进入正式数据构建和训练门禁。
+
+### 18/∞ · 固定检出的后续运行安排（2026-12-28 18:48 +08）
+
+- 上次归档 14df78ebc88d1e765c1846d474cc8b8eb2f28e03 已由 git ls-remote 验证。沿用本轮计划和 RUNBOOK，仅执行一次性 tmux 命令，未写入远端源码或脚本。两机先核查凭据存在性、精确 PYTHONPATH、旧审计返回值和新路径未使用，rc=0。命令以 bash -n 和 python -B 的 ast.parse 核验，本地与两端摘要一致，rc=0。
+- 18:47:08–09 创建 vl-a10-s2-chain-r18、vl-a11-s2-chain-r18，启动 rc=0。日志和中间返回码均在 $R/logs/ 对应名称下。两个会话仅以 CPU 等待本机 follow PID 3402004 / 2058602 退出，未设置 GPU 准入。首次检查时日志路径覆盖了只读查询中的 PID 变量，查询 rc=1。分开变量复查 rc=0，两个等待会话的命令正文 SHA-256 分别为 dc7518e8b2cf004ea7c9f886c040bc556dd12366923c484d5e2f0ff04e4adcdc 和 b0078855ee4ba01437e8629a61dcc959318827050a5b3ecaf319a2ee02cecd0c，未创建 Stage 2 检查点目录。
+- 触发条件为两份 follow 的退出码均为 0、各自 .finished、48 份完整证据、唯一 build、数据清单和固定源码检查。两端重做 CPU 契约及空闲检查。A11 通过原始 489690548d 再次核验 verify_data(2)、48 片与清单逐项相等、100000/1024、60000/20000/20000 与 614/205/205、零 MASK、Stage 1 种子和导出摘要。任何错误均停止后续准入。等待 follow 的单次上限 14 天。原版 R4/R5 仅在匹配已知错误时由 follow 接管，其他故障须保留现场并另查。
+- 后续命令只从固定运行目录执行。B=$R/checkpoints/varloop-s2-r18，C=$R/clusters/s2-{smoke,formal}-r18。capture.py create --stage 2 --mode split --storage bf16，pipeline.py prepare --chunk 64。A10 GPU 0 和 A11 GPU 0/1 并行 evaluate.py native，复核两份 report.json 和全部 22 个服务。各阶段通过 capture.py node 与 ready 校验 R3/4/5 后，A10 4×TP2、A11 8 rank。按 smoke、close、gate、新建正式集群、formal、close、publish 顺序推进，阶段一真实种子、exact resume、显存、W&B online、末步两套验证及重载门禁均保留。发布通过才允许 A10 GPU 0 物理 UUID GPU-28724466-676c-013c-747a-ae88ed3f11ec 执行 evaluate.py paired。已安排后续命令，不代表这些阶段已执行或通过。
+- 18:47:39–42 两机各 8 张卡 100%，16 个工作会话原 PID 与各自的等待目标一致。GPU 2 训练轨迹 18 条，全机共写出 3787 条训练轨迹，614 条验证轨迹，/homes 可用 5.1T。0/48 份完整证据，仍在生成 R3，尚未开始 Stage 2 优化器训练。
