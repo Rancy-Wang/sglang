@@ -63,3 +63,15 @@
 - 上轮提交 177994c5feda7791fc4a3a4915ac443934b43d20，推送和 ls-remote 核实 rc=0。本轮只在 finalize.py 显式设置复用连接健康检查 subprocess.run(check=False)，保留返回码判断，改用 Python 3.11+ 的 datetime.UTC。范围及目的为通过第 4 轮静态检查，行为、发布条件和 GPU 运行树不变。风险为旧 Python 版本兼容，Mac 实测 Python 3.13.3。按第 4 轮原标准重跑静态检查、正反例、临时 Git 和真实未完成快照。通过后启动本地只读进度跟踪与条件归档。
 - Mac Python 3.13.3 上 uvx --offline ruff check、compileall、git diff --check、test_protocol.py 5 项、Ouro test_profile_contract.py、test_finalize.py 3 项和 python3 $R/finalize.py /tmp/rhlcsh.KwQyJ5uC 均 rc=0。临时数据分支的 56/56、204 complete + 4 capacity + 8 blocked_ar 仅用于测试结果归档，未写入真实数据目录。现场预检读到 0/56、3 个绑定和两个正常心跳，并比对冻结 manifest 与 6 份 pass.json 通过。后续条件发布仍需等待实测封口。
 - 第 5 轮提交 23c3df041983e90a101e1057dfa12705e4cf9d7e，push 和 ls-remote rc=0。Mac 的条件归档命令为 python3 -u $R/finalize.py /tmp/rhlcsh.KwQyJ5uC --watch --publish。每 600 秒用已经存活的 X5 与 A13 或 A12 复用连接读取进度，不登录新会话。状态和日志在该临时目录的 progress.json、archive.log，成功推送后记录 published.json。该进程需要本机运行和复用通道有效，连接失效时只等待，无 SSH 直连回退。任务文件改变或本地与 fork 的 loopspec-test 分支不一致时拒绝自动发布。正式结果仍应以封口后复核和实际 push 回执为准。
+
+## 6/10 · 主表首差补充核对及最后一个单元的重派
+
+- 现场记录　Mac 后台首次 nohup 在工具结束时被回收，已改用持久终端 11954、PID 40603，验证每 600 秒读取进度成功。2026-12-28 17:57 左右新加坡时间，旧三个会话均断开 rc=255。X5 原代理端口拒绝连接，限次恢复仍失败，停止 SSH。23:21 端口恢复可达，重建保活 X5 44137、A13 25567、A12 93887，沿用相同 socket 目录。两机 control 原 PID 未变，绑定和工作树未漂移，期间从 7 个单元推进到 24 个。2026-12-29 02:22 已 55/56，201 个有效、4 个 capacity、8 个 blocked_ar，3 个待做。仅在确认无发布、PID 与参数匹配后结束本任务本地等待进程，防止它与新增记录和人工结算抢写。后续由同一 finalize.py 复核、发布。
+- 目的　B1 短测不能代表长序列 greedy 输出。大样本中两种加速均出现较多首差。用实际前缀补证。同时消除未完成的 Raven HumanEval B8 sampling 因 A12:6 被抢占而长期搁置的问题。
+- 步骤　保护未完成单元原始证据，不变更既有结果内容。在两控制器暂停取单、心跳无 active、任务与导出锁下，无损归档唯一未结算单元的首轮绑定、进度、points、jobs 和表快照，原 services 留在原位，恢复调度，从 AR 重跑整个单元（full 和 tail 共六点）。原卡若先恢复且已续跑就保留原配对。按两种方法首差相同、各自独有、两者首差不同四组，从每模型 GSM8K B1 greedy 中按输入顺序各取 2 条在第 1 至 127 位有首差的请求，重放到 128 以内，核对已保存的原始输出和同前缀目标分数。
+- 范围　只新增本目录 replay_greedy.py 与测试、记录和轻量诊断。新脚本从独立的 Git driver 读入，工作目录、SGLang 模块、主表命令、权重、运行 SHA 和主表归约代码保持原样。服务器只允许 A13:1..7，按共享锁准入与退避。
+- 成功标准　主表依然 56 个有效绑定、72 段、216 方法状态，最后一个完整单元单一 UUID，不从旧尝试取局部速度或 token，55 个已封口单元不变。逐案例给出与原请求复现情况、首差位置、两侧目标分数及 BF16 间隔，不能还原的差异不臆断原因。诊断不改变任何主表数据与验收规则。
+- 风险　跨卡混合、旧尝试覆盖、诊断污染主表、选样偏差。保留首轮证据和同一运行树，原 UUID 结果全部排除，诊断数据留独立目录，选样仅分析案例。
+- 验证　Mac 运行 ruff、compileall、合成分组选例、test_protocol.py 与 test_finalize.py。核验远端清单、固定 git HEAD、sglang.__file__，复用 runner.probe 的 HTTP SSE、回放与目标 argmax 校验；输出 ID 按位置对照原样本。正式锁定与发布沿用 finalize.py。
+- 重派　A12:6 由别的进程使用。Raven sampling HumanEval B8 原卡 GPU-0018860f-1a7d-12a8-fd44-1cb92a511fa0 在 tail AR 前退避。暂停并确认两机无 active、55 个已结算，持该 key 与导出锁，仅移动该未完成尝试到共享归档下 superseded/raven-sampling-HumanEval-b8/a12-6-incomplete/，保留原表、完整 jobs、3 个旧点、进度、原绑定、213 个原点散列和原 services，校验后恢复。重派命令 rc=0。A13:1 新获锁并从头复测全部 6 个点，UUID 为 GPU-2fdfd4e0-0061-0667-2ca0-5ea499ad4e02。此尝试不引用旧 AR、原始请求或指标。
+- Mac ruff、compileall、git diff --check、test_replay_greedy.py（1）、test_protocol.py（5）、test_finalize.py（3）、Ouro test_profile_contract.py 全部 rc=0。脚本以固定运行树为 cwd，独立 driver 只提供新重放入口。
