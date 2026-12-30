@@ -96,7 +96,9 @@ def run_service(tag, model, mode, method, service_b, eval_batches, card):
     args = build_cli(model, method, service_b, port, ctx)
     url = f"http://127.0.0.1:{port}"
     attempt = LOG_ROOT / "runs" / tag
-    attempt.mkdir(parents=True, exist_ok=True)
+    attempt.parent.mkdir(parents=True, exist_ok=True)
+    if attempt.exists():
+        raise FileExistsError(f"Attempt directory already exists: {attempt}")
     env = {
         "CXX": "/usr/bin/g++-13",
         "HF_HUB_OFFLINE": "1",

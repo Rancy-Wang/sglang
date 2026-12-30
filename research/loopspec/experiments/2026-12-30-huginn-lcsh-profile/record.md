@@ -26,4 +26,10 @@
 
 - **假设**：Huginn 上 `LCSH` 慢于 `Pure DFlash2` 主要不是 DFlash2 尾图（约 `+2 ms`），而是 `R32CycleGraph` 将 32 圈拆成 8 个 stage 带来的重复 `pre`/`post`/`lm_head` 大权重读取，叠加 `55Q/55KV, d=96` 的 `private_mq_attention` 在 `rows=9`（`BD=128, BR=16, group=1`）下的额外耗时；在 `B=1` 仍应以 **weight-bandwidth-bound** 为主，而在 `B=8 (M=64/72)` 时 GEMM 会向 **compute-bound** 过渡。
 - **范围**：新建 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/` 全部脚本与计划记录。
-- **状态**：准备中（即将本地校验并推送 `loopspec-test`）。
+- **状态**：`micro.py` 已在 A12 GPU 2（`GPU-70859fd0-1839-71a2-2ad4-76f495f0d055`）完成（140 行，`exit 0`，提交 `64d6948ec9`，需 `LD_LIBRARY_PATH=.../tp2-20261106/environment/compat`）。`collect.py 2` 预检通过后因预创建 `attempt` 目录与 `devices.supervised(..., exist_ok=False)` 冲突退出（`rc=1`）。
+
+## 2/10 · 修复 `collect.py` `attempt` 目录创建冲突
+
+- **范围**：仅修改 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/collect.py` 与本记录。
+- **改动**：改为仅创建 `attempt.parent`，把 `attempt` 目录创建交由 `m.devices.supervised` 执行。
+- **验证**：本地 `py_compile` + `unittest` + `git diff --check`，推送后在 A12 GPU 2 清理空目录并执行 `collect.py 2` 与 `summarize.py`。
