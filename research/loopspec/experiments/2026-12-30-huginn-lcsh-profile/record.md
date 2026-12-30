@@ -40,3 +40,18 @@
 - **范围**：仅修改 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/collect.py` 与本记录。
 - **改动**：增加 `wait_idle(card, timeout=60)`（仅在 `VRAM=0` 且无活跃计算进程时等待最多 60s 消化上一个 SGLang 退出后的 NVML 滞后）；若 `attempt` 已集齐全部 `b*-t*.json` 且 `origin.json` 匹配 `runtime_sha` 与 GPU UUID，直接 `skip_done` 复用。
 - **验证**：本地 `py_compile` + `unittest` + `git diff --check`，推送后同步 A12 驱动签出、清理空 `runs/huginn-greedy-lcs`，在运行时仓库 cwd 执行 `collect.py 2` 与 `summarize.py`。
+- **结果**：**全部 11 个服务采集与汇总成功（`exit 0`）**，驱动提交 `2e3e811f13`，固定运行时 `5fd83a2299`，主机 `a12.mit.edu` GPU `2`（`GPU-70859fd0-1839-71a2-2ad4-76f495f0d055`，`NVIDIA A100-SXM4-80GB`）。远端日志目录：`/homes/ruoxi07/experiments/loopspec/2026-12-30-huginn-lcsh-profile/`（仅拉取紧凑摘要 `micro.csv` 140 行、`stages.csv` 72 行、`costs.csv` 19 行、`report.md` 入库）。
+
+## 最终结论与自洽校验
+
+- **自洽校验**：全部 19 行 `retractions=0`；所有 `LCS`/`LCSH` 行 `n_play_captured == n_play > 0`；全部 `core_attn + core_non_attn == core`（误差 `<0.01 ms`）。
+- **核心结论（是否为 compute-bound）**：
+  - **`B=1`（`M=1,8,9`）：绝非 compute-bound，是纯 weight-bandwidth-bound + 8-stage 重复执行 `pre`/`post`/`lm_head` 开销！**
+    - Huginn BF16 GEMM 在 `M=9` 时算术强度 `9.0 FLOP/B`（仅 A100 拐点 `153 FLOP/B` 的 `1/17`），算力利用率仅 **`3.6%–4.7%`**，而 HBM 带宽利用率达 **`61.8%–80.6%`**（`lm_head` `M=1` 达 `86.6%`）。
+    - `LCSH B=1 Greedy` `graph_total=100.65 ms` vs `Pure DFlash2 80.59 ms`（**`+20.07 ms`**）：其中 8 次重复的 `pre (8.80 ms) + post (8.98 ms) + lm_head (3.55 ms) = 21.32 ms`，扣掉必需的 1 次后冗余 **`7/8 × 21.32 = 18.66 ms`（占 `+20.07 ms` 增量的 `93.0%`！）**；Sampling `B=1` 同样占 `85.8%`（`18.64 / 21.73 ms`）。
+    - `tail`（slimmed DFlash2 尾图 `2.51 ms`）反而比 Pure DFlash2 的 `draft_fwd`（`3.34 ms`）快 `0.83 ms`；`core_attn` 仅 `3.08 ms`（占 `core` `4.2%`），且微测显示 `attn_private_mq` 在 `rows=8` 下比原生 Triton `decode_attention_fwd_normal` 快 **`3.20×–5.99×`**，**不是注意力核慢**。
+  - **`B=8`（`M=64,72`）：开始进入带宽→算力过渡区，且存在 `M=72` 非 2 的幂 tile 量化退化。**
+    - `M=64/72` 时算术强度升至 `62.5–71.0 FLOP/B`，算力利用率升至 **`24.1%–34.4%`**（约为 `M=9` 的 `7×`），`core_non_attn` 从 `70.40 ms` 升至 **`94.45 ms`（`+34.2%`）**；`qkv` 在 `M=72`（`0.1602 ms`）比 `M=64`（`0.1170 ms`）跳升 **`+36.9%`**，`o_proj` `+18.9%`、`lm_head` `+14.6%`、`adapter` `+12.0%`。
+    - `LCSH B=8 Greedy` 仍然比 `Pure DFlash2` 多 `23.01 ms` 图内耗时，其中 `7/8 × (pre+post+lm_head) = 21.42 ms`（仍占 `93.1%`），另加 `stages.csv` 显示 `phase 0` `pre`、`phase 0/1/7` `post` 和 `lm_head` 各自有 `+0.41 ms / +0.075 ms` 波动（合计约 `+1.86 ms`）。但因 `B=8` 下 `LCSH` `AL` 显著高于 `Pure`（Greedy `5.50 vs 4.46`、Sampling `5.03 vs 3.77`），在固定 `256` tok `B=8` 下 `LCSH` 端到端反超 `Pure DFlash2`（Greedy `276.5 vs 224.2 tok/s`，Sampling `231.6 vs 202.7 tok/s`）。
+- **与 Raven B=1 Greedy 对照**：Huginn `pre+post+lm_head = 21.32 ms` 是 Raven（`11.82 ms`）的 `1.80×`；同时 Raven `LCSH` 的 `AL` 从 `4.91 → 7.09`（`+44.3%`），远高于 Huginn 的 `5.34 → 5.96`（`+11.7%`，完整 2K MATH-500 仅 `+2.7%`），因此 Raven 能覆盖冗余权重读开销并反超 Pure（`150.1 vs 121.2 tok/s`），Huginn 则被吞没。
+- **预算状态**：`3/10` 达成全部成功标准，停止迭代，不修改 `python/sglang/`。
