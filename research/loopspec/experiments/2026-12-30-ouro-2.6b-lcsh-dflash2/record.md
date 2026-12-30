@@ -78,3 +78,21 @@
 
 - SpecForge d2757f855acfea2d77fb3ddbd550ac882a34eb71，test push、ls-remote、diff --check、ruff、同组 CPU pytest 各 rc=0，64 passed / 14 subtests，31.14s。lcsh_slots 的主机张量长度只承载是否使用三个浅层位置的调度信息，逐批断言与实际可见性一致。保留 C0 及 h1/W8 原始 mask 行为。
 - SGLang 本地 bash -n env.sh、ruff check、ruff format --check、git diff --check、pytest test_cpu.py 各 rc=0，14 passed in 4.01s。新门禁凭据按运行代码完整 SHA 命名，必须额外验证真实模型全部 8 个组合。
+
+### 5/10 双机 CPU 验收与接力登记
+
+2026-12-30 13:46 +08。运行版本 SGLang loopspec-test 9b68dd0a99b2b957070439fa5dd86f846e5922bd，SpecForge test d2757f855acfea2d77fb3ddbd550ac882a34eb71。两测试分支 git push、git ls-remote 和指定新检出 git pull --ff-only 均 rc=0，两个新检出状态干净。后续纯归档提交不拉取到已登记检出。
+
+- A11 ol30-sf-r5，SpecForge 与 3/10 相同 pytest 命令，rc=0，64 passed、14 subtests、2 SWIG warnings，53.73s。ol30-cpu-r5，python -B -m pytest -p no:cacheprovider -q --tb=short test_cpu.py rc=0，14 passed in 5.18s。两组均无 skip。
+- A10 ol30-preflight-r5，在专用检出根目录加载本实验 env.sh，CUDA_VISIBLE_DEVICES 为空，nice -n 19 ionice -c 3 python -B -u preflight.py ol30-sf-r5 ol30-cpu-r5，rc=0。独立来源组 192 个，<think> 后缀 [3,198] 经原 tokenizer.json 解码确认。W&B 仅核实 netrc 凭据项存在，未登录或创建 run。81 键严格载入、canonical 逐张量及冻结绑定检查通过。evidence/gate1-9b68dd0a99b2b957070439fa5dd86f846e5922bd.json SHA-256 9ca13d438d1eeec6fc00fc0af1098cd57d18214f51fc7d274674d3de6321053a。
+- 同 4/10 真实权重与合成输入的 CPU 前向。W7/W8 的 7 个候选读出对每个 h 逐位相同。下面数值仅作回归，不是验证集效果。h1/W8 与原 Pure 的 loss 和原始 ratios 全部逐位相同。真实服务 Gate 2 未执行。
+
+| h | W7 loss | W8 loss |
+|---|---:|---:|
+|1|8.47505188|8.16656113|
+|2|7.29648066|7.24751616|
+|3|9.29983330|8.72217464|
+|4|6.96216965|8.32270432|
+
+- 13:46:39、13:46:41 +08，A10 ol30-a10-relay-r5、A11 ol30-a11-relay-r5 独立 tmux new-session rc=0、has-session rc=0。各自 cd 专属 SGLang 检出，export OL30_PIN=9b68dd0a99b2b957070439fa5dd86f846e5922bd，source 本目录 env.sh，python -B -u relay.py。日志位于 /homes/ruoxi07/experiments/loopspec/2026-12-30-ouro-2.6b-lcsh-dflash2/logs/ 对应会话名 .log，退出时存 .rc。现场仅 relay/waiting-a10.json、waiting-a11.json，均显示 CPU wait only，未发现 VarLoop Stage 2 发布或配对完成证据。未查询 GPU 或占用 GPU。未接触 VarLoop 固定检出、进程或会话。
+- 每 30 秒核查一次交接文件，初始等待上限 30 天。允许 A11 在其链路退出 0、发布已验证且 A10 开始 paired 后独立整机过准入并做先导。A10 只能等完整配对成功。若 VarLoop 链路非零、过期、门禁缺失或先导无胜者均不放行。两台整机重新准入后才可正式训练。GPU 门禁、实际 h 分布、p/q、速度、三阶段训练、W&B 线上同步、导出和验收全部待实测。下一步在真实图上核查所有相位与代理偏差，若发现问题改动前先记 6/10 计划。
