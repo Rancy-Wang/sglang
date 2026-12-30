@@ -43,3 +43,21 @@
 
 - SpecForge test 5188ce7764ae6d26e5ac4074e4e19b3d1428424c，git diff --check、ruff、push 各 rc=0。原 CPU 回归加两项，python -B -m pytest -p no:cacheprovider -q --tb=short tests/test_lcsh_dflash2.py tests/test_modeling/test_canonical_dflash2.py tests/test_algorithms/test_loss_execution.py::AcceptedDraftTokensTest tests/test_algorithms/test_flex_layouts.py tests/test_algorithms/test_objectives.py tests/test_varloop_dflash2.py tests/test_dory_target_binding.py tests/test_raven_target_binding.py，本地 rc=0，63 passed / 14 subtests，31.17s。
 - A11 ol30-sf-r3 首次原样复验 rc=1，62 项通过。canonical HF restore 在 TemporaryDirectory 释放 NFS 路径时报 Errno 39，独立于 LCSH 数值。只改进程临时文件位置至 mktemp -d /tmp/ol30-ruoxi07.XXXXXXXX，复跑同组测试。无源码或行为参数改变。
+
+- ol30-sf-localtmp-r3，A11 同一提交同组 pytest rc=0，63 passed / 14 subtests，0 skip，2 个 SWIG deprecation warnings，60.74s。NFS 临时目录问题已隔离。SGLang 6c76dfff90d787304e4886aa223860b38c255cdf，push、独立 pull、A10 ol30-holdout-r3 python -B -u holdout.py 各 rc=0。Gate 1 严格载入真实副本 81 键，canonical 全等，目标 embedding 与 lm_head 原值一致且不入 state_dict。warm-start.json SHA-256 96f8ea5f449a28cbcc4189caa17dbac24690e3301fb9aedea4b374f19558235d。
+- 原始 1420909 行按所有非空用户轮次 NFKC、空白归一化、casefold、跨行连通分组，排除两份 train 和 onpolicy val 关联组后，legacy val 剩 1230/1232 条。固定分组哈希拆分 pilot 611、blind 619，onpolicy val 仍仅 16 条未命中。evidence/holdout.json SHA-256 15695dd6e83a055ca4e3767c8ca18d3470b2ef0e005a229fe1baf164e5b799a3。仅证明此键下的隔离，不证明无语义改写。
+
+## 4/10 修改前六项计划
+
+1. 目的。将已验证的加载与条件损失联接真实运行时，并以发布、配对与整机准入的证据约束交接，绝不提前占用 GPU。
+2. 步骤。用隔离进程在真实图读出前保存已知头、浅层投影、尾部 readout，在最终验证前读取 p、q 并与裁剪后的接受量对齐；同前缀对比 real/off/d0/phase/replay。准备先导与正式日程、等价门禁、配对方法矩阵、等待器。计时禁用探针。
+3. 范围。仅本目录的探针、服务驱动、离线、训练、评测、环境、等待脚本和 CPU 测试及记录。复用原实验只读接口，不编辑任何运行时文件，SpecForge 维持 5188ce77。
+4. 标准。先导固定从 611 条内抽 128–256 个组，阶段 0 和 2A/B 用真实上下文，覆盖 h1–4、W7/8。两组拒收分母分开，禁止将 recall 当 overlap；首尾无越界，W7 仍跑 8 槽。两机间任何证据冲突、GPU 外部进程、改版或退出非零均不启动。
+5. 风险。CUDA capture 中不能做主机同步，已知头不一定落在 top16，BF16 前缀实现差与拒绝条件需要单列。不得仅凭空闲或单个退出码抢卡。保留完整全量受污染报表，真实选型留待 GPU。
+6. 验证。CPU 执行调度、attention、p/q、选择门禁与等待器状态机的正反测试，ruff、diff --check、新独立检出复测。只启动 CPU 等待器。VarLoop 交接后再在受控 tmux 实跑 Stage 0A/B 与 Gate 2A/B，其后按 1/10 顺序。
+
+### 4/10 本地 CPU 验证
+
+- 两套独立验证子集涉及 541 个先导组和 540 个盲测组。原生 legacy 缓存到 assistant 头部结束，服务探针追加 Thinking 后缀 [3,198]。先导从 541 组内固定抽 192 个，四种模式使用同批提示。观察器仅在单独诊断服务中加载，读取 MixedCycleGraph、HybridTailGraph 原始 h、原始和发布计数、q、p、相位特征、浅层与 selector。按 prompt 组而非 token 配对，p 不在 K 上归一。
+- 实验判定预注册。以 d0 相对 real 的逐组平均 tail ADT 绝对差 ≤0.02 决定代理，保留 95% bootstrap。Gate 2 的 BF16 暂定相对 L2 上限分别为 tap 0.05、fc 0.02、KV 0.03、readout 和 logits 0.05、unary 0.02，记录 top-k 完全集合命中，边界差上限 0.125，条件 q L1 上限 0.05。门限是候选判据，未实测。每个 h/W 必有覆盖。等算力定义为相同 256 步 / 16384 样本，C3 额外 replay 的实际耗时另计。相同 LR 下相对 C0 的真实 V1/V3 sampling 净尾部收益配对 95% 下界须 >0，h1 开发集 ADT 下降不可超过 0.02；仅选 C1 或 Stage 0B 判定的代理。无胜者不自动扩训。3A 5% warmup 后恒定，3B 3e-4 cosine。W&B online 项目 ouro-2.6b-thinking-lcsh-dflash2。Stage 4 先报告 16 桶，再报 8 方法和另列 Baseline W8。采样前两 token 的配对置换检验作为异常筛查，不等于分布证明。
+- 本地 uvx --offline ruff check *.py hooks/*.py、ruff format --check、bash -n env.sh、git diff --check、CUDA_VISIBLE_DEVICES='' python -B -m pytest -p no:cacheprovider -q --tb=short test_cpu.py 均 rc=0，14 passed in 4.16s。两种 world 全日程无重无漏。GPU 准入、图捕获/数值、Pilot 和速度均尚未执行。

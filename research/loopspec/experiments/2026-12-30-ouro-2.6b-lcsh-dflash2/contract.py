@@ -56,7 +56,7 @@ def legacy():
         sys.path.pop(0)
 
 
-def load_draft(seed=SEED, backend="eager"):
+def load_draft(seed=SEED, backend="eager", device="cpu"):
     """Read only model.pt, never rank*.pt or saved scheduler, RNG or optimizer."""
     import torch
 
@@ -73,7 +73,7 @@ def load_draft(seed=SEED, backend="eager"):
     state = torch.load(weights, map_location="cpu", weights_only=True)
     assert state_hash(state) == src["weight_tensor_sha256"]
     base = legacy()
-    draft = base.make_draft("ouro-2.6b", backend=backend)
+    draft = base.make_draft("ouro-2.6b", device=device, backend=backend)
     objective = base.make_objective(draft)
     assert objective.anchor_sampling == "device"
     params = objective.draft_state(state)
