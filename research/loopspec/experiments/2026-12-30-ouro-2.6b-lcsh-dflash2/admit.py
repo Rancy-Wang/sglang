@@ -74,7 +74,13 @@ def check_cpu():
         sha(ROOT / "evidence/holdout.json") == HOLDOUT_SHA
         and sha(ROOT / "evidence/warm-start.json") == WARM_SHA
     )
-    receipt = read(ROOT / "evidence/gate1.json")
+    receipt = read(ROOT / f"evidence/gate1-{source['sglang']}.json")
+    cases = receipt["real_cpu_cases"]
+    assert len(cases) == 8 and {(r["h"], r["W"]) for r in cases} == {
+        (h, w) for h in range(1, 5) for w in [7, 8]
+    }
+    pure = next(r for r in cases if (r["h"], r["W"]) == (1, 8))
+    assert pure["loss"] == pure["pure_loss"]
     assert receipt["source"] == source and receipt["passed"] is True
     return source
 

@@ -11,7 +11,7 @@ host=$(hostname -s)
 [[ "$host" == a10 || "$host" == a11 ]]
 [[ -n "${TMUX:-}" && "$PWD" == "$S" && "$(git rev-parse HEAD)" == "$OL30_PIN" ]]
 [[ "$(git branch --show-current)" == loopspec-test && -z "$(git status --porcelain)" ]]
-[[ "$(git -C "$F" rev-parse HEAD)" == 5188ce7764ae6d26e5ac4074e4e19b3d1428424c ]]
+[[ "$(git -C "$F" rev-parse HEAD)" == d2757f855acfea2d77fb3ddbd550ac882a34eb71 ]]
 [[ "$(git -C "$F" branch --show-current)" == test && -z "$(git -C "$F" status --porcelain)" ]]
 export CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 TOKENIZERS_PARALLELISM=false
 export PYTHONPATH="$F:$S/python" PATH="$V/bin:$X/tp2-20261106/environment/venv/bin:$PATH"

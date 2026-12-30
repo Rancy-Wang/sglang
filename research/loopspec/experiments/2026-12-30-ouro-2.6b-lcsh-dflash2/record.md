@@ -61,3 +61,20 @@
 - 两套独立验证子集涉及 541 个先导组和 540 个盲测组。原生 legacy 缓存到 assistant 头部结束，服务探针追加 Thinking 后缀 [3,198]。先导从 541 组内固定抽 192 个，四种模式使用同批提示。观察器仅在单独诊断服务中加载，读取 MixedCycleGraph、HybridTailGraph 原始 h、原始和发布计数、q、p、相位特征、浅层与 selector。按 prompt 组而非 token 配对，p 不在 K 上归一。
 - 实验判定预注册。以 d0 相对 real 的逐组平均 tail ADT 绝对差 ≤0.02 决定代理，保留 95% bootstrap。Gate 2 的 BF16 暂定相对 L2 上限分别为 tap 0.05、fc 0.02、KV 0.03、readout 和 logits 0.05、unary 0.02，记录 top-k 完全集合命中，边界差上限 0.125，条件 q L1 上限 0.05。门限是候选判据，未实测。每个 h/W 必有覆盖。等算力定义为相同 256 步 / 16384 样本，C3 额外 replay 的实际耗时另计。相同 LR 下相对 C0 的真实 V1/V3 sampling 净尾部收益配对 95% 下界须 >0，h1 开发集 ADT 下降不可超过 0.02；仅选 C1 或 Stage 0B 判定的代理。无胜者不自动扩训。3A 5% warmup 后恒定，3B 3e-4 cosine。W&B online 项目 ouro-2.6b-thinking-lcsh-dflash2。Stage 4 先报告 16 桶，再报 8 方法和另列 Baseline W8。采样前两 token 的配对置换检验作为异常筛查，不等于分布证明。
 - 本地 uvx --offline ruff check *.py hooks/*.py、ruff format --check、bash -n env.sh、git diff --check、CUDA_VISIBLE_DEVICES='' python -B -m pytest -p no:cacheprovider -q --tb=short test_cpu.py 均 rc=0，14 passed in 4.16s。两种 world 全日程无重无漏。GPU 准入、图捕获/数值、Pilot 和速度均尚未执行。
+
+- SGLang loopspec-test 12da64b5cadc7f1a9e413eca369ae9aef13fe3ca。push 与新目录 pull --ff-only rc=0，A11 ol30-cpu-r4 pytest 同组 rc=0，14 passed in 5.11s。A10 ol30-preflight-r4 python -B -u preflight.py ol30-sf-localtmp-r3 ol30-cpu-r4 rc=0，gate1.json 0a694d43739daf8036f1c7e703d53cb7b6a8183e69730617aac2f49f50eb9c90 **被下述附加实测否决，禁止用作接力凭据**。尚未排入 GPU。
+- A10 ol30-real-r4，CUDA_VISIBLE_DEVICES 为空，python -B 读取真实模型，seed=1，12 个 token，anchor=3，synthetic BF16 taps。强制带零有效浅层的 h1/W8 与 Pure loss 精确比较 rc=1，8.180657386779785 对 8.166561126708984，差 0.014096260070800781。ol30-shape-r4 隔离实验 rc=0，在同一输入仅移除 3 行不可见浅层后两条路径均为 8.166561126708984。W7 与 W8 共用 8 槽读出，h1–4 全部 shape 检查通过。定位为全空浅层仍扩展 K/V 布局引发的 BF16 数值差，不归因到具体算子，原精确门槛不降。
+
+## 5/10 修改前六项计划
+
+1. 目的。对无有效浅层的批次恢复原生 K/V 形状，确保 h=1、W=8 严格 Pure 回归，保留已失败证据。
+2. 步骤。全空浅层通过校验后省去额外 key。h1/W8 权重复用原始监督，包含非连续掩码。混合与 h>1 仍须屏蔽跨间隙标签。把八种条件下的真实权重差分纳入只读 CPU 准入，重新核查检出和证据。
+3. 范围。SpecForge 仅 lcsh.py 与 test_lcsh_dflash2.py。SGLang 仅本实验的 contract.py、env.sh、admit.py、preflight.py、probe.py、train.py、测试和记录，维持零运行时修改和原 4/10 诊断。
+4. 标准。保持之前全部测试，新的全空上下文与非连续 h1/W8 loss 和参数梯度逐位一致，真实模型实测 h1/W8 差为零，八组的 first、recall 分母与 W7/W8 读出均一致。旧 gate1.json 不得触发接力。
+5. 风险。全空特判不能掩饰漏采或破坏可见性，不能把全空路径的等价外推到混合批次任意浮点 kernel；避免在混合训练主路径追加设备同步。
+6. 验证。双仓限定 diff，ruff、pytest、bash -n，先推送 SpecForge 后在独立目录 CPU 复验，再通过带新提交哈希的 preflight.py 重跑真实张量与八组合检查。成功后两台专属 CPU 等待器仅检查交接文件；禁止提前查询或分配 GPU。
+
+### 5/10 本地结果
+
+- SpecForge d2757f855acfea2d77fb3ddbd550ac882a34eb71，test push、ls-remote、diff --check、ruff、同组 CPU pytest 各 rc=0，64 passed / 14 subtests，31.14s。lcsh_slots 的主机张量长度只承载是否使用三个浅层位置的调度信息，逐批断言与实际可见性一致。保留 C0 及 h1/W8 原始 mask 行为。
+- SGLang 本地 bash -n env.sh、ruff check、ruff format --check、git diff --check、pytest test_cpu.py 各 rc=0，14 passed in 4.01s。新门禁凭据按运行代码完整 SHA 命名，必须额外验证真实模型全部 8 个组合。

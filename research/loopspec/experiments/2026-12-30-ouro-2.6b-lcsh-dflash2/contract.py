@@ -12,7 +12,7 @@ from audit import HOME, MODEL_SHA, ROOT, SEED, read, sha, state_hash
 HERE = Path(__file__).resolve().parent
 S = HOME / "repo/sglang-20261230-ouro-lcsh"
 F = HOME / "repo/SpecForge-ouro-lcsh-test"
-SPEC_SHA = "5188ce7764ae6d26e5ac4074e4e19b3d1428424c"
+SPEC_SHA = "d2757f855acfea2d77fb3ddbd550ac882a34eb71"
 GATE0_SHA = "8c877d0192430724c067378c9e466ac25b2970cba52a23a3fb668018d71a78da"
 OLD = HERE.parent / "2026-12-14-ouro-dflash2-onpolicy100k-anneal"
 TAPS = (1, 12, 23, 34, 45)
