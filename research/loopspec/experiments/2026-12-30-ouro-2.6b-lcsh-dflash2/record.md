@@ -21,3 +21,25 @@
 4. 标准。保持 1/10 全部门槛，权重 SHA、canonical、rank 文件、两份缓存、prompt 交叠和可独立评估的子集均可复查，CPU 必须通过 Pure 梯度和逐槽 oracle。
 5. 风险。safe_open 不是普通字典，不盲用自动修复。不能由 length 统计反推温度，不能让受污染样本决定 Pilot。所有 GPU 门禁仍以后续实测为准。
 6. 验证。ruff、git diff --check 和 pytest，A10 低优先级 CPU 执行 audit.py，新检出仅同步两测试分支。沿用 1/10 Gate 2–5、主机隔离和所有失败停止条件。
+
+## 2/10 实测与交叉审查
+
+- SGLang f88dbfe0b73428ffd8edec4141c6e7e9f4696c0f，push 与新独立检出 pull --ff-only 均 rc=0。A10 专属 ol30-audit-r2，CUDA_VISIBLE_DEVICES 为空，nice 19、ionice idle，旧 Ouro venv python -B audit.py，rc=0。evidence/gate0.json SHA-256 8c877d0192430724c067378c9e466ac25b2970cba52a23a3fb668018d71a78da。仅审计通过，**独立性不通过**。
+- legacy 893469/1232，共 542209982/1060606 token；on-policy 100000/1024，共 173614604/1815982 token。两份 manifest、所有声明文件哈希及索引通过，四 split mask=16 冲突均为 0。1024 条中 1008 条首用户经 NFKC 与空白归一化后命中旧训练，涉及 1322 个训练样本。991 条源行相同，978 条到 thinking 起点前 token 完全相同。仅 16 条未命中这轮检查，不能代表整体。保留全部 16 桶作有污染的描述性结果，禁用于选型。
+- 对齐全部 101024 条与原始输出。缓存 manifest 未载温度、top_p 或生成上限。因长度停止的 train 19533 条和 val 217 条均为 3072 个新 token，与旧文档 4096 不一致。d4ccd48891 生成脚本可覆盖的默认值为 0.6/0.95/3072，未找到能证明实际温度、top_p 的启动记录，不能据此认定为 0.7/0.95 或默认值。
+- step-0013961 正好 12 份文件，8 个 rank 与 model.pt ZIP CRC 通过，完整 SHA 表见 gate0.json。complete.json 56190876ad192dc3f9f4c95aa9fac1fdc6eb8cb15d324535150809900f04e8d9，model.pt 36a485c67e889312d5c0ae849b3531617708f9511836dc896cf26d1b17abc20c，权重张量 5d88b098db4c722e74ae593ee33777ee69191c77586fd49f4a220a28341b0451，canonical/model.safetensors b72d3db32ae44d9b1a1e97d341841e31c0ccfaf66f731cd39a32507734734a7e。仅将模型和描述文件复制至本任务 seed-checkpoints/step-0013961，目录 0500 文件 0400，未复制优化器或 RNG。实配 48 层 R4 与上述五 tap。
+- SpecForge 未提交候选本地 python -B -m pytest（LCSH、canonical、ADT、flex、objectives、VarLoop、Dory、Raven）rc=0，61 passed / 14 subtests，31.52s。ruff check rc=1，SIM211。独立复核要求杜绝 host 重抽、缺浅层误用 off 路径，补有掩码空洞及多批次的差分用例。当前 GPU 测试 0 次。
+
+## 3/10 修改前六项计划
+
+1. 目的。解决检查提示和上述契约缺口，分离开发集与盲测集，保留原训练及验证输入，准备可审计的零干扰接力。
+2. 步骤。按源行和全轮次用户连通分量对两份 train 排除污染。仅让 clean legacy 分组进入先导选型。严格比对加载键和权重。冻结预抽的锚点，C0 走 Pure，C1 显式 off，C2/C3 要求浅层值及精确可见性。探针同步实际图与分布记录，预排分阶段启动。
+3. 范围。SpecForge 仅上述 lcsh.py、protocols/dflash2.py、masks.py、test_lcsh_dflash2.py。SGLang 仅本目录内的 CPU 复验、数据分组、探针、训练与门禁、评测、接力脚本和测试及本记录。执行环境仅两处新检出。
+4. 标准。原损失和梯度差分通过，浅层错位/缺值明确失败，分组可复核。选型只用独立样本，真实 p 不在 K 上重归一。VarLoop 发布、配对和整机准入未满足前不得使用相应节点 GPU。所有阶段必须有真实证据才能进入下一阶段。
+5. 风险。重复用户、转述、分布差异使得验证集规模与适用范围受限。不可把缺失的生成参数补猜为实测值。检查图捕获与采样状态、邻接位置、实际词表、层 tap 和 ABI，未跑的 GPU 项不写为通过。
+6. 验证。先本地 ruff、diff --check、CPU pytest、真实小模型；按两仓精确文件列表推送测试分支，再在独立目录低优先级 CPU 复验、严格载入、演练等待与拒绝路径。GPU 留待 VarLoop 符合交接条件后，仍按 1/10 的顺序和指标执行。
+
+### 3/10 CPU 进度
+
+- SpecForge test 5188ce7764ae6d26e5ac4074e4e19b3d1428424c，git diff --check、ruff、push 各 rc=0。原 CPU 回归加两项，python -B -m pytest -p no:cacheprovider -q --tb=short tests/test_lcsh_dflash2.py tests/test_modeling/test_canonical_dflash2.py tests/test_algorithms/test_loss_execution.py::AcceptedDraftTokensTest tests/test_algorithms/test_flex_layouts.py tests/test_algorithms/test_objectives.py tests/test_varloop_dflash2.py tests/test_dory_target_binding.py tests/test_raven_target_binding.py，本地 rc=0，63 passed / 14 subtests，31.17s。
+- A11 ol30-sf-r3 首次原样复验 rc=1，62 项通过。canonical HF restore 在 TemporaryDirectory 释放 NFS 路径时报 Errno 39，独立于 LCSH 数值。只改进程临时文件位置至 mktemp -d /tmp/ol30-ruoxi07.XXXXXXXX，复跑同组测试。无源码或行为参数改变。
