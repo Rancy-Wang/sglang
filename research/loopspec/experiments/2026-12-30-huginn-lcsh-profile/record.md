@@ -1,0 +1,29 @@
+# Huginn-3.5B LCSH 慢于 Pure DFlash2 的算子级与 Roofline Profile
+
+## 六项修改计划
+
+1. **修改目的**：在单张空闲 A100-SXM4-80GB 上对 `Huginn-3.5B`（`AR`、`Pure DFlash2`、`LCS`、`LCSH`）做实测 CUDA Event 分阶段拆解与 Roofline 微测（并补测 `Raven-Llama-3.2 B=1 Greedy` 同卡对照），定量判断 `LCSH` 比 `Pure DFlash2` 慢 `+14–19 ms/cycle` 的真正根因：究竟是 **compute-bound**、**权重带宽受限（8 个 stage 重复读 `pre`/`post`/`lm_head` 大权重）**，还是 **`55Q/55KV, head_dim=96` 注意力核低效**。
+2. **修改步骤**：
+   - 新增独立实验目录 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/`，零修改 `python/sglang/`。
+   - 编写无侵入 `hooks/sitecustomize.py`（仅用 `sys.monitoring` `PY_START`/`PY_RETURN`，无脆弱行号依赖），通过 `external=True` CUDA Event 在 CUDA Graph 捕获期打点 `pre`、`core_0..3`、`post_fn`、逐层 `*_attn_*`、`tail_layers`、`tail_selector`，并对 `Pure DFlash2` 记录 `draft_forward` / `target_verify` 事件。
+   - 编写 `micro.py` 在同一物理 GPU 上测量 Huginn BF16 GEMM Roofline（`M=1,8,9,16,32,64,72,128`）、`55Q/55KV d=96` 注意力（`private_mq_attention` vs `decode_attention_fwd_normal`）及 `probabilities`（`V=65536`）。
+   - 编写 `collect.py` 复用固定运行树 `5fd83a2299`（`/homes/ruoxi07/repo/sglang-raven-huginn-lcsh-2k`）和 Track A 冻结 `MATH-500` 输入，在单卡串行采集 Huginn `B=1/8` × `Greedy/Sampling` × `AR/Pure/LCS/LCSH`（`warmup=32`, 固定 `256` token, `ignore_eos=True`, 2 trials）及 Raven `B=1 Greedy` 对照。
+   - 编写 `summarize.py` 生成紧凑摘要 `micro.csv`、`stages.csv`、`costs.csv`、`report.md`，本地通过 `test_profile_scripts.py` 单测与静态检查后推送 `loopspec-test` 并在远端独立驱动签出执行。
+3. **修改范围**：仅限 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/{record.md,hooks/sitecustomize.py,micro.py,collect.py,summarize.py,test_profile_scripts.py}` 及生成的小型摘要文件 `micro.csv`、`stages.csv`、`costs.csv`、`report.md`。绝不修改 `python/sglang/`，绝不触碰 `loopspec` 正式分支。
+4. **预期效果与成功标准**：
+   - `python/sglang/` 零变动；本地单测、`py_compile`、`git diff --check` 全通过。
+   - 选定 A12 (`0..7`) 或 A13 (`1..7`) 的 1 张真正空闲 GPU（绝不触碰 `A10`/`A11`/`A13:0`），固定运行树 SHA `5fd83a2299` 与 `sglang.__file__` 核验通过。
+   - 全部 11 次服务运行（Huginn 8 次 + Raven 3 次）`num_retractions=0`、输出 token 数精确匹配、CUDA Graph 回放生效，并拿到完整的 `pre/core/post/lm_head/attn/prob/verify_commit/tail/host` 实测 ms 拆解与 Roofline 指标（TFLOP/s、HBM GB/s、算术强度）。
+5. **风险**：
+   - `sys.monitoring` 钩子仅在图捕获期记录事件，若与某些内部包装不兼容可能影响捕获；通过 `AUDIT_PLAY`/`LCS_GPU_PROFILE` 日志核验，且不动生产代码。
+   - `SGLANG_LCS_CYCLE_PROFILE=1` / `SGLANG_LCS_HOST_TIMING=1` 会引入少量探针与日志开销，因此绝对时间只用于同协议方法间的算子归因，不替代正式 2K 主表速度。
+   - 固定长度 `256` token、`ignore_eos=True`、小样本用于稳定隔离单轮 GPU 耗时，不等同于 2K 自然停止的整体 AL 或缩批效应。
+6. **验证计划**：
+   - 本地：`python3 -m py_compile`、`python3 -m unittest`（`test_profile_scripts.py`）、`git diff --check`。
+   - 远端（经 X5 持久连接）：`micro.py` → `collect.py` → `summarize.py`，核对 `micro.csv`/`stages.csv`/`costs.csv`/`report.md` 完整性及 `report.md` 中各子阶段求和与总图时长自洽性。
+
+## 1/10 · 首次非侵入 Profile 与 Roofline 测量
+
+- **假设**：Huginn 上 `LCSH` 慢于 `Pure DFlash2` 主要不是 DFlash2 尾图（约 `+2 ms`），而是 `R32CycleGraph` 将 32 圈拆成 8 个 stage 带来的重复 `pre`/`post`/`lm_head` 大权重读取，叠加 `55Q/55KV, d=96` 的 `private_mq_attention` 在 `rows=9`（`BD=128, BR=16, group=1`）下的额外耗时；在 `B=1` 仍应以 **weight-bandwidth-bound** 为主，而在 `B=8 (M=64/72)` 时 GEMM 会向 **compute-bound** 过渡。
+- **范围**：新建 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/` 全部脚本与计划记录。
+- **状态**：准备中（即将本地校验并推送 `loopspec-test`）。
