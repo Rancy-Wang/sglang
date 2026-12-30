@@ -88,6 +88,27 @@ def build_cli(model, method, b, port, ctx):
     return args
 
 
+def wait_idle(card, timeout=60):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            cur = m.devices.inventory(card["index"])
+            require(cur["uuid"] == card["uuid"], ("uuid drift", cur, card))
+            return cur
+        except BlockingIOError as exc:
+            info = exc.args[0] if exc.args else ()
+            if (
+                len(info) >= 5
+                and info[1] == card["uuid"]
+                and info[2] == "0"
+                and not info[4]
+                and time.monotonic() < deadline
+            ):
+                time.sleep(2)
+                continue
+            raise
+
+
 def run_service(tag, model, mode, method, service_b, eval_batches, card):
     rows_bank, model_info = load_inputs(model, "MATH-500")
     longest = max(len(x) for x in rows_bank[: max(eval_batches) * 2])
@@ -97,8 +118,15 @@ def run_service(tag, model, mode, method, service_b, eval_batches, card):
     url = f"http://127.0.0.1:{port}"
     attempt = LOG_ROOT / "runs" / tag
     attempt.parent.mkdir(parents=True, exist_ok=True)
+    expected = [attempt / f"b{b}-t{t}.json" for b in eval_batches for t in (-1, 0, 1)]
+    if attempt.exists() and all(p.exists() for p in expected):
+        origin = read(attempt / "origin.json")
+        if origin.get("runtime_sha") == SHA and origin.get("binding", {}).get("uuid") == card["uuid"]:
+            print("skip_done", tag, flush=True)
+            return
     if attempt.exists():
         raise FileExistsError(f"Attempt directory already exists: {attempt}")
+    wait_idle(card)
     env = {
         "CXX": "/usr/bin/g++-13",
         "HF_HUB_OFFLINE": "1",

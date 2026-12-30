@@ -33,3 +33,10 @@
 - **范围**：仅修改 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/collect.py` 与本记录。
 - **改动**：改为仅创建 `attempt.parent`，把 `attempt` 目录创建交由 `m.devices.supervised` 执行。
 - **验证**：本地 `py_compile` + `unittest` + `git diff --check`，推送后在 A12 GPU 2 清理空目录并执行 `collect.py 2` 与 `summarize.py`。
+- **结果**：`huginn-greedy-ar` 与 `huginn-greedy-dflash2` 全部完成（后者捕获 `AUDIT_PURE` 600 条）；第 3 个服务 `huginn-greedy-lcs` 预检时撞上刚退出进程引发的瞬时 NVML `util=79%`（`used=0 MiB`, `active=[]`），抛出 `BlockingIOError`（`rc=1`）。此前首次从非 Git 目录启动时也因 `devices.py:preflight` 调用 `git rev-parse HEAD` 退出一次（切换至运行时仓库目录即解决）。
+
+## 3/10 · 为 `collect.py` 增加已完成服务跳过与 NVML 瞬时滞后等待
+
+- **范围**：仅修改 `research/loopspec/experiments/2026-12-30-huginn-lcsh-profile/collect.py` 与本记录。
+- **改动**：增加 `wait_idle(card, timeout=60)`（仅在 `VRAM=0` 且无活跃计算进程时等待最多 60s 消化上一个 SGLang 退出后的 NVML 滞后）；若 `attempt` 已集齐全部 `b*-t*.json` 且 `origin.json` 匹配 `runtime_sha` 与 GPU UUID，直接 `skip_done` 复用。
+- **验证**：本地 `py_compile` + `unittest` + `git diff --check`，推送后同步 A12 驱动签出、清理空 `runs/huginn-greedy-lcs`，在运行时仓库 cwd 执行 `collect.py 2` 与 `summarize.py`。
