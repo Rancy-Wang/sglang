@@ -9,7 +9,7 @@ import torch
 from admit import check_host_memory, ready
 from audit import save
 from evaluate import METHODS, paired_test
-from features import local_attention
+from features import local_attention, replay_layers
 from holdout import split_groups
 from measure import known_edge, observe
 from probe import validate
@@ -242,3 +242,29 @@ def test_host_memory_distinguishes_stale_swap_from_thrashing():
     }
     with patch("admit.swap_counters", side_effect=AssertionError("should not sample")):
         assert check_host_memory(small_swap, sample_seconds=0) == (small_swap, 0)
+
+
+def test_replay_layers_sets_and_clears_forward_context():
+    from sglang.srt.model_executor.forward_context import (
+        get_forward_context,
+        has_forward_context,
+    )
+
+    assert not has_forward_context()
+    sentinel = object()
+    seen = []
+
+    def make_layer(i):
+        def layer(pos, hidden, fb, depth):
+            assert get_forward_context().attn_backend is sentinel
+            assert depth == 0
+            seen.append(i)
+            return hidden + 1
+
+        return layer
+
+    layers = [make_layer(i) for i in range(46)]
+    taps = replay_layers(layers, sentinel, None, 1, None)
+    assert seen == list(range(2, 46))
+    assert taps == [1, 12, 23, 34, 45]
+    assert not has_forward_context()

@@ -41,6 +41,21 @@ def local_attention(q, k, v, cache, base, slot, phase, teacher=False):
     return out
 
 
+def replay_layers(layers, attn_backend, pos, hidden, fb):
+    from sglang.srt.model_executor.forward_context import (
+        ForwardContext,
+        forward_context,
+    )
+
+    taps = [hidden]
+    with forward_context(ForwardContext(attn_backend=attn_backend)):
+        for i in range(2, 46):
+            hidden = layers[i](pos, hidden, fb, 0)
+            if i in TAPS:
+                taps.append(hidden)
+    return taps
+
+
 class Features:
     def __init__(self):
         from sglang.benchmark.one_batch import _init_process_global_configs, load_model
@@ -159,7 +174,6 @@ class Features:
                     taps = [self.depth0[t][pos] for t in TAPS]
                 else:
                     hidden = self.depth0[1][pos]
-                    taps = [hidden]
 
                     def attention(q, k, v, i, *, teacher=mode == "phase"):
                         xs = [x.reshape(len(pos), -1, 128) for x in (q, k, v)]
@@ -171,10 +185,13 @@ class Features:
                     fb = SimpleNamespace(
                         lcs_v2_attention=attention, forward_mode=ForwardMode.EXTEND
                     )
-                    for i in range(2, 46):
-                        hidden = self.net.layers[i](pos, hidden, fb, 0)
-                        if i in TAPS:
-                            taps.append(hidden)
+                    taps = replay_layers(
+                        self.net.layers,
+                        self.bench.torch_runner.attn_backend,
+                        pos,
+                        hidden,
+                        fb,
+                    )
                 values[valid.cuda()] = torch.cat(taps, -1)
             result[mode] = values.cpu()[None]
         self.prefix.clear()
