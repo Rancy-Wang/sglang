@@ -123,3 +123,13 @@
 4. 标准。本地 `ruff check`/`ruff format --check`/`git diff --check` 及 `replay_layers` 单测全过；A11 `ol30-cpu-r7` 16 passed / 0 skip、`ol30-preflight-r7` `rc=0` 且产出新 `evidence/gate1-<SHA>.json`；重启后 `ol30-a10-relay-r7` 保持 `CPU wait only` 且不触碰 A10 GPU（VarLoop `paired` 正常继续），`ol30-a11-relay-r7` 通过 `pilot-admit.json` 并启动 8 卡 `probe`，且不再在 `features.py` 报 `no forward context active`。
 5. 风险。不得绕过或放宽 Gate 2 数值门槛（`taps <= 0.05` 等）；`use_lcs_v2_linear` 保持默认 `False` 以免触发固定形状图线性路径；归档 `relay-r6-fwdctx-blocked/` 保留全部 6/10 现场证据并确保 7/10 所有 `probe.json`/`comparison.json`/`gate2.json` 归属同一 `source.sglang` SHA。
 6. 验证。本地 lint + `replay_layers` 单测 → 精确路径 `git commit` + `git push origin HEAD:refs/heads/loopspec-test` → 停 `ol30-a10-relay-r6`、归档 `relay/` → 独立检出 `git pull --ff-only` → A11 tmux（干净单引号脚本）运行 `ol30-cpu-r7` 与 `ol30-preflight-r7`（复用 `ol30-sf-r5`）→ 启动 `ol30-a{10,11}-relay-r7` 并核验 A11 `pilot-admit.json` + 8 卡 `probe` 进程与 A10 `paired` 零干扰。
+
+### 7/10 CPU 验收与接力恢复结果
+
+- 2027-01-02 01:30–01:33 +08。运行提交 `SGLang loopspec-test 2310af4a9abd200ebe6b7ff19e05e30a85574997`，`SpecForge test` 维持 `d2757f855acfea2d77fb3ddbd550ac882a34eb71`。受保护分支未变动（`sglang:loopspec=82a851f6fe12c6e17354054fd7b160594f203b66`、`SpecForge:main=40d8feffdc7ef77a38278802301981897bb6f250`）。
+- 6/10 失败根因归档：`ol30-a11-relay-r6` 于 `01:09:57 +08` 退出 `rc=1`（`a11-failed.json`），8/8 `probe-{0..7}/probe.json`（1.9M–6.7M）均已成功生成，随后 `features.py:175` 调用 `self.net.layers[i]` 未进入 `forward_context`，在 `ouro.py:139` 统一触发 `AssertionError: no forward context active`。原现场完整归档至 `relay-r6-fwdctx-blocked/`。
+- 本地检查：`ruff check features.py test_cpu.py`、`ruff format --check`、`git diff --check`、`py_compile` 全过（本地无 `torch`，新增 `test_replay_layers_sets_and_clears_forward_context` 于 A11 复验）。
+- 已停 `ol30-a10-relay-r6` 并归档 `relay/` → `relay-r6-fwdctx-blocked/`；独立检出 `sglang-20261230-ouro-lcsh` 已 `git pull --ff-only` 至 `2310af4a9abd200ebe6b7ff19e05e30a85574997` 且双端 NFS 干净。
+- A11 `ol30-cpu-r7`：`rc=0`、`16 passed in 20.57s`、无 skip（日志 SHA-256 `669f3ffaa5c9b2f537839401048546f7f06f91627330989cb641507a6192bfb2`）。
+- A11 `ol30-preflight-r7`（复用 `ol30-sf-r5` 与 `ol30-cpu-r7`，`CUDA_VISIBLE_DEVICES=''`）：`rc=0`，`passed=True`、8 组 `real_cpu_cases` 全过、`h=1, W=8` `loss == pure_loss == 8.166561126708984`；`evidence/gate1-2310af4a9abd200ebe6b7ff19e05e30a85574997.json` SHA-256 `81a5cb3b5553fc674ab85366974fdabde643c1070f8f19a7bb417c8078c49a64`。
+- `01:32 +08` 启动 `ol30-a10-relay-r7` 与 `ol30-a11-relay-r7`（`OL30_PIN=2310af4a9abd200ebe6b7ff19e05e30a85574997`）：A10 保持 `CPU wait only a10` 且零干扰 GPU 0 的 VarLoop `paired`（`r3-ar` 已产 `distribution.json` / `B1-greedy.json` / `B2-greedy.json`）；A11 通过 `pilot-admit.json`（`MemAvailable=1,881,991,596 KiB`、`swap_pages_1s=0`、8/8 A100）并重新拉起 `probe-{0..7}`。本归档提交不拉取至远端以保持 `HEAD == OL30_PIN`。
