@@ -41,14 +41,20 @@ def local_attention(q, k, v, cache, base, slot, phase, teacher=False):
     return out
 
 
-def replay_layers(layers, attn_backend, pos, hidden, fb):
+def _always_active():
+    return True
+
+
+def replay_layers(layers, attn_backend, pos, hidden, fb, *, invariant_linear=False):
     from sglang.srt.model_executor.forward_context import (
         ForwardContext,
         forward_context,
     )
 
     taps = [hidden]
-    with forward_context(ForwardContext(attn_backend=attn_backend)):
+    with forward_context(
+        ForwardContext(attn_backend=attn_backend, use_lcs_v2_linear=invariant_linear)
+    ):
         for i in range(2, 46):
             hidden = layers[i](pos, hidden, fb, 0)
             if i in TAPS:
@@ -57,7 +63,7 @@ def replay_layers(layers, attn_backend, pos, hidden, fb):
 
 
 class Features:
-    def __init__(self):
+    def __init__(self, *, invariant_linear=False):
         from sglang.benchmark.one_batch import _init_process_global_configs, load_model
         from sglang.srt.models.ouro import OuroForCausalLM
         from sglang.srt.runtime_context import SpawnRanks, publish
@@ -88,10 +94,17 @@ class Features:
         _init_process_global_configs()
         self.bench, _ = load_model(args, ports, 0, 0)
         model = self.bench.torch_runner.model
+        if invariant_linear:
+            from sglang.srt.speculative import lcs_utils
+
+            lcs_utils.install(model)
+            lcs_utils._active = _always_active
         self.net = model.model
         assert len(self.net.layers) == 48 and model.config.total_ut_steps == 4
         model.set_dflash_layers_to_capture(TAPS)
+        self.invariant_linear = invariant_linear
         self.active = False
+        self.replay = False
         self.depth0 = {}
         self.prefix = {}
 
@@ -191,6 +204,7 @@ class Features:
                         pos,
                         hidden,
                         fb,
+                        invariant_linear=self.invariant_linear,
                     )
                 values[valid.cuda()] = torch.cat(taps, -1)
             result[mode] = values.cpu()[None]
@@ -200,7 +214,7 @@ class Features:
         return result
 
 
-def _serve(gpu, requests, replies, log):
+def _serve(gpu, requests, replies, log, invariant_linear=False):
     import ctypes
     import signal
 
@@ -226,7 +240,7 @@ def _serve(gpu, requests, replies, log):
             os.environ["SGLANG_DISTRIBUTED_INIT_METHOD_OVERRIDE"] = (
                 "file://" + tmp + "/rendezvous"
             )
-            capture = Features()
+            capture = Features(invariant_linear=invariant_linear)
             replies.put(True)
             while (job := requests.get()) is not None:
                 replies.put(capture(*job))
@@ -236,11 +250,12 @@ def _serve(gpu, requests, replies, log):
 
 
 class Capture:
-    def __init__(self, gpu, log):
+    def __init__(self, gpu, log, *, invariant_linear=False):
         ctx = torch.multiprocessing.get_context("spawn")
         self.requests, self.replies = ctx.Queue(1), ctx.Queue(1)
         self.proc = ctx.Process(
-            target=_serve, args=(gpu, self.requests, self.replies, log)
+            target=_serve,
+            args=(gpu, self.requests, self.replies, log, invariant_linear),
         )
         self.proc.start()
         assert self.receive() is True

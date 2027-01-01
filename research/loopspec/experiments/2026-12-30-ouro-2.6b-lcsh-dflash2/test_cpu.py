@@ -13,6 +13,7 @@ from features import local_attention, replay_layers
 from holdout import split_groups
 from measure import known_edge, observe
 from probe import validate
+from serve import server_flags
 from train import SIZES, TRIALS, order_for, window
 
 
@@ -252,19 +253,39 @@ def test_replay_layers_sets_and_clears_forward_context():
 
     assert not has_forward_context()
     sentinel = object()
-    seen = []
+    for invariant in (False, True):
+        seen = []
 
-    def make_layer(i):
-        def layer(pos, hidden, fb, depth):
-            assert get_forward_context().attn_backend is sentinel
-            assert depth == 0
-            seen.append(i)
-            return hidden + 1
+        def make_layer(i, expected=invariant, log=seen):
+            def layer(pos, hidden, fb, depth):
+                ctx = get_forward_context()
+                assert ctx.attn_backend is sentinel
+                assert ctx.use_lcs_v2_linear is expected
+                assert depth == 0
+                log.append(i)
+                return hidden + 1
 
-        return layer
+            return layer
 
-    layers = [make_layer(i) for i in range(46)]
-    taps = replay_layers(layers, sentinel, None, 1, None)
-    assert seen == list(range(2, 46))
-    assert taps == [1, 12, 23, 34, 45]
-    assert not has_forward_context()
+        layers = [make_layer(i) for i in range(46)]
+        taps = replay_layers(
+            layers, sentinel, None, 1, None, invariant_linear=invariant
+        )
+        assert seen == list(range(2, 46))
+        assert taps == [1, 12, 23, 34, 45]
+        assert not has_forward_context()
+
+
+def test_invariant_linear_scoped_only_to_gate2_tensor_probe():
+    timed = server_flags(0, "V1", False)
+    assert "SGLANG_LCS_DEBUG_INVARIANT_LINEAR" not in timed
+    details_only = server_flags(
+        0, "V3", True, details=True, tensors=False, folder="/tmp/ol30-test"
+    )
+    assert "SGLANG_LCS_DEBUG_INVARIANT_LINEAR" not in details_only
+    assert details_only["OL30_SAVE_TENSORS"] == "0"
+    gate2_probe = server_flags(
+        0, "V3", True, details=True, tensors=True, folder="/tmp/ol30-test"
+    )
+    assert gate2_probe["SGLANG_LCS_DEBUG_INVARIANT_LINEAR"] == "1"
+    assert gate2_probe["OL30_SAVE_TENSORS"] == "1"

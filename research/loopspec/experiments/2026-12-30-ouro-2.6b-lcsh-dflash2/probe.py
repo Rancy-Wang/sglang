@@ -229,7 +229,7 @@ def run(gpu):
         folder, gpu, version, OLD_STAGE1, sampling, pilot_ids(192)[gpu % 2 :: 2], True
     )
     uuid = check_gpu(gpu)
-    capture = Capture(gpu, folder / "capture.log")
+    capture = Capture(gpu, folder / "capture.log", invariant_linear=True)
     try:
         draft, _ = load_draft()
         draft = draft.eval().cuda()

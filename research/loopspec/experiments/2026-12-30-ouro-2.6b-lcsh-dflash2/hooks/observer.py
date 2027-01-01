@@ -5,6 +5,10 @@ import os
 from pathlib import Path
 
 
+def _always_active():
+    return True
+
+
 def install(module):
     import torch
     from sglang.srt.speculative import lcs_info as info
@@ -19,6 +23,10 @@ def install(module):
     sampled = set()
     phases = {}
     raw_mode = os.getenv("OL30_SAVE_TENSORS") == "1"
+    if raw_mode and os.getenv("SGLANG_LCS_DEBUG_INVARIANT_LINEAR") == "1":
+        from sglang.srt.speculative import lcs_utils
+
+        lcs_utils._active = _always_active
     advance = info.MixedCycleGraph.advance_model
     replay = info.MixedCycleGraph.replay
 

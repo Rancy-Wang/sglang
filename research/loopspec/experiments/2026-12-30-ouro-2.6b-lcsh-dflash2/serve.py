@@ -62,15 +62,7 @@ def cli(version, draft, batch, port):
     return cmd + ["--decode-log-interval", "1"]
 
 
-@contextmanager
-def server(folder, gpu, version, draft, batch, sampling, details=False, tensors=False):
-    uuid = check_gpu(gpu)
-    assert not details or (batch == 1 and version in ("Baseline", "V1", "V3"))
-    folder.mkdir(parents=True, exist_ok=False)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    cmd = cli(version, draft, batch, port)
+def server_flags(gpu, version, sampling, details=False, tensors=False, folder=None):
     opt = str(int(version in ("V1", "V3")))
     flags = {
         "CUDA_VISIBLE_DEVICES": str(gpu),
@@ -86,11 +78,32 @@ def server(folder, gpu, version, draft, batch, sampling, details=False, tensors=
         "SGLANG_LCS_TRACE_LOGITS": "0",
     }
     if details:
+        assert folder is not None
+        pythonpath = ":".join(
+            p for p in (str(HERE / "hooks"), os.environ.get("PYTHONPATH", "")) if p
+        )
         flags.update(
             OL30_OBSERVE=str(folder),
             OL30_SAVE_TENSORS=str(int(tensors)),
-            PYTHONPATH=str(HERE / "hooks") + ":" + os.environ["PYTHONPATH"],
+            PYTHONPATH=pythonpath,
         )
+        if tensors:
+            # Untimed Gate 2 tensor equivalence probe only: remove cuBLAS
+            # M-dependent BF16 reduction drift across Ouro's 192 recurrent layers.
+            flags["SGLANG_LCS_DEBUG_INVARIANT_LINEAR"] = "1"
+    return flags
+
+
+@contextmanager
+def server(folder, gpu, version, draft, batch, sampling, details=False, tensors=False):
+    uuid = check_gpu(gpu)
+    assert not details or (batch == 1 and version in ("Baseline", "V1", "V3"))
+    folder.mkdir(parents=True, exist_ok=False)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    cmd = cli(version, draft, batch, port)
+    flags = server_flags(gpu, version, sampling, details, tensors, folder)
     save(
         folder / "command.json",
         {
