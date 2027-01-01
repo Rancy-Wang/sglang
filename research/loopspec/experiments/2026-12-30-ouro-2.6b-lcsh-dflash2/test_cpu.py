@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 import torch
 
-from admit import ready
+from admit import check_host_memory, ready
 from audit import save
 from evaluate import METHODS, paired_test
 from features import local_attention
@@ -195,3 +195,50 @@ def test_gate_choice_and_coverage():
 def test_sampling_uses_distribution_not_token_equality():
     xs = [[1, 2], [3, 4]] * 6
     assert paired_test(xs, list(reversed(xs))) == {"tv": 0.0, "p": 1.0}
+
+
+def test_host_memory_distinguishes_stale_swap_from_thrashing():
+    low = {
+        "MemAvailable": 100 * 1024**2,
+        "SwapTotal": 8 * 1024**2,
+        "SwapFree": 8 * 1024**2,
+    }
+    with pytest.raises(BlockingIOError):
+        check_host_memory(low, sample_seconds=0)
+
+    mid = {"MemAvailable": 200 * 1024**2, "SwapTotal": 8 * 1024**2, "SwapFree": 0}
+    with (
+        patch("admit.swap_counters", side_effect=AssertionError("should not sample")),
+        pytest.raises(BlockingIOError),
+    ):
+        check_host_memory(mid, sample_seconds=0)
+
+    high = {"MemAvailable": 1700 * 1024**2, "SwapTotal": 8 * 1024**2, "SwapFree": 0}
+    with (
+        patch(
+            "admit.swap_counters",
+            side_effect=[
+                {"pswpin": 10, "pswpout": 20},
+                {"pswpin": 535, "pswpout": 520},
+            ],
+        ),
+        pytest.raises(BlockingIOError),
+    ):
+        check_host_memory(high, sample_seconds=0)
+
+    with patch(
+        "admit.swap_counters",
+        side_effect=[
+            {"pswpin": 10, "pswpout": 20},
+            {"pswpin": 10, "pswpout": 20},
+        ],
+    ):
+        assert check_host_memory(high, sample_seconds=0) == (high, 0)
+
+    small_swap = {
+        "MemAvailable": 150 * 1024**2,
+        "SwapTotal": 8 * 1024**2,
+        "SwapFree": 7 * 1024**2,
+    }
+    with patch("admit.swap_counters", side_effect=AssertionError("should not sample")):
+        assert check_host_memory(small_swap, sample_seconds=0) == (small_swap, 0)

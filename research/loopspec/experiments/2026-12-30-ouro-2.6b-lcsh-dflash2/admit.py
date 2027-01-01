@@ -107,18 +107,43 @@ def command(*args):
     return subprocess.check_output(args, timeout=30, text=True).strip()
 
 
+def swap_counters():
+    stats = {}
+    for line in Path("/proc/vmstat").read_text().splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] in ("pswpin", "pswpout"):
+            stats[parts[0]] = int(parts[1])
+    assert set(stats) == {"pswpin", "pswpout"}
+    return stats
+
+
+def check_host_memory(mem=None, sample_seconds=1.0):
+    if mem is None:
+        mem = {
+            line.split(":")[0]: int(line.split()[1])
+            for line in Path("/proc/meminfo").read_text().splitlines()
+            if line.startswith(("MemAvailable:", "SwapTotal:", "SwapFree:"))
+        }
+    if mem["MemAvailable"] < 128 * 1024**2:
+        raise BlockingIOError(mem)
+    swap_pages = 0
+    if mem["SwapTotal"] - mem["SwapFree"] > 4 * 1024**2:
+        if mem["MemAvailable"] < 256 * 1024**2:
+            raise BlockingIOError(mem)
+        before = swap_counters()
+        Event().wait(sample_seconds)
+        after = swap_counters()
+        swap_pages = (after["pswpin"] - before["pswpin"]) + (
+            after["pswpout"] - before["pswpout"]
+        )
+        if swap_pages > 1024:
+            raise BlockingIOError({"mem": mem, "swap_pages_1s": swap_pages})
+    return mem, swap_pages
+
+
 def free_node(early=False, indices=tuple(range(8))):
     assert permitted(early) and os.environ.get("TMUX") and __debug__
-    mem = {
-        line.split(":")[0]: int(line.split()[1])
-        for line in Path("/proc/meminfo").read_text().splitlines()
-        if line.startswith(("MemAvailable:", "SwapTotal:", "SwapFree:"))
-    }
-    if (
-        mem["MemAvailable"] < 128 * 1024**2
-        or mem["SwapTotal"] - mem["SwapFree"] > 4 * 1024**2
-    ):
-        raise BlockingIOError(mem)
+    mem, swap_pages = check_host_memory()
     if (
         shutil.disk_usage(ROOT).free < 150 * 2**30
         or shutil.disk_usage("/dev/shm").free < 32 * 2**30
@@ -164,6 +189,7 @@ def free_node(early=False, indices=tuple(range(8))):
         "host": HOST,
         "gpus": ids,
         "memory_kib": mem,
+        "swap_pages_1s": swap_pages,
         "listeners": len(ports.splitlines()),
         "time": time.time(),
     }
