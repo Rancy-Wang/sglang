@@ -87,10 +87,6 @@ def server_flags(gpu, version, sampling, details=False, tensors=False, folder=No
             OL30_SAVE_TENSORS=str(int(tensors)),
             PYTHONPATH=pythonpath,
         )
-        if tensors:
-            # Untimed Gate 2 tensor equivalence probe only: remove cuBLAS
-            # M-dependent BF16 reduction drift across Ouro's 192 recurrent layers.
-            flags["SGLANG_LCS_DEBUG_INVARIANT_LINEAR"] = "1"
     return flags
 
 

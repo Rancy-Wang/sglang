@@ -10,22 +10,38 @@ from datetime import timedelta
 
 import torch
 import torch.distributed as dist
-
 from admit import HOME, HOST, check_cpu, permitted
 from audit import LEGACY, MANIFEST, ROOT, SEED, THINK, read, save, sha, state_hash
 from contract import OLD, legacy, load_draft
 from features import Capture
 
-CASES = {"C0": None, "C1": "off", "C2": "d0", "C3": "replay"}
+CASES = {"C0": None, "C1": "off", "C3": "replay"}
 TRIALS = {f"{c}-{lr}": (c, float(lr)) for c in CASES for lr in ("1e-4", "3e-4")}
 SIZES = {"3A": (893469, 1, 13961), "3B": (100000, 3, 4689), "pilot": (16384, 1, 256)}
 BASE = ROOT / "checkpoints"
 
 
+def best_c3(report):
+    """Recheck the same-LR controls when consuming a saved selection."""
+    assert set(report) == set(TRIALS)
+    eligible = {}
+    for name, (case, _) in TRIALS.items():
+        if case != "C3":
+            continue
+        row = report[name]
+        base = report["C0" + name[2:]]
+        lower = row["vs_C0"]["ci95"][0]
+        score = row["net_tail_adt"]
+        assert all(math.isfinite(v) for v in (lower, score, row["h1"], base["h1"]))
+        if lower > 0 and row["h1"] >= base["h1"] - 0.02:
+            eligible[name] = score
+    return max(eligible, key=eligible.get, default=None)
+
+
 def configure(name):
     source = check_cpu()
     gate = read(HOME / "gate2.json")
-    assert gate["passed"] and gate["source"] == source
+    assert gate["passed"] and gate["source"] == source and gate["proxy"] == "C3"
     if name in TRIALS:
         stage = "pilot"
         case, lr = TRIALS[name]
@@ -34,8 +50,10 @@ def configure(name):
         stage = name
         selected = read(HOME / "selection.json")
         assert selected["passed"] and selected["source"] == source
-        case, lr = TRIALS[selected["winner"]]
-        assert case in ("C1", gate["proxy"])
+        winner = best_c3(selected["paired"])
+        assert winner is not None and selected["winner"] == winner
+        case, lr = TRIALS[winner]
+        assert case == "C3"
         if stage == "3B":
             lr = 3e-4
             prior = read(ROOT / "evidence/3A-export.json")
@@ -101,7 +119,7 @@ def batch_for(dataset, index, epoch, case, capture, *, head=None, width=None):
     b = plan(batch, ids, epoch, head=head, width=width)
     batch.update(b)
     mode = CASES[case]
-    result = capture.capture(batch, [mode] if mode in ("d0", "replay") else [])
+    result = capture.capture(batch, [mode] if mode == "replay" else [])
     batch["hidden_states"] = result["hidden_states"]
     if not mode:
         del batch["lcsh_h"], batch["lcsh_w"]

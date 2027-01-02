@@ -159,3 +159,17 @@
 - A11 `ol30-cpu-r8`（独立单引号脚本写 `.rc`）：`rc=0`、`17 passed in 19.88s`、无 skip（日志 SHA-256 `014a1c72c4aa8a0bbe75d4546f20e6eeb8336fe5af69f9cc2481ff9aebb4df1c`）。
 - A11 `ol30-preflight-r8`（复用 `ol30-sf-r5` 与 `ol30-cpu-r8`，`CUDA_VISIBLE_DEVICES=''`）：`rc=0`、`passed=True`、8 组 `real_cpu_cases` 全过、`h=1, W=8` `loss == pure_loss == 8.166561126708984`；`evidence/gate1-b78e90d908eeb6b03f8aa0ef2cd1a73834f16dda.json` SHA-256 `7301476d0969506cb22aafd347ec041a3293c19315c88dd333ba6348ba8bb1fb`。
 - `02:40 +08` 启动 `ol30-a10-relay-r8` 与 `ol30-a11-relay-r8`（`OL30_PIN=b78e90d908eeb6b03f8aa0ef2cd1a73834f16dda`）。核验确认：A10 保持 `CPU wait only a10`、`waiting-a10.json` 已落盘且零触碰 VarLoop GPU 0；A11 写出 `relay/pilot-admit.json`（`MemAvailable=1,881,883,044 KiB`、`swap_pages_1s=0`、8/8 A100 UUID）并已拉起 8/8 `probe.py {0..7}` 进程（`probe-{0..7}` 目录已建立，等待 8 卡服务启动与 `gate2.json` 产出）。本纯文档归档提交不拉取至 `/homes/ruoxi07/repo/sglang-20261230-ouro-lcsh` 以保持 `HEAD == OL30_PIN`。
+
+### 8/10 GPU 结果补记（2027-01-02 +08）
+
+- A11 的 8 份 comparison.json 共 2,562 事件。原门禁拦截，留有 a11-failed.json，未进入 Pilot。按 h>1 的 1,794 个事件逐事件取五个 tap 的最大误差，在 A11 只读复算 taps p99=0.0366593、max=0.1143226、7 个超 0.05。readout p99=0.0241253、max=0.0380893，logits p99=0.0136491、max=0.0186278，两者均 0 超限。fc/kv/unary/boundary_gap/q_l1 最大值分别为 0.0038274、0.0048851、0、0、0.0009633。
+- 同一口径复算 7/10 原生 cuBLAS 的 taps/readout/logits p99 为 0.0465696/0.0276626/0.0151264，max 为 0.0791497/0.1611938/0.0806288，超 0.05 数为 10/2/1。交接诊断中 g=143758 的同输入 SDPA 与 FP32 einsum 经 44 层即有 0.05238 差异，为 BF16 累积误差提供独立证据。保留行不变线性的完整实验目录供复核，不以历史数据代替下一轮准入。
+
+### 9/10 六项计划（2027-01-02 12:27 +08 用户决定方案 1B + C3）
+
+1. 目的。恢复生产原生 cuBLAS，保持服务与捕获一致，正式策略仅用按真实 phase KV 重放 L02..L45 的 C3。d0 只保留探针对照。
+2. 步骤。去掉行不变调试注入和覆盖，保留 replay 上下文和初始状态。按有效事件统计三项长链误差。运行 C0/C1/C3 各两个 LR，按同 LR C0 做配对筛选，另存 C1 消融及 C3 对 C1 配对统计，正式入口复核结果。
+3. 范围。仅本目录 serve.py、hooks/observer.py、features.py、probe.py、train.py、relay.py、test_cpu.py、record.md。SpecForge 固定 d2757f855a，不改 SGLang 运行时、模型、VarLoop 检出与其他任务。
+4. 标准。taps（h>1 每事件取最大）、readout、logits 分别 p99≤0.05 且 max≤0.20，记录 n、p99、max 和超 0.05 数。fc≤0.02、kv≤0.03、unary≤0.02、boundary_gap≤0.125、q_l1≤0.05 保留单点限制。C3 必须 vs_C0 CI95 下界>0 且 h1≥同 LR C0−0.02，合格者按平均净尾贡献择优，无合格者写失败证据后停止。
+5. 风险。避免空浅层补零稀释 p99、非有限数、旧 proxy 或 C1 误晋升、归档串用和文档提交改变运行 SHA。A10 仅替换指定 CPU 等待器，VarLoop paired 完成且双机空闲复验前不启正式训练。
+6. 验证。本地 ruff format --check、ruff check、py_compile、git diff --check 和门禁用例，精确提交推送 loopspec-test 并只读核对保护分支。归档 relay-r8-inv-equiv，仅独立检出快进至运行 SHA。A11 ol30-cpu-r9 零 skip、ol30-preflight-r9 复用 ol30-sf-r5 并检查 h1/W8 与 pure_loss 相等。双机独立 tmux，核实 A10 CPU wait、A11 pilot-admit 与八卡真实进程。Gate 2、六组 Pilot、selection.json 按实测单独记账。

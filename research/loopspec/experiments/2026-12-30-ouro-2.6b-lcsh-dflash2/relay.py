@@ -283,10 +283,11 @@ def publish(name, pilot):
 def select():
     from measure import paired
     from serve import pilot_ids
-    from train import TRIALS
+    from train import TRIALS, best_c3
 
     source = check_cpu()
     gate = read(HOME / "gate2.json")
+    assert gate["passed"] and gate["source"] == source and gate["proxy"] == "C3"
     by_group = {}
     h1 = {}
     for name in TRIALS:
@@ -305,31 +306,24 @@ def select():
     def gain(name, base):
         return paired([v - by_group[base][g] for g, v in by_group[name].items()])
 
-    eligible = {}
     report = {}
     for name, (case, _) in TRIALS.items():
         base = "C0" + name[2:]
-        delta = gain(name, base)
         report[name] = {
-            "vs_C0": delta,
+            "net_tail_adt": sum(by_group[name].values()) / len(by_group[name]),
+            "vs_C0": gain(name, base),
             "h1": h1[name],
             "h1_change": h1[name] - h1[base],
         }
-        if (
-            case in ("C1", gate["proxy"])
-            and h1[name] >= h1[base] - 0.02
-            and delta["ci95"][0] > 0
-        ):
-            eligible[name] = sum(by_group[name].values()) / len(by_group[name])
-    winner = max(eligible, key=eligible.get) if eligible else None
+        if case == "C3":
+            report[name]["vs_C1"] = gain(name, "C1" + name[2:])
+    winner = best_c3(report)
     save(
         HOME / "selection.json",
         {"source": source, "passed": bool(winner), "winner": winner, "paired": report},
     )
     if not winner:
-        raise RuntimeError(
-            "inconclusive pilot or h1 regression; inspect paired evidence before B1"
-        )
+        raise RuntimeError("no C3 trial cleared the paired CI and h1 gates")
 
 
 def main():

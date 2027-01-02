@@ -4,10 +4,11 @@ import json
 from unittest.mock import patch
 
 import pytest
+import relay
 import torch
-
+import train
 from admit import check_host_memory, ready
-from audit import save
+from audit import read, save
 from evaluate import METHODS, paired_test
 from features import local_attention, replay_layers
 from holdout import split_groups
@@ -81,7 +82,11 @@ def test_component_discarded_bridge(tmp_path):
 @pytest.mark.parametrize("stage", ["pilot", "3A", "3B"])
 def test_global_schedule(stage, world):
     n, epochs, steps = SIZES[stage]
-    assert len(TRIALS) == 8 and len(METHODS) == 9
+    assert train.CASES == {"C0": None, "C1": "off", "C3": "replay"}
+    assert len(TRIALS) == 6 and len(METHODS) == 9
+    assert set(TRIALS.values()) == {
+        (c, lr) for c in ("C0", "C1", "C3") for lr in (1e-4, 3e-4)
+    }
     for epoch in range(epochs):
         order = order_for(stage, epoch)
         blocks = (n + 63) // 64
@@ -157,9 +162,9 @@ def test_replay_isolation(teacher):
             torch.testing.assert_close(y[i], torch.einsum("hn,nhd->hd", weights, V))
 
 
-def test_gate_choice_and_coverage():
+@pytest.fixture
+def gate_rows():
     errors = {
-        "taps": [0.0] * 5,
         "readout": 0,
         "unary": 0,
         "boundary_gap": 0,
@@ -167,12 +172,12 @@ def test_gate_choice_and_coverage():
         "kv": [0] * 5,
         "q_l1": None,
     }
-    rows = [
+    return [
         {
             "group": g,
             "h": h,
             "W": w,
-            "errors": errors,
+            "errors": dict(errors, taps=[0.0] * 5, fc=0) if h > 1 else errors.copy(),
             "sampling": False,
             "scores": {
                 m: [1, 1, 2.0] for m in ("real", "off", "phase", "d0", "replay")
@@ -182,15 +187,125 @@ def test_gate_choice_and_coverage():
         for w in (7, 8)
         for g in range(128)
     ]
-    assert validate(rows)["proxy"] == "C2"
+
+
+def test_gate_choice_and_coverage(gate_rows):
+    rows = gate_rows
+    assert validate(rows)["proxy"] == "C3"
     for r in rows:
         r["scores"]["d0"][2] -= 0.021
-    assert validate(rows)["proxy"] == "C3"
+    result = validate(rows)
+    assert result["proxy"] == "C3"
+    assert result["d0_minus_real"]["mean"] == pytest.approx(-0.021)
     with pytest.raises(AssertionError):
         validate(rows[128:])
-    errors["logits"] = 0.7
+
+
+@pytest.mark.parametrize("key", ["taps", "readout", "logits"])
+def test_gate_percentile_and_peak(gate_rows, key):
+    points = [r["errors"] for r in gate_rows if key in r["errors"]]
+
+    def set_error(i, value):
+        points[i][key] = [0, 0, 0, 0, value] if key == "taps" else value
+
+    for i in range(len(points)):
+        set_error(i, 0.05)
+    set_error(0, 0.20)
+    assert validate(gate_rows)["error_stats"][key] == {
+        "n": 768 if key == "taps" else 1024,
+        "p99": 0.05,
+        "max": 0.20,
+        "over_0_05": 1,
+    }
+    for bad in (0.20001, float("nan")):
+        set_error(0, bad)
+        with pytest.raises(AssertionError):
+            validate(gate_rows)
+    for i in range(16):
+        set_error(i, 0.051)
     with pytest.raises(AssertionError):
-        validate(rows)
+        validate(gate_rows)
+
+
+@pytest.mark.parametrize(
+    "key,limit",
+    [
+        ("fc", 0.02),
+        ("kv", 0.03),
+        ("unary", 0.02),
+        ("boundary_gap", 0.125),
+        ("q_l1", 0.05),
+    ],
+)
+def test_gate_pointwise_limits(gate_rows, key, limit):
+    event = gate_rows[-1]["errors"]
+    event[key] = [limit] * 5 if key == "kv" else limit
+    assert validate(gate_rows)["passed"]
+    event[key] = [0] * 4 + [limit + 1e-6] if key == "kv" else limit + 1e-6
+    with pytest.raises(AssertionError):
+        validate(gate_rows)
+
+
+@pytest.mark.parametrize(
+    "low_gain,high_h1,winner",
+    [
+        (0.125, 2.98, "C3-3e-4"),
+        (0.125, 2.97, "C3-1e-4"),
+        (0.0, 2.97, None),
+    ],
+)
+def test_paired_selection_and_formal_admission(
+    tmp_path, monkeypatch, low_gain, high_h1, winner
+):
+    source = {"sglang": "test"}
+    for module in (relay, train):
+        monkeypatch.setattr(module, "HOME", tmp_path)
+        monkeypatch.setattr(module, "check_cpu", lambda: source)
+    monkeypatch.setattr(relay, "BASE", tmp_path)
+    monkeypatch.setattr("serve.pilot_ids", lambda n: [(g, []) for g in range(n)])
+    monkeypatch.setattr(train, "ROOT", tmp_path)
+    monkeypatch.setattr(train, "sha", lambda p: train.MANIFEST.get(p.parent, "gate"))
+    gate = {"source": source, "passed": True, "proxy": "C3"}
+    save(tmp_path / "gate2.json", gate)
+    save(tmp_path / "evidence/3A-export.json", gate)
+    for name, (case, lr) in TRIALS.items():
+        # C1 wins on raw score but is never a formal candidate.
+        score = {"C0": 1, "C1": 2, "C3": 1 + (low_gain if lr == 1e-4 else 0.25)}[case]
+        h1 = 2 if lr == 1e-4 else (high_h1 if case == "C3" else 3)
+        save(
+            tmp_path / name / "h1-step-256.json",
+            {"metrics": {"accepted_draft_tokens": h1}},
+        )
+        for i in range(8):
+            save(
+                tmp_path / f"pilot-{name}-{i}.json",
+                {"source": source, "scores": {str(g): score for g in range(i, 192, 8)}},
+            )
+    if winner is None:
+        with pytest.raises(RuntimeError, match="no C3"):
+            relay.select()
+    else:
+        relay.select()
+    path = tmp_path / "selection.json"
+    result = read(path)
+    assert result["winner"] == winner and result["passed"] == bool(winner)
+    assert set(result["paired"]) == set(TRIALS)
+    assert result["paired"]["C3-3e-4"]["vs_C1"]["ci95"] == [-0.75, -0.75]
+    assert result["paired"]["C1-1e-4"]["vs_C0"]["mean"] == 1
+    for stage in ("3A", "3B"):
+        if winner:
+            recipe = train.configure(stage)
+            assert recipe["case"] == "C3"
+            assert recipe["learning_rate"] == (
+                TRIALS[winner][1] if stage == "3A" else 3e-4
+            )
+        else:
+            with pytest.raises(AssertionError):
+                train.configure(stage)
+    for bad in ("C1-1e-4", "C3-1e-4" if winner == "C3-3e-4" else "C3-3e-4"):
+        path.write_text(json.dumps(dict(result, passed=True, winner=bad)))
+        with pytest.raises(AssertionError):
+            train.configure("3A")
 
 
 def test_sampling_uses_distribution_not_token_equality():
@@ -253,30 +368,27 @@ def test_replay_layers_sets_and_clears_forward_context():
 
     assert not has_forward_context()
     sentinel = object()
-    for invariant in (False, True):
-        seen = []
+    seen = []
 
-        def make_layer(i, expected=invariant, log=seen):
-            def layer(pos, hidden, fb, depth):
-                ctx = get_forward_context()
-                assert ctx.attn_backend is sentinel
-                assert ctx.use_lcs_v2_linear is expected
-                assert depth == 0
-                log.append(i)
-                return hidden + 1
+    def make_layer(i):
+        def layer(pos, hidden, fb, depth):
+            ctx = get_forward_context()
+            assert ctx.attn_backend is sentinel
+            assert not ctx.use_lcs_v2_linear
+            assert depth == 0
+            seen.append(i)
+            return hidden + 1
 
-            return layer
+        return layer
 
-        layers = [make_layer(i) for i in range(46)]
-        taps = replay_layers(
-            layers, sentinel, None, 1, None, invariant_linear=invariant
-        )
-        assert seen == list(range(2, 46))
-        assert taps == [1, 12, 23, 34, 45]
-        assert not has_forward_context()
+    layers = [make_layer(i) for i in range(46)]
+    taps = replay_layers(layers, sentinel, None, 1, None)
+    assert seen == list(range(2, 46))
+    assert taps == [1, 12, 23, 34, 45]
+    assert not has_forward_context()
 
 
-def test_invariant_linear_scoped_only_to_gate2_tensor_probe():
+def test_production_linear_for_timing_and_probe():
     timed = server_flags(0, "V1", False)
     assert "SGLANG_LCS_DEBUG_INVARIANT_LINEAR" not in timed
     details_only = server_flags(
@@ -287,5 +399,5 @@ def test_invariant_linear_scoped_only_to_gate2_tensor_probe():
     gate2_probe = server_flags(
         0, "V3", True, details=True, tensors=True, folder="/tmp/ol30-test"
     )
-    assert gate2_probe["SGLANG_LCS_DEBUG_INVARIANT_LINEAR"] == "1"
+    assert "SGLANG_LCS_DEBUG_INVARIANT_LINEAR" not in gate2_probe
     assert gate2_probe["OL30_SAVE_TENSORS"] == "1"
