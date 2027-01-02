@@ -173,3 +173,14 @@
 4. 标准。taps（h>1 每事件取最大）、readout、logits 分别 p99≤0.05 且 max≤0.20，记录 n、p99、max 和超 0.05 数。fc≤0.02、kv≤0.03、unary≤0.02、boundary_gap≤0.125、q_l1≤0.05 保留单点限制。C3 必须 vs_C0 CI95 下界>0 且 h1≥同 LR C0−0.02，合格者按平均净尾贡献择优，无合格者写失败证据后停止。
 5. 风险。避免空浅层补零稀释 p99、非有限数、旧 proxy 或 C1 误晋升、归档串用和文档提交改变运行 SHA。A10 仅替换指定 CPU 等待器，VarLoop paired 完成且双机空闲复验前不启正式训练。
 6. 验证。本地 ruff format --check、ruff check、py_compile、git diff --check 和门禁用例，精确提交推送 loopspec-test 并只读核对保护分支。归档 relay-r8-inv-equiv，仅独立检出快进至运行 SHA。A11 ol30-cpu-r9 零 skip、ol30-preflight-r9 复用 ol30-sf-r5 并检查 h1/W8 与 pure_loss 相等。双机独立 tmux，核实 A10 CPU wait、A11 pilot-admit 与八卡真实进程。Gate 2、六组 Pilot、selection.json 按实测单独记账。
+
+### 9/10 验证与启动记录（2027-01-02 +08）
+
+- 运行提交 `sglang:loopspec-test fb81a6f4815f26258d7b67e18f46b38cbd2b161c`，`SpecForge:test d2757f855acfea2d77fb3ddbd550ac882a34eb71` 未改。仅提交本实验 7 个 Python 文件和本记录。原生 cuBLAS 探针保留 d0_minus_real 诊断，C2 不参与训练和选择。两档 C3 均不满足条件时写入失败 selection.json 并中止。
+- 本地 `ruff format --check`、`ruff check`、`python3 -m py_compile`、`git diff --check`、`git diff --cached --check`、`git push origin HEAD:refs/heads/loopspec-test` 均 rc=0。只读 ls-remote 核验 sglang:loopspec 仍为 `82a851f6fe12c6e17354054fd7b160594f203b66`，SpecForge:main 仍为 `40d8feffdc7ef77a38278802301981897bb6f250`。
+- 核对旧等待器的会话、PID、cwd 和命令后仅停止 `ol30-a10-relay-r8`，两个旧 PID 均已退出。A11 确认旧 probe 8 个退出码均 0、旧 collect 因 taps 原硬限失败。将整个 relay 原子改名至 `relay-r8-inv-equiv/`，未覆盖历史证据。仅 `/homes/ruoxi07/repo/sglang-20261230-ouro-lcsh` 执行 `git pull --ff-only origin loopspec-test`，rc=0，HEAD 与 OL30_PIN 一致且 dirty=0。
+- A11 12:37，`ol30-cpu-r9` 执行 `python -B -m pytest -p no:cacheprovider -q --tb=short "$D/test_cpu.py"`，rc=0，28 passed in 19.32s，0 skip。日志 SHA-256 `2ec817ac4eb2ceefe780a5acf29ab0e3efe5ac30b1061947c7b4169b584765f5`。覆盖三项阈值边界、五项单点约束、六组配对、C1 分数更高、h1 恰达下界、零增益、无获胜者及伪造选择。
+- A11 12:38，`ol30-preflight-r9` 执行 `python -B -u "$D/preflight.py" ol30-sf-r5 ol30-cpu-r9`，rc=0。核验历史 SpecForge 64 passed 日志和本轮 CPU 日志哈希。Gate 1 的 192 个组、8 个 BF16 CPU 实例全部通过，gpu_tests=0，h=1 W=8 的 loss 与 pure_loss 均为 8.166561126708984。证据 `evidence/gate1-fb81a6f4815f26258d7b67e18f46b38cbd2b161c.json` SHA-256 `dbe84f4b60dc54478ac98f280687362d7d9bcc197ac69fab21d8b4a39069eee8`。
+- A10 12:38:57、A11 12:38:58 分别由独立 tmux `ol30-a10-relay-r9`、`ol30-a11-relay-r9` 执行 `python -B -u "$D/relay.py"`，两次 tmux 启动均 rc=0。A10 仅 CPU wait，VarLoop `vl-a10-s2-chain-r18` 在切换前后均存活，未在 A10 查询或启动 GPU 作业。A11 准入前 8 张 A100-SXM4-80GB 均为 0–4 MiB、0% 利用率、0 个计算进程、不可纠正 ECC 均为 0。/homes 剩余 4.5T，/dev/shm 剩余 850G。pilot-admit.json 记录 8 个独立 UUID、MemAvailable 1,881,725,336 KiB、swap_pages_1s=0。
+- A11 12:40:39 实测八卡显存 72,052–72,320 MiB，瞬时利用率 68%–91%。12:40:52 再按 GPU UUID 和进程父链确认 8/8 属于本轮 probe 0..7，8/8 command.json 核对运行 SHA、张量采集、设备号及未注入行不变开关，8/8 服务已返回 POST /generate HTTP 200 并出现 CUDA Graph decode。此为启动验收，尚无 Gate 2 或 Pilot 通过结论。
+- 下一步由现有接力先汇集 8 份 comparison.json，验证 Gate 2 后依次完成 C0/C1/C3 × 1e-4/3e-4 六组 256 步 Pilot。selection.json 达标、VarLoop paired 成功结束且双机资源重新准入后才允许 3A 和 3B。仅推送本启动记录，不拉取文档提交至运行检出。
